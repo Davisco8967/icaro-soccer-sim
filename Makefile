@@ -13,6 +13,7 @@ ifeq ($(shell uname),Darwin)
   endif
 else
   WEBOTS_HOME ?= /usr/local/webots
+  WEBOTS_HOME_PATH ?= $(WEBOTS_HOME)
   WEBOTS ?= xvfb-run -a $(WEBOTS_HOME)/webots
 endif
 export WEBOTS_HOME WEBOTS_HOME_PATH
