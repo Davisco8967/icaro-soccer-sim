@@ -1,0 +1,21 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+
+WorldInfo {
+  info [
+    "test_field: field geometry against docs/SPEC.md 2 (tolerance 1 mm)."
+  ]
+  basicTimeStep 8
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+DEF FIELD RCJInfraredField {
+}
+Robot {
+  name "test_field"
+  controller "test_field"
+  supervisor TRUE
+}
