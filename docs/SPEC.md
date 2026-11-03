@@ -119,6 +119,33 @@ PROTO `protos/IcaroRobot.proto`, tutto parametrico.
   Limiti di coppia e attrito interno **[knob]**.
 - Encoder opzionali (PositionSensor) con risoluzione **[knob]**.
 
+Implementazione (fase 3):
+- `protos/IcaroRobot.proto`: tutti i numeri sono campi (knob): `wheelAngles` (default
+  `[45 135 225 315]`, con `[60 180 300]` sono 3 ruote), `wheelRadius` 2,5 cm,
+  `wheelDistance` 8,5 cm, `mass` 1,45 kg, `bodyRadius`, `bodyHeight`, `centerOfMassHeight`,
+  motore (`motorStallTorque`, `motorNoLoadSpeed`, `motorNominalVoltage`, `motorMaxTorque`,
+  `motorFrictionTorque`, `motorRotorInertia`), `encoderCountsPerTurn`, `batteryVoltage`.
+  Il PROTO scrive i parametri per il controller in `Robot.customData` (non toccarlo a mano).
+  Dispositivi: `motor i`, `encoder i`. Campo `extensionSlot` per sensori o dispositivi extra.
+- Ruote omni: **attrito asimmetrico** (scelto rispetto ai rulli veri: stabile a 4 ms e
+  leggero per 4 robot in tempo reale; `test_drive` misura velocità entro l'1% della
+  cinematica ideale e deriva nulla). Materiale `omni wheel`, knob in `RCJWorldInfo`:
+  `wheelCarpetFriction` (1,0, lungo il rotolamento) e `wheelLateralFriction` (0, lungo
+  l'asse). Attenzione all'ordine in Webots R2025a: sul fianco di un `Cylinder` la prima
+  direzione d'attrito è l'asse del cilindro, e con tre valori il terzo (della moquette)
+  si somma agli altri due, quindi resta 0 (`WbSimulationCluster.cpp`).
+- Il cilindro di contatto della ruota è largo 4 mm anche se la ruota disegnata è 2 cm: una
+  ruota omni vera tocca con un rullo solo; un cilindro largo tocca con i due bordi, che
+  strisciano uno contro l'altro quando il robot ruota (−10% di velocità di rotazione).
+- Modello motore in `libraries/sim_models/dc_motor.h` (test in `make unit`), applicato da
+  `hal_webots.cpp` a ogni passo in controllo di coppia con ω misurata dal PositionSensor.
+  L'inerzia del rotore vista alla ruota (`motorRotorInertia`, 5·10⁻⁵ kg·m², stima per un
+  motore da 28 mm × 16,44²) rende stabile il modello anche a ruota sollevata.
+- Convenzione: duty positivo = la ruota spinge il robot in senso antiorario; tutti i motori
+  a +d = rotazione a sinistra sul posto. Cinematica in `libraries/icaro_common/omni.h`.
+- Velocità con duty 0,5 e 12 V: 1,35 m/s avanti e di lato con 4 ruote, 1,10 m/s avanti e
+  0,95 m/s di lato con 3 ruote, 11,2 rad/s in rotazione. Costante di tempo circa 0,2 s.
+
 ### 4.2 Sensori
 
 | Sensore | Modello reale | Implementazione Webots | Uscita firmware |
@@ -167,6 +194,13 @@ Il codice del robot è Arduino C++ (Teensy / ESP32 / STM32, da decidere).
   `sketches/<nome>/` + `icaro_hal` + `arduino_sim`.
 - Libreria comune opzionale per tutti gli sketch (angolo palla dall'anello IR, vettore di
   fuga dalla linea, cinematica omni): testabile senza Webots.
+
+Implementazione (fase 3): `icaro_hal.h` ha per ora vita (`halBegin`, `halStep`), tempo
+(`halMicros`, `halMillis`, `halDelayMs`), motori (`motorCount`, `motorAngleDeg`, `setMotor`,
+`encoderCount`) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
+`webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
+fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
+anche sul microcontrollore).
 
 ## 6. Arbitro automatico (supervisor Python, solo stdlib)
 

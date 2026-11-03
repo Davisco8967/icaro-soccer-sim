@@ -7,7 +7,7 @@ L'obiettivo è provare **lo stesso codice Arduino C++ del robot vero** in simula
 campo regolamentare, palla IR da 42 mm, anello IR, sensori di linea, IMU, ultrasuoni,
 trazione omni, kicker e dribbler. Poi partite 2 v 2 con arbitro automatico.
 
-Stato: fase 2 completata (campo regolamentare 3D e palla IR in `worlds/field.wbt`). Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
+Stato: fase 3 completata (campo 3D, palla IR e robot omni parametrico: `worlds/drive_demo.wbt`). Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
 misure e modelli in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Requisiti
@@ -34,7 +34,8 @@ Per vedere la simulazione: apri Webots, `File > Open World`, scegli un file in `
 worlds/        mondi Webots (test_*.wbt = test automatici)
 protos/        campo, palla, robot (parametrici); RCJWorldInfo con passo e knob di contatto
 controllers/   un controller Webots per sketch, arbitro, test
-libraries/     icaro_hal (interfaccia hardware), arduino_sim (shim Arduino), sim_geom e sim_test (aiuti per i test)
+libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agli sketch),
+               sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test)
 sketches/      codice del robot, uguale a quello che va sul microcontrollore
 docs/          specifica, roadmap, regolamento ufficiale
 scripts/       generatori, setup, runner dei test di mondo
