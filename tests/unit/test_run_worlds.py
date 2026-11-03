@@ -25,6 +25,12 @@ class RunWorldsTest(unittest.TestCase):
                "ERROR: field.wbt:12: unknown node\n")
         self.assertEqual(len(run_worlds.warnings_in(out)), 2)
 
+    def test_controller_library_warnings_are_reported(self):
+        out = ('Warning: "telemetry emitter" device not found.\n'
+               "Error: wb_motor_set_torque() called with a NaN value.\n"
+               "INFO hal: a Warning: in the middle is not one\n")
+        self.assertEqual(len(run_worlds.warnings_in(out)), 2)
+
     def test_expected_pass_name(self):
         self.assertEqual(run_worlds.expected_pass("worlds/test_field.wbt"), "test_field")
         self.assertEqual(run_worlds.expected_pass("worlds/field.wbt"), run_worlds.OPEN_CHECK)

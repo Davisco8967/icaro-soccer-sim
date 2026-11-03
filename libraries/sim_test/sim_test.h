@@ -61,7 +61,8 @@ inline int finish(webots::Supervisor &sup, const char *name) {
 inline webots::Field *fieldOf(webots::Node *node, const char *name) {
   if (!node) return nullptr;
   webots::Field *f = node->getField(name);
-  return f ? f : node->getBaseNodeField(name);
+  // getBaseNodeField prints an error on nodes that are not PROTO instances.
+  return f || !node->isProto() ? f : node->getBaseNodeField(name);
 }
 
 inline webots::Node *nodeIn(webots::Node *node, const char *name) {
@@ -101,6 +102,22 @@ inline webots::Node *contactProperties(webots::Supervisor &sup, const std::strin
     if ((a == m1 && b == m2) || (a == m2 && b == m1)) return c;
   }
   return nullptr;
+}
+
+// Moves a Solid (or PROTO instance) to (x, y, z) facing `yaw` (rad, about +Z) and
+// stops it.
+inline void place(webots::Node *node, double x, double y, double z, double yaw = 0) {
+  const double t[3] = {x, y, z};
+  const double r[4] = {0, 0, 1, yaw};
+  fieldOf(node, "translation")->setSFVec3f(t);
+  fieldOf(node, "rotation")->setSFRotation(r);
+  node->resetPhysics();
+}
+
+// Heading of a node about +Z (rad).
+inline double yawOf(webots::Node *node) {
+  const double *m = node->getOrientation();
+  return std::atan2(m[3], m[0]);
 }
 
 inline double norm2(double x, double y) { return std::sqrt(x * x + y * y); }
