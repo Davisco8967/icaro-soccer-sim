@@ -1,0 +1,32 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+
+RCJWorldInfo {
+  info [
+    "test_ball_roll: IR ball model, emission, rolling and bouncing (docs/SPEC.md 3)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+}
+Robot {
+  translation 0 0.5 0
+  children [
+    Receiver {
+      translation 0 0 0.03
+      name "ir receiver"
+      type "infra-red"
+    }
+  ]
+  name "test_ball_roll"
+  controller "test_ball_roll"
+  supervisor TRUE
+}
