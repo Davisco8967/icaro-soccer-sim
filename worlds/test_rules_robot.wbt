@@ -1,0 +1,33 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_rules_robot: robot size, mass and colour against the 2026 rules (docs/SPEC.md 4)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+RCJInfraredField {
+}
+DEF ROBOT4 IcaroRobot {
+  translation -0.4 0 0
+  name "robot 4 wheels"
+}
+DEF ROBOT3 IcaroRobot {
+  translation 0.4 0 0
+  name "robot 3 wheels"
+  wheelAngles [
+    60 180 300
+  ]
+}
+Robot {
+  name "test_rules_robot"
+  controller "test_rules_robot"
+  supervisor TRUE
+}
