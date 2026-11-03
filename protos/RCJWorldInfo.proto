@@ -2,7 +2,9 @@
 # template language: javascript
 # WorldInfo for every I.C.A.RO world: time step and contact knobs (docs/SPEC.md).
 # Contact materials: "carpet" (floor and wedges), "wall", "goal" (RCJInfraredField),
-# "ball" (IRBall).
+# "ball" (IRBall), "robot" (robot body) and "omni wheel" (IcaroRobot).
+# Omni wheels use asymmetric friction: wheelCarpetFriction along the rolling direction,
+# wheelLateralFriction along the axle, where the rollers turn freely.
 # Rolling friction is ODE's rho: a torque rho * N against rolling, so rho is a length
 # and rho / ball radius is the usual rolling resistance coefficient c_rr. A ball rolling
 # at speed v on flat carpet stops after v^2 (1 + k) r / (2 rho g), k = I / (m r^2)
@@ -18,6 +20,11 @@ PROTO RCJWorldInfo [
   field SFFloat  ballCarpetBounce    0.2     # [knob] SPEC §3: restitution on the carpet.
   field SFFloat  ballWallFriction    0.3     # [knob] SPEC §3: Coulomb friction ball-wall/goal.
   field SFFloat  ballWallBounce      0.6     # [knob] SPEC §3: restitution on walls and goals.
+  field SFFloat  wheelCarpetFriction 1.0     # [knob] SPEC §4.1: omni wheel grip along the rolling direction.
+  field SFFloat  wheelLateralFriction 0      # [knob] SPEC §4.1: omni wheel along the axle (rollers).
+  field SFFloat  robotFriction       0.3     # [knob] Robot body against walls, goals, robots, ball, carpet.
+  field SFFloat  robotBounce         0.1     # [knob] Restitution of the robot body against walls and robots.
+  field SFFloat  ballRobotBounce     0.3     # [knob] Restitution of the ball on the robot body.
 ]
 {
   %<
@@ -31,11 +38,27 @@ PROTO RCJWorldInfo [
     const rho = f(checked(fields.ballRollingFriction, 'ballRollingFriction', 0, 0.02));
     const wallMu = checked(fields.ballWallFriction, 'ballWallFriction', 0, 10);
     const wallBounce = checked(fields.ballWallBounce, 'ballWallBounce', 0, 1);
+    const robotMu = checked(fields.robotFriction, 'robotFriction', 0, 10);
+    const robotBounce = checked(fields.robotBounce, 'robotBounce', 0, 1);
+    const none = '0 0 0';
     const contacts = [
-      {m2: 'carpet', mu: checked(fields.ballCarpetFriction, 'ballCarpetFriction', 0, 10),
+      {m1: 'ball', m2: 'carpet', mu: [checked(fields.ballCarpetFriction, 'ballCarpetFriction', 0, 10)],
        rolling: rho + ' ' + rho + ' ' + rho, bounce: checked(fields.ballCarpetBounce, 'ballCarpetBounce', 0, 1)},
-      {m2: 'wall', mu: wallMu, rolling: '0 0 0', bounce: wallBounce},
-      {m2: 'goal', mu: wallMu, rolling: '0 0 0', bounce: wallBounce}
+      {m1: 'ball', m2: 'wall', mu: [wallMu], rolling: none, bounce: wallBounce},
+      {m1: 'ball', m2: 'goal', mu: [wallMu], rolling: none, bounce: wallBounce},
+      {m1: 'ball', m2: 'robot', mu: [robotMu], rolling: none,
+       bounce: checked(fields.ballRobotBounce, 'ballRobotBounce', 0, 1)},
+      // Asymmetric (Webots WbSimulationCluster.cpp, R2025a): on a Cylinder side the first
+      // friction direction is the cylinder axis, i.e. the wheel axle. With three values the
+      // last one belongs to the carpet and is added to both, so it stays 0.
+      {m1: 'omni wheel', m2: 'carpet', rolling: none, bounce: 0,
+       mu: [checked(fields.wheelLateralFriction, 'wheelLateralFriction', 0, 10),
+            checked(fields.wheelCarpetFriction, 'wheelCarpetFriction', 0, 10),
+            0]},
+      {m1: 'robot', m2: 'carpet', mu: [robotMu], rolling: none, bounce: 0},
+      {m1: 'robot', m2: 'wall', mu: [robotMu], rolling: none, bounce: robotBounce},
+      {m1: 'robot', m2: 'goal', mu: [robotMu], rolling: none, bounce: robotBounce},
+      {m1: 'robot', m2: 'robot', mu: [robotMu], rolling: none, bounce: robotBounce}
     ];
   >%
   WorldInfo {
@@ -46,10 +69,10 @@ PROTO RCJWorldInfo [
     contactProperties [
       %< for (const c of contacts) { >%
       ContactProperties {
-        material1 "ball"
+        material1 "%<= c.m1 >%"
         material2 "%<= c.m2 >%"
         coulombFriction [
-          %<= f(c.mu) >%
+          %<= c.mu.map(f).join(', ') >%
         ]
         rollingFriction %<= c.rolling >%
         bounce %<= f(c.bounce) >%

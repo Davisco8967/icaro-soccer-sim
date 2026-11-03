@@ -1,0 +1,46 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "Omni drive demo (docs/ROADMAP.md fase 3): each robot goes forward, left, back, right,"
+    "then turns on the spot both ways. Left: 4 wheels, right: 3 wheels."
+  ]
+  title "I.C.A.RO Soccer Sim - drive demo"
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+DirectionalLight {
+  ambientIntensity 1
+  direction 0.25 0.35 -1
+  intensity 2
+}
+RCJInfraredField {
+}
+IRBall {
+  translation 0 0.5 0.02135
+}
+IcaroRobot {
+  translation -0.5 0 0
+  name "robot 4 wheels"
+  controller "drive_demo"
+}
+IcaroRobot {
+  translation 0.5 0 0
+  name "robot 3 wheels"
+  controller "drive_demo"
+  wheelAngles [
+    60 180 300
+  ]
+}
