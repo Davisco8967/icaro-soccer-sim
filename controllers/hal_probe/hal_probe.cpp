@@ -1,8 +1,15 @@
-// drive_probe: robot controller for world tests of the drive. Moves the robot with
-// icaro_hal and icaro_common/omni.h, as a sketch would, on radio commands from the
-// test supervisor (Receiver "command receiver" in the robot's extensionSlot):
-//   "mix <vx> <vy> <turn> <maxDuty>"   omniMix duties, largest |duty| = maxDuty
-//   "duty <d0> <d1> ...>"              raw duty per motor
+// hal_probe: robot controller for world tests. Uses icaro_hal like a sketch and
+// talks to the test supervisor by radio, through devices in the robot's
+// extensionSlot:
+// - Receiver "command receiver": commands
+//     "mix <vx> <vy> <turn> <maxDuty>"   omniMix duties, largest |duty| = maxDuty
+//     "duty <d0> <d1> ..."               raw duty per motor
+//     "reset heading"                    resetHeading()
+// - Emitter "telemetry emitter" (optional): after every step, every HAL reading as
+//   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;enc=.."
+//   (parse it with simmodels::Params, see libraries/sim_test/probe.h).
+#include <webots/Device.hpp>
+#include <webots/Emitter.hpp>
 #include <webots/Receiver.hpp>
 
 #include <cstdio>
@@ -29,23 +36,60 @@ static void apply(const std::string &command) {
     icaro::omniMix(angles.data(), n, vx, vy, turn, maxDuty, duty.data());
   } else if (verb == "duty") {
     for (int i = 0; i < n; i++) in >> duty[i];
+  } else if (command == "reset heading") {
+    resetHeading();
+    return;
   } else {
-    std::printf("drive_probe: unknown command \"%s\"\n", command.c_str());
+    std::printf("hal_probe: unknown command \"%s\"\n", command.c_str());
     return;
   }
   for (int i = 0; i < n; i++) setMotor(i, duty[i]);
 }
 
+template <typename F>
+static std::string list(int n, F value) {
+  std::string s;
+  char buf[32];
+  for (int i = 0; i < n; i++) {
+    std::snprintf(buf, sizeof buf, i ? ",%g" : "%g", static_cast<double>(value(i)));
+    s += buf;
+  }
+  return s;
+}
+
+static std::string telemetry() {
+  char head[160];
+  std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f", halMillis(),
+                static_cast<double>(headingDeg()), static_cast<double>(gyroZ()), ballInMouth() ? 1 : 0,
+                static_cast<double>(batteryVolts()));
+  return std::string(head) + ";ir=" + list(irCount(), irPulseUs) + ";line=" + list(lineCount(), lineRead) +
+         ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount);
+}
+
+// Optional device by name, without the warning of Robot::getDevice when missing.
+static webots::Device *findDevice(webots::Robot &robot, const std::string &name) {
+  for (int i = 0; i < robot.getNumberOfDevices(); i++)
+    if (robot.getDeviceByIndex(i)->getName() == name) return robot.getDeviceByIndex(i);
+  return nullptr;
+}
+
 int main() {
   halBegin();
-  webots::Receiver *rx = halRobot().getReceiver("command receiver");
-  rx->enable(static_cast<int>(halRobot().getBasicTimeStep()));
+  webots::Robot &robot = halRobot();
+  const int step = static_cast<int>(robot.getBasicTimeStep());
+  auto *rx = dynamic_cast<webots::Receiver *>(findDevice(robot, "command receiver"));
+  if (rx) rx->enable(step);
+  auto *tx = dynamic_cast<webots::Emitter *>(findDevice(robot, "telemetry emitter"));
   for (;;) {
-    while (rx->getQueueLength() > 0) {
+    while (rx && rx->getQueueLength() > 0) {
       const char *data = static_cast<const char *>(rx->getData());
       apply(std::string(data, strnlen(data, rx->getDataSize())));
       rx->nextPacket();
     }
     halStep();
+    if (tx) {
+      const std::string t = telemetry();
+      tx->send(t.c_str(), static_cast<int>(t.size()) + 1);
+    }
   }
 }

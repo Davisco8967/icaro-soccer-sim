@@ -32,7 +32,7 @@ DEF FLOOR Solid {
 DEF ROBOT4 IcaroRobot {
   translation 0 -2 0
   name "robot 4 wheels"
-  controller "drive_probe"
+  controller "hal_probe"
   extensionSlot [
     Receiver {
       name "command receiver"
@@ -43,7 +43,7 @@ DEF ROBOT4 IcaroRobot {
 DEF ROBOT3 IcaroRobot {
   translation 0 2 0
   name "robot 3 wheels"
-  controller "drive_probe"
+  controller "hal_probe"
   extensionSlot [
     Receiver {
       name "command receiver"
