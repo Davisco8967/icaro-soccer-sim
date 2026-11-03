@@ -1,0 +1,67 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_ir: IR ring direction, pulse length against distance, occlusion (docs/SPEC.md 3, 4.2)."
+  ]
+}
+Viewpoint {
+  orientation -0.5 0.5 0.7 1.9
+  position 0 -4 4
+}
+DEF FLOOR Solid {
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.13 0.47 0.2
+        roughness 1
+        metalness 0
+      }
+      geometry DEF FLOOR_PLANE Plane {
+        size 12 12
+      }
+    }
+  ]
+  name "carpet floor"
+  contactMaterial "carpet"
+  boundingObject USE FLOOR_PLANE
+}
+DEF ROBOT IcaroRobot {
+  name "probed robot"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 1
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 2
+    }
+  ]
+}
+DEF BLOCKER IcaroRobot {
+  translation 0 -3 0
+  name "blocker"
+}
+DEF BALL IRBall {
+  translation 0.5 0 0.02135
+}
+Robot {
+  children [
+    Emitter {
+      name "command emitter"
+    }
+    Receiver {
+      name "telemetry receiver"
+      channel 2
+    }
+  ]
+  name "test_ir"
+  controller "test_ir"
+  supervisor TRUE
+}
