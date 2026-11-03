@@ -36,6 +36,40 @@ void setMotor(int i, float duty);
 // in the same direction as a positive duty.
 int32_t encoderCount(int i);
 
+// ---- IR ring (SPEC §3, §4.2) -----------------------------------------------
+int irCount();
+// Direction sensor i faces (degrees, CCW from forward).
+float irAngleDeg(int i);
+// Length of the last TSSP pulse of sensor i, in microseconds: 0 = no ball, about
+// 200 far away, up to about 500 very close (a step function of the distance).
+uint16_t irPulseUs(int i);
+
+// ---- Line sensors (SPEC §4.2) ----------------------------------------------
+int lineCount();
+// Position of line sensor i under the robot: angle (degrees, CCW from forward)
+// and distance from the centre (m).
+float lineAngleDeg(int i);
+float lineRadius();
+// analogRead-like value 0..1023: high on the white line, low on the green carpet.
+uint16_t lineRead(int i);
+
+// ---- IMU (SPEC §4.2) -------------------------------------------------------
+// Heading in degrees [0, 360), counter-clockwise positive, 0 = the heading at
+// halBegin() or at the last resetHeading().
+float headingDeg();
+void resetHeading();
+// Turn rate in degrees per second, counter-clockwise positive.
+float gyroZ();
+
+// ---- Ultrasonic sensors (SPEC §4.2) ----------------------------------------
+int ultrasonicCount();
+float ultrasonicAngleDeg(int i);
+// Distance of the nearest echo in cm (maximum range if nothing answers).
+float ultrasonicCm(int i);
+
+// ---- Ball in the mouth (SPEC §4.2) -----------------------------------------
+bool ballInMouth();
+
 // ---- Power -----------------------------------------------------------------
 float batteryVolts();
 

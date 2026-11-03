@@ -4,10 +4,17 @@
 //
 // Motors: torque control with the DC motor model of SPEC §4.1, evaluated every
 // step from the duty and the wheel speed measured by the PositionSensor.
+// Sensors are read after every step; noise comes from one seeded generator
+// (noiseSeed), so a run is repeatable (SPEC §7). IR ring: libraries/sim_models/ir_ring.h
+// on the direction and strength (1/r^2) of the infra-red Receiver at the centre.
 #include "icaro_hal/icaro_hal.h"
 
+#include <webots/DistanceSensor.hpp>
+#include <webots/Gyro.hpp>
+#include <webots/InertialUnit.hpp>
 #include <webots/Motor.hpp>
 #include <webots/PositionSensor.hpp>
+#include <webots/Receiver.hpp>
 #include <webots/Robot.hpp>
 
 #include <cmath>
@@ -17,7 +24,11 @@
 #include <vector>
 
 #include "icaro_hal/hal_webots.h"
+#include "sim_models/battery.h"
 #include "sim_models/dc_motor.h"
+#include "sim_models/imu.h"
+#include "sim_models/ir_ring.h"
+#include "sim_models/noise.h"
 #include "sim_models/params.h"
 
 namespace {
@@ -41,7 +52,30 @@ simmodels::DcMotorParams motor;
 std::vector<Wheel> wheels;
 int stepMs = 4;
 double battery = 12;
+double batteryDrop = 0;  // V per minute
 double encoderCountsPerTurn = 0;
+simmodels::Rng rng;
+
+// Sensors and their last values.
+webots::Receiver *irReceiver = nullptr;
+simmodels::IrRingParams irParams;
+std::vector<uint16_t> irValues;
+std::vector<webots::DistanceSensor *> lineSensors;
+std::vector<double> lineAngles;
+double lineRadiusM = 0;
+std::vector<uint16_t> lineValues;
+webots::InertialUnit *imu = nullptr;
+webots::Gyro *gyro = nullptr;
+simmodels::ImuParams imuParams;
+bool headingReferenceSet = false;
+double yawReference = 0, headingTimeReference = 0;
+double headingValue = 0, gyroValue = 0;
+std::vector<webots::DistanceSensor *> ultrasonics;
+std::vector<double> ultrasonicAngles;
+std::vector<double> ultrasonicValues;
+webots::DistanceSensor *mouth = nullptr;
+double mouthThreshold = 0.01;
+bool mouthValue = false;
 
 void fatal(const char *message) {
   std::fprintf(stderr, "icaro_hal: %s\n", message);
@@ -54,7 +88,7 @@ void ensureBegun() {
 
 void applyMotors() {
   for (Wheel &w : wheels) {
-    w.torque = simmodels::dcMotorTorque(motor, w.duty, w.speed, battery);
+    w.torque = simmodels::dcMotorTorque(motor, w.duty, w.speed, batteryVolts());
     w.motor->setTorque(w.torque);
   }
 }
@@ -66,6 +100,47 @@ void readEncoders() {
     w.speed = std::isnan(w.lastPosition) ? 0 : (w.position - w.lastPosition) / dt;
     w.lastPosition = w.position;
   }
+}
+
+void readIr() {
+  bool visible = false;
+  double ball[3] = {0, 0, 0};
+  while (irReceiver->getQueueLength() > 0) {
+    const double strength = irReceiver->getSignalStrength();
+    const double *dir = irReceiver->getEmitterDirection();
+    if (strength > 0) {
+      const double d = 1 / std::sqrt(strength);
+      for (int k = 0; k < 3; k++) ball[k] = dir[k] * d;
+      visible = true;
+    }
+    irReceiver->nextPacket();
+  }
+  irValues = simmodels::irPulses(irParams, visible, ball, &rng);
+}
+
+void readSensors() {
+  readEncoders();
+  readIr();
+  for (size_t i = 0; i < lineSensors.size(); i++) {
+    const double v = lineSensors[i]->getValue();
+    lineValues[i] = static_cast<uint16_t>(std::lround(v < 0 ? 0 : (v > 1023 ? 1023 : v)));
+  }
+  const double yaw = imu->getRollPitchYaw()[2];
+  if (!headingReferenceSet) {
+    yawReference = yaw;
+    headingTimeReference = robot->getTime();
+    headingReferenceSet = true;
+  }
+  headingValue = simmodels::imuHeading(imuParams, yaw, yawReference, robot->getTime() - headingTimeReference, &rng);
+  gyroValue = simmodels::gyroZDps(imuParams, gyro->getValues()[2], &rng);
+  for (size_t i = 0; i < ultrasonics.size(); i++) ultrasonicValues[i] = ultrasonics[i]->getValue();
+  mouthValue = mouth->getValue() < mouthThreshold;
+}
+
+template <typename T>
+T *device(T *d, const std::string &name) {
+  if (!d) fatal(("missing device \"" + name + "\"").c_str());
+  return d;
 }
 
 }  // namespace
@@ -82,7 +157,9 @@ void halBegin() {
   motor.maxTorque = params.number("motor_max_torque", motor.maxTorque);
   motor.frictionTorque = params.number("motor_friction_torque", motor.frictionTorque);
   battery = params.number("battery_voltage", battery);
+  batteryDrop = params.number("battery_drop_per_minute", 0);
   encoderCountsPerTurn = params.number("encoder_counts_per_turn", 0);
+  rng = simmodels::Rng(static_cast<uint64_t>(params.number("noise_seed", 1)));
   const std::vector<double> angles = params.numbers("wheels");
   for (size_t i = 0; i < angles.size(); i++) {
     Wheel w;
@@ -95,6 +172,51 @@ void halBegin() {
     w.motor->setTorque(0);
     wheels.push_back(w);
   }
+
+  irReceiver = device(robot->getReceiver("ir receiver"), "ir receiver");
+  irReceiver->enable(stepMs);
+  irParams.angleDeg = params.numbers("ir_angles");
+  irParams.radius = params.number("ir_radius", irParams.radius);
+  if (params.has("ir_response_angles")) {
+    irParams.responseDeg = params.numbers("ir_response_angles");
+    irParams.responseGain = params.numbers("ir_response_gains");
+  }
+  irParams.range = params.number("ir_range", irParams.range);
+  irParams.softness = params.number("ir_softness", irParams.softness);
+  irParams.noiseUs = params.number("ir_noise", irParams.noiseUs);
+  irValues.assign(irParams.angleDeg.size(), 0);
+
+  lineAngles = params.numbers("line_angles");
+  lineRadiusM = params.number("line_radius", 0);
+  for (size_t i = 0; i < lineAngles.size(); i++) {
+    const std::string n = "line " + std::to_string(i);
+    lineSensors.push_back(device(robot->getDistanceSensor(n), n));
+    lineSensors.back()->enable(stepMs);
+  }
+  lineValues.assign(lineSensors.size(), 0);
+
+  imu = device(robot->getInertialUnit("imu"), "imu");
+  imu->enable(stepMs);
+  gyro = device(robot->getGyro("gyro"), "gyro");
+  gyro->enable(stepMs);
+  imuParams.headingNoiseDeg = params.number("imu_heading_noise", imuParams.headingNoiseDeg);
+  imuParams.driftDegPerMin = params.number("imu_drift", imuParams.driftDegPerMin);
+  imuParams.gyroNoiseDps = params.number("gyro_noise", imuParams.gyroNoiseDps);
+
+  ultrasonicAngles = params.numbers("ultrasonic_angles");
+  for (size_t i = 0; i < ultrasonicAngles.size(); i++) {
+    const std::string n = "ultrasonic " + std::to_string(i);
+    ultrasonics.push_back(device(robot->getDistanceSensor(n), n));
+    ultrasonics.back()->enable(stepMs);
+  }
+  ultrasonicValues.assign(ultrasonics.size(), 0);
+
+  mouth = device(robot->getDistanceSensor("mouth"), "mouth");
+  mouth->enable(stepMs);
+  mouthThreshold = params.number("mouth_threshold", mouthThreshold);
+
+  // Sensors give their first values after one step.
+  halStep();
 }
 
 void halStep() {
@@ -104,7 +226,7 @@ void halStep() {
     delete robot;
     std::exit(0);
   }
-  readEncoders();
+  readSensors();
 }
 
 uint32_t halMicros() {
@@ -133,7 +255,44 @@ int32_t encoderCount(int i) {
   return static_cast<int32_t>(std::floor(wheels[i].position / kTwoPi * encoderCountsPerTurn));
 }
 
-float batteryVolts() { return static_cast<float>(battery); }
+float batteryVolts() {
+  return static_cast<float>(simmodels::batteryVoltage(battery, batteryDrop, robot ? robot->getTime() : 0));
+}
+
+int irCount() { return static_cast<int>(irValues.size()); }
+
+float irAngleDeg(int i) { return i >= 0 && i < irCount() ? static_cast<float>(irParams.angleDeg[i]) : 0.0f; }
+
+uint16_t irPulseUs(int i) { return i >= 0 && i < irCount() ? irValues[i] : 0; }
+
+int lineCount() { return static_cast<int>(lineValues.size()); }
+
+float lineAngleDeg(int i) { return i >= 0 && i < lineCount() ? static_cast<float>(lineAngles[i]) : 0.0f; }
+
+float lineRadius() { return static_cast<float>(lineRadiusM); }
+
+uint16_t lineRead(int i) { return i >= 0 && i < lineCount() ? lineValues[i] : 0; }
+
+float headingDeg() { return static_cast<float>(headingValue); }
+
+void resetHeading() {
+  ensureBegun();
+  yawReference = imu->getRollPitchYaw()[2];
+  headingTimeReference = robot->getTime();
+  headingValue = 0;
+}
+
+float gyroZ() { return static_cast<float>(gyroValue); }
+
+int ultrasonicCount() { return static_cast<int>(ultrasonicValues.size()); }
+
+float ultrasonicAngleDeg(int i) {
+  return i >= 0 && i < ultrasonicCount() ? static_cast<float>(ultrasonicAngles[i]) : 0.0f;
+}
+
+float ultrasonicCm(int i) { return i >= 0 && i < ultrasonicCount() ? static_cast<float>(ultrasonicValues[i]) : 0.0f; }
+
+bool ballInMouth() { return mouthValue; }
 
 webots::Robot &halRobot() {
   ensureBegun();
