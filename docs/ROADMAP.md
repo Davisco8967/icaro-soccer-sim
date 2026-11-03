@@ -10,11 +10,11 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `scripts/cloud-setup.sh` per installare Webots nelle sessioni cloud
 - [x] `docs/SPEC.md`, regolamento 2026 in `docs/regolamento/`
 
-## Fase 1 — Campo
-- [ ] Target `make unit` (test C++ con `assert` e `python3 -m unittest`, senza Webots), anche in CI
-- [ ] `scripts/gen_field_texture.py` (stdlib): linee 2 cm, aree con raccordi R15, cerchio, punti neutri
-- [ ] `protos/RCJInfraredField.proto`: moquette, cunei, muri, porte con tetto, colori
-- [ ] `worlds/field.wbt` (solo campo) senza warning all'apertura
+## Fase 1 — Campo ✅
+- [x] Target `make unit` (test C++ con `assert` e `python3 -m unittest`, senza Webots), anche in CI
+- [x] `scripts/gen_field_texture.py` (stdlib): linee 2 cm, aree con raccordi R15, cerchio, punti neutri
+- [x] `protos/RCJInfraredField.proto`: moquette, cunei, muri, porte con tetto, colori
+- [x] `worlds/field.wbt` (solo campo) senza warning all'apertura (controllato da `make test`)
 - **Accettazione**: `test_field` legge con il supervisor posizione/dimensioni di porte e muri e le confronta con SPEC §2 (tolleranza 1 mm); `make unit` verifica pixel campione della texture (linea bianca a 12 cm dal muro, verde in mezzo)
 
 ## Fase 2 — Palla IR
