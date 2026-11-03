@@ -1,8 +1,9 @@
 #VRML_SIM R2025a utf8
 
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
 EXTERNPROTO "../protos/RCJInfraredField.proto"
 
-WorldInfo {
+RCJWorldInfo {
   info [
     "test_field: field geometry against docs/SPEC.md 2 (tolerance 1 mm)."
   ]
