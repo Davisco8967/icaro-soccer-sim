@@ -1,0 +1,171 @@
+# Specifica tecnica — I.C.A.RO Soccer Sim
+
+Fonte di verità per misure e comportamenti. Regolamento ufficiale 2026 copiato in
+`docs/regolamento/` (repo `robocup-junior/soccer-rules`, commit `db1f330`, 3 giugno 2026).
+Quando implementi una regola, cita la sezione di questo file nel codice o nel PR.
+
+Valori marcati **[knob]** sono parametri di calibrazione: vanno esposti come campi PROTO
+(o costanti in un solo file) perché verranno tarati sul robot vero.
+
+## 1. Convenzioni
+
+- Webots **R2025a** esatto. Coordinate ENU, unità SI (m, kg, s, rad).
+- Origine mondo: centro del campo, quota della moquette. **+X** lungo il lato lungo,
+  verso la porta **blu**; porta **gialla** a −X. **+Z** in alto.
+- Frame robot: +X avanti (direzione del kicker), +Y sinistra, +Z alto.
+- Angoli esposti al firmware: gradi, antiorari positivi, 0 = avanti (stile Arduino/BNO055).
+
+## 2. Campo (Soccer Infrared 2026)
+
+| Elemento | Valore |
+|---|---|
+| Interno muri (totale) | 243 × 182 cm (X × Y) |
+| Campo di gioco | 219 × 158 cm, la linea bianca fa parte del campo |
+| Linea bianca | 2,0 cm (±10%), bordo esterno a 12 cm dal muro |
+| Area esterna | 12 cm oltre la linea |
+| Cuneo lungo i muri | base 10 cm, salita 2 ± 1 cm **[knob]** verso il muro. Non dentro le porte. Agli angoli tagli a 45° (vedi disegno) |
+| Muri | alti 22 cm, nero opaco, spessore libero (2 cm, fuori dai 243 × 182) |
+| Porte | interno 60 cm (Y) × 10 cm (Z) × 7,4 cm (X), a scatola con tetto. Pali sulla linea bianca. Interno giallo (−X) / blu (+X) opaco, blu più chiaro del nero |
+| Gol | la palla tocca la parete di fondo della porta |
+| Aree di rigore | 80 cm (Y) × 25 cm (X) davanti a ogni porta, angoli anteriori raccordati R 15 cm, linea bianca 2 cm che fa parte dell'area |
+| Cerchio centrale | Ø 60 cm, linea nera sottile (solo guida, non deve disturbare i sensori di linea più del reale) |
+| Punti neutri | 5, Ø 1 cm neri: centro + 4 a (±64,5, ±40) cm. Testo: "45 cm dal lato corto, allineati ai lati delle aree"; il disegno quota 40 cm dalla linea laterale. Differenza ≤ 1 cm, non critica |
+| Moquette | verde (tonalità variabile per evento) **[knob]**: colore, attrito, attrito di rotolamento |
+
+Disegno quotato: `docs/regolamento/SoccerFieldDrawings.png`.
+
+Implementazione suggerita: PROTO `protos/RCJInfraredField.proto`. Linee e punti in una
+texture generata da script Python stdlib (`scripts/gen_field_texture.py`, PNG scritto con
+`zlib`), almeno 2 mm/pixel. I sensori di linea leggono il colore della texture (§4.2).
+
+## 3. Palla IR (v2, open source `robocup-junior/ir-golf-ball`)
+
+| Dato | Valore |
+|---|---|
+| Diametro | 42,7 mm (r = 0,02135 m) |
+| Massa | 57,95 g |
+| Inerzia | 8866 g·mm², k = I/(m r²) = 0,34 (guscio + elettronica, non sfera piena) |
+| Baricentro | spostato 0,386 mm dal centro **[knob]**, default 0 |
+| Superficie | PCTG liscio: attrito con moquette, gomma, silicone **[knob]** |
+| Emissione | IR 920–960 nm, portante 40 kHz, modulazione a gradini 1,2 kHz (periodo 833 µs) |
+
+Modulazione (regolamento palla): 8 impulsi a intensità piena, poi 4 a 1/4, 4 a 1/16,
+4 a 1/64, poi pausa di circa 346 µs. Ogni gruppo di impulsi dura circa 25 µs × n.
+Per questo un ricevitore TSSP vede un impulso più lungo quando la palla è più vicina:
+la durata è una funzione **a gradini del logaritmo dell'intensità**.
+
+Implementazione suggerita: la palla è un `Robot` (come in rcj-soccersim) con un `Emitter`
+`type "infra-red"` omnidirezionale che invia un pacchetto a ogni passo. In Webots il segnale
+infra-red viene bloccato da qualunque Solid con bounding object (occlusione gratis, anche
+da altri robot) ma non dal corpo del robot ricevente.
+
+## 4. Robot (Soccer Infrared 2026)
+
+Limiti di regolamento (devono essere verificati da un test):
+- entra in un cilindro Ø 22,0 cm, altezza ≤ 22,0 cm, massa ≤ 1500 g;
+- zona di cattura ≤ 1,5 cm (la palla non entra nell'inviluppo convesso più di 15 mm);
+- niente componenti che emettono IR (niente ToF, LiDAR, LED IR) → i sensori di linea del
+  robot vero usano luce visibile;
+- non arancione, giallo o blu.
+
+Default del modello (da sostituire con le misure del nostro robot) **[knob]**:
+Ø 21,7 cm, massa 1450 g, baricentro basso, altezza 15 cm.
+
+PROTO `protos/IcaroRobot.proto`, tutto parametrico.
+
+### 4.1 Trazione
+
+- Numero di ruote omni e angoli **configurabili** (3 a 120°, 4 a 45/135/225/315°, o lista
+  libera). Raggio ruota, distanza dal centro **[knob]**.
+- Modello ruota omni: attrito asimmetrico (`ContactProperties.coulombFriction` a 2 valori,
+  solo Box/Plane/Cylinder) come nello youBot di Webots, oppure rulli veri. Riferimento:
+  sample Webots `projects/samples/howto/omni_wheels/worlds/omni_wheels.wbt`.
+  Scegliere con un test che misura: slittamento laterale, velocità massima, drift di rotta.
+- Motore DC con riduttore, default **ServoCity 638260**: 730 rpm a vuoto @ 12 V
+  (ω₀ = 76,4 rad/s), coppia di stallo 0,196 N·m, corrente stallo 4,9 A, a vuoto 0,19 A,
+  rapporto 16,44:1, massa 82 g. Scheda completa nel repo del robot
+  (`Motore_Servocity_638260.md`).
+- Il firmware comanda il **duty PWM** (−1…1), non la velocità. Modello in coppia a ogni
+  passo: τ = τ_stall · (d · V_batt / V_nom) − (τ_stall / ω₀) · ω, con ω dal PositionSensor.
+  Limiti di coppia e attrito interno **[knob]**.
+- Encoder opzionali (PositionSensor) con risoluzione **[knob]**.
+
+### 4.2 Sensori
+
+| Sensore | Modello reale | Implementazione Webots | Uscita firmware |
+|---|---|---|---|
+| Anello IR | N × TSSP58038 (default 16, equidistanti, raggio 9 cm) **[knob]** | Un `Receiver` `infra-red` al centro: direzione + intensità s = 1/r². Per ogni sensore: risposta angolare (tabella **[knob]**) × s → durata impulso con la scala a gradini del §3 + rumore | durata impulso in µs (0…≈500) per sensore |
+| Sensori di linea | fotodiodi/fototransistor con LED visibile, sotto il robot | `DistanceSensor` `type "infra-red"` verso il basso: in Webots il valore dipende dal rosso della texture (verde basso, bianco alto). È solo il meccanismo di simulazione | `analogRead` 0…1023 per sensore |
+| IMU | BNO055 o simile | `InertialUnit` + `Gyro`, rumore e deriva di yaw **[knob]** | heading in gradi, velocità angolare |
+| Ultrasuoni | 4 × sonar (dietro/lati/avanti) **[knob]** | `DistanceSensor` `type "sonar"`, apertura e rumore **[knob]** | distanza in cm |
+| Palla in bocca | barriera a luce visibile o micro-switch | `DistanceSensor` corto nella bocca | bool o analogico |
+| Camera (opzionale, dopo) | camera omni o frontale | `Camera` | immagine |
+| Pulsante start / LED | | segnale dell'arbitro / `LED` | bool |
+| Batteria | LiPo 3S/4S | costante o curva di scarica **[knob]** | tensione |
+
+Nota ponytail sul Receiver unico: l'occlusione vale per tutto l'anello, non per singolo
+sensore. Se servirà, passare a un Receiver per sensore.
+
+### 4.3 Attuatori della palla
+
+- **Kicker**: solenoide con piastra, `SliderJoint` + `LinearMotor`. Impulso di forza,
+  tempo di ricarica del condensatore **[knob]**. Test regolamento 2026: dalla propria porta
+  la palla, dopo il rimbalzo sulla porta opposta, non deve tornare a colpire il muro di
+  partenza. Bozza 2027: tiro verticale ≤ 100 cm.
+- **Dribbler**: rullo in silicone Ø 12–15 mm che dà backspin, `HingeJoint` +
+  `RotationalMotor`, attrito rullo–palla **[knob]**. Deve restare legale: la palla deve
+  poter essere presa dagli avversari e continuare a girare.
+
+## 5. Firmware: stesso codice sul robot e in simulazione
+
+Il codice del robot è Arduino C++ (Teensy / ESP32 / STM32, da decidere).
+
+- `libraries/icaro_hal/icaro_hal.h`: interfaccia unica tra strategia e hardware. Nessun
+  header Webots. Funzioni di livello sensore (esempio, da rifinire):
+  `irPulseUs(i)`, `lineRead(i)`, `headingDeg()`, `gyroZ()`, `ultrasonicCm(i)`,
+  `ballInMouth()`, `setMotor(i, duty)`, `kick(power)`, `kickerReady()`,
+  `setDribbler(duty)`, `startSignal()`, `setLed(i, on)`, `batteryVolts()`,
+  più `irCount()`, `lineCount()`, angoli di montaggio, ecc.
+- `libraries/icaro_hal/hal_webots.cpp`: implementazione per Webots (unico file che include
+  Webots). Il robot vero avrà `hal_teensy.cpp` (o altro) nel suo repo.
+- `libraries/arduino_sim/Arduino.h`: shim minimo per compilare sketch Arduino: `millis`,
+  `micros`, `delay` (che fa avanzare la simulazione), `Serial.print/println` su stdout,
+  `constrain`, `map`, `min/max`, `PI`, tipi interi. Solo ciò che serve, niente
+  emulazione di pin finché non serve davvero.
+- Ciclo: `setup()` una volta, poi `loop()` a ogni passo di simulazione. `basicTimeStep`
+  **[knob]** (default 4 ms = 250 Hz). `delay(ms)` avanza di ms.
+- Uno sketch = un controller Webots: `controllers/<nome>/Makefile` sottile che compila
+  `sketches/<nome>/` + `icaro_hal` + `arduino_sim`.
+- Libreria comune opzionale per tutti gli sketch (angolo palla dall'anello IR, vettore di
+  fuga dalla linea, cinematica omni): testabile senza Webots.
+
+## 6. Arbitro automatico (supervisor Python, solo stdlib)
+
+Regole da `docs/regolamento/rules.adoc`. Riferimento di implementazione: referee di
+`robocup-junior/rcj-soccersim` (Apache-2.0): se si copia codice, tenere l'intestazione di
+licenza e aggiungere `NOTICE`.
+
+- Partita 2 v 2, 2 tempi da 10 min **[knob]**, cambio campo all'intervallo.
+- Calcio d'inizio: palla al centro, tutti fermi nella propria metà, la squadra che non
+  batte fuori dal cerchio centrale (30 cm). Kick-off neutro: tutti fuori dal cerchio.
+- Gol: palla tocca la parete di fondo; riparte chi ha subito.
+- Out of bounds 2026: robot tocca un muro **o** entra completamente nell'area di rigore →
+  fuori 1 min, rientra sul punto neutro libero più lontano dalla palla, rivolto verso la
+  propria porta. Rientro anticipato a un kick-off.
+- Multiple defense: due robot della stessa squadra almeno in parte nell'area → uno va al
+  punto neutro libero più lontano. Pushing: robot nell'area e contatto con la palla → palla
+  al punto neutro libero più lontano. Se insieme: prima pushing, poi multiple defense.
+- Lack of progress: nessun progresso per un tempo **[knob]** → palla al punto neutro libero
+  più vicino.
+- Palla fuori dal campo (oltre i muri o sopra) → robot danneggiato.
+- Segnale start/stop ai robot come il Communication Module ufficiale.
+- Log eventi (JSON lines) e punteggio a schermo (`Supervisor.setLabel`).
+
+## 7. Prestazioni e test
+
+- Partita 2 v 2 in tempo reale (≥ 1×) su MacBook Apple Silicon; test in `--mode=fast`.
+- Ogni test di mondo: `worlds/test_<nome>.wbt` + controller supervisor `test_<nome>` che
+  stampa `PASS test_<nome>` ed esce con `simulationQuit(0)`, o `1` se fallisce.
+- Logica pura (modelli sensori, cinematica, arbitro) con test senza Webots:
+  C++ con `assert` compilato da `make unit`, Python con `python3 -m unittest`.
+- Simulazione deterministica a parità di seed (rumore sensori con seed **[knob]**).

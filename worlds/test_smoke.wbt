@@ -1,0 +1,13 @@
+#VRML_SIM R2025a utf8
+
+WorldInfo {
+  basicTimeStep 8
+}
+Viewpoint {
+  position 0 0 3
+}
+Robot {
+  name "test_smoke"
+  controller "test_smoke"
+  supervisor TRUE
+}

@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  webots:
+    runs-on: ubuntu-latest
+    container: cyberbotics/webots:R2025a-ubuntu22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: command -v g++ && command -v make && command -v xvfb-run || (apt-get update -qq && apt-get install -y -qq make g++ xvfb)
+      - name: World tests
+        run: make test

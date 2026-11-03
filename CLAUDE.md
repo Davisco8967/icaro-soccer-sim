@@ -1,0 +1,42 @@
+# I.C.A.RO Soccer Sim
+
+Simulatore Webots per RoboCupJunior **Soccer Infrared** (ex Lightweight), regolamento 2026,
+del team I.C.A.RO (Napoli). Scopo principale: far girare **lo stesso codice Arduino C++ del
+robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
+arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
+
+## Leggi prima
+- `docs/SPEC.md` — misure e comportamenti. È la fonte di verità: non inventare numeri.
+- `docs/ROADMAP.md` — fasi con criteri di accettazione. Lavora su una fase alla volta e
+  spunta le caselle solo quando i test passano.
+- `docs/regolamento/` — regolamento ufficiale 2026 (asciidoc) e disegno del campo.
+
+## Vincoli
+- Webots **R2025a** esatto: ogni `.wbt`/`.proto` inizia con `#VRML_SIM R2025a utf8`.
+  `EXTERNPROTO` solo verso proto locali in `protos/` o URL fissati al tag `R2025a`.
+- Coordinate ENU, unità SI. Convenzioni assi in SPEC §1.
+- Robot e test: C++17. Arbitro: Python 3, solo libreria standard. Script: Python stdlib.
+  Nessuna nuova dipendenza senza chiedere.
+- `sketches/` e `libraries/icaro_hal/icaro_hal.h` non includono mai header Webots: devono
+  compilare anche per il microcontrollore. Solo `hal_webots.cpp` parla con Webots.
+- I parametri da tarare (**[knob]** in SPEC) stanno come campi PROTO o in un solo file di
+  costanti. Mai lo stesso numero copiato in più punti.
+- I mondi stanno direttamente in `worlds/` (Webots cerca i controller in `../controllers`).
+- Codice e commenti in inglese; documenti per il team in italiano.
+
+## Comandi
+- `make build` — compila tutti i controller (trova Webots da solo su macOS e Linux).
+- `make test` — compila e lancia ogni `worlds/test_*.wbt` headless. Un test passa solo se
+  Webots esce con 0 **e** stampa `PASS test_<nome>`. Schema: `controllers/test_smoke/`.
+- In una sessione cloud Webots non è installato: `bash scripts/cloud-setup.sh` (circa
+  250 MB, una volta per sessione). Se fallisce, usa i test senza Webots e la CI
+  (`.github/workflows/ci.yml`), che gira a ogni push.
+
+## Come lavorare
+- Ogni funzione nuova lascia un test che fallisce se la si rompe (test di mondo o unitario).
+- Il team non vede la simulazione dal cloud: alla fine di ogni PR scrivi "Verifica a vista su
+  macOS" con il mondo da aprire e cosa si deve vedere.
+- Commit piccoli, Conventional Commits in inglese. Descrizione PR in italiano.
+- Riferimenti: sample Webots `projects/samples/howto/omni_wheels`, attrito asimmetrico dello
+  youBot, referee di `robocup-junior/rcj-soccersim` (Apache-2.0: se copi codice, tieni la
+  licenza e aggiungi `NOTICE`).

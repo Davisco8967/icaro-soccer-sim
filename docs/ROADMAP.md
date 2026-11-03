@@ -1,0 +1,65 @@
+# Roadmap
+
+Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il criterio di
+accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
+macOS": quale mondo aprire e cosa si deve vedere.
+
+## Fase 0 — Infrastruttura ✅
+- [x] Repo, `Makefile` (`build`, `test`), smoke test `worlds/test_smoke.wbt`
+- [x] CI GitHub Actions con immagine `cyberbotics/webots:R2025a-ubuntu22.04`
+- [x] `scripts/cloud-setup.sh` per installare Webots nelle sessioni cloud
+- [x] `docs/SPEC.md`, regolamento 2026 in `docs/regolamento/`
+
+## Fase 1 — Campo
+- [ ] Target `make unit` (test C++ con `assert` e `python3 -m unittest`, senza Webots), anche in CI
+- [ ] `scripts/gen_field_texture.py` (stdlib): linee 2 cm, aree con raccordi R15, cerchio, punti neutri
+- [ ] `protos/RCJInfraredField.proto`: moquette, cunei, muri, porte con tetto, colori
+- [ ] `worlds/field.wbt` (solo campo) senza warning all'apertura
+- **Accettazione**: `test_field` legge con il supervisor posizione/dimensioni di porte e muri e le confronta con SPEC §2 (tolleranza 1 mm); `make unit` verifica pixel campione della texture (linea bianca a 12 cm dal muro, verde in mezzo)
+
+## Fase 2 — Palla IR
+- [ ] `protos/IRBall.proto`: massa, raggio, inerzia (SPEC §3), Emitter infra-red, controller che emette
+- [ ] Attrito di rotolamento su moquette e rimbalzo sui muri **[knob]**
+- **Accettazione**: `test_ball_roll`: palla lanciata a 1 m/s si ferma nella distanza attesa (±10% del valore del knob); rimbalza sul muro e torna in campo dal cuneo
+
+## Fase 3 — Robot base e trazione omni
+- [ ] `protos/IcaroRobot.proto` parametrico (ruote, angoli, raggio, massa, ingombri)
+- [ ] Modello motore DC in coppia (SPEC §4.1)
+- [ ] `libraries/icaro_hal/` (header + `hal_webots.cpp`, solo motori e tempo per ora)
+- **Accettazione**: `test_drive` con 3 e 4 ruote: comando avanti, laterale e rotazione → velocità entro ±10% della cinematica ideale con duty 0,5, deriva di rotta < 5° su 1 m; `test_rules_robot`: Ø ≤ 22 cm, h ≤ 22 cm, massa ≤ 1,5 kg
+
+## Fase 4 — Sensori
+- [ ] Anello IR con modello a gradini (SPEC §3, §4.2) e occlusione
+- [ ] Sensori di linea, IMU, ultrasuoni, palla in bocca, batteria
+- [ ] Modelli puri in C++ con `make unit`
+- **Accettazione**: `test_ir`: palla a 8 angoli noti → sensore massimo è quello giusto (±1), durata impulso decresce con la distanza, robot tra palla e sensore → segnale nullo; `test_line`: robot sopra la linea → i sensori sopra la linea superano la soglia, quelli sul verde no; `test_imu`: rotazione di 90° letta con errore < 2°
+
+## Fase 5 — Livello Arduino e sketch di esempio
+- [ ] `libraries/arduino_sim/Arduino.h` (SPEC §5)
+- [ ] Un controller per sketch, Makefile sottile
+- [ ] `sketches/esempio_attaccante/`: va verso la palla, la gira dietro, tira, evita le linee
+- [ ] Controllo che `sketches/` e `icaro_hal.h` non includano header Webots (script o test)
+- **Accettazione**: `test_striker`: da 3 posizioni di partenza segna entro 30 s senza uscire dal campo
+
+## Fase 6 — Kicker e dribbler
+- [ ] Kicker: SliderJoint + LinearMotor, ricarica, potenza regolabile
+- [ ] Dribbler: rullo con backspin, attriti **[knob]**
+- **Accettazione**: `test_kicker`: test 2026 (rimbalzo sulla porta opposta, la palla non torna al muro di partenza) passa con potenza bassa e fallisce con potenza massima; `test_dribbler`: robot ruota di 180° con la palla e la palla resta nella zona di cattura ≤ 15 mm, ma gira (non è intrappolata)
+
+## Fase 7 — Arbitro e partita 2 v 2
+- [ ] Supervisor Python `controllers/referee/` (SPEC §6), test `python3 -m unittest`
+- [ ] `worlds/match_2v2.wbt`, squadre gialla/blu con sketch scelti
+- [ ] Comunicazione tra i due robot della stessa squadra (Emitter/Receiver radio)
+- **Accettazione**: unit test per ogni regola (gol, out of bounds, multiple defense, pushing, lack of progress, kick-off); `test_match_short`: partita da 60 s senza crash, log eventi JSON valido
+
+## Fase 8 — Strumenti
+- [ ] Telemetria: log CSV per robot (sensori + comandi) per grafici
+- [ ] Overlay a schermo: punteggio, tempo, eventi
+- [ ] Lanciatore da riga di comando: `scripts/match.py --yellow sketchA --blue sketchB --fast`
+- [ ] Registrazione replay (animazione HTML di Webots)
+- [ ] Camera opzionale sul robot
+
+## Fase 9 — Taratura sim-to-real
+- [ ] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
+- [ ] Tutti i **[knob]** raccolti e documentati in un solo posto
+- [ ] Confronto sim/vero su 3 prove registrate

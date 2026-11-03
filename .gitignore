@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.pyc
+
+# Webots per-world state and thumbnails
+worlds/.*.wbproj
+worlds/.*.jpg
+
+# Controller build output. Compiled binaries have no extension and share the
+# folder name, so ignore extensionless files and re-include sources and folders.
+controllers/*/*
+!controllers/*/*.*
+!controllers/*/*/
+!controllers/*/Makefile
+controllers/*/build/
+controllers/*/*.exe
