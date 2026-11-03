@@ -1,6 +1,8 @@
 # make build  - compile every Webots controller
-# make test   - build, then run every worlds/test_*.wbt headless.
-#               A test passes only if Webots exits 0 AND prints "PASS <test name>".
+# make test   - build, then open every world headless (scripts/run_worlds.py):
+#               worlds/test_*.wbt pass only if Webots exits 0 AND prints "PASS <test name>";
+#               the other worlds must open and run a few steps. Any Webots warning fails.
+# make unit   - tests without Webots: tests/unit/*.cpp (assert) and tests/unit/test_*.py
 ifeq ($(shell uname),Darwin)
   # On macOS headers live in Webots.app/Contents, so the two variables differ.
   WEBOTS_HOME ?= /Applications/Webots.app
@@ -19,20 +21,27 @@ endif
 export WEBOTS_HOME WEBOTS_HOME_PATH
 
 CONTROLLERS := $(dir $(wildcard controllers/*/Makefile))
-WORLD_TESTS := $(wildcard worlds/test_*.wbt)
+WORLDS := $(wildcard worlds/*.wbt)
 WEBOTS_FLAGS := --batch --mode=fast --no-rendering --stdout --stderr --minimize
+UNIT_CPP := $(wildcard tests/unit/*.cpp)
+UNIT_CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Ilibraries
 
-.PHONY: build test clean
+.PHONY: build test unit clean
 
 build:
 	@for d in $(CONTROLLERS); do $(MAKE) --no-print-directory -C $$d || exit 1; done
 
 test: build
-	@for w in $(WORLD_TESTS); do \
-	  name=$$(basename $$w .wbt); echo "== $$name"; \
-	  out=$$($(WEBOTS) $(WEBOTS_FLAGS) $$w 2>&1); status=$$?; echo "$$out"; \
-	  if [ $$status -ne 0 ] || ! echo "$$out" | grep -q "^PASS $$name"; then echo "FAIL $$name"; exit 1; fi; \
-	done; echo "All world tests passed"
+	@python3 scripts/run_worlds.py --webots '$(WEBOTS)' --flags '$(WEBOTS_FLAGS)' $(WORLDS)
+
+unit:
+	@mkdir -p build/unit
+	@for f in $(UNIT_CPP); do \
+	  n=$$(basename $$f .cpp); echo "== $$n"; \
+	  $(CXX) $(UNIT_CXXFLAGS) -o build/unit/$$n $$f && ./build/unit/$$n || exit 1; \
+	done
+	@python3 -m unittest discover -s tests/unit -p 'test_*.py'
 
 clean:
 	@for d in $(CONTROLLERS); do $(MAKE) --no-print-directory -C $$d clean; done
+	@rm -rf build/unit

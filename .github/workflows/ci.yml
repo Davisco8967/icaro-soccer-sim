@@ -5,6 +5,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (no Webots)
+        run: make unit
+
   webots:
     runs-on: ubuntu-latest
     container: cyberbotics/webots:R2025a-ubuntu22.04
@@ -12,6 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
-        run: command -v g++ && command -v make && command -v xvfb-run || (apt-get update -qq && apt-get install -y -qq make g++ xvfb)
+        run: command -v g++ && command -v make && command -v xvfb-run && command -v python3 || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3)
       - name: World tests
         run: make test
