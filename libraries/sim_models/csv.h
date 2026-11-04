@@ -14,13 +14,22 @@ class CsvWriter {
  public:
   ~CsvWriter() { close(); }
 
-  // Creates (or truncates) the file and writes the header. False if it cannot.
-  bool open(const std::string &path, const std::vector<std::string> &columns) {
+  // Creates (or truncates) the file and writes the header. With `append`, an existing
+  // non-empty file keeps its rows and gets the new ones after them (a controller restarted
+  // by the referee at half time goes on with the same log). False if it cannot.
+  bool open(const std::string &path, const std::vector<std::string> &columns, bool append = false) {
     close();
-    file_ = std::fopen(path.c_str(), "w");
+    bool keep = false;
+    if (append) {
+      if (std::FILE *old = std::fopen(path.c_str(), "r")) {
+        keep = std::fgetc(old) != EOF;
+        std::fclose(old);
+      }
+    }
+    file_ = std::fopen(path.c_str(), keep ? "a" : "w");
     if (!file_) return false;
     columns_ = columns.size();
-    std::fputs(headerLine(columns).c_str(), file_);
+    if (!keep) std::fputs(headerLine(columns).c_str(), file_);
     std::fflush(file_);
     return true;
   }

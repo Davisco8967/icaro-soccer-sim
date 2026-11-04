@@ -210,7 +210,9 @@ void openTelemetry() {
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   const std::string path = dir + "/telemetry_" + fileSafe(robot->getName()) + ".csv";
-  if (!telemetryLog.open(path, cols)) std::fprintf(stderr, "icaro_hal: cannot write %s\n", path.c_str());
+  // Time > 0 at start: the referee restarted this controller (half time), keep the first half.
+  if (!telemetryLog.open(path, cols, robot->getTime() > 0))
+    std::fprintf(stderr, "icaro_hal: cannot write %s\n", path.c_str());
 }
 
 void writeTelemetry() {
