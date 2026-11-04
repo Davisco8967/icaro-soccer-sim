@@ -23,7 +23,8 @@ STANDARD = "standard"  # every field at its PROTO default
 FIELD = re.compile(r"^\s*field\s+(\w+)\s+(\w+)\s+(.*)$")
 # Fields a configuration may set: the robot itself, not its place, name, program or team.
 TYPES = ("SFFloat", "SFInt32", "SFBool", "SFColor", "MFFloat", "MFColor")
-NOT_CONFIGURABLE = ("teamChannel", "refereeChannel", "teamColor", "noiseSeed", "telemetry")
+NOT_CONFIGURABLE = ("supervisor", "synchronization", "teamChannel", "refereeChannel", "teamColor", "noiseSeed",
+                    "telemetry")
 NODE_START = re.compile(r"^(DEF (\w+) )?IcaroRobot \{$")
 TOP_FIELD = re.compile(r"^  (\w+)\b(.*)$")
 

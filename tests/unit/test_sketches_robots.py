@@ -142,7 +142,7 @@ class ProtoTest(unittest.TestCase):
         allowed = robots.configurable(robots.proto_fields())
         for name in ("mass", "wheelAngles", "kickerForce", "irSensorAngles", "camera"):
             self.assertIn(name, allowed)
-        for name in ("translation", "name", "controller", "teamColor", "telemetry", "extensionSlot"):
+        for name in ("translation", "name", "controller", "teamColor", "telemetry", "extensionSlot", "supervisor"):
             self.assertNotIn(name, allowed)
 
 
