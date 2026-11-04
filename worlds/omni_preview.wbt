@@ -31,7 +31,7 @@ DEF BALL IRBall {
 }
 DEF PREVIEW IcaroRobot {
   translation -0.2 0 0
-  name "preview"
+  name "anteprima"  # its live frame goes to logs/omni_anteprima.bmp, not over the output
   controller "omni_preview"
   supervisor TRUE
   omniCamera TRUE

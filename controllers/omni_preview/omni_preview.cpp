@@ -1,10 +1,12 @@
 // Preview of the omni camera (app, Robot tab: "Anteprima camera"). The robot runs its camera
 // with the preview script (libraries/openmv_sim/scripts/anteprima.py, or the one in omniScript) for a
 // moment, then this controller saves what the OpenMV sees and the coverage numbers of the
-// image (rings of floor distance, how far the camera sees, pixels per cm at 1 m) and quits.
+// image (rings of floor distance, how far the camera sees, pixels per cm at 1 m, the table
+// image radius -> floor distance for the scripts) and quits.
 //
-// controllerArgs: [output path without extension] [seconds of simulation]. Defaults:
-// ../../logs/omni_preview 1.2. Writes <out>.bmp and <out>.json.
+// controllerArgs: [output path without extension] [seconds of simulation] [x y heading_deg
+// [ball_x ball_y]]. Defaults: ../../logs/omni_preview 1.2, the poses of the world. Writes
+// <out>.bmp and <out>.json.
 #include <webots/Supervisor.hpp>
 
 #include <chrono>
@@ -14,6 +16,7 @@
 #include <vector>
 
 #include "icaro_hal/hal_webots.h"
+#include "sim_test/sim_test.h"
 #include "icaro_hal/icaro_hal.h"
 #include "icaro_hal/omni_camera.h"
 #include "sim_models/omni_optics.h"
@@ -26,6 +29,14 @@ int main(int argc, char **argv) {
   const auto wallStart = std::chrono::steady_clock::now();
   halBegin();
   webots::Robot &robot = halRobot();
+  if (argc > 5 && robot.getSupervisor()) {  // the pose asked by the app
+    auto &sup = static_cast<webots::Supervisor &>(robot);
+    webots::Node *self = sup.getSelf();
+    simtest::place(self, std::atof(argv[3]), std::atof(argv[4]), self->getPosition()[2],
+                   std::atof(argv[5]) * 3.14159265358979323846 / 180);
+    webots::Node *ball = sup.getFromDef("BALL");
+    if (ball && argc > 7) simtest::place(ball, std::atof(argv[6]), std::atof(argv[7]), 0.02135);
+  }
   if (!icarohal::omniPresent()) {
     std::printf("PREVIEW error: the robot has no omni camera (omniCamera TRUE)\n");
     return 0;
@@ -58,7 +69,21 @@ int main(int argc, char **argv) {
           std::fprintf(f, "%s[%.1f, %.1f]", k ? ", " : "", line[k].first, line[k].second);
         std::fprintf(f, "]");
       }
-      std::fprintf(f, "}}\n");
+      // Mean image radius of each floor distance, for the TABLE of a script (pixels, cm).
+      const std::vector<double> table = {0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.75, 0.9,
+                                         1.0, 1.25, 1.5, 1.75, 2.0, 2.5};
+      const om::Coverage rings = om::coverage(*lut, table);
+      std::fprintf(f, "}, \"floor_table\": [");
+      bool first = true;
+      for (size_t j = 0; j < table.size(); j++) {
+        const auto &line = rings.isoLines[j];
+        if (line.size() < 36) continue;  // not seen all around
+        double sum = 0;
+        for (const auto &p : line) sum += std::hypot(p.first - rings.centerX, p.second - rings.centerY);
+        std::fprintf(f, "%s[%.1f, %.0f]", first ? "" : ", ", sum / line.size(), table[j] * 100);
+        first = false;
+      }
+      std::fprintf(f, "]}\n");
       std::fclose(f);
     }
   }
