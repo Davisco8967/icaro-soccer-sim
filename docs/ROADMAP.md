@@ -22,10 +22,10 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] Attrito di rotolamento su moquette e rimbalzo sui muri **[knob]** (`protos/RCJWorldInfo.proto`)
 - **Accettazione**: `test_ball_roll`: palla lanciata a 1 m/s si ferma nella distanza attesa (±10% del valore del knob); rimbalza sul muro e torna in campo dal cuneo
 
-## Fase 3 — Robot base e trazione omni
-- [ ] `protos/IcaroRobot.proto` parametrico (ruote, angoli, raggio, massa, ingombri)
-- [ ] Modello motore DC in coppia (SPEC §4.1)
-- [ ] `libraries/icaro_hal/` (header + `hal_webots.cpp`, solo motori e tempo per ora)
+## Fase 3 — Robot base e trazione omni ✅
+- [x] `protos/IcaroRobot.proto` parametrico (ruote, angoli, raggio, massa, ingombri)
+- [x] Modello motore DC in coppia (SPEC §4.1)
+- [x] `libraries/icaro_hal/` (header + `hal_webots.cpp`, solo motori e tempo per ora)
 - **Accettazione**: `test_drive` con 3 e 4 ruote: comando avanti, laterale e rotazione → velocità entro ±10% della cinematica ideale con duty 0,5, deriva di rotta < 5° su 1 m; `test_rules_robot`: Ø ≤ 22 cm, h ≤ 22 cm, massa ≤ 1,5 kg
 
 ## Fase 4 — Sensori
