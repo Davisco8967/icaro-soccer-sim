@@ -71,13 +71,13 @@ def webots_candidates(env):
     return candidates
 
 
-def find_webots(explicit=None, env=None, isfile=os.path.isfile):
+def find_webots(explicit=None, env=None, isfile=os.path.isfile, which=shutil.which):
     if explicit:
         return explicit
     for c in webots_candidates(os.environ if env is None else env):
         if isfile(c):
             return c
-    return shutil.which("webots")
+    return which("webots")
 
 
 def world_path(path):

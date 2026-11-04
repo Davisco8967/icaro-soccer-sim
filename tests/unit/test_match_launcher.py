@@ -48,7 +48,8 @@ class FindWebotsTest(unittest.TestCase):
                             "webots.exe")
 
     def find(self, env, existing):
-        return match.find_webots(env=env, isfile=lambda p: p in existing)
+        # Not on PATH: the result must not depend on the machine running the test.
+        return match.find_webots(env=env, isfile=lambda p: p in existing, which=lambda name: None)
 
     def test_windows_install_folders(self):
         env = {"ProgramFiles": r"C:\Program Files", "LOCALAPPDATA": r"C:\Users\team\AppData\Local"}
@@ -61,9 +62,11 @@ class FindWebotsTest(unittest.TestCase):
         self.assertEqual(self.find(env, {self.WIN_ALL, mine}), mine)
 
     def test_macos_and_linux_defaults(self):
-        self.assertEqual(self.find({}, {"/usr/local/webots/webots"}), "/usr/local/webots/webots")
+        linux = os.path.join("/usr/local/webots", "webots")
+        self.assertEqual(self.find({}, {linux}), linux)
         mac = os.path.join("/Applications/Webots.app", "Contents", "MacOS", "webots")
         self.assertEqual(self.find({}, {mac}), mac)
+        self.assertIsNone(self.find({}, set()))
 
     def test_explicit_path_wins(self):
         self.assertEqual(match.find_webots("/opt/w/webots", env={}, isfile=lambda p: True), "/opt/w/webots")
