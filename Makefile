@@ -3,6 +3,7 @@
 # make test   - build, then open every world headless (scripts/run_worlds.py):
 #               worlds/test_*.wbt pass only if Webots exits 0 AND prints "PASS <test name>";
 #               the other worlds must open and run a few steps. Any Webots warning fails.
+#               Then app/icaro_app.py --selftest plays a short match through the app.
 # make unit   - tests without Webots: tests/unit/*.cpp (assert), every sketch built
 #               without Webots (as for the microcontroller) and tests/unit/test_*.py
 # On Windows run make.cmd instead (same targets): it uses the make, sh and g++ that ship
@@ -61,6 +62,7 @@ controllers:
 
 test: build
 	@$(PYTHON) scripts/run_worlds.py $(if $(WEBOTS),--webots '$(WEBOTS)') --flags '$(WEBOTS_FLAGS)' $(WORLDS)
+	@$(PYTHON) app/icaro_app.py --selftest
 
 unit:
 	@mkdir -p build/unit
