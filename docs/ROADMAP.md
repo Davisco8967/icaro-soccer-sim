@@ -80,8 +80,8 @@ macOS": quale mondo aprire e cosa si deve vedere.
   `make test`: partita veloce con un robot a 3 ruote contro quello standard, punteggio,
   telemetria di entrambi i tempi, controllo del regolamento
 
-## Fase 11 — Camera omnidirezionale con specchio e OpenMV simulata (in corso)
-Stato dettagliato e lavoro rimasto: `docs/CAMERA_OMNI.md`.
+## Fase 11 — Camera omnidirezionale con specchio e OpenMV simulata ✅
+Specifica in SPEC §4.4-§4.6; storia del lavoro e scelte in `docs/CAMERA_OMNI.md`.
 - [x] Palla arancione (regolamento), campi a scelta `SFString{...}` nelle configurazioni
 - [x] `Serial1..8` con i tempi del baud e buffer di ricezione (`sim_models/uart.h`, `test_uart`)
 - [x] Processo figlio POSIX e Windows (`icaro_hal/child_process.*`, `test_child_process`)
@@ -93,9 +93,13 @@ Stato dettagliato e lavoro rimasto: `docs/CAMERA_OMNI.md`.
 - [x] Esempi `openmv/` (icaro_base, polare, linee_posizione, minimo, taratura_distanze), sketch
   `esempio_camera`, `omni_link.h` (`test_openmv_examples`, `test_omni_openmv`, `test_omni_striker`)
 - [x] Sala: luci (normale, scarsa, forte, finestra), sfarfallio, pubblico (`test_hall`)
-- [ ] App: anteprima nella scheda Robot, scheda Camera (su foto, in campo, soglie LAB, salva
-  foto, confronto con foto vera), script camera e ambiente nella Partita; selftest
-- [ ] `scripts/match.py`: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`, `--audience`
-- [ ] Documenti: SPEC §4.5 e §4.6, TARATURA (Camera), SVILUPPO, README
+- [x] App: anteprima nella scheda Robot, scheda Camera (su foto, in campo, soglie LAB, salva
+  foto, confronto con foto vera), script camera e ambiente nella Partita (`app/omni_app.py`,
+  `test_app`); selftest con anteprima e `icaro_base` sull'immagine
+- [x] `scripts/match.py`: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`, `--audience`
+  (`test_match_launcher`); `scripts/openmv_scripts.py` (`test_openmv_scripts`)
+- [x] Documenti: SPEC §4.4, §4.5 e §4.6, TARATURA (Camera omnidirezionale), SVILUPPO, README
+- [x] `scripts/run_worlds.py`: tempo per mondo (`TIMEOUTS`) e Webots chiuso con tutto quello che
+  ha lanciato quando un mondo non finisce (`test_run_worlds`)
 - **Accettazione**: i test elencati sopra verdi in `make unit` e `make test`, più i test
   dell'app e di `match.py` per le parti nuove

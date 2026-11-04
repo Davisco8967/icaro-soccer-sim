@@ -5,13 +5,6 @@ del team I.C.A.RO (Napoli). Scopo principale: far girare **lo stesso codice Ardu
 robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
-## Lavoro in corso (leggi subito)
-La **camera omnidirezionale con specchio e OpenMV simulata** (ROADMAP fase 11) è a metà:
-simulazione, script OpenMV, sketch, sala e test sono fatti; mancano l'app (scheda Camera,
-anteprima nella scheda Robot, script camera e ambiente nella Partita), i flag di
-`scripts/match.py` e i documenti. Stato, scelte fatte e lavoro rimasto, passo per passo, in
-**`docs/CAMERA_OMNI.md`**. Togli questa sezione quando la fase 11 è finita.
-
 ## Leggi prima
 - `docs/SPEC.md` — misure e comportamenti. È la fonte di verità: non inventare numeri.
 - `docs/ROADMAP.md` — fasi con criteri di accettazione. Lavora su una fase alla volta e
@@ -43,7 +36,9 @@ anteprima nella scheda Robot, script camera e ambiente nella Partita), i flag di
   Windows `make.cmd` fa lo stesso con il `make` e il `g++` di Webots).
 - `make test` — compila e lancia ogni `worlds/test_*.wbt` headless. Un test passa solo se
   Webots esce con 0 **e** stampa `PASS test_<nome>`. Schema: `controllers/test_smoke/`.
-  Alla fine lancia `app/icaro_app.py --selftest` (partita breve attraverso l'app).
+  Alla fine lancia `app/icaro_app.py --selftest` (partita breve e anteprima della camera
+  attraverso l'app). Un mondo che non finisce in tempo (`TIMEOUTS` di `scripts/run_worlds.py`)
+  fallisce e Webots viene chiuso.
 - In una sessione cloud Webots non è installato: `bash scripts/cloud-setup.sh` (circa
   250 MB, una volta per sessione). Se fallisce, usa i test senza Webots e la CI
   (`.github/workflows/ci.yml`), che gira a ogni push.
