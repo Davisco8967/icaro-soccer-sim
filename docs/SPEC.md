@@ -63,6 +63,7 @@ Implementazione (fase 1):
 | Inerzia | 8866 g·mm², k = I/(m r²) = 0,34 (guscio + elettronica, non sfera piena) |
 | Baricentro | spostato 0,386 mm dal centro **[knob]**, default 0 |
 | Superficie | PCTG liscio: attrito con moquette, gomma, silicone **[knob]** |
+| Colore | arancione (regolamento: la palla IR è "also orange"), campo `color` di `IRBall`: le camere la vedono |
 | Emissione | IR 920–960 nm, portante 40 kHz, modulazione a gradini 1,2 kHz (periodo 833 µs) |
 
 Modulazione (regolamento palla): 8 impulsi a intensità piena, poi 4 a 1/4, 4 a 1/16,
