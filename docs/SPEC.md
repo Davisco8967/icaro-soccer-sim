@@ -263,14 +263,22 @@ Implementazione (fase 5):
 - `make unit` compila ogni sketch senza Webots (solo sintassi, con `-Wall -Wextra
   -Werror`) e `tests/unit/test_firmware_portability.py` vieta gli header Webots in
   `sketches/`, `icaro_hal.h`, `icaro_common` e `Arduino.h`.
-- `sketches/esempio_attaccante`: posizione stimata dagli ultrasuoni (tiene conto del
-  cono del sonar e preferisce la stima più vicina al muro), rotazione verso la porta,
-  avvicinamento girando intorno alla palla, dribbler acceso quando la palla è vicina davanti,
-  tiro a potenza 0,3 con la palla in bocca e la porta davanti. Regole 2026: si tiene lontano
-  dai muri e non entra mai del tutto in un'area (rallenta verso questi limiti); la linea
-  bianca si può attraversare e i sensori di linea fanno da rete di sicurezza vicino ai muri.
-  Limiti noti: una palla ferma contro un muro lungo, in un angolo o dentro l'area avversaria
-  spesso non la recupera.
+- `sketches/esempio_attaccante`: posizione stimata dagli ultrasuoni, rotazione verso la
+  porta, avvicinamento girando intorno alla palla, dribbler acceso quando la palla è vicina
+  davanti, tiro a potenza 0,3 con la palla in bocca e la porta davanti. Regole 2026: si
+  tiene lontano dai muri e non entra mai del tutto in un'area (rallenta verso questi
+  limiti); la linea bianca si può attraversare e i sensori di linea fanno da rete di
+  sicurezza vicino ai muri (anche la fuga dalla linea rispetta i limiti: la linea può essere
+  quella di un'area). Posizione: un robot o una porta possono solo *accorciare* una lettura,
+  quindi per ogni asse la posizione vera sta tra le stime dei due sonar opposti; i limiti
+  frenano usando l'estremo dell'intervallo più vicino al limite, il resto della strategia usa
+  la stima più vicina a quella del passo prima (dopo uno stop dell'arbitro: metà campo
+  propria, dove si batte il calcio d'inizio). Con un compagno in campo l'attaccante non entra
+  nemmeno in parte nella propria area (difesa multipla); il difensore sì, per spazzare.
+  Misura (6 partite da 2 × 60 s, semi diversi): da 47 robot fuori per 1 minuto (37 nella
+  propria area) a 3, nessuna difesa multipla.
+  Limiti noti: una palla ferma contro un muro lungo, in un angolo o dentro un'area spesso
+  non la recupera (si arriva alla mancanza di progresso).
 
 Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 (`halMicros`, `halMillis`, `halDelayMs`), motori (`motorCount`, `motorAngleDeg`, `setMotor`,

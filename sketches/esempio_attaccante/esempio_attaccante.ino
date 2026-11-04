@@ -9,8 +9,10 @@
 // - find the ball with the IR ring, circle round it to get behind it, push it:
 //   facing the goal, "ball in front" means ball and goal in line;
 // - 2026 rules: never touch a wall, never be completely inside a penalty area. The
-//   position keeps the robot away from both (the white line can be crossed); the
-//   line sensors are the safety net near the walls or when the position is unknown.
+//   position keeps the robot away from both (the white line can be crossed): other
+//   robots and the goals shorten the sonar readings, so the limits use the interval
+//   the position is surely in, not the guess. The line sensors are the safety net
+//   near the walls or when the position is unknown.
 // - team play (2 v 2): the two robots tell each other by radio how well they see the
 //   ball; the one that sees it better attacks, the other defends in front of its own
 //   area, following the ball sideways. Alone (no team mate heard), it always attacks;
@@ -54,6 +56,8 @@ const float AREA_MARGIN = 0.05f;     // m: never closer than this to being fully
 const float BRAKING = 0.2f;          // m: motion towards a limit fades out over this
 const float PUSH_BACK_GAIN = 10.0f;  // push back per metre past a limit
 const float NEAR_WALL = 0.25f;       // m, centre to wall: the line sensors may act
+const float KICKOFF_X = -0.45f;      // m: after a referee stop the robot is put in its own half
+const unsigned long GUESS_FRESH_MS = 200;  // the last position guess is still a good hint
 
 // Team play.
 const unsigned long TEAM_PERIOD_MS = 50;   // how often to tell the mate what we see
@@ -88,12 +92,25 @@ int ultrasonicAt(float deg) {
   return -1;
 }
 
+// One coordinate on the field: the best guess, and the interval the true value is surely
+// in. Goals and other robots only make a sonar reading shorter, so each of the two opposite
+// sensors bounds the position on its own side: the truth lies between their two estimates.
+// The safety limits use the interval (the worst end for each wall and area), the rest of
+// the strategy uses the guess.
+struct Axis {
+  float est, lo, hi;
+};
+
+// Last position guess (the robot moves less than 1 cm per step): when the two sensors of
+// a pair disagree, the new guess is the one nearer to it.
+float lastGuessX = KICKOFF_X, lastGuessY = 0;
+unsigned long lastGuessAt = 0;
+
 // One coordinate from the two opposite sensors. A sonar answers with the ray of its
 // cone that meets the wall most squarely, so with the robot turned by `heading` the
-// echo comes from about (|heading| - half aperture) off the perpendicular. Goals and
-// other robots only make a reading shorter: if the two disagree, take the position
-// nearer to a wall, the safe side for keeping away from walls and penalty areas.
-bool axisFromPair(int plus, int minus, float half, float heading, float *out) {
+// echo comes from about (|heading| - half aperture) off the perpendicular. If the two
+// disagree, the guess is the one nearer to `previous` (or, without it, to a wall).
+bool axisFromPair(int plus, int minus, float half, float heading, const float *previous, Axis *out) {
   if (plus < 0 || minus < 0) return false;
   const float h = fabsf(heading) * icaro::kDegToRad;
   const float echo = cosf(max(0.0f, h - US_HALF_APERTURE)), body = US_OFFSET * cosf(h);
@@ -101,22 +118,37 @@ bool axisFromPair(int plus, int minus, float half, float heading, float *out) {
   // No echo (maximum range) or farther than the field allows: not a wall.
   const bool okPlus = dp < US_NO_ECHO, okMinus = dm < US_NO_ECHO;
   const float fromPlus = half - dp * echo - body, fromMinus = -half + dm * echo + body;
-  if (okPlus && okMinus)
-    *out = fabsf(fromPlus - fromMinus) < 0.08f ? (fromPlus + fromMinus) / 2
-                                                : (fabsf(fromPlus) > fabsf(fromMinus) ? fromPlus : fromMinus);
-  else if (okPlus || okMinus)
-    *out = okPlus ? fromPlus : fromMinus;
-  else
+  if (okPlus && okMinus) {
+    if (fabsf(fromPlus - fromMinus) < 0.08f)
+      out->est = (fromPlus + fromMinus) / 2;
+    else if (previous)
+      out->est = fabsf(fromPlus - *previous) < fabsf(fromMinus - *previous) ? fromPlus : fromMinus;
+    else
+      out->est = fabsf(fromPlus) > fabsf(fromMinus) ? fromPlus : fromMinus;
+    out->lo = min(fromPlus, fromMinus);
+    out->hi = max(fromPlus, fromMinus);
+  } else if (okPlus || okMinus) {
+    out->est = out->lo = out->hi = okPlus ? fromPlus : fromMinus;
+  } else {
     return false;
-  *out = constrain(*out, -half, half);
+  }
+  out->est = constrain(out->est, -half, half);
+  out->lo = constrain(out->lo, -half, half);
+  out->hi = constrain(out->hi, -half, half);
   return true;
 }
 
 // Position on the field (m, +X towards the opponent goal) from the ultrasonics.
-bool estimatePosition(float heading, float *x, float *y) {
+bool estimatePosition(float heading, Axis *x, Axis *y) {
   if (fabsf(heading) > MAX_AIM_DEG + 3) return false;  // echoes would miss the walls
-  return axisFromPair(ultrasonicAt(0), ultrasonicAt(180), HALF_LENGTH, heading, x) &&
-         axisFromPair(ultrasonicAt(90), ultrasonicAt(-90), HALF_WIDTH, heading, y);
+  const bool fresh = millis() - lastGuessAt < GUESS_FRESH_MS;
+  if (!axisFromPair(ultrasonicAt(0), ultrasonicAt(180), HALF_LENGTH, heading, fresh ? &lastGuessX : nullptr, x) ||
+      !axisFromPair(ultrasonicAt(90), ultrasonicAt(-90), HALF_WIDTH, heading, fresh ? &lastGuessY : nullptr, y))
+    return false;
+  lastGuessX = x->est;
+  lastGuessY = y->est;
+  lastGuessAt = millis();
+  return true;
 }
 
 void setup() {
@@ -132,32 +164,47 @@ void setup() {
 // Keeps the motion (field frame, fx fy) inside the safe limits: walls, and the
 // middle of the penalty areas where the robot would be completely inside. Close to
 // a limit the part of the motion towards it fades out; past it the robot is pushed
-// back.
-void limitAxis(float pos, float limit, float *v) {
+// back. The robot may be anywhere in its position interval: the fading uses the end
+// of the interval nearest to the limit, the push back only the guess (a reading
+// shortened by a robot alongside must not push the robot into the opposite wall).
+void limitAxis(float worst, float guess, float limit, bool push, float *v) {
   // `limit` > 0: stay below it; motion towards +.
-  const float room = limit - pos;
-  if (*v > 0) *v *= constrain(room / BRAKING, 0.0f, 1.0f);
-  if (room < 0) *v += room * PUSH_BACK_GAIN;
+  if (*v > 0) *v *= constrain((limit - worst) / BRAKING, 0.0f, 1.0f);
+  if (push && guess > limit) *v += (limit - guess) * PUSH_BACK_GAIN;
 }
 
-void limitMotion(float x, float y, float *fx, float *fy) {
+void limitMotion(const Axis &ax, const Axis &ay, bool keepOutOfOwnArea, float *fx, float *fy) {
   const float safeX = HALF_LENGTH - ROBOT_RADIUS - WALL_MARGIN, safeY = HALF_WIDTH - ROBOT_RADIUS - WALL_MARGIN;
-  // Fully inside an area = the whole body past its front: centre deeper than front + radius.
-  const float areaStop = AREA_FRONT + ROBOT_RADIUS - AREA_MARGIN;
-  const float areaSide = AREA_HALF_W - ROBOT_RADIUS + AREA_MARGIN;  // |y| below this fits inside
   for (int s = -1; s <= 1; s += 2) {
-    float vx = s * *fx, vy = s * *fy;  // mirror so that the limit is on the + side
-    limitAxis(s * x, safeX, &vx);
-    limitAxis(s * y, safeY, &vy);
-    if (fabsf(y) < areaSide) limitAxis(s * x, areaStop, &vx);
+    // Penalty area at this end (s = -1: our own). Never completely inside: the centre stays
+    // short of front + radius, or beside the area. With a team mate on the field the
+    // attacker keeps out of its own area altogether (two team mates partly inside =
+    // multiple defense); the defender may go in to clear the ball.
+    const bool strict = s < 0 && keepOutOfOwnArea;
+    const float stop = strict ? AREA_FRONT - ROBOT_RADIUS - AREA_MARGIN : AREA_FRONT + ROBOT_RADIUS - AREA_MARGIN;
+    const float side = strict ? AREA_HALF_W + ROBOT_RADIUS + AREA_MARGIN : AREA_HALF_W - ROBOT_RADIUS + AREA_MARGIN;
+    // Mirror so that the limit is on the + side.
+    const float worstX = s > 0 ? ax.hi : -ax.lo, worstY = s > 0 ? ay.hi : -ay.lo, guessX = s * ax.est;
+    float vx = s * *fx, vy = s * *fy;
+    limitAxis(worstX, guessX, safeX, true, &vx);
+    limitAxis(worstY, s * ay.est, safeY, true, &vy);
+    if (ay.lo < side && ay.hi > -side) limitAxis(worstX, guessX, stop, fabsf(ay.est) < side, &vx);
     *fx = s * vx;
     *fy = s * vy;
-  }
-  // Beside an area, deeper than its stop: do not slide in sideways.
-  if (fabsf(x) > areaStop) {
-    float vy = y > 0 ? -*fy : *fy;  // towards the middle = +
-    limitAxis(-fabsf(y), -areaSide, &vy);
-    *fy = y > 0 ? -vy : vy;
+    // Beside the area, deeper than its stop: do not slide in sideways (worst end of y: the
+    // one nearest the middle).
+    if (worstX > stop) {
+      const bool deep = guessX > stop;
+      if (ay.est > 0) {
+        float v = -*fy;  // towards the middle = +
+        limitAxis(-ay.lo, -ay.est, -side, deep, &v);
+        *fy = -v;
+      } else {
+        float v = *fy;
+        limitAxis(ay.hi, ay.est, -side, deep, &v);
+        *fy = v;
+      }
+    }
   }
 }
 
@@ -177,6 +224,7 @@ struct TeamMessage {
 uint16_t matePulse = 0;
 unsigned long mateHeardAt = 0;
 bool attacking = true;
+bool mateHeard = false;  // a team mate is on the field (its messages arrive)
 
 // Reads the mate's messages, chooses the role and tells the mate what we see.
 void talkToMate(uint16_t pulseUs) {
@@ -187,7 +235,7 @@ void talkToMate(uint16_t pulseUs) {
       mateHeardAt = millis();
     }
   }
-  const bool mateHeard = mateHeardAt > 0 && millis() - mateHeardAt < TEAM_TIMEOUT_MS;
+  mateHeard = mateHeardAt > 0 && millis() - mateHeardAt < TEAM_TIMEOUT_MS;
   if (!mateHeard)
     attacking = true;
   else if (attacking && matePulse > pulseUs + ROLE_MARGIN)
@@ -255,11 +303,16 @@ void loop() {
   setLed(1, startSignal());
   if (!startSignal()) {  // referee: stop
     stopAll();
+    // The referee is putting the robots back for a kick-off: own half, middle.
+    lastGuessX = KICKOFF_X;
+    lastGuessY = 0;
+    lastGuessAt = millis();
     return;
   }
   const float heading = icaro::wrap180(headingDeg());
-  float x = 0, y = 0;
-  const bool located = estimatePosition(heading, &x, &y);
+  Axis ax = {0, 0, 0}, ay = {0, 0, 0};
+  const bool located = estimatePosition(heading, &ax, &ay);
+  const float x = ax.est, y = ay.est;
   if (located) {
     // Face the goal; next to a long wall there is no room to get round the ball, so
     // aim more along the field and push the ball along the wall instead.
@@ -284,7 +337,21 @@ void loop() {
     escapeUntil = millis() + ESCAPE_MS;
   }
   if (millis() < escapeUntil) {
-    drive(escapeDeg, ESCAPE_DUTY, turn);
+    // The escape obeys the limits too: the line just crossed may be the front line of a
+    // penalty area, and "away from it" may be into the area.
+    float ex = cosf(escapeDeg * icaro::kDegToRad), ey = sinf(escapeDeg * icaro::kDegToRad), escapeDuty = ESCAPE_DUTY;
+    if (located) {
+      const float h = heading * icaro::kDegToRad, c = cosf(h), sn = sinf(h);
+      float fx = c * ex - sn * ey, fy = sn * ex + c * ey;
+      limitMotion(ax, ay, attacking && mateHeard, &fx, &fy);
+      ex = c * fx + sn * fy;
+      ey = -sn * fx + c * fy;
+      escapeDuty *= min(sqrtf(ex * ex + ey * ey), 1.0f);
+    }
+    if (escapeDuty < 0.05f)
+      drive(0, 0, turn);
+    else
+      drive(atan2f(ey, ex) / icaro::kDegToRad, escapeDuty, turn);
     return;
   }
 
@@ -314,7 +381,7 @@ void loop() {
     // Robot frame -> field frame, limits, and back.
     const float h = heading * icaro::kDegToRad, c = cosf(h), sn = sinf(h);
     float fx = c * vx - sn * vy, fy = sn * vx + c * vy;
-    limitMotion(x, y, &fx, &fy);
+    limitMotion(ax, ay, attacking && mateHeard, &fx, &fy);
     vx = c * fx + sn * fy;
     vy = -sn * fx + c * fy;
     const float speed = sqrtf(vx * vx + vy * vy);
