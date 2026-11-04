@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import compare_runs  # noqa: E402
 import match  # noqa: E402
+import omni_app  # noqa: E402  (app/: the omni camera routes)
 import robots  # noqa: E402
 import run_trial  # noqa: E402
 import sketches  # noqa: E402
@@ -434,7 +435,7 @@ class Jobs:
 
 # ---- The app ------------------------------------------------------------------------------
 
-class App:
+class App(omni_app.OmniMixin):
     def __init__(self, root=ROOT, robots_folder=None, webots=None, windows=os.name == "nt"):
         self.root, self.windows = root, windows
         self.robots_folder = robots_folder or os.path.join(root, "robots")
@@ -448,6 +449,16 @@ class App:
     # -- state
     def webots(self):
         return match.find_webots(self.webots_override)
+
+    def logs(self):
+        return os.path.join(self.root, "logs")
+
+    def log_path(self, rel):
+        """Absolute path of `rel` inside logs/ (UserError if it points elsewhere)."""
+        return safe_log_path(rel, self.logs())
+
+    def open_folder(self, path):
+        open_folder(path)
 
     def require_webots(self):
         path = self.webots()
@@ -483,6 +494,7 @@ class App:
             "robots": robots.list_configs(self.robots_folder),
             "demos": DEMOS,
             "matches": match.list_matches(self.root, limit=30),
+            "omni": self.omni_status(),
             "job": job.snapshot(since=10 ** 9) if job else None,
         }
 
@@ -542,6 +554,9 @@ class App:
         if not 5 <= half <= 1200:
             raise UserError("la durata di un tempo va da 5 secondi a 20 minuti")
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
+        cameras = {team: self.check_camera_script(body[team + "_camera"]) if body.get(team + "_camera") else None
+                   for team in ("yellow", "blue")}
+        hall = omni_app.hall_options(body, self.light_choices())
         webots = self.require_webots()
 
         def work(job):
@@ -549,8 +564,12 @@ class App:
             stamp = match.new_stamp()
             job.events_path = os.path.join(match.match_folder(stamp, self.root), "events.jsonl")
             job.log("== partita: gialli %s, blu %s" % (yellow, blue))
+            for team, script in cameras.items():
+                if script:
+                    job.log("== camera omni dei %s: script %s" % ({"yellow": "gialli", "blue": "blu"}[team], script))
             info = match.play(yellow, blue, half, fast, record, telemetry, configs, names, webots,
-                              on_start=job.attach, on_line=job.log, root=self.root, stamp=stamp)
+                              on_start=job.attach, on_line=job.log, root=self.root, stamp=stamp,
+                              cameras=cameras, hall=hall)
             info["events"] = live_state(match.read_events(job.events_path))["events"]
             return info
 
@@ -697,6 +716,8 @@ class App:
         return out
 
     def upload(self, query, data):
+        if (query.get("kind") or [""])[0] == "photo":  # Camera tab
+            return self.upload_photo((query.get("name") or ["foto.bmp"])[0], data)
         name = upload_name((query.get("name") or ["file.csv"])[0])
         folder = os.path.join(self.root, "logs", "uploads")
         os.makedirs(folder, exist_ok=True)
@@ -789,6 +810,7 @@ class App:
         ("POST", "/api/trial/run"): "trial_run",
         ("POST", "/api/trial/compare"): "trial_compare",
         ("POST", "/api/quit"): "quit",
+        **omni_app.ROUTES,
     }
 
 
