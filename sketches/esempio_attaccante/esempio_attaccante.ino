@@ -1,0 +1,213 @@
+// esempio_attaccante: example striker (docs/ROADMAP.md fase 5).
+// The same file builds for the real robot (Arduino IDE, with the robot's own
+// icaro_hal implementation) and for the simulator (controllers/esempio_attaccante).
+// It only uses Arduino, icaro_hal.h and icaro_common.h.
+//
+// Strategy:
+// - estimate the position on the field from the ultrasonic sensors and turn to
+//   face the opponent goal (heading 0 = direction at start = towards that goal);
+// - find the ball with the IR ring, circle round it to get behind it, push it:
+//   facing the goal, "ball in front" means ball and goal in line;
+// - 2026 rules: never touch a wall, never be completely inside a penalty area. The
+//   position keeps the robot away from both (the white line can be crossed); the
+//   line sensors are the safety net near the walls or when the position is unknown.
+//   Pushing the ball at the opponent's area is the shot: the robot stops at the
+//   area and the ball rolls on into the goal.
+#include <icaro_common.h>
+#include <icaro_hal.h>
+
+// ---- Tuning ------------------------------------------------------------------
+const uint16_t LINE_WHITE = 512;     // lineRead() above this = white line
+const float CHASE_DUTY = 0.5f;       // going to the ball
+const float ORBIT_DUTY = 0.4f;       // circling round the ball
+const float PUSH_DUTY = 0.45f;       // pushing the ball
+const float ESCAPE_DUTY = 0.6f;      // away from a line
+const unsigned long ESCAPE_MS = 220;
+const float TURN_GAIN = 0.012f;      // per degree of heading error
+const float TURN_MAX = 0.35f;
+const float FRONT_DEG = 12.0f;       // ball this close to straight ahead = in front
+const float NEAR_PULSE = 300.0f;     // IR pulse (us) where circling starts to widen
+const float CLOSE_PULSE = 470.0f;    // IR pulse (us) of a ball touching the front
+const float MAX_AIM_DEG = 35.0f;     // largest turn towards the goal (sonar echoes up to ~37)
+// Field (rules 2026) and robot geometry.
+const float HALF_LENGTH = 1.215f;    // m, centre to the inside of the short walls
+const float HALF_WIDTH = 0.91f;      // m, centre to the inside of the long walls
+const float GOAL_X = 1.10f;          // m, middle of the opponent goal
+const float US_OFFSET = 0.11f;       // m, robot centre to the ultrasonic sensors
+const float US_HALF_APERTURE = 0.26f;  // rad, half the sonar cone
+const float ROBOT_RADIUS = 0.11f;    // m
+const float WALL_MARGIN = 0.05f;     // m kept between the robot and the walls
+const float AREA_FRONT = 0.825f;     // m, front of the penalty areas (line included)
+const float AREA_HALF_W = 0.40f;     // m
+const float AREA_MARGIN = 0.03f;     // m: never closer than this to being fully inside
+const float BRAKING = 0.15f;         // m: motion towards a limit fades out over this
+const float PUSH_BACK_GAIN = 10.0f;  // push back per metre past a limit
+const float NEAR_WALL = 0.25f;       // m, centre to wall: the line sensors may act
+
+const bool DEBUG = false;            // print the state every 100 ms on Serial
+
+const int MAX_SENSORS = 32;
+float irAngles[MAX_SENSORS], lineAngles[MAX_SENSORS], motorAngles[MAX_SENSORS];
+unsigned long escapeUntil = 0;
+float escapeDeg = 0;
+
+void drive(float directionDeg, float duty, float turn) {
+  const int n = motorCount();
+  float d[MAX_SENSORS];
+  const float a = directionDeg * icaro::kDegToRad;
+  icaro::omniMix(motorAngles, n, cosf(a), sinf(a), turn, duty, d);
+  // omniMix scales the largest duty to `duty`; the turn rides on top of it.
+  for (int i = 0; i < n; i++) setMotor(i, d[i]);
+}
+
+// Ultrasonic sensor facing `deg` (robot frame), -1 if none.
+int ultrasonicAt(float deg) {
+  for (int i = 0; i < ultrasonicCount(); i++)
+    if (fabsf(icaro::wrap180(ultrasonicAngleDeg(i) - deg)) < 1) return i;
+  return -1;
+}
+
+// One coordinate from the two opposite sensors. A sonar answers with the ray of its
+// cone that meets the wall most squarely, so with the robot turned by `heading` the
+// echo comes from about (|heading| - half aperture) off the perpendicular. Goals and
+// other robots only make a reading shorter: if the two disagree, take the position
+// nearer to a wall, the safe side for keeping away from walls and penalty areas.
+bool axisFromPair(int plus, int minus, float half, float heading, float *out) {
+  if (plus < 0 || minus < 0) return false;
+  const float h = fabsf(heading) * icaro::kDegToRad;
+  const float echo = cosf(max(0.0f, h - US_HALF_APERTURE)), body = US_OFFSET * cosf(h);
+  const float dp = ultrasonicCm(plus) / 100.0f, dm = ultrasonicCm(minus) / 100.0f;
+  const float fromPlus = half - dp * echo - body, fromMinus = -half + dm * echo + body;
+  *out = fabsf(fromPlus - fromMinus) < 0.08f ? (fromPlus + fromMinus) / 2
+                                              : (fabsf(fromPlus) > fabsf(fromMinus) ? fromPlus : fromMinus);
+  return true;
+}
+
+// Position on the field (m, +X towards the opponent goal) from the ultrasonics.
+bool estimatePosition(float heading, float *x, float *y) {
+  if (fabsf(heading) > MAX_AIM_DEG + 3) return false;  // echoes would miss the walls
+  return axisFromPair(ultrasonicAt(0), ultrasonicAt(180), HALF_LENGTH, heading, x) &&
+         axisFromPair(ultrasonicAt(90), ultrasonicAt(-90), HALF_WIDTH, heading, y);
+}
+
+void setup() {
+  halBegin();
+  Serial.begin(115200);
+  for (int i = 0; i < irCount() && i < MAX_SENSORS; i++) irAngles[i] = irAngleDeg(i);
+  for (int i = 0; i < lineCount() && i < MAX_SENSORS; i++) lineAngles[i] = lineAngleDeg(i);
+  for (int i = 0; i < motorCount() && i < MAX_SENSORS; i++) motorAngles[i] = motorAngleDeg(i);
+  resetHeading();
+  Serial.println("esempio_attaccante: ready");
+}
+
+// Keeps the motion (field frame, fx fy) inside the safe limits: walls, and the
+// middle of the penalty areas where the robot would be completely inside. Close to
+// a limit the part of the motion towards it fades out; past it the robot is pushed
+// back.
+void limitAxis(float pos, float limit, float *v) {
+  // `limit` > 0: stay below it; motion towards +.
+  const float room = limit - pos;
+  if (*v > 0) *v *= constrain(room / BRAKING, 0.0f, 1.0f);
+  if (room < 0) *v += room * PUSH_BACK_GAIN;
+}
+
+void limitMotion(float x, float y, float *fx, float *fy) {
+  const float safeX = HALF_LENGTH - ROBOT_RADIUS - WALL_MARGIN, safeY = HALF_WIDTH - ROBOT_RADIUS - WALL_MARGIN;
+  // Fully inside an area = the whole body past its front: centre deeper than front + radius.
+  const float areaStop = AREA_FRONT + ROBOT_RADIUS - AREA_MARGIN;
+  const float areaSide = AREA_HALF_W - ROBOT_RADIUS + AREA_MARGIN;  // |y| below this fits inside
+  for (int s = -1; s <= 1; s += 2) {
+    float vx = s * *fx, vy = s * *fy;  // mirror so that the limit is on the + side
+    limitAxis(s * x, safeX, &vx);
+    limitAxis(s * y, safeY, &vy);
+    if (fabsf(y) < areaSide) limitAxis(s * x, areaStop, &vx);
+    *fx = s * vx;
+    *fy = s * vy;
+  }
+  // Beside an area, deeper than its stop: do not slide in sideways.
+  if (fabsf(x) > areaStop) {
+    float vy = y > 0 ? -*fy : *fy;  // towards the middle = +
+    limitAxis(-fabsf(y), -areaSide, &vy);
+    *fy = y > 0 ? -vy : vy;
+  }
+}
+
+// Where the line sensors can only be on the boundary line (not on an area line).
+bool nearWall(float x, float y) {
+  return (HALF_LENGTH - fabsf(x) < NEAR_WALL && fabsf(y) > AREA_HALF_W) || HALF_WIDTH - fabsf(y) < NEAR_WALL;
+}
+
+float aimDeg = 0;  // heading that faces the opponent goal
+
+// Direction to move (robot frame, deg) for the ball, and the duty.
+bool chaseBall(float *dirDeg, float *duty) {
+  uint16_t ir[MAX_SENSORS];
+  const int nIr = min(irCount(), MAX_SENSORS);
+  for (int i = 0; i < nIr; i++) ir[i] = irPulseUs(i);
+  const icaro::BallReading ball = icaro::ballFromPulses(ir, irAngles, nIr);
+  if (!ball.seen) return false;
+  const float closeness = constrain((ball.pulseUs - NEAR_PULSE) / (CLOSE_PULSE - NEAR_PULSE), 0.0f, 1.0f);
+  if (fabsf(ball.angleDeg) <= FRONT_DEG) {
+    // In front, so in line with the goal: push it.
+    *dirDeg = ball.angleDeg;
+    *duty = closeness > 0.9f ? PUSH_DUTY : CHASE_DUTY;
+    return true;
+  }
+  // Beside or behind: aim past the ball so that the robot ends up behind it.
+  const float side = ball.angleDeg >= 0 ? 1.0f : -1.0f;
+  *dirDeg = ball.angleDeg + side * min(fabsf(ball.angleDeg), 90.0f) * (0.3f + 0.9f * closeness);
+  *duty = closeness > 0.5f ? ORBIT_DUTY : CHASE_DUTY;
+  return true;
+}
+
+void loop() {
+  const float heading = icaro::wrap180(headingDeg());
+  float x = 0, y = 0;
+  const bool located = estimatePosition(heading, &x, &y);
+  if (located) {
+    // Face the goal; next to a long wall there is no room to get round the ball, so
+    // aim more along the field and push the ball along the wall instead.
+    const float wallRoom = constrain((HALF_WIDTH - fabsf(y) - ROBOT_RADIUS) / 0.25f, 0.0f, 1.0f);
+    aimDeg = constrain(atan2f(-y, GOAL_X - x) / icaro::kDegToRad, -MAX_AIM_DEG, MAX_AIM_DEG) * wallRoom;
+  }
+  const float turn = constrain(-icaro::wrap180(heading - aimDeg) * TURN_GAIN, -TURN_MAX, TURN_MAX);
+  static unsigned long lastPrint = 0;
+  if (DEBUG && millis() - lastPrint >= 100) {
+    lastPrint = millis();
+    Serial.printf("t=%lu located=%d x=%.2f y=%.2f heading=%.0f aim=%.0f\n", millis(), located, x, y, heading, aimDeg);
+  }
+
+  // Safety net: the white line near a wall, or anywhere when the position is unknown.
+  uint16_t line[MAX_SENSORS];
+  const int nLine = min(lineCount(), MAX_SENSORS);
+  for (int i = 0; i < nLine; i++) line[i] = lineRead(i);
+  float away;
+  if ((!located || nearWall(x, y)) && icaro::lineEscape(line, lineAngles, nLine, LINE_WHITE, &away)) {
+    escapeDeg = away;
+    escapeUntil = millis() + ESCAPE_MS;
+  }
+  if (millis() < escapeUntil) {
+    drive(escapeDeg, ESCAPE_DUTY, turn);
+    return;
+  }
+
+  float dirDeg = 0, duty = 0;
+  const bool ball = chaseBall(&dirDeg, &duty);
+  float vx = ball ? cosf(dirDeg * icaro::kDegToRad) : 0, vy = ball ? sinf(dirDeg * icaro::kDegToRad) : 0;
+  if (located) {
+    // Robot frame -> field frame, limits, and back.
+    const float h = heading * icaro::kDegToRad, c = cosf(h), sn = sinf(h);
+    float fx = c * vx - sn * vy, fy = sn * vx + c * vy;
+    limitMotion(x, y, &fx, &fy);
+    vx = c * fx + sn * fy;
+    vy = -sn * fx + c * fy;
+    const float speed = sqrtf(vx * vx + vy * vy);
+    duty *= min(speed, 1.0f);  // a faded motion is a slower one
+    if (speed > 1.0f) duty = max(duty, ORBIT_DUTY);
+  }
+  if (fabsf(vx) < 1e-3f && fabsf(vy) < 1e-3f) {
+    drive(0, 0, turn);  // nothing to do: keep the heading
+    return;
+  }
+  drive(atan2f(vy, vx) / icaro::kDegToRad, duty, turn);
+}
