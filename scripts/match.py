@@ -4,6 +4,7 @@
 
   python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante
   python3 scripts/match.py --yellow mio_sketch --blue esempio_attaccante --half 120 --fast --record
+  python3 scripts/match.py --yellow esempio_camera --yellow-camera icaro_base --light scarsa --flicker 0.1 --audience
 
 Builds a temporary copy of worlds/match_2v2.wbt with the chosen sketch (and robot
 configuration, robots/*.json) for each team, starts Webots, and at the end prints the
@@ -12,6 +13,10 @@ events and the score from the referee log, and how fast it ran compared with rea
 real time. Everything about one match goes to logs/match_<date>/: info.json (teams and
 settings), events.jsonl (referee log), replay.html (--record), telemetry_*.csv
 (--telemetry). Run `make build` first: every sketch needs its controller.
+--yellow-camera / --blue-camera SCRIPT: the robots of that team get the omni camera
+(omniCamera TRUE) running openmv/SCRIPT/main.py (docs/SPEC.md §4.5). --light, --flicker,
+--audience: the hall around the field (RCJHall, RCJAudience, SPEC §4.6); the omni camera
+reads the flicker from the world file, so it is written into the world that Webots opens.
 Python 3 standard library only.
 """
 
@@ -26,10 +31,13 @@ import subprocess
 import sys
 import time
 
+import openmv_scripts
 import robots as robot_configs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_WORLD = os.path.join(ROOT, "worlds", "match_2v2.wbt")
+HALL_PROTO = os.path.join(ROOT, "protos", "RCJHall.proto")
+AUDIENCE_PROTO = 'EXTERNPROTO "../protos/RCJAudience.proto"'
 TEAMS = {"yellow": ("Y1", "Y2"), "blue": ("B1", "B2")}
 # Events worth showing (the others are kick-offs, starts and stops).
 SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
@@ -55,6 +63,66 @@ def set_referee_args(world, args):
     if n != 1:
         raise ValueError("no referee controllerArgs in the world")
     return new
+
+
+def hall_fields(path=HALL_PROTO):
+    """Fields of RCJHall (light with its choices, flicker, mainsHz), read from its PROTO."""
+    return robot_configs.proto_fields(path)
+
+
+def light_choices(fields=None):
+    """Light presets of the hall ("normale" first), from the PROTO."""
+    return next(f["choices"] for f in fields or hall_fields() if f["name"] == "light")
+
+
+def check_flicker(flicker):
+    """`flicker` as a float in 0..1; UserError otherwise."""
+    if isinstance(flicker, bool) or not isinstance(flicker, (int, float)) or not 0 <= flicker <= 1:
+        raise robot_configs.UserError("lo sfarfallio va da 0 (luce fissa) a 1: %r" % (flicker,))
+    return float(flicker)
+
+
+def add_audience(world):
+    """World text with an RCJAudience node after its RCJHall, and the EXTERNPROTO line it
+    needs; unchanged if the world already has an audience. ValueError without an RCJHall."""
+    lines = world.split("\n")
+    if any(robot_configs.node_start("RCJAudience").match(line) for line in lines):
+        return world
+    hall = robot_configs.node_start("RCJHall")
+    try:
+        first = next(i for i, line in enumerate(lines) if hall.match(line))
+        end = lines.index("}", first)
+        last_proto = max(i for i, line in enumerate(lines) if line.startswith("EXTERNPROTO "))
+    except (StopIteration, ValueError):
+        raise ValueError("the audience needs a world with an RCJHall node and EXTERNPROTO lines")
+    lines[end + 1:end + 1] = ["RCJAudience {", "}"]
+    if AUDIENCE_PROTO not in lines:
+        lines.insert(last_proto + 1, AUDIENCE_PROTO)
+    return "\n".join(lines)
+
+
+def set_hall(world, light=None, flicker=None, audience=False, fields=None):
+    """World text with the hall asked (docs/SPEC.md §4.6): `light` (a choice of RCJHall) and
+    `flicker` (0..1) written into its RCJHall node, the audience added if `audience`. None
+    leaves a value as the world has it. UserError for a value that does not fit."""
+    values = {}
+    if light is not None:
+        values["light"] = light
+    if flicker is not None:
+        values["flicker"] = check_flicker(flicker)
+    if values:
+        world = robot_configs.set_fields(world, values, fields or hall_fields(), node="RCJHall")
+    return add_audience(world) if audience else world
+
+
+def set_cameras(world, cameras, fields):
+    """World text with the omni camera on the robots of each team of `cameras` ({"yellow":
+    script name or None, ...}), running that OpenMV script."""
+    for team, script in (cameras or {}).items():
+        if script:
+            for robot in TEAMS[team]:
+                world = robot_configs.set_fields(world, {"omniCamera": True, "omniScript": script}, fields, robot)
+    return world
 
 
 def make_world(base, yellow, blue, referee_args):
@@ -165,9 +233,11 @@ def match_folder(stamp, root=ROOT):
     return os.path.join(root, "logs", "match_" + stamp)
 
 
-def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=False, robots=None, fields=None):
+def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=False, robots=None, fields=None,
+                  cameras=None, hall=None):
     """Text of the match world: sketches, robot configurations ({"yellow": {field: value},
-    "blue": ...}), telemetry on every robot, referee log and replay in `folder`."""
+    "blue": ...}), telemetry on every robot, referee log and replay in `folder`, camera
+    scripts ({"yellow": "icaro_base"}) and hall ({"light", "flicker", "audience"})."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
                     "--quit-at-end"]
     if record:
@@ -178,8 +248,11 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
         for robot in TEAMS[team]:
             if config:
                 world = robot_configs.set_fields(world, config, fields, robot)
+    world = set_cameras(world, cameras, fields)
     if telemetry:
         world = robot_configs.set_fields(world, {"telemetry": True}, fields)
+    if hall:
+        world = set_hall(world, hall.get("light"), hall.get("flicker"), hall.get("audience", False))
     return world
 
 
@@ -232,25 +305,35 @@ def list_matches(root=ROOT, limit=50):
 
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
-         webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None):
+         webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
-    on_start(proc) gets the Webots process (to stop it), on_line(text) every output line."""
+    on_start(proc) gets the Webots process (to stop it), on_line(text) every output line.
+    cameras: {"yellow": OpenMV script or None, "blue": ...}; hall: see prepare_match()."""
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
     for sketch in (yellow, blue):
         if not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
             raise RuntimeError("no controller for sketch '%s' (controllers/%s): make build" % (sketch, sketch))
+    cameras = {team: script for team, script in (cameras or {}).items() if script}
+    for script in cameras.values():
+        try:
+            openmv_scripts.check_script(script, root)
+        except robot_configs.UserError as e:
+            raise RuntimeError(str(e))
     stamp = stamp or new_stamp()
     folder = match_folder(stamp, root)
     os.makedirs(folder, exist_ok=True)
     with open(base_world or BASE_WORLD, encoding="utf-8") as f:
-        world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots)
+        world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots,
+                              cameras=cameras, hall=hall)
     names = robot_names or {}
     info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry,
-            "yellow": {"sketch": yellow, "robot": names.get("yellow", robot_configs.STANDARD)},
-            "blue": {"sketch": blue, "robot": names.get("blue", robot_configs.STANDARD)},
+            "yellow": {"sketch": yellow, "robot": names.get("yellow", robot_configs.STANDARD),
+                       "camera": cameras.get("yellow")},
+            "blue": {"sketch": blue, "robot": names.get("blue", robot_configs.STANDARD), "camera": cameras.get("blue")},
+            "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
     write_info(folder, info)
     path = temporary_world(world, "match", root)
@@ -292,6 +375,14 @@ def main(argv=None):
     p.add_argument("--fast", action="store_true", help="no graphics, as fast as possible")
     p.add_argument("--record", action="store_true", help="also save a replay (HTML) in logs/")
     p.add_argument("--telemetry", action="store_true", help="CSV of every robot in logs/match_<date>/")
+    p.add_argument("--yellow-camera", metavar="SCRIPT", default=None,
+                   help="omni camera on the yellow robots, running openmv/SCRIPT/main.py")
+    p.add_argument("--blue-camera", metavar="SCRIPT", default=None,
+                   help="omni camera on the blue robots, running openmv/SCRIPT/main.py")
+    p.add_argument("--light", choices=light_choices(), default=None, help="lights of the hall (RCJHall)")
+    p.add_argument("--flicker", type=float, default=None,
+                   help="ripple of the lights, 0 steady .. 1 (only the omni camera sees it)")
+    p.add_argument("--audience", action="store_true", help="people around the field (RCJAudience)")
     p.add_argument("--webots", default=None, help="path of the webots executable")
     args = p.parse_args(argv)
 
@@ -299,14 +390,21 @@ def main(argv=None):
     try:
         robots = {"yellow": robot_configs.load_config(args.yellow_robot, fields),
                   "blue": robot_configs.load_config(args.blue_robot, fields)}
+        if args.flicker is not None:
+            check_flicker(args.flicker)
     except robot_configs.UserError as e:
         sys.exit(str(e))
+    cameras = {"yellow": args.yellow_camera, "blue": args.blue_camera}
+    hall = {"light": args.light, "flicker": args.flicker, "audience": args.audience}
     print("yellow: %s   blue: %s   %g s per half" % (args.yellow, args.blue, args.half), flush=True)
+    for team, script in cameras.items():
+        if script:
+            print("%s: omni camera with openmv/%s" % (team, script), flush=True)
     try:
         info = play(args.yellow, args.blue, args.half, args.fast, args.record, args.telemetry, robots,
                     {"yellow": args.yellow_robot, "blue": args.blue_robot}, args.webots,
-                    on_line=None if args.fast else print)
-    except RuntimeError as e:
+                    on_line=None if args.fast else print, cameras=cameras, hall=hall)
+    except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])
     lines, score, sim_end = summary(os.path.join(ROOT, folder, "events.jsonl"))

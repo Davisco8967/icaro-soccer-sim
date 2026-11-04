@@ -55,6 +55,80 @@ class MakeWorldTest(unittest.TestCase):
         self.assertIn('"%s"' % match.world_path(os.path.join(folder, "replay.html")), world)
 
 
+def node(world, start):
+    """Text of the top level node of `world` whose first line starts with `start`."""
+    block = world[world.index("\n" + start) + 1:]
+    return block[:block.index("\n}") + 2]
+
+
+class CameraAndHallTest(unittest.TestCase):
+    """--yellow-camera/--blue-camera and the hall (--light, --flicker, --audience)."""
+
+    def setUp(self):
+        with open(match.BASE_WORLD, encoding="utf-8") as f:
+            self.base = f.read()
+
+    def test_camera_script_on_one_team(self):
+        world = match.prepare_match(self.base, "a", "b", 60, "f", cameras={"yellow": "icaro_base", "blue": None},
+                                    robots={"yellow": {"mass": 1.4}})
+        for robot in ("Y1", "Y2"):
+            block = node(world, "DEF %s IcaroRobot" % robot)
+            self.assertIn("  omniCamera TRUE", block)
+            self.assertIn('  omniScript "icaro_base"', block)
+            self.assertIn("  mass 1.4", block)  # the configuration stays
+        for robot in ("B1", "B2"):
+            self.assertNotIn("omni", node(world, "DEF %s IcaroRobot" % robot))
+        # A configuration with the camera already on: one line per field.
+        world = match.prepare_match(self.base, "a", "b", 60, "f", cameras={"blue": "polare"},
+                                    robots={"blue": {"omniCamera": True}})
+        block = node(world, "DEF B1 IcaroRobot")
+        self.assertEqual((block.count("omniCamera"), block.count("omniScript")), (1, 1))
+
+    def test_light_and_flicker(self):
+        self.assertEqual(match.light_choices(), ["normale", "scarsa", "forte", "finestra"])
+        world = match.set_hall(self.base, "scarsa", 0.1)
+        self.assertEqual(node(world, "RCJHall"), 'RCJHall {\n  light "scarsa"\n  flicker 0.1\n}')
+        world = match.set_hall(world, flicker=0.3)
+        self.assertEqual(node(world, "RCJHall"), 'RCJHall {\n  flicker 0.3\n  light "scarsa"\n}')
+        self.assertEqual(match.set_hall(self.base), self.base)  # nothing asked, nothing changed
+        world = match.prepare_match(self.base, "a", "b", 60, "f", hall={"light": "finestra", "flicker": 0.05})
+        self.assertIn('  light "finestra"\n  flicker 0.05', node(world, "RCJHall"))
+
+    def test_hall_values_checked(self):
+        for light, flicker in (("buio", None), (None, 1.5), (None, -0.1), (None, True), (None, "0.1")):
+            with self.assertRaises(match.robot_configs.UserError, msg=(light, flicker)):
+                match.set_hall(self.base, light, flicker)
+
+    def test_audience(self):
+        world = match.set_hall(self.base, audience=True)
+        lines = world.split("\n")
+        proto = lines.index(match.AUDIENCE_PROTO)
+        self.assertEqual(lines[proto - 1], 'EXTERNPROTO "../protos/IcaroRobot.proto"')  # after the last one
+        self.assertIn("RCJHall {\n}\nRCJAudience {\n}\nRCJInfraredField {", world)
+        self.assertEqual(match.set_hall(world, audience=True), world)  # only once
+        with self.assertRaises(ValueError):
+            match.add_audience('EXTERNPROTO "x.proto"\nBackground {\n}\n')
+        # The hall of the omni camera worlds has a comment and fields.
+        with open(os.path.join(ROOT, "worlds", "test_omni_openmv.wbt"), encoding="utf-8") as f:
+            world = match.set_hall(f.read(), "forte", audience=True)
+        hall = node(world, "RCJHall")
+        self.assertIn('  light "forte"', hall)
+        self.assertIn("  mainsHz 60", hall)
+        self.assertEqual(world.count("RCJAudience {"), 1)
+
+    def test_unknown_camera_script_before_webots(self):
+        root = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(root, "controllers", "a"))
+            open(os.path.join(root, "controllers", "a", "Makefile"), "w", encoding="utf-8").close()
+            with self.assertRaises(RuntimeError) as e:
+                match.play("a", "a", webots=os.path.join(root, "webots"), root=root, cameras={"blue": "nessuno"})
+            self.assertIn("nessuno", str(e.exception))
+            self.assertFalse(os.path.isdir(os.path.join(root, "logs")))  # nothing started
+        finally:
+            shutil.rmtree(root)
+
+
 class CommandTest(unittest.TestCase):
     def test_fast_is_headless(self):
         cmd = match.webots_command("/opt/webots", "w.wbt", fast=True)

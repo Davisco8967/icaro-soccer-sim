@@ -1,10 +1,9 @@
-# Camera omnidirezionale — stato del lavoro e passaggio di consegne
+# Camera omnidirezionale — come è stata fatta
 
-> **Per chi riprende il lavoro (persona o Claude):** questo file spiega cosa è fatto, cosa
-> manca e come finirlo. Leggi prima `CLAUDE.md`, poi questo file. Branch:
-> `claude/hopeful-hamilton-h9bm12`. Ultimo commit al passaggio di consegne: `afbd6de`
-> (feat(world): hall lights...). La CI era verde fino a `e1a589d` (job `unit` e `webots`;
-> `windows` ancora in corso quando il lavoro si è fermato: controllala per prima).
+> La fase 11 della ROADMAP è finita. La specifica è in `docs/SPEC.md` §4.4 (seriali), §4.5
+> (camera) e §4.6 (sala); la taratura in `docs/TARATURA.md`, sezione "Camera
+> omnidirezionale". Questo file resta come storia del lavoro: cosa ha chiesto il team, come
+> funziona dentro, fatti misurati e insidie da ricordare quando si mette mano alla camera.
 
 ## 1. Cosa ha chiesto il team
 
@@ -38,12 +37,9 @@ Risposte del team alle domande:
 | 8-9 | Libreria immagine OpenMV, moduli, runner in lockstep, modo offline | ✅ `528146c`, `3f150aa` |
 | 10 | Collegamento nell'HAL, telemetria, anteprima, `test_omni_openmv` | ✅ `b75521a`, `3ac17a3`, `f90e19a` |
 | 11 | Esempi `openmv/`, sketch `esempio_camera`, `omni_link.h`, `test_omni_striker` | ✅ `0db91ab`, `11c3ab1`, `d96b772`, `9892a53`, `e1a589d` |
-| 13 | Ambiente: luci, sfarfallio 50 Hz, pubblico | 🟡 PROTO e test fatti (`afbd6de`); mancano i flag di `match.py` e le opzioni nell'app (§5.3) |
-| 12 | **App**: anteprima nella scheda Robot, scheda Camera, script camera nella Partita | ❌ da fare (§5.1, §5.2) |
-| 14 | **Documenti**: SPEC, TARATURA, SVILUPPO, README, ROADMAP fase 11, CLAUDE.md | ❌ da fare (§5.4); `KNOBS.md` è già aggiornato |
-
-Alla fine: CI verde, screenshot con Playwright, relazione con "Verifica a vista su macOS",
-PR **solo se l'utente la chiede** (descrizione in italiano).
+| 13 | Ambiente: luci, sfarfallio 50 Hz, pubblico | ✅ `afbd6de` (PROTO e test), `007489c` (flag di `match.py`) |
+| 12 | **App**: anteprima nella scheda Robot, scheda Camera, script camera nella Partita | ✅ `00afe26`, `5d68782`, `f7c9dcc`, `dd6e859`, `1151b26`, `d379981` |
+| 14 | **Documenti**: SPEC, TARATURA, SVILUPPO, README, ROADMAP fase 11, CLAUDE.md | ✅ (§5) |
 
 ## 3. Come funziona (quello che c'è)
 
@@ -158,117 +154,47 @@ mostralo come "fino all'orizzonte" sopra i 10 m.
   ~0 / 4–6; verde 53 / −35 / 25; robot 24–35 / 0–9 / −6..3; muri L 14–21. I riflessi
   fantasma delle lampade sul tubo sono puntini chiari (gli esempi li scartano).
 - **Porte**: muro di fondo a |x| = 1,149 m, bocca a 1,075 m.
-- Tempi: `test_omni_striker` ~190 s di tempo reale (il più lento); `make test` completo
-  ~15-20 minuti in cloud.
+- Tempi: la camera va a circa 1/20 del tempo reale con OpenGL software (Webots disegna le 6
+  viste: è la parte più pesante, poi il runner Python). `test_omni_striker` (12,8 s simulati):
+  267 s su un runner Linux normale, 380 s in cloud, 520 s su Windows, oltre 600 s su un runner
+  lento. `make test` completo ~20 minuti in cloud.
 - **Webots R2025a va in crash** se un controller supervisor tiene nodi interni di un PROTO
   e poi il PROTO viene rigenerato (cambiando un suo campo). Vedi il commento in
   `controllers/test_hall/test_hall.cpp`.
 - Il controller sim_test `place()` sposta un nodo e azzera le velocità.
 
-## 5. Cosa manca, nel dettaglio
+## 5. Come sono stati finiti i passi 12-14
 
-### 5.1 App: server (passo 12)
+- **Server** (`app/omni_app.py`, classe `OmniMixin` che `App` eredita, route in `ROUTES`):
+  `GET /api/omni/scripts`, `POST /api/omni/script/new` e `/script/folder`, `GET
+  /api/omni/photos`, `POST /api/upload?kind=photo` (la pagina converte JPG e PNG in BMP a 24
+  bit), `GET /api/omni/lab` (piani L, A, B calcolati dalla libreria immagine), `POST
+  /api/omni/blobs` (`find_blobs` della libreria), `POST /api/omni/offline` (non è un lavoro:
+  funziona anche durante una partita; `runner.py --last-frame` salva solo l'ultimo
+  fotogramma, altrimenti salvarli tutti triplicava il tempo), `POST /api/omni/preview` e
+  `/api/omni/live` (lavori), `POST /api/omni/snap` (aspetta fino a 10 s: la camera salva
+  entro 32 passi, cioè 0,13 s simulati, che a 1/20 del tempo reale sono già quasi 3 s). Lo script dell'anteprima sceglie da sé la risoluzione: l'opzione
+  `framesize` del piano non c'è.
+- **Pagina**: scheda Camera (script, foto, script su foto con i pacchetti decodificati, editor
+  delle soglie LAB con riquadro trascinato e blob, in campo con statistiche e "Salva foto",
+  confronto con la foto vera), card Anteprima camera nella scheda Robot (cerchi del pavimento
+  disegnati sopra l'immagine, tabella raggio → distanza), script per squadra e sala nella
+  Partita (la riga dello script compare solo se il robot scelto ha la camera).
+- **`scripts/match.py`**: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`,
+  `--audience`; `scripts/openmv_scripts.py` elenca, controlla e copia gli script;
+  `robots.set_fields` scrive i campi di qualsiasi nodo (serve per `RCJHall`).
+- **Selftest**: anteprima del robot standard nella posa della foto di prova, poi `icaro_base`
+  sull'immagine: la palla deve risultare entro 3° e 6 cm dal vero (-5,6°, 60,4 cm; misurato
+  -5,9°, 60,3 cm).
+- **CI**: su un runner lento `test_omni_striker` superava i 600 s; Webots restava acceso con
+  la porta 1234 e il suo warning faceva fallire tutti i mondi dopo. Ora `run_worlds.py` chiude
+  Webots con tutto quello che ha lanciato e dà 1800 s a `test_omni_striker` (`TIMEOUTS`); il
+  job Linux ha 45 minuti, quello Windows 90.
+- **Non fatto** (era opzionale): configurazioni pronte in `robots/` (`omni_tornito`,
+  `omni_cono_stampato`, `omni_iperbolico`). Si fanno dalla scheda Robot quando ci sono le
+  misure degli specchi veri.
 
-Il server è `app/icaro_app.py` (classe `App`, dizionario `App.ROUTES`, lavori uno alla volta
-in `Jobs`, la pagina interroga `/api/job`; il corpo delle richieste è JSON tranne
-`/api/upload`; `/logs/<percorso>` serve i file di `logs/`, BMP compresi: il browser li
-mostra). Suggerimento: metti le funzioni della camera in un modulo nuovo (per esempio
-`app/omni_app.py` con una classe mixin che `App` eredita, e le sue route aggiunte a
-`ROUTES`), perché `icaro_app.py` ha già ~1070 righe. Route da aggiungere:
-
-| Route | Cosa fa |
-|---|---|
-| `GET /api/omni/scripts` | cartelle di `openmv/` con `main.py`: nome, percorso, prima riga di commento |
-| `POST /api/omni/script/new` `{name, template}` | copia `openmv/<template>/main.py` in `openmv/<name>/` (nome come gli sketch: minuscole, cifre, `_`) |
-| `POST /api/omni/script/folder` `{name}` | apre la cartella (`open_folder`) |
-| `POST /api/omni/preview` `{config o robot, pose, ball, light, flicker, audience, framesize?}` | **lavoro**: compila `omni_preview`, scrive un mondo temporaneo da `worlds/omni_preview.wbt` con `robots.set_fields(world, config, fields, "PREVIEW")` (forzando `omniCamera TRUE`), `controllerArgs` = `logs/omni_preview/<stamp>` + posa, e i campi di `RCJHall`/`RCJAudience`; lancia Webots **veloce** (`match.webots_command(webots, path, fast=True)`, come il controllo regolamento); risultato: percorsi di `.bmp` e `.json` |
-| `POST /api/omni/offline` `{script, photos, frames}` | lancia `runner.py --offline` (con `sys.executable`, `PYTHONHASHSEED=0`, timeout ~120 s) e restituisce print, uart (decodificato se è un pacchetto `icaro_base`), errori, fps, ultimo fotogramma. Meglio **non** come lavoro, così funziona anche durante una partita |
-| `GET /api/omni/photos` | foto in `logs/omni_photos/` + `logs/omni_*_raw.bmp` + anteprime in `logs/omni_preview/` |
-| `POST /api/upload?kind=photo&name=...` | oggi `upload_name()` forza `.csv`: aggiungi un ramo per le foto (`.bmp`, in `logs/omni_photos/`). Il browser decodifica JPG/PNG/BMP con un `<canvas>` e manda un BMP a 24 bit |
-| `GET /api/omni/lab?photo=...` | piani L, A, B della foto calcolati **dalla libreria** (`libraries/openmv_sim/image.py`, stessa conversione di OpenMV), in base64: la pagina li soglia in diretta coi cursori |
-| `POST /api/omni/blobs` `{photo, thresholds, pixels_threshold, roi}` | `find_blobs` della libreria: rettangoli, centri, pixel |
-| `POST /api/omni/live` `{sketch, robot, script, light, flicker, audience}` | **lavoro**: come `try_sketch` (mondo `striker_demo` con la finestra di Webots) ma con `omniCamera TRUE` e `omniScript`; finisce quando si chiude Webots. Default sketch `esempio_camera` |
-| `POST /api/omni/snap` `{robot}` | crea `logs/omni_<robot>.snap`, aspetta (max ~3 s) che `omni_<robot>_raw.bmp` sia nuovo, lo copia in `logs/omni_photos/<data>.bmp` |
-
-Partita: `match_job` accetta `yellow_camera`/`blue_camera` (nome di uno script di `openmv/`)
-e li passa a `match.play`, che imposta `omniScript` sui robot di quella squadra; e accetta
-`light`, `flicker`, `audience` (§5.3).
-
-Test in `tests/unit/test_app.py` (lo schema c'è già: server vero su porta 0 con `Client`):
-elenco script, nuovo script, upload foto, offline sulla foto di prova
-`tests/unit/data/omni_fixture.bmp.gz` (decompressa in una cartella temporanea), LAB e blob
-della palla nella posizione nota (vedi `tests/unit/test_openmv_examples.py` per posa e
-oggetti della foto), errori per nomi e percorsi non validi. Il test "ogni chiamata della
-pagina esiste nel server" controlla anche le route nuove usate da `app.js`.
-
-**Selftest** (`app/icaro_app.py --selftest`, gira in `make test`): aggiungi un'anteprima della
-camera (lavoro `omni/preview`, controlla che `.bmp` e `.json` esistano e che il raggio
-dell'anello sia sensato) e una prova su foto (offline sul `.bmp` dell'anteprima con
-`icaro_base`, almeno un pacchetto valido).
-
-### 5.2 App: pagina (passo 12)
-
-File: `app/ui/index.html`, `app/ui/app.js` (JavaScript semplice, nessuna libreria, funzione
-`el()` per creare i nodi, `api()` per le chiamate, `follow()`/`poll()` per i lavori, `store`
-per ricordare le scelte), `app/ui/style.css`. Testi in italiano.
-
-- **Scheda Robot**: card "Anteprima camera", visibile solo con `omniCamera` spuntato (c'è già
-  `SHOW_IF` per i campi omni). Pulsante che manda la configurazione **del modulo** (anche non
-  salvata) a `/api/omni/preview`; posa del robot e della palla (numeri con default);
-  immagine con sopra un `<canvas>` con i cerchi `iso` (25, 50, 100, 150 cm) e i numeri:
-  raggio dell'anello, decentramento, px per cm a 1 m, fin dove vede, fps, tabella
-  `floor_table`. Con lo sporco a 0,8 l'immagine deve diventare più slavata (verifica a vista).
-- **Scheda Camera** (nuova, `data-tab="camera"`):
-  - script: elenco, "Nuovo da modello", "Apri cartella";
-  - **Su foto**: scegli foto (libreria o caricata), script, numero di fotogrammi → mostra
-    l'ultimo framebuffer, print, pacchetti decodificati, errori con riga;
-  - **In campo**: avvia il lavoro `omni/live`; ogni ~300 ms ricarica
-    `/logs/omni_<robot>.bmp?ts=...` e `/logs/omni_<robot>.json`; mostra fps, ritardo, byte
-    ricevuti/persi e l'ultimo pacchetto `icaro_base` decodificato (angoli e distanze);
-  - **Editor delle soglie LAB**: 6 cursori (L min/max, A min/max, B min/max), maschera in
-    diretta dai piani LAB del server, "prendi dal riquadro" (trascini sull'immagine: soglie dai
-    percentili 2-98 % dei pixel del riquadro), "Copia" della tupla `(L_min, L_max, A_min,
-    A_max, B_min, B_max)`, blob dal server dopo una pausa dei cursori;
-  - **Salva foto** (`/api/omni/snap`);
-  - **Confronta con foto vera**: due foto affiancate e sovrapposte con un cursore (CSS `clip-path`).
-- **Partita**: per squadra un menu "Script camera", visibile solo se la configurazione del
-  robot ha `omniCamera` vero; sezione "Ambiente": luce (normale, scarsa, forte, finestra),
-  sfarfallio (0..0,3), pubblico (sì/no). Le stesse opzioni nell'anteprima e nella scheda Camera.
-
-### 5.3 Ambiente nella partita (resto del passo 13)
-
-`scripts/match.py`: aggiungi `--yellow-camera NOME`, `--blue-camera NOME`, `--light
-{normale,scarsa,forte,finestra}`, `--flicker 0..1`, `--audience`. Nel testo del mondo:
-- campi di `RCJHall { }`: sostituisci il blocco `RCJHall {...}` con i campi scritti
-  (`light "scarsa"`, `flicker 0.1`, `mainsHz 50`);
-- pubblico: aggiungi `EXTERNPROTO "../protos/RCJAudience.proto"` dopo le altre righe
-  EXTERNPROTO e un nodo `RCJAudience { }` dopo `RCJHall`;
-- script camera: `omniScript "<nome>"` sui robot della squadra (DEF `Y1`, `Y2` o `B1`, `B2`)
-  con `robots.set_fields(world, {"omniScript": nome}, fields, def_name)` (il nome deve
-  rispettare `PLAIN_TEXT` di `robots.py`: niente "/").
-Test in `tests/unit/test_match_launcher.py` (lavora sul testo del mondo, senza Webots).
-
-### 5.4 Documenti (passo 14)
-
-- `docs/SPEC.md`: nuova **§4.5 Camera omnidirezionale** (catena, campi del PROTO, file in
-  `logs/`, protocollo, tempi, limiti: zona cieca, prestazioni, mondi con le luci) e **§4.6
-  Sala** (`RCJHall`, `RCJAudience`). `runner.py` e i PROTO citano già questi numeri di
-  paragrafo. Aggiorna la riga "Camera (opzionale, dopo)" della tabella dei sensori.
-- `docs/TARATURA.md`: sezione **"Camera omnidirezionale"** (`knobs.py` la cita già): foto di
-  riferimento dalla OpenMV vera nella stessa posa (confronta nella scheda Camera), misura
-  degli fps con `clock.fps()` sulla camera vera contro la simulata (costi in `models.py`),
-  tabella delle distanze con `taratura_distanze`, misure dello specchio (profilo r, z col
-  calibro o dal CAD in `omniMirrorProfile`).
-- `docs/SVILUPPO.md`: architettura della camera (§3 di questo file), come aggiungere un
-  modello OpenMV o una funzione della libreria immagine, come si scrivono i test.
-- `README.md`: una riga "Camera" (scheda nuova dell'app).
-- `docs/ROADMAP.md`: **Fase 11** con le caselle e l'accettazione (i test elencati in §6).
-- `CLAUDE.md`: togli la sezione "Lavoro in corso" quando tutto è finito.
-- Opzionale (nel piano): configurazioni pronte in `robots/`: `omni_tornito` (default),
-  `omni_cono_stampato` (cono stampato e cromato, supporto a 3 colonnine), `omni_iperbolico`
-  (specchio commerciale ideale, vetro).
-
-## 6. Test della camera (tutti verdi a `afbd6de`)
+## 6. Test della camera
 
 - C++ unitari (`make unit`): `test_omni_optics`, `test_omni_sensor`, `test_omni_setup`,
   `test_omni`, `test_omni_link`, `test_uart`, `test_child_process`, `test_hall`, `test_arduino`.
@@ -292,7 +218,7 @@ Comandi:
 - Un **[knob]** in un solo posto (`scripts/knobs.py` lo raccoglie in `docs/KNOBS.md`; dopo un
   cambio: `python3 scripts/knobs.py`).
 - Ogni funzione nuova lascia un test. Commit piccoli, Conventional Commits in inglese.
-- Push solo su `claude/hopeful-hamilton-h9bm12`; niente force push. La PR solo se la chiede l'utente.
+- Niente force push. La PR solo se la chiede l'utente.
 - Fine lavoro: sezione **"Verifica a vista su macOS"** nella relazione, per esempio:
   scheda Camera → script `icaro_base` → "In campo": Webots mostra il robot col tubo
   trasparente e lo specchio; nella pagina l'immagine della OpenMV si aggiorna con i riquadri

@@ -23,6 +23,7 @@
     <button data-tab="partita" class="active">Partita</button>
     <button data-tab="sketch">Sketch</button>
     <button data-tab="robot">Robot</button>
+    <button data-tab="camera">Camera</button>
     <button data-tab="telemetria">Telemetria</button>
     <button data-tab="taratura">Taratura</button>
   </nav>
@@ -38,12 +39,18 @@
           <label class="field"><span>Sketch</span><select id="yellow-sketch"></select></label>
           <label class="field"><span>Robot</span><select id="yellow-robot" class="robot-select"></select></label>
         </div>
+        <div class="row hidden" id="yellow-camera-row">
+          <label class="field"><span>Script della camera omni</span><select id="yellow-camera" class="camera-script"></select></label>
+        </div>
       </div>
       <div class="card team blue">
         <h3><i class="swatch blue"></i>Blu</h3>
         <div class="row">
           <label class="field"><span>Sketch</span><select id="blue-sketch"></select></label>
           <label class="field"><span>Robot</span><select id="blue-robot" class="robot-select"></select></label>
+        </div>
+        <div class="row hidden" id="blue-camera-row">
+          <label class="field"><span>Script della camera omni</span><select id="blue-camera" class="camera-script"></select></label>
         </div>
       </div>
     </div>
@@ -63,6 +70,10 @@
         <label class="check small"><input type="checkbox" id="telemetry"> Telemetria</label>
         <span class="spacer"></span>
         <button class="btn primary big" id="play">▶ Gioca</button>
+      </div>
+      <div class="row">
+        <span class="muted small">Sala</span>
+        <div class="env" id="match-env"></div>
       </div>
     </div>
     <div class="card" id="scoreboard">
@@ -138,8 +149,136 @@
           <div class="rules hidden" id="rules"></div>
           <ul class="errors" id="rules-problems"></ul>
         </div>
+        <div class="card hidden" id="pv-card">
+          <div class="row">
+            <h2 style="margin:0">Anteprima camera</h2><span class="spacer"></span>
+            <button class="btn primary" id="pv-run" title="Webots mostra cosa vede la OpenMV di questo robot, senza finestra">Anteprima</button>
+          </div>
+          <p class="note small" style="margin-top:10px">Cosa vede la camera omnidirezionale di questo robot, anche con le
+            modifiche non ancora salvate: lo specchio, il supporto, l'obiettivo e lo sporco cambiano l'immagine. I cerchi
+            sono i punti del pavimento a 25, 50, 100 e 150 cm dal centro del robot.</p>
+          <div class="row">
+            <label class="field narrow"><span>Robot x (m)</span><input type="number" id="pv-x" step="0.05" value="-0.35"></label>
+            <label class="field narrow"><span>Robot y (m)</span><input type="number" id="pv-y" step="0.05" value="0.2"></label>
+            <label class="field narrow"><span>Direzione (°)</span><input type="number" id="pv-h" step="5" value="30"></label>
+            <label class="field narrow"><span>Palla x (m)</span><input type="number" id="pv-bx" step="0.05" value="0.2"></label>
+            <label class="field narrow"><span>Palla y (m)</span><input type="number" id="pv-by" step="0.05" value="0.45"></label>
+          </div>
+          <div class="row"><span class="muted small">Sala</span><div class="env" id="pv-env"></div></div>
+          <div class="omni-view hidden" id="pv-result">
+            <div class="omni-img"><canvas id="pv-canvas"></canvas></div>
+            <div>
+              <table class="compact"><tbody id="pv-numbers"></tbody></table>
+              <h3 style="margin-top:14px">Raggio nell'immagine → distanza sul pavimento</h3>
+              <p class="muted small">Per la tabella <span class="mono">TABLE</span> degli script (vale per la palla).</p>
+              <table class="compact"><thead><tr><th>Raggio (px)</th><th>Distanza (cm)</th></tr></thead><tbody id="pv-table"></tbody></table>
+            </div>
+          </div>
+        </div>
         <div id="robot-form"></div>
       </div>
+    </div>
+  </section>
+
+  <!-- ======================= Camera ======================= -->
+  <section id="tab-camera" class="hidden">
+    <div class="grid side">
+      <div class="card">
+        <h2>Nuovo script</h2>
+        <label class="field"><span>Nome</span><input type="text" id="cs-name" placeholder="es. porte_2026" maxlength="31"></label>
+        <label class="field" style="margin-top:10px"><span>Parti da</span><select id="cs-template" class="camera-script"></select></label>
+        <div class="row"><button class="btn primary" id="cs-create">Crea</button></div>
+        <p class="note small" style="margin-top:14px">Uno script è <span class="mono">openmv/&lt;nome&gt;/main.py</span>:
+          lo stesso file che si copia sulla OpenMV vera. Modificalo con l'editor che preferisci (OpenMV IDE, VS Code).</p>
+      </div>
+      <div class="card">
+        <h2>Script della camera</h2>
+        <div id="cs-list"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Prova su foto</h2><span class="spacer"></span>
+        <label class="btn">Carica una foto<input type="file" id="ph-upload" accept="image/*,.bmp" hidden></label></div>
+      <p class="muted small" style="margin:8px 0 10px">Lo script gira sulla foto senza Webots, come sulla camera: stessi tempi,
+        stesse stampe, stessi byte sulla seriale. Va bene una foto della OpenMV vera (JPG, PNG o BMP: la pagina la converte)
+        o una salvata dalla camera simulata. Gli esempi saltano i primi 0,6 s (90 fotogrammi) prima di lavorare.</p>
+      <div class="row">
+        <label class="field" style="flex:1;min-width:220px"><span>Foto</span><select id="off-photo" class="photo-select"></select></label>
+        <label class="field"><span>Script</span><select id="off-script" class="camera-script"></select></label>
+        <label class="field narrow"><span>Fotogrammi</span><input type="number" id="off-frames" min="1" max="600" step="10" value="150"></label>
+        <button class="btn primary" id="off-run" style="align-self:end">Esegui</button>
+      </div>
+      <div class="omni-view hidden" id="off-result">
+        <div><img class="omni-frame" id="off-frame" alt="ultimo fotogramma dello script"></div>
+        <div>
+          <div class="muted small" id="off-summary"></div>
+          <ul class="errors" id="off-errors"></ul>
+          <table class="compact" style="margin-top:8px"><tbody id="off-packet"></tbody></table>
+          <pre class="omni-prints" id="off-uart-text"></pre>
+          <h3 style="margin-top:12px">Stampe</h3>
+          <pre class="omni-prints" id="off-prints"></pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2 style="margin:0">In campo</h2><span class="spacer"></span>
+        <button class="btn" id="live-snap" disabled title="Salva quello che vede la camera, senza i disegni dello script">Salva foto</button>
+        <button class="btn primary" id="live-run">Avvia in Webots</button></div>
+      <p class="muted small" style="margin:8px 0 10px">Il robot da solo in campo con la camera e lo script scelto. In Webots
+        sposta la palla (Alt + trascina) e guarda qui cosa vede la OpenMV e cosa manda allo sketch. Chiudi Webots per finire.</p>
+      <div class="row">
+        <label class="field"><span>Sketch</span><select id="live-sketch"></select></label>
+        <label class="field"><span>Robot</span><select id="live-robot" class="robot-select"></select></label>
+        <label class="field"><span>Script</span><select id="live-script" class="camera-script"></select></label>
+      </div>
+      <div class="row"><span class="muted small">Sala</span><div class="env" id="live-env"></div></div>
+      <div class="omni-view hidden" id="live-result">
+        <div><img class="omni-frame" id="live-frame" alt="cosa vede la camera"></div>
+        <div>
+          <div class="muted small" id="live-stats">La camera parte quando parte la simulazione.</div>
+          <table class="compact" style="margin-top:8px"><tbody id="live-packet"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Soglie LAB</h2>
+      <p class="muted small" style="margin-bottom:10px">Trascina sull'immagine intorno a un oggetto per prendere le soglie dai
+        suoi pixel, poi aggiustale con i cursori. In viola i pixel dentro le soglie, in azzurro i blob che trova
+        <span class="mono">find_blobs</span>. Le soglie sono quelle della OpenMV: si copiano nello script così come sono.</p>
+      <div class="row">
+        <label class="field" style="flex:1;min-width:220px"><span>Foto</span><select id="lab-photo" class="photo-select"></select></label>
+        <label class="field narrow"><span>Pixel minimi</span><input type="number" id="lab-pixels" min="1" step="1" value="10"></label>
+        <label class="check small" style="align-self:end"><input type="checkbox" id="lab-mask" checked> Maschera</label>
+      </div>
+      <div class="omni-view hidden" id="lab-view">
+        <div class="omni-img"><canvas id="lab-canvas" class="drag"></canvas></div>
+        <div>
+          <div class="sliders" id="lab-sliders"></div>
+          <div class="row" style="margin-top:12px">
+            <input type="text" class="mono" id="lab-tuple" readonly style="flex:1">
+            <button class="btn" id="lab-copy">Copia</button>
+          </div>
+          <div class="muted small" id="lab-blobs" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Confronta con la foto vera</h2>
+      <p class="muted small" style="margin-bottom:10px">Una foto della camera simulata e una della OpenMV vera nella stessa
+        posizione: sposta il cursore per passare dall'una all'altra.</p>
+      <div class="row">
+        <label class="field" style="flex:1;min-width:200px"><span>Simulazione</span><select id="cmp-a" class="photo-select"></select></label>
+        <label class="field" style="flex:1;min-width:200px"><span>Robot vero</span><select id="cmp-b" class="photo-select"></select></label>
+        <label class="check small" style="align-self:end"><input type="checkbox" id="cmp-side"> Affiancate</label>
+      </div>
+      <div class="cmp-stack" id="cmp-stack">
+        <img id="cmp-img-b" class="hidden" alt="foto vera"><img id="cmp-img-a" class="hidden" alt="foto simulata">
+      </div>
+      <input type="range" id="cmp-slider" min="0" max="100" value="50" style="width:100%;max-width:640px">
     </div>
   </section>
 

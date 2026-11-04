@@ -16,7 +16,9 @@ jobs:
   webots:
     runs-on: ubuntu-latest
     container: cyberbotics/webots:R2025a-ubuntu22.04
-    timeout-minutes: 20
+    # About 10 min on a usual runner; the omni camera worlds take more than twice that on a
+    # slow one (scripts/run_worlds.py TIMEOUTS).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
@@ -29,7 +31,7 @@ jobs:
   # as in the Webots CI for Windows.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -1,10 +1,15 @@
-"""Unit tests for the app (app/icaro_app.py), without Webots: helpers, jobs, and the HTTP API
-on a temporary project (token, cookie, sketches, robots, uploads, telemetry, calibration)."""
+"""Unit tests for the app (app/icaro_app.py, app/omni_app.py), without Webots: helpers, jobs,
+and the HTTP API on a temporary project (token, cookie, sketches, robots, uploads, telemetry,
+calibration, omni camera)."""
 
+import base64
+import gzip
 import json
+import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,12 +17,15 @@ import threading
 import time
 import unittest
 import urllib.error
+from unittest import mock
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 
 import icaro_app as app  # noqa: E402
+import omni_app  # noqa: E402
 from sketches import UserError  # noqa: E402
 
 
@@ -367,6 +375,279 @@ class ApiTest(unittest.TestCase):
     def test_no_job_to_stop(self):
         self.assertEqual(self.client.call("GET", "/api/job")[1], None)
         self.assertEqual(self.client.call("POST", "/api/job/stop")[0], 400)
+
+
+FIXTURE = os.path.join(ROOT, "tests", "unit", "data", "omni_fixture.bmp.gz")
+# Where things are in the fixture (tests/unit/test_openmv_examples.py): robot at (-0.35, 0.2)
+# facing 30 degrees, ball at (0.2, 0.45). Seen from the robot: angle and distance.
+FIXTURE_BALL = (math.degrees(math.atan2(0.45 - 0.2, 0.2 + 0.35)) - 30, math.hypot(0.55, 0.25) * 100)
+BALL_LAB = [51, 69, 20, 47, 33, 54]  # LAB of the orange ball in simulation (docs/CAMERA_OMNI.md §4)
+
+
+def packet(seq, flags, values):
+    body = struct.pack("<BBhHhHhHhH", seq, flags, *values)
+    return b"\xa5\x5a" + body + bytes([sum(body) & 255])
+
+
+class OmniHelpersTest(unittest.TestCase):
+    def test_decode_packets(self):
+        good = packet(7, 0b0101, [-123, 600, 0, 0, 1800, 1149, 0, 0])
+        bad = bytearray(packet(8, 1, [1, 2, 3, 4, 5, 6, 7, 8]))
+        bad[20] ^= 1  # checksum
+        found = omni_app.decode_packets(b"\x00\xa5" + bytes(bad) + good + b"\xa5\x5a\x01")
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["seq"], 7)
+        self.assertEqual(found[0]["ball"], {"seen": True, "angle": -12.3, "cm": 60.0})
+        self.assertEqual(found[0]["blue"], {"seen": True, "angle": 180.0, "cm": 114.9})
+        self.assertFalse(found[0]["yellow"]["seen"])
+        self.assertEqual(omni_app.decode_packets(b""), [])
+
+    def test_uart_text(self):
+        self.assertEqual(omni_app.uart_text(b"P 1 2 3 4 5\nP 6 7 8 9 10\n"), "P 1 2 3 4 5\nP 6 7 8 9 10")
+        self.assertEqual(omni_app.uart_text(packet(1, 0, [0] * 8)), "")
+
+    def test_names(self):
+        self.assertEqual(omni_app.photo_name("../../foto vera.JPG"), "foto_vera.bmp")
+        self.assertEqual(omni_app.photo_name("C:\\foto\\campo.png"), "campo.bmp")
+        self.assertEqual(omni_app.photo_name(""), "foto.bmp")
+        self.assertEqual(omni_app.file_safe("yellow 1"), "yellow_1")
+        self.assertTrue(omni_app.is_photo(b"BM\x00") and omni_app.is_photo(b"P6\n") and not omni_app.is_photo(b"\x89PNG"))
+
+    def test_hall_options(self):
+        lights = ["normale", "scarsa"]
+        self.assertEqual(omni_app.hall_options({}, lights), {"light": None, "flicker": None, "audience": False})
+        self.assertEqual(omni_app.hall_options({"light": "scarsa", "flicker": 0.1, "audience": True}, lights),
+                         {"light": "scarsa", "flicker": 0.1, "audience": True})
+        for body in ({"light": "buio"}, {"flicker": 2}, {"flicker": "0.1"}):
+            with self.assertRaises(UserError, msg=body):
+                omni_app.hall_options(body, lights)
+
+    def test_set_controller_args(self):
+        world = 'Robot {\n}\nDEF PREVIEW IcaroRobot {  # x\n  name "a"\n}\n'
+        new = omni_app.set_controller_args(world, "PREVIEW", ["C:/logs/a b", "1.2"])
+        self.assertIn('DEF PREVIEW IcaroRobot {  # x\n  controllerArgs [\n    "C:/logs/a b"\n    "1.2"\n  ]\n  name "a"', new)
+        with self.assertRaises(UserError):
+            omni_app.set_controller_args(world, "OTHER", ["x"])
+        with self.assertRaises(UserError):
+            omni_app.set_controller_args(world, "PREVIEW", ['a"b'])
+
+    def test_numbers(self):
+        self.assertEqual(omni_app.numbers(None, 2, (1, 2), "x"), [1, 2])
+        self.assertEqual(omni_app.numbers([1, 2.5], 2, None, "x"), [1.0, 2.5])
+        for bad in ([1], [1, "2"], [1, True], "12", [1, float("nan")]):
+            with self.assertRaises(UserError, msg=repr(bad)):
+                omni_app.numbers(bad, 2, None, "x")
+
+    def test_parse_offline(self):
+        lines = [json.dumps({"kind": "print", "t": 0.1, "text": "ciao"}), "not json",
+                 json.dumps({"kind": "uart", "hex": packet(1, 1, [100, 500, 0, 0, 0, 0, 0, 0]).hex()}),
+                 json.dumps({"kind": "frame", "file": "/x/frame_000.bmp"}),
+                 json.dumps({"kind": "error", "text": "line 3: NameError"}),
+                 json.dumps({"kind": "done", "frames": 4, "fps": 30.5})]
+        out = omni_app.parse_offline(lines)
+        self.assertEqual((out["prints"][0]["text"], out["errors"], out["frames"], out["fps"]),
+                         ("ciao", ["line 3: NameError"], 4, 30.5))
+        self.assertEqual((out["packets_total"], out["packets"][0]["ball"]["angle"], out["uart_bytes"]), (1, 10.0, 21))
+        self.assertEqual(out["frame"], "/x/frame_000.bmp")
+
+    def test_photo_files_and_prune(self):
+        logs = tempfile.mkdtemp()
+        try:
+            write(os.path.join(logs, "omni_photos", "vera.bmp"), "BM")
+            write(os.path.join(logs, "omni_photos", "note.txt"), "x")
+            write(os.path.join(logs, "omni_yellow_1_raw.bmp"), "BM")
+            write(os.path.join(logs, "omni_yellow_1.bmp"), "BM")  # with the drawings: not a photo
+            for i in range(4):
+                write(os.path.join(logs, "omni_preview", "2026_%d.bmp" % i), "BM")
+                write(os.path.join(logs, "omni_preview", "2026_%d.json" % i), "{}")
+            omni_app.prune(os.path.join(logs, "omni_preview"), 2, (".bmp", ".json"))
+            self.assertEqual(sorted(os.listdir(os.path.join(logs, "omni_preview"))),
+                             ["2026_2.bmp", "2026_2.json", "2026_3.bmp", "2026_3.json"])
+            files = {f["file"]: f for f in omni_app.photo_files(logs)}
+            self.assertEqual(set(files), {"omni_photos/vera.bmp", "omni_yellow_1_raw.bmp", "omni_preview/2026_2.bmp",
+                                          "omni_preview/2026_3.bmp"})
+            self.assertEqual(files["omni_yellow_1_raw.bmp"]["kind"], "camera")
+            self.assertEqual(files["omni_yellow_1_raw.bmp"]["label"], "Camera di yellow 1 (ultima foto)")
+            real_listdir = os.listdir
+
+            def listdir(path):  # sparita.bmp is listed, then removed before it is read
+                names = real_listdir(path)
+                return names + ["sparita.bmp"] if path.endswith("omni_photos") else names
+
+            with mock.patch.object(omni_app.os, "listdir", listdir), \
+                    mock.patch.object(omni_app.os.path, "isfile", lambda path: True):
+                files = {f["file"] for f in omni_app.photo_files(logs)}
+            self.assertIn("omni_photos/vera.bmp", files)
+            self.assertNotIn("omni_photos/sparita.bmp", files)
+        finally:
+            shutil.rmtree(logs)
+
+    def test_complete_bmp(self):
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, "a.bmp")
+            data = b"BM" + (60).to_bytes(4, "little") + bytes(54)
+            with open(path, "wb") as f:
+                f.write(data)
+            self.assertTrue(omni_app.complete_bmp(path))
+            with open(path, "wb") as f:
+                f.write(data[:40])  # still being written
+            self.assertFalse(omni_app.complete_bmp(path))
+            self.assertFalse(omni_app.complete_bmp(os.path.join(folder, "none.bmp")))
+        finally:
+            shutil.rmtree(folder)
+
+    def test_worlds_the_routes_use(self):
+        # The preview and live worlds have the robot the routes write into and read from.
+        with open(os.path.join(ROOT, "worlds", omni_app.PREVIEW_WORLD), encoding="utf-8") as f:
+            preview = f.read()
+        self.assertIn("DEF %s IcaroRobot {" % omni_app.PREVIEW_ROBOT, preview)
+        self.assertNotIn("controllerArgs", preview)
+        with open(os.path.join(ROOT, "worlds", omni_app.LIVE_WORLD), encoding="utf-8") as f:
+            self.assertIn('  name "%s"' % omni_app.LIVE_ROBOT, f.read())
+
+
+class OmniApiTest(unittest.TestCase):
+    """The camera routes on a temporary project with the real icaro_base script and the fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        write(os.path.join(self.root, "sketches", "esempio", "esempio.ino"), "void setup() {}\nvoid loop() {}\n")
+        os.makedirs(os.path.join(self.root, "logs"))
+        shutil.copytree(os.path.join(ROOT, "openmv", "icaro_base"), os.path.join(self.root, "openmv", "icaro_base"))
+        write(os.path.join(self.root, "openmv", "rotto", "main.py"), "# rotto: an error\nimport sensor\nx = y + 1\n")
+        with gzip.open(FIXTURE, "rb") as f:
+            self.photo = f.read()
+        self.app = app.App(root=self.root)
+        self.app.webots = lambda: None  # as on a computer without Webots, also where it is installed
+        self.server = app.serve(self.app, port=0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.client = app.Client(self.server, self.app)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.root)
+
+    def upload(self, name="../foto vera.jpg"):
+        return self.client.call("POST", "/api/upload?kind=photo&name=" + urllib.parse.quote(name), raw=self.photo)
+
+    def test_scripts(self):
+        status, res = self.client.call("GET", "/api/omni/scripts")
+        self.assertEqual([s["name"] for s in res["scripts"]], ["icaro_base", "rotto"])
+        self.assertEqual(res["default"], "icaro_base")
+        status, res = self.client.call("POST", "/api/omni/script/new", {"name": "mio", "template": "icaro_base"})
+        self.assertEqual(status, 200)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "openmv", "mio", "main.py")))
+        self.assertEqual(self.client.call("POST", "/api/omni/script/new", {"name": "mio"})[0], 400)
+        self.assertEqual(self.client.call("POST", "/api/omni/script/folder", {"name": "../x"})[0], 400)
+        st = self.client.call("GET", "/api/status")[1]["omni"]
+        self.assertEqual((st["scripts"], st["default"], st["cameras"]), (["icaro_base", "mio", "rotto"], "icaro_base", []))
+        self.assertIn("scarsa", st["lights"])
+        self.client.call("POST", "/api/robot/save", {"name": "con_camera", "config": {"omniCamera": True}})
+        self.assertEqual(self.client.call("GET", "/api/status")[1]["omni"]["cameras"], ["con_camera"])
+
+    def test_upload_and_photos(self):
+        status, res = self.upload()
+        self.assertEqual((status, res["file"]), (200, "omni_photos/foto_vera.bmp"))
+        status, res = self.client.call("POST", "/api/upload?kind=photo&name=x.png", raw=b"\x89PNG not a photo")
+        self.assertEqual(status, 400)
+        status, res = self.client.call("POST", "/api/upload?kind=photo&name=x.bmp", raw=b"BM broken")
+        self.assertEqual(status, 400)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "logs", "omni_photos", "x.bmp")))
+        photos = self.client.call("GET", "/api/omni/photos")[1]["photos"]
+        self.assertEqual([p["file"] for p in photos], ["omni_photos/foto_vera.bmp"])
+        # A CSV upload still goes where it went.
+        self.assertEqual(self.client.call("POST", "/api/upload?name=a.csv", raw=b"t,a\n")[1]["file"], "uploads/a.csv")
+
+    def test_lab_and_blobs(self):
+        name = self.upload()[1]["file"]
+        status, lab = self.client.call("GET", "/api/omni/lab?photo=" + name)
+        self.assertEqual((status, lab["w"], lab["h"], lab["gray"]), (200, 320, 240, False))
+        planes = {k: base64.b64decode(lab[k]) for k in "LAB"}
+        self.assertTrue(all(len(p) == 320 * 240 for p in planes.values()))
+        status, res = self.client.call("POST", "/api/omni/blobs", {"photo": name, "thresholds": [BALL_LAB],
+                                                                   "pixels_threshold": 5, "area_threshold": 5})
+        self.assertEqual(status, 200)
+        ball = res["blobs"][0]
+        i = ball["cy"] * 320 + ball["cx"]
+        l_, a_, b_ = planes["L"][i], planes["A"][i] - 128, planes["B"][i] - 128
+        self.assertTrue(BALL_LAB[0] <= l_ <= BALL_LAB[1] and BALL_LAB[2] <= a_ <= BALL_LAB[3]
+                        and BALL_LAB[4] <= b_ <= BALL_LAB[5], (l_, a_, b_))
+        # Its direction in the image is the direction of the ball (0 = front at the top,
+        # counter-clockwise positive: atan2(x - cx, cy - y), docs/CAMERA_OMNI.md §4).
+        angle = math.degrees(math.atan2(ball["cx"] - 160, 120 - ball["cy"]))
+        self.assertLess(abs(angle - FIXTURE_BALL[0]), 4, angle)
+        for body in ({"photo": name, "thresholds": []}, {"photo": name, "thresholds": [[1, "a"]]},
+                     {"photo": name, "thresholds": [BALL_LAB], "roi": [400, 0, 10, 10]},
+                     {"photo": "../app/x.bmp", "thresholds": [BALL_LAB]}, {"photo": "nessuna.bmp", "thresholds": [BALL_LAB]}):
+            self.assertEqual(self.client.call("POST", "/api/omni/blobs", body)[0], 400, body)
+        self.assertEqual(self.client.call("GET", "/api/omni/lab?photo=../x.bmp")[0], 400)
+
+    def test_offline(self):
+        name = self.upload()[1]["file"]
+        # icaro_base skips 0.6 s of frames (90 at 150 fps) before it sends anything.
+        status, res = self.client.call("POST", "/api/omni/offline", {"script": "icaro_base", "photos": [name], "frames": 100})
+        self.assertEqual((status, res["errors"], res["status"]), (200, [], 0))
+        self.assertGreaterEqual(res["packets_total"], 5)
+        self.assertEqual((res["frames"], res["fps"]), (100, 150))
+        ball = res["packets"][-1]["ball"]
+        self.assertTrue(ball["seen"])
+        self.assertLess(abs(ball["angle"] - FIXTURE_BALL[0]), 3)
+        self.assertLess(abs(ball["cm"] - FIXTURE_BALL[1]), 0.1 * FIXTURE_BALL[1])
+        self.assertTrue(res["frame"].startswith("omni_offline/"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "logs", res["frame"])))
+        self.assertEqual(os.listdir(os.path.join(self.root, "logs", "omni_offline")), [os.path.basename(res["frame"])])
+        self.assertIn("icaro_base: packets on UART(3) at 115200", [p["text"] for p in res["prints"]])
+        # A script with an error: the error with its line, as on the camera.
+        status, res = self.client.call("POST", "/api/omni/offline", {"script": "rotto", "photos": [name], "frames": 2})
+        self.assertEqual(status, 200)
+        self.assertTrue(res["errors"] and "line 3" in res["errors"][0], res["errors"])
+        for body in ({"script": "nessuno", "photos": [name]}, {"script": "icaro_base", "photos": []},
+                     {"script": "icaro_base", "photos": [name], "frames": 0},
+                     {"script": "icaro_base", "photos": [name], "model": "OpenMV H9"}):
+            self.assertEqual(self.client.call("POST", "/api/omni/offline", body)[0], 400, body)
+
+    def test_snap(self):
+        old = omni_app.SNAP_WAIT_S
+        omni_app.SNAP_WAIT_S = 0.4
+        try:
+            status, res = self.client.call("POST", "/api/omni/snap", {"robot": "yellow 1"})
+            self.assertEqual(status, 400)  # no camera running
+            self.assertFalse(os.path.exists(os.path.join(self.root, "logs", "omni_yellow_1.snap")))
+            omni_app.SNAP_WAIT_S = 10
+
+            def camera():  # what the camera does when the trigger appears
+                trigger = os.path.join(self.root, "logs", "omni_yellow_1.snap")
+                end = time.monotonic() + 5
+                while not os.path.exists(trigger) and time.monotonic() < end:
+                    time.sleep(0.02)
+                os.remove(trigger)
+                with open(os.path.join(self.root, "logs", "omni_yellow_1_raw.bmp"), "wb") as f:
+                    f.write(self.photo)
+
+            threading.Thread(target=camera, daemon=True).start()
+            status, res = self.client.call("POST", "/api/omni/snap", {"robot": "yellow 1"})
+            self.assertEqual(status, 200, res)
+            self.assertTrue(res["file"].startswith("omni_photos/yellow_1_"))
+            with open(os.path.join(self.root, "logs", res["file"]), "rb") as f:
+                self.assertEqual(f.read(), self.photo)
+        finally:
+            omni_app.SNAP_WAIT_S = old
+
+    def test_jobs_check_their_requests(self):
+        for path, body in (("/api/omni/preview", {"pose": [5, 0, 0]}), ("/api/omni/preview", {"ball": [0, 2]}),
+                           ("/api/omni/preview", {"light": "buio"}), ("/api/omni/preview", {"config": {"nope": 1}}),
+                           ("/api/omni/live", {"sketch": "nessuno"}), ("/api/omni/live", {"sketch": "esempio", "script": "x"}),
+                           ("/api/match", {"yellow": "esempio", "blue": "esempio", "yellow_camera": "nessuno"}),
+                           ("/api/match", {"yellow": "esempio", "blue": "esempio", "flicker": 3})):
+            status, res = self.client.call("POST", path, body)
+            self.assertEqual(status, 400, (path, body, res))
+            self.assertNotIn("Webots", res["error"], (path, body))  # refused before looking for Webots
+        status, res = self.client.call("POST", "/api/omni/preview", {"pose": [0, 0, 90]})
+        self.assertEqual(status, 400)
+        self.assertIn("Webots non trovato", res["error"])
+        self.assertIsNone(self.client.call("GET", "/api/job")[1])  # no job started
 
 
 class PageTest(unittest.TestCase):
