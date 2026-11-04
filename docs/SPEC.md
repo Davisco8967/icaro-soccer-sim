@@ -73,6 +73,21 @@ Implementazione suggerita: la palla è un `Robot` (come in rcj-soccersim) con un
 infra-red viene bloccato da qualunque Solid con bounding object (occlusione gratis, anche
 da altri robot) ma non dal corpo del robot ricevente.
 
+Implementazione (fase 2):
+- `protos/IRBall.proto`: `Robot` con `Emitter` `infra-red` omnidirezionale (canale
+  `irChannel`), controller `controllers/ir_ball` che invia un pacchetto a ogni passo.
+  Inerzia isotropa 8866 g·mm², campo `centerOfMassOffset` **[knob]**. Materiale `ball`.
+- `protos/RCJWorldInfo.proto`: il `WorldInfo` di tutti i mondi. Contiene `basicTimeStep`,
+  `randomSeed` e i knob di contatto della palla: `ballCarpetFriction` (0,5),
+  `ballRollingFriction` (0,0011 m), `ballCarpetBounce` (0,2), `ballWallFriction` (0,3),
+  `ballWallBounce` (0,6, vale anche per le porte). Tutti **[knob]**, da tarare (fase 9).
+- Attrito di rotolamento: è il `rho` di ODE, una coppia ρ·N contro il rotolamento, quindi
+  una lunghezza. ρ / r è il coefficiente di resistenza al rotolamento c_rr (default 0,05).
+  Una palla che rotola a velocità v su moquette piana si ferma dopo
+  **d = v² (1 + k) r / (2 ρ g)**: 1,32 m a 1 m/s con i default. Misura sul vero: palla
+  lasciata da una rampa alta h, distanza d percorsa in piano → c_rr ≈ h / d.
+- Una palla lanciata senza rotazione prima striscia e poi rotola a v / (1 + k) ≈ 0,75 v.
+
 ## 4. Robot (Soccer Infrared 2026)
 
 Limiti di regolamento (devono essere verificati da un test):

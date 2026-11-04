@@ -17,9 +17,9 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `worlds/field.wbt` (solo campo) senza warning all'apertura (controllato da `make test`)
 - **Accettazione**: `test_field` legge con il supervisor posizione/dimensioni di porte e muri e le confronta con SPEC §2 (tolleranza 1 mm); `make unit` verifica pixel campione della texture (linea bianca a 12 cm dal muro, verde in mezzo)
 
-## Fase 2 — Palla IR
-- [ ] `protos/IRBall.proto`: massa, raggio, inerzia (SPEC §3), Emitter infra-red, controller che emette
-- [ ] Attrito di rotolamento su moquette e rimbalzo sui muri **[knob]**
+## Fase 2 — Palla IR ✅
+- [x] `protos/IRBall.proto`: massa, raggio, inerzia (SPEC §3), Emitter infra-red, controller che emette
+- [x] Attrito di rotolamento su moquette e rimbalzo sui muri **[knob]** (`protos/RCJWorldInfo.proto`)
 - **Accettazione**: `test_ball_roll`: palla lanciata a 1 m/s si ferma nella distanza attesa (±10% del valore del knob); rimbalza sul muro e torna in campo dal cuneo
 
 ## Fase 3 — Robot base e trazione omni

@@ -1,0 +1,64 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# WorldInfo for every I.C.A.RO world: time step and contact knobs (docs/SPEC.md).
+# Contact materials: "carpet" (floor and wedges), "wall", "goal" (RCJInfraredField),
+# "ball" (IRBall).
+# Rolling friction is ODE's rho: a torque rho * N against rolling, so rho is a length
+# and rho / ball radius is the usual rolling resistance coefficient c_rr. A ball rolling
+# at speed v on flat carpet stops after v^2 (1 + k) r / (2 rho g), k = I / (m r^2)
+# (controllers/test_ball_roll checks it).
+
+PROTO RCJWorldInfo [
+  field MFString info                []
+  field SFString title               ""
+  field SFFloat  basicTimeStep       4       # [knob] SPEC §5: ms, 250 Hz.
+  field SFInt32  randomSeed          0       # [knob] SPEC §7: same seed, same run.
+  field SFFloat  ballCarpetFriction  0.5     # [knob] SPEC §3: Coulomb friction ball-carpet.
+  field SFFloat  ballRollingFriction 0.0011  # [knob] SPEC §3: rho in m, c_rr 0.05 x r 21.35 mm.
+  field SFFloat  ballCarpetBounce    0.2     # [knob] SPEC §3: restitution on the carpet.
+  field SFFloat  ballWallFriction    0.3     # [knob] SPEC §3: Coulomb friction ball-wall/goal.
+  field SFFloat  ballWallBounce      0.6     # [knob] SPEC §3: restitution on walls and goals.
+]
+{
+  %<
+    const f = (v) => Number(v.toFixed(6));
+    // Webots only exposes fields written literally as fields.<name>.
+    const checked = (field, name, lo, hi) => {
+      if (field.value >= lo && field.value <= hi) return field.value;
+      console.error(name + ' must be between ' + lo + ' and ' + hi + '. Using ' + field.defaultValue + '.');
+      return field.defaultValue;
+    };
+    const rho = f(checked(fields.ballRollingFriction, 'ballRollingFriction', 0, 0.02));
+    const wallMu = checked(fields.ballWallFriction, 'ballWallFriction', 0, 10);
+    const wallBounce = checked(fields.ballWallBounce, 'ballWallBounce', 0, 1);
+    const contacts = [
+      {m2: 'carpet', mu: checked(fields.ballCarpetFriction, 'ballCarpetFriction', 0, 10),
+       rolling: rho + ' ' + rho + ' ' + rho, bounce: checked(fields.ballCarpetBounce, 'ballCarpetBounce', 0, 1)},
+      {m2: 'wall', mu: wallMu, rolling: '0 0 0', bounce: wallBounce},
+      {m2: 'goal', mu: wallMu, rolling: '0 0 0', bounce: wallBounce}
+    ];
+  >%
+  WorldInfo {
+    info IS info
+    title IS title
+    basicTimeStep IS basicTimeStep
+    randomSeed IS randomSeed
+    contactProperties [
+      %< for (const c of contacts) { >%
+      ContactProperties {
+        material1 "ball"
+        material2 "%<= c.m2 >%"
+        coulombFriction [
+          %<= f(c.mu) >%
+        ]
+        rollingFriction %<= c.rolling >%
+        bounce %<= f(c.bounce) >%
+        bounceVelocity 0.01
+        bumpSound ""
+        rollSound ""
+        slideSound ""
+      }
+      %< } >%
+    ]
+  }
+}
