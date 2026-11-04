@@ -77,16 +77,21 @@ class CubeEnv {
     hasDepth_[face] = true;
   }
 
-  // Face seen in direction d and the continuous pixel position on it.
+  // Face seen in direction d and the continuous pixel position on it. The faces look along
+  // the axes: the face is the one of the largest component.
   int locate(V3 d, double *col, double *row) const {
-    int best = 0;
-    double bestDot = -2;
-    for (int f = 0; f < 6; f++) {
-      const double k = dot(d, cubeFace(f).forward);
-      if (k > bestDot) {
-        bestDot = k;
-        best = f;
-      }
+    const double ax = std::fabs(d.x), ay = std::fabs(d.y), az = std::fabs(d.z);
+    int best;
+    double bestDot;
+    if (ax >= ay && ax >= az) {
+      best = d.x >= 0 ? 0 : 2;
+      bestDot = ax;
+    } else if (ay >= az) {
+      best = d.y >= 0 ? 1 : 3;
+      bestDot = ay;
+    } else {
+      best = d.z >= 0 ? 4 : 5;
+      bestDot = az;
     }
     const CubeFace &cf = cubeFace(best);
     const double x = dot(d, cf.right) / bestDot / tanHalf_, y = dot(d, cf.up) / bestDot / tanHalf_;
@@ -132,8 +137,11 @@ class CubeEnv {
       if (len < 1e-6) break;
       const V3 dc = v * (1 / len);
       const V3 scene = center_ + dc * distance(dc);
-      t = std::max(1e-4, dot(scene - o, dir));
+      const double next = std::max(1e-4, dot(scene - o, dir));
+      const bool settled = std::fabs(next - t) < 1e-3 * t;  // under a millimetre per metre
+      t = next;
       x = o + dir * t;
+      if (settled) break;
     }
     if (tOut) *tOut = t;
     traceAt(o, dir, t, rgb);

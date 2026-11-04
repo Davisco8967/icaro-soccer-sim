@@ -10,7 +10,9 @@
 #define SIM_MODELS_OMNI_SENSOR_H
 
 #include <cmath>
+#include <algorithm>
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 #include "sim_models/cube_env.h"
@@ -19,6 +21,10 @@
 
 namespace simmodels {
 namespace omni {
+
+// Taps fainter than this (ghost reflections in the support) take their colour from the
+// direction alone, without the parallax correction.
+constexpr float kFaintTap = 0.15f;
 
 struct SensorParams {
   double readoutTime = 0.012;    // s, first to last row of the full sensor
@@ -89,14 +95,34 @@ class OmniSensor {
   const ImageGeometry &geometry() const { return geom_; }
 
   // Light of every pixel (linear rgb, before the sensor) for the given frame conditions.
+  // Rows are shared among a few threads; every pixel is computed the same way whatever the
+  // number of threads, so the image does not depend on it.
   void light(const Lut &lut, const CubeEnv &env, const FrameConditions &fc, double exposureUs,
              std::vector<float> *out) const {
-    const int w = lut.width, h = lut.height;
-    out->assign(static_cast<size_t>(3) * w * h, 0.0f);
+    const int h = lut.height;
+    out->assign(static_cast<size_t>(3) * lut.width * h, 0.0f);
+    const int threads = static_cast<int>(std::min<long>(threads_, std::max(1, h / 16)));
+    if (threads <= 1) {
+      lightRows(lut, env, fc, exposureUs, 0, h, out);
+      return;
+    }
+    std::vector<std::thread> pool;
+    for (int k = 0; k < threads; k++)
+      pool.emplace_back([&, k] { lightRows(lut, env, fc, exposureUs, h * k / threads, h * (k + 1) / threads, out); });
+    for (std::thread &t : pool) t.join();
+  }
+
+  // Threads for light() (1: none). Default: up to 4, as the machine allows.
+  void setThreads(int n) { threads_ = std::max(1, n); }
+
+ private:
+  void lightRows(const Lut &lut, const CubeEnv &env, const FrameConditions &fc, double exposureUs, int y0, int y1,
+                 std::vector<float> *out) const {
+    const int w = lut.width;
     const double texp = exposureUs * 1e-6;
     const int blurSteps =
         std::max(1, std::min(4, static_cast<int>(std::ceil(std::fabs(fc.yawRate) * texp / 0.004))));
-    for (int y = 0; y < h; y++) {
+    for (int y = y0; y < y1; y++) {
       for (int s = 0; s < blurSteps; s++) {
         // Middle of this row's exposure (or of one slice of it), relative to the cube's time.
         const double tm = rowTime_[y] - texp * (1 - (s + 0.5) / blurSteps);
@@ -118,6 +144,8 @@ class OmniSensor {
               chiefD = d;
             } else if (dot(d, chiefD) > 0.995) {
               env.traceAt(o, d, tChief, rgb);  // close to the chief ray: same scene distance
+            } else if (std::max(tp.w[0], std::max(tp.w[1], tp.w[2])) < kFaintTap) {
+              env.color(d, rgb);  // a faint ghost: its parallax does not show
             } else {
               env.trace(o, d, rgb, nullptr, 1);
             }
@@ -130,6 +158,7 @@ class OmniSensor {
     }
   }
 
+ public:
   // The image. rgb565 (or gray when settings.grayscale), row by row. Updates the automatic
   // exposure, gain and white balance in *state for the next frame.
   FrameStats render(const Lut &lut, const CubeEnv &env, const SensorSettings &st, SensorState *state,
@@ -273,6 +302,7 @@ class OmniSensor {
   float gaussTable_[4096];
   float gammaTable_[1025];
   Rng rng_;
+  int threads_ = static_cast<int>(std::max(1u, std::min(4u, std::thread::hardware_concurrency())));
 };
 
 // RGB565 to 8-bit channels the way OpenMV expands them.
