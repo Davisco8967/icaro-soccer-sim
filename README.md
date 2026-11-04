@@ -7,8 +7,8 @@ L'obiettivo è provare **lo stesso codice Arduino C++ del robot vero** in simula
 campo regolamentare, palla IR da 42 mm, anello IR, sensori di linea, IMU, ultrasuoni,
 trazione omni, kicker e dribbler. Poi partite 2 v 2 con arbitro automatico.
 
-Stato: fase 4 completata (campo 3D, palla IR, robot omni parametrico con anello IR, sensori di linea,
-IMU, ultrasuoni: `worlds/drive_demo.wbt` e i `worlds/test_*.wbt`). Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
+Stato: fase 5 completata: campo 3D, palla IR, robot omni parametrico con tutti i sensori e lo
+sketch Arduino di esempio `sketches/esempio_attaccante` che gioca da solo (`worlds/striker_demo.wbt`). Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
 misure e modelli in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Requisiti
@@ -28,6 +28,15 @@ La texture del campo è generata: dopo aver cambiato misure o colori in
 `scripts/gen_field_texture.py`, lancia `python3 scripts/gen_field_texture.py` e committa i PNG.
 
 Per vedere la simulazione: apri Webots, `File > Open World`, scegli un file in `worlds/`.
+
+## Uno sketch nuovo
+
+1. Copia `sketches/esempio_attaccante/` in `sketches/<nome>/` e rinomina il `.ino` in `<nome>.ino`.
+   Usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`: lo stesso file va sul robot vero.
+2. Crea `controllers/<nome>/Makefile` con `SKETCH = <nome>` e
+   `include ../../libraries/arduino_sim/sketch.mk`, e `controllers/<nome>/<nome>.cpp` con
+   `#include "Arduino.h"` e `#include "../../sketches/<nome>/<nome>.ino"`.
+3. In un mondo metti `IcaroRobot { controller "<nome>" }`, poi `make build`.
 
 ## Struttura
 

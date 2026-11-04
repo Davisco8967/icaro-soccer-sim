@@ -2,7 +2,8 @@
 # make test   - build, then open every world headless (scripts/run_worlds.py):
 #               worlds/test_*.wbt pass only if Webots exits 0 AND prints "PASS <test name>";
 #               the other worlds must open and run a few steps. Any Webots warning fails.
-# make unit   - tests without Webots: tests/unit/*.cpp (assert) and tests/unit/test_*.py
+# make unit   - tests without Webots: tests/unit/*.cpp (assert), every sketch built
+#               without Webots (as for the microcontroller) and tests/unit/test_*.py
 ifeq ($(shell uname),Darwin)
   # On macOS headers live in Webots.app/Contents, so the two variables differ.
   WEBOTS_HOME ?= /Applications/Webots.app
@@ -24,7 +25,10 @@ CONTROLLERS := $(dir $(wildcard controllers/*/Makefile))
 WORLDS := $(wildcard worlds/*.wbt)
 WEBOTS_FLAGS := --batch --mode=fast --no-rendering --stdout --stderr --minimize
 UNIT_CPP := $(wildcard tests/unit/*.cpp)
-UNIT_CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Ilibraries
+UNIT_CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Ilibraries -Ilibraries/arduino_sim -Ilibraries/icaro_hal
+SKETCHES := $(wildcard sketches/*/*.ino)
+FIRMWARE_FLAGS := -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Ilibraries -Ilibraries/arduino_sim \
+  -Ilibraries/icaro_hal -Ilibraries/icaro_common
 
 .PHONY: build test unit clean
 
@@ -40,6 +44,11 @@ unit:
 	  n=$$(basename $$f .cpp); echo "== $$n"; \
 	  $(CXX) $(UNIT_CXXFLAGS) -o build/unit/$$n $$f && ./build/unit/$$n || exit 1; \
 	done
+	@for s in $(SKETCHES); do \
+	  echo "== $$s (without Webots)"; \
+	  $(CXX) $(FIRMWARE_FLAGS) -include Arduino.h -x c++ $$s || exit 1; \
+	done
+	@$(CXX) $(FIRMWARE_FLAGS) libraries/arduino_sim/arduino_sim.cpp libraries/arduino_sim/arduino_main.cpp
 	@python3 -m unittest discover -s tests/unit -p 'test_*.py'
 
 clean:

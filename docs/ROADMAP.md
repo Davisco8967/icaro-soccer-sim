@@ -34,11 +34,11 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] Modelli puri in C++ con `make unit`
 - **Accettazione**: `test_ir`: palla a 8 angoli noti → sensore massimo è quello giusto (±1), durata impulso decresce con la distanza, robot tra palla e sensore → segnale nullo; `test_line`: robot sopra la linea → i sensori sopra la linea superano la soglia, quelli sul verde no; `test_imu`: rotazione di 90° letta con errore < 2°
 
-## Fase 5 — Livello Arduino e sketch di esempio
-- [ ] `libraries/arduino_sim/Arduino.h` (SPEC §5)
-- [ ] Un controller per sketch, Makefile sottile
-- [ ] `sketches/esempio_attaccante/`: va verso la palla, la gira dietro, tira, evita le linee
-- [ ] Controllo che `sketches/` e `icaro_hal.h` non includano header Webots (script o test)
+## Fase 5 — Livello Arduino e sketch di esempio ✅
+- [x] `libraries/arduino_sim/Arduino.h` (SPEC §5)
+- [x] Un controller per sketch, Makefile sottile (`libraries/arduino_sim/sketch.mk`)
+- [x] `sketches/esempio_attaccante/`: va verso la palla, la gira dietro, tira, evita le linee
+- [x] Controllo che `sketches/` e `icaro_hal.h` non includano header Webots (script o test)
 - **Accettazione**: `test_striker`: da 3 posizioni di partenza segna entro 30 s senza uscire dal campo
 
 ## Fase 6 — Kicker e dribbler
