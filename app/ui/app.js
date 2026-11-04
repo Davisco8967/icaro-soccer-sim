@@ -427,6 +427,29 @@ const LABELS = {
   camera: ["Camera frontale", ""], cameraWidth: ["Larghezza immagine", "px"], cameraHeight: ["Altezza immagine", "px"],
   cameraFov: ["Campo visivo", "°", 180 / Math.PI], cameraTilt: ["Inclinazione verso il basso", "°", 180 / Math.PI],
   ledColors: ["Colori dei LED", ""],
+  omniCamera: ["Camera omnidirezionale (OpenMV e specchio)", ""], omniCameraModel: ["Modello OpenMV", ""],
+  omniLensFov: ["Campo visivo dell'obiettivo", "°", 1, { "2,8 mm (standard)": 70.8, "Grandangolo": 115 }],
+  omniLensProjection: ["Proiezione dell'obiettivo", ""], omniLensK1: ["Distorsione k1", ""], omniLensK2: ["Distorsione k2", ""],
+  omniLensFocus: ["Messa a fuoco", "mm"], omniLensAperture: ["Apertura (numero f)", ""], omniLensVignetting: ["Vignettatura (0–1)", ""],
+  omniCameraHeight: ["Obiettivo sopra il robot", "mm"], omniCameraOffsetX: ["Obiettivo spostato in avanti", "mm"],
+  omniCameraOffsetY: ["Obiettivo spostato a sinistra", "mm"], omniCameraTilt: ["Camera inclinata in avanti", "°"],
+  omniCameraRotation: ["Camera ruotata (0 = davanti in alto)", "°"],
+  omniUartPort: ["Porta dello sketch (SerialN)", ""], omniUartBuffer: ["Buffer di ricezione", "byte"],
+  omniMirrorShape: ["Forma", ""], omniMirrorDiameter: ["Diametro", "mm"], omniMirrorDistance: ["Distanza obiettivo–punta", "mm"],
+  omniMirrorConeAngle: ["Semi-apertura del cono", "°"], omniMirrorA: ["Iperbole: a", "mm"], omniMirrorB: ["Iperbole: b", "mm"],
+  omniMirrorRadius: ["Raggio della sfera", "mm"], omniMirrorFocal: ["Fuoco della parabola", "mm"],
+  omniMirrorProfile: ["Profilo misurato (r, z, r, z…)", "mm"], omniMirrorOffsetX: ["Specchio spostato in avanti", "mm"],
+  omniMirrorOffsetY: ["Specchio spostato a sinistra", "mm"], omniMirrorTilt: ["Specchio inclinato in avanti", "°"],
+  omniMass: ["Massa di camera, specchio e supporto", "kg"],
+  omniMirrorColor: ["Colore e riflettanza", ""], omniMirrorFinish: ["Finitura", ""], omniMirrorRoughness: ["Rugosità", "°"],
+  omniMirrorRipplePeriod: ["Passo dei solchi", "mm"], omniMirrorRippleDepth: ["Profondità dei solchi", "µm"],
+  omniMirrorDirt: ["Sporco (0–1)", ""], omniMirrorScratches: ["Graffi (0–1)", ""],
+  omniSupport: ["Tipo di supporto", ""], omniSupportDiameter: ["Diametro esterno (in basso)", "mm"],
+  omniSupportTopDiameter: ["Diametro esterno in alto", "mm"], omniSupportThickness: ["Spessore della parete", "mm"],
+  omniSupportIndex: ["Indice di rifrazione", "", 1, { PMMA: 1.49, Policarbonato: 1.58, PETG: 1.57 }],
+  omniSupportColor: ["Tinta (luce che passa)", ""], omniSupportDirt: ["Sporco (0–1)", ""],
+  omniSupportPillars: ["Numero di colonnine", ""], omniSupportPillarWidth: ["Larghezza delle colonnine", "mm"],
+  omniEnvResolution: ["Risoluzione delle viste (0 = 192)", "px"], omniParallax: ["Correzione della parallasse", ""],
 };
 const GROUPS = [
   ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "bodyColor"]],
@@ -443,12 +466,38 @@ const GROUPS = [
   ["Dribbler", ["dribblerNoLoadSpeed", "dribblerStallTorque", "dribblerMaxTorque", "dribblerRadius", "dribblerMass",
     "dribblerRotorInertia", "dribblerSqueeze"]],
   ["Camera e LED", ["camera", "cameraWidth", "cameraHeight", "cameraFov", "cameraTilt", "ledColors"]],
+  ["Camera omnidirezionale", ["omniCamera", "omniCameraModel", "omniLensFov", "omniLensProjection", "omniLensK1", "omniLensK2",
+    "omniLensFocus", "omniLensAperture", "omniLensVignetting", "omniCameraHeight", "omniCameraOffsetX", "omniCameraOffsetY",
+    "omniCameraTilt", "omniCameraRotation", "omniUartPort", "omniUartBuffer"]],
+  ["Specchio", ["omniMirrorShape", "omniMirrorDiameter", "omniMirrorDistance", "omniMirrorConeAngle", "omniMirrorA", "omniMirrorB",
+    "omniMirrorRadius", "omniMirrorFocal", "omniMirrorProfile", "omniMirrorOffsetX", "omniMirrorOffsetY", "omniMirrorTilt", "omniMass"]],
+  ["Superficie dello specchio", ["omniMirrorColor", "omniMirrorFinish", "omniMirrorRoughness", "omniMirrorRipplePeriod",
+    "omniMirrorRippleDepth", "omniMirrorDirt", "omniMirrorScratches"]],
+  ["Supporto dello specchio", ["omniSupport", "omniSupportDiameter", "omniSupportTopDiameter", "omniSupportThickness",
+    "omniSupportIndex", "omniSupportColor", "omniSupportDirt", "omniSupportPillars", "omniSupportPillarWidth"]],
+  ["Camera omni: avanzate", ["omniEnvResolution", "omniParallax"]],
 ];
 
 // Shown names of the values of choice fields (SFString{...}); the value itself if missing.
-const CHOICE_LABELS = {};
-// A field shown only when another field has one of some values: name -> [other field, [values]].
+const CHOICE_LABELS = {
+  rettilineo: "Rettilineo", fisheye: "Fisheye", iperbole: "Iperbole", cono: "Cono", sfera: "Sfera", parabola: "Parabola",
+  profilo: "Profilo misurato", tornito: "Tornito (alluminio)", lucido: "Lucido", spazzolato: "Spazzolato",
+  stampato: "Stampato 3D e cromato", pellicola: "Pellicola a specchio", tubo: "Tubo trasparente", colonnine: "Colonnine",
+  nessuno: "Nessuno (ideale)",
+};
+// Fields shown only when other fields have some values: name -> [[other field, [values]], ...].
 const SHOW_IF = {};
+for (const g of GROUPS.filter((g) => g[1][0].startsWith("omni")))
+  for (const n of g[1]) if (n !== "omniCamera") SHOW_IF[n] = [["omniCamera", [true]]];
+for (const [n, shape] of [["omniMirrorConeAngle", "cono"], ["omniMirrorA", "iperbole"], ["omniMirrorB", "iperbole"],
+  ["omniMirrorRadius", "sfera"], ["omniMirrorFocal", "parabola"], ["omniMirrorProfile", "profilo"]])
+  SHOW_IF[n].push(["omniMirrorShape", [shape]]);
+for (const n of ["omniSupportDiameter", "omniSupportThickness", "omniSupportIndex", "omniSupportColor", "omniSupportDirt"])
+  SHOW_IF[n].push(["omniSupport", ["tubo", "cono"]]);
+SHOW_IF.omniSupportTopDiameter.push(["omniSupport", ["cono"]]);
+SHOW_IF.omniSupportPillars.push(["omniSupport", ["colonnine"]]);
+SHOW_IF.omniSupportPillarWidth.push(["omniSupport", ["colonnine"]]);
+const SHOW_DEPENDS = new Set(Object.values(SHOW_IF).flatMap((c) => c.map((x) => x[0])));
 
 const round = (v, digits) => Number(Number(v).toPrecision(digits));
 function sameValue(a, b) {
@@ -525,8 +574,8 @@ const robotTab = {
   renderForm() {
     const byName = Object.fromEntries(this.fields.map((f) => [f.name, f]));
     const used = new Set(GROUPS.flatMap((g) => g[1]));
-    const shown = (n) => !SHOW_IF[n] || SHOW_IF[n][1].includes(this.value(byName[SHOW_IF[n][0]]));
-    const groups = GROUPS.map(([title, names]) => [title, names.filter((n) => byName[n] && shown(n))]);
+    const shown = (n) => !SHOW_IF[n] || SHOW_IF[n].every(([o, values]) => !byName[o] || values.includes(this.value(byName[o])));
+    const groups = GROUPS.map(([title, names]) => [title, names.filter((n) => byName[n] && shown(n))]).filter((g) => g[1].length);
     const other = this.fields.filter((f) => !used.has(f.name)).map((f) => f.name);
     if (other.length) groups.push(["Altro", other]);
     const open = store.get("robot-open", ["Corpo", "Ruote e motori"]);
@@ -558,7 +607,10 @@ const robotTab = {
       input = el("select", { onchange: (e) => { change(e.target.value); this.renderForm(); } },
         f.choices.map((c) => el("option", { value: c, selected: c === v }, CHOICE_LABELS[c] || c)));
     } else if (f.type === "SFBool") {
-      input = el("label", { class: "check" }, el("input", { type: "checkbox", checked: v, onchange: (e) => change(e.target.checked) }), "attiva");
+      input = el("label", { class: "check" }, el("input", { type: "checkbox", checked: v, onchange: (e) => {
+        change(e.target.checked);
+        if (SHOW_DEPENDS.has(f.name)) this.renderForm();
+      } }), "attiva");
     } else if (f.type === "SFColor") {
       input = el("input", { type: "color", value: toHex(v), onchange: (e) => change(fromHex(e.target.value)) });
     } else if (f.type === "MFColor") {

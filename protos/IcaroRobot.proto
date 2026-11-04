@@ -98,6 +98,56 @@ PROTO IcaroRobot [
   field SFInt32    cameraHeight         120                # pixels
   field SFFloat    cameraFov            1.2                # rad, horizontal
   field SFFloat    cameraTilt           0.35               # rad down from horizontal
+  # Omnidirectional camera (SPEC §4.5): an OpenMV on the top plate looking up at a mirror
+  # held by a transparent support. Sizes in mm, angles in degrees.
+  field SFBool     omniCamera           FALSE
+  field SFString   omniScript           ""                 # OpenMV script: folder in openmv/ (chosen by the match or the trial).
+  field SFString{"OpenMV H7", "OpenMV H7 Plus", "OpenMV RT1062", "OpenMV Cam M7"} omniCameraModel "OpenMV H7"  # Sensor and processor: libraries/openmv_sim/models.py.
+  field SFFloat    omniLensFov          70.8               # [knob] Lens: degrees across the full sensor width (2.8 mm M12 lens on the OV7725).
+  field SFString{"rettilineo", "fisheye"} omniLensProjection "rettilineo"  # [knob] Lens projection.
+  field SFFloat    omniLensK1           -0.05              # [knob] Radial distortion k1 (barrel < 0).
+  field SFFloat    omniLensK2           0                  # [knob] Radial distortion k2.
+  field SFFloat    omniLensFocus        60                 # [knob] mm, distance the lens is focused at.
+  field SFFloat    omniLensAperture     2.0                # [knob] f-number: smaller = shallower focus.
+  field SFFloat    omniLensVignetting   0.3                # [knob] 0 none .. 1 full cos^4 darkening of the corners.
+  field SFFloat    omniCameraHeight     0                  # [knob] mm, lens above the top plate.
+  field SFFloat    omniCameraOffsetX    0                  # [knob] mm, lens forward of the robot centre.
+  field SFFloat    omniCameraOffsetY    0                  # [knob] mm, lens left of the robot centre.
+  field SFFloat    omniCameraTilt       0                  # [knob] degrees, the camera leans forward.
+  field SFFloat    omniCameraRotation   0                  # [knob] degrees about the vertical: 0 = robot front at the top of the image.
+  field SFString{"iperbole", "cono", "sfera", "parabola", "profilo"} omniMirrorShape "iperbole"  # [knob] Mirror shape.
+  field SFFloat    omniMirrorDiameter   60                 # [knob] mm.
+  field SFFloat    omniMirrorDistance   52                 # [knob] mm, lens to mirror tip (hyperbola: a + sqrt(a^2 + b^2) is ideal).
+  field SFFloat    omniMirrorConeAngle  60                 # [knob] Cone: degrees between surface and axis.
+  field SFFloat    omniMirrorA          20                 # [knob] Hyperbola: a, mm.
+  field SFFloat    omniMirrorB          25                 # [knob] Hyperbola: b, mm.
+  field SFFloat    omniMirrorRadius     60                 # [knob] Sphere: radius, mm.
+  field SFFloat    omniMirrorFocal      15                 # [knob] Parabola: focal length, mm.
+  field MFFloat    omniMirrorProfile    [0 0, 10 1.54, 20 5.61, 30 11.24]  # [knob] Measured profile: pairs r z in mm from the tip.
+  field SFFloat    omniMirrorOffsetX    0                  # [knob] mm, mirror axis forward of the lens axis.
+  field SFFloat    omniMirrorOffsetY    0                  # [knob] mm, mirror axis left of the lens axis.
+  field SFFloat    omniMirrorTilt       0                  # [knob] degrees, the mirror leans forward.
+  field SFColor    omniMirrorColor      0.8 0.81 0.82      # [knob] Reflectance of each colour (aluminium about 0.8, chrome 0.6, silvered glass 0.95).
+  field SFString{"tornito", "lucido", "spazzolato", "stampato", "pellicola"} omniMirrorFinish "tornito"  # [knob] Surface finish.
+  field SFFloat    omniMirrorRoughness  0.15               # [knob] degrees, rms tilt of the surface (blur).
+  field SFFloat    omniMirrorRipplePeriod 0.1              # [knob] mm, turning feed or printed layer height.
+  field SFFloat    omniMirrorRippleDepth 0                 # [knob] um, height of those ridges.
+  field SFFloat    omniMirrorDirt       0.1                # [knob] 0 clean .. 1 very dirty (dust, fingerprints).
+  field SFFloat    omniMirrorScratches  0                  # [knob] 0 none .. 1 many.
+  field SFString{"tubo", "cono", "colonnine", "nessuno"} omniSupport "tubo"  # [knob] What holds the mirror.
+  field SFFloat    omniSupportDiameter  70                 # [knob] mm, outside, at the bottom.
+  field SFFloat    omniSupportTopDiameter 70               # [knob] mm, outside, at the top (cone).
+  field SFFloat    omniSupportThickness 2                  # [knob] mm, wall.
+  field SFFloat    omniSupportIndex     1.49               # [knob] Refractive index (PMMA 1.49, polycarbonate 1.58, PETG 1.57).
+  field SFColor    omniSupportColor     0.985 0.99 0.99    # [knob] Light through one wall, per colour.
+  field SFFloat    omniSupportDirt      0.1                # [knob] 0 clean .. 1 very dirty.
+  field SFInt32    omniSupportPillars   3                  # [knob] Pillars, for omniSupport "colonnine".
+  field SFFloat    omniSupportPillarWidth 4                # [knob] mm.
+  field SFFloat    omniMass             0.07               # [knob] kg: camera, mirror and support (part of mass).
+  field SFInt32    omniUartPort         1                  # Sketch port wired to the camera: Serial1..Serial8.
+  field SFInt32    omniUartBuffer       64                 # [knob] bytes, receive buffer of that port.
+  field SFInt32    omniEnvResolution    0                  # Pixels per side of the views around the mirror, 0 = 192.
+  field SFBool     omniParallax         TRUE               # Correct the parallax with the depth (off: faster, near objects misplaced).
 ]
 {
   %<
@@ -121,15 +171,18 @@ PROTO IcaroRobot [
       console.error('wheelAngles needs at least 3 wheels. Using ' + fields.wheelAngles.defaultValue + '.');
       angles = fields.wheelAngles.defaultValue;
     }
+    const omni = fields.omniCamera.value;
+    const omniMass = omni ? checked(fields.omniMass, 'omniMass', 0.005, 0.5) : 0;
     let total = checked(fields.mass, 'mass', 0.1, 5);
-    if (total <= angles.length * fields.wheelMass.value + fields.kickerMass.value + fields.dribblerMass.value + 0.1) {
-      console.error('mass must be larger than the wheels, kicker and dribbler. Using ' + fields.mass.defaultValue + '.');
+    if (total <= angles.length * fields.wheelMass.value + fields.kickerMass.value + fields.dribblerMass.value + omniMass + 0.1) {
+      console.error('mass must be larger than the wheels, kicker, dribbler and omni camera. Using ' + fields.mass.defaultValue + '.');
       total = fields.mass.defaultValue;
     }
-    // Body mass: whatever the wheels, the kicker plate and the dribbler roller leave.
+    // Body mass: whatever the wheels, the kicker plate, the dribbler roller and the omni
+    // camera leave.
     const kickerMass = checked(fields.kickerMass, 'kickerMass', 0.005, 0.5);
     const dm = checked(fields.dribblerMass, 'dribblerMass', 0.001, 0.2);
-    const bodyMass = total - angles.length * wm - kickerMass - dm;
+    const bodyMass = total - angles.length * wm - kickerMass - dm - omniMass;
     const comH = checked(fields.centerOfMassHeight, 'centerOfMassHeight', 0, H);
     const stall = checked(fields.motorStallTorque, 'motorStallTorque', 0.001, 10);
     const noLoad = checked(fields.motorNoLoadSpeed, 'motorNoLoadSpeed', 0.1, 1000);
@@ -206,6 +259,193 @@ PROTO IcaroRobot [
     barrier.half = Math.min(mouthHalfW, slantHalf(barrier.x)) - 0.0005;
     const mouthThreshold = 2 * barrier.half - 0.004;  // shorter reading = something in the mouth
 
+    // Omnidirectional camera (SPEC §4.5): lens on the top plate looking up at a mirror held
+    // by a transparent support. The fields are in mm and degrees; customData gets SI units
+    // for libraries/sim_models/omni_setup.h, which rebuilds the same geometry.
+    const DEG = Math.PI / 180;
+    const mmOf = (field, name, lo, hi) => checked(field, name, lo, hi) / 1000;
+    const om = {data: []};
+    if (omni) {
+      om.lens = {x: mmOf(fields.omniCameraOffsetX, 'omniCameraOffsetX', -80, 80),
+                 y: mmOf(fields.omniCameraOffsetY, 'omniCameraOffsetY', -80, 80),
+                 z: H + mmOf(fields.omniCameraHeight, 'omniCameraHeight', -40, 60)};
+      const camTilt = checked(fields.omniCameraTilt, 'omniCameraTilt', -30, 30) * DEG;
+      const camRot = checked(fields.omniCameraRotation, 'omniCameraRotation', -180, 180) * DEG;
+      // Mirror profile: height above the tip at distance r from the axis, the formulas of
+      // simmodels::omni::Profile (omni_optics.h).
+      let shape = fields.omniMirrorShape.value;
+      let mr = mmOf(fields.omniMirrorDiameter, 'omniMirrorDiameter', 10, 200) / 2;
+      const coneAngle = checked(fields.omniMirrorConeAngle, 'omniMirrorConeAngle', 5, 85) * DEG;
+      const ha = mmOf(fields.omniMirrorA, 'omniMirrorA', 1, 200), hb = mmOf(fields.omniMirrorB, 'omniMirrorB', 1, 200);
+      const sphereR = mmOf(fields.omniMirrorRadius, 'omniMirrorRadius', 5, 2000);
+      const focal = mmOf(fields.omniMirrorFocal, 'omniMirrorFocal', 1, 500);
+      const pr = [], pz = [], pm = [];
+      if (shape === 'sfera' && sphereR <= mr * 1.0001) {
+        console.error('omniMirrorRadius must be larger than half of omniMirrorDiameter. Using a hyperbola.');
+        shape = 'iperbole';
+      }
+      if (shape === 'profilo') {
+        const v = fields.omniMirrorProfile.value;
+        for (let i = 0; i + 1 < v.length; i += 2) {
+          pr.push(v[i] / 1000);
+          pz.push(v[i + 1] / 1000);
+        }
+        let ok = v.length % 2 === 0 && pr.length >= 2 && pr[0] >= 0;
+        for (let i = 1; ok && i < pr.length; i++) ok = pr[i] > pr[i - 1];
+        if (ok) {
+          mr = Math.min(mr, pr[pr.length - 1]);
+          // Monotone cubic Hermite (Fritsch-Carlson), as Profile::tangents().
+          const n = pr.length, d = [];
+          for (let i = 0; i + 1 < n; i++) d.push((pz[i + 1] - pz[i]) / (pr[i + 1] - pr[i]));
+          for (let i = 0; i < n; i++)
+            pm.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+          for (let i = 0; i + 1 < n; i++) {
+            if (d[i] === 0) {
+              pm[i] = pm[i + 1] = 0;
+              continue;
+            }
+            const al = pm[i] / d[i], be = pm[i + 1] / d[i], s = al * al + be * be;
+            if (s > 9) {
+              const t = 3 / Math.sqrt(s);
+              pm[i] = t * al * d[i];
+              pm[i + 1] = t * be * d[i];
+            }
+          }
+        } else {
+          console.error('omniMirrorProfile needs pairs "r z" in mm, r increasing from 0 or more. Using a hyperbola.');
+          shape = 'iperbole';
+        }
+      }
+      const spline = (r) => {
+        const n = pr.length;
+        let i = 0;
+        if (r >= pr[n - 1]) i = n - 2;
+        else while (i + 2 < n && pr[i + 1] <= r) i++;
+        const h = pr[i + 1] - pr[i], t = Math.max(0, Math.min(1, (r - pr[i]) / h)), t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * pz[i] + (t3 - 2 * t2 + t) * h * pm[i] + (-2 * t3 + 3 * t2) * pz[i + 1] +
+               (t3 - t2) * h * pm[i + 1];
+      };
+      const height = shape === 'cono' ? (r) => r / Math.tan(coneAngle)
+                   : shape === 'sfera' ? (r) => sphereR - Math.sqrt(Math.max(0, sphereR * sphereR - r * r))
+                   : shape === 'parabola' ? (r) => r * r / (4 * focal)
+                   : shape === 'profilo' ? spline
+                   : (r) => ha * (Math.sqrt(1 + r * r / (hb * hb)) - 1);
+      const rMin = shape === 'profilo' ? pr[0] : 0;
+      const top = height(mr), bottom = height(rMin);
+      // Mirror tip (vertex) and axis, tilted forward about y.
+      const mTilt = checked(fields.omniMirrorTilt, 'omniMirrorTilt', -30, 30) * DEG;
+      const st = Math.sin(mTilt), ct = Math.cos(mTilt);
+      om.vertex = {x: om.lens.x + mmOf(fields.omniMirrorOffsetX, 'omniMirrorOffsetX', -40, 40),
+                   y: om.lens.y + mmOf(fields.omniMirrorOffsetY, 'omniMirrorOffsetY', -40, 40),
+                   z: om.lens.z + mmOf(fields.omniMirrorDistance, 'omniMirrorDistance', 5, 300)};
+      om.tilt = f(mTilt);
+      // Support: outer diameters in the fields, inner radii for the optics.
+      om.support = fields.omniSupport.value;
+      const wall = om.support === 'tubo' || om.support === 'cono';
+      const sThick = mmOf(fields.omniSupportThickness, 'omniSupportThickness', 0.3, 10);
+      let sBot = mmOf(fields.omniSupportDiameter, 'omniSupportDiameter', 10, 220) / 2;
+      let sTop = om.support === 'cono' ? mmOf(fields.omniSupportTopDiameter, 'omniSupportTopDiameter', 10, 220) / 2 : sBot;
+      if (wall && sTop - sThick < mr + 0.0005) {
+        console.error('The support is narrower than the mirror: widened to hold it.');
+        sTop = mr + sThick + 0.0005;
+        if (om.support === 'tubo') sBot = sTop;
+      }
+      const sIndex = checked(fields.omniSupportIndex, 'omniSupportIndex', 1, 2.5);
+      const zSupTop = om.vertex.z + top * ct;
+      om.pillars = Math.round(checked(fields.omniSupportPillars, 'omniSupportPillars', 2, 8));
+      om.pillarW = mmOf(fields.omniSupportPillarWidth, 'omniSupportPillarWidth', 1, 20);
+      om.pillarR = mr + om.pillarW / 2 + 0.0005;
+      // Cap: the mount above the mirror (dark), and the rules' white top marker on it.
+      const capT = 0.003;
+      const capR = wall ? sTop : om.support === 'colonnine' ? om.pillarR + om.pillarW / 2 + 0.001 : mr + 0.002;
+      om.capTopZ = om.vertex.z + (top + capT) * ct + capR * Math.abs(st);
+      om.outerR = wall ? Math.max(sBot, sTop, capR) : capR;
+      om.supportShape = {zb: f(H - om.vertex.z), zt: f(zSupTop - om.vertex.z), rb: f(sBot), rt: f(sTop)};
+      om.markerZ = f(top + capT + 0.001);
+      // Surfaces of revolution: the mirror (facing down) closed by the cap. Every face points
+      // out, so the views from inside the mirror do not see them (back faces are not drawn).
+      const NR = 24, NA = 48;
+      const prof = [];
+      if (rMin > 0) prof.push([0, bottom]);
+      for (let k = 0; k <= NR; k++) {
+        const r = rMin + (mr - rMin) * k / NR;
+        prof.push([r, height(r)]);
+      }
+      const revolve = (points) => {
+        const pts = [], idx = [], rings = [];
+        for (const [r, z] of points) {
+          const ring = [];
+          if (r < 1e-9) {
+            ring.push(pts.length);
+            pts.push(v3(0, 0, z));
+          } else {
+            for (let j = 0; j < NA; j++) {
+              ring.push(pts.length);
+              pts.push(v3(r * Math.cos(2 * Math.PI * j / NA), r * Math.sin(2 * Math.PI * j / NA), z));
+            }
+          }
+          rings.push(ring);
+        }
+        for (let i = 0; i + 1 < rings.length; i++) {
+          const p = rings[i], q = rings[i + 1];
+          for (let j = 0; j < NA; j++) {
+            const j1 = (j + 1) % NA;
+            if (p.length === 1 && q.length === 1) continue;
+            if (p.length === 1) idx.push(p[0], q[j1], q[j], -1);
+            else if (q.length === 1) idx.push(p[j], p[j1], q[0], -1);
+            else idx.push(p[j], p[j1], q[j1], q[j], -1);
+          }
+        }
+        return {point: pts.join(', '), index: idx.join(' ')};
+      };
+      om.mesh = revolve(prof);
+      om.cap = revolve([[mr, top], [capR, top], [capR, top + capT], [0, top + capT]]);
+      om.marker = revolve([[0.02, 0], [0, 0]]);
+      om.tube = revolve([[sBot, f(H - om.vertex.z)], [sTop, f(zSupTop - om.vertex.z)]]);
+      // Views around the mirror (CubeEnv, cube_env.h): 6 cameras and range finders at a
+      // point inside the mirror body, faces +x, +y, -x, -y, up, down.
+      const mid = (top + bottom) / 2;
+      om.env = v3(om.vertex.x + st * mid, om.vertex.y, om.vertex.z + ct * mid);
+      const envRes = Math.round(checked(fields.omniEnvResolution, 'omniEnvResolution', 0, 1024)) || 192;
+      om.envRes = Math.max(16, envRes);
+      om.envFov = 1.6;
+      om.envRot = ['0 0 1 0', '0 0 1 1.5707963', '0 0 1 3.1415927', '0 0 1 -1.5707963', '0 1 0 -1.5707963', '0 1 0 1.5707963'];
+      // Finish of the visible mirror (Webots draws the sky in it, not the scene).
+      const finish = fields.omniMirrorFinish.value;
+      om.visualRoughness = {lucido: 0.05, tornito: 0.15, spazzolato: 0.3, stampato: 0.25, pellicola: 0.2}[finish] || 0.15;
+      const mc = fields.omniMirrorColor.value, sc = fields.omniSupportColor.value;
+      om.mirrorColor = v3(mc.r, mc.g, mc.b);
+      om.supportColor = v3(sc.r, sc.g, sc.b);
+      const port = Math.round(checked(fields.omniUartPort, 'omniUartPort', 1, 8));
+      const buffer = Math.round(checked(fields.omniUartBuffer, 'omniUartBuffer', 1, 4096));
+      om.data = [
+        'omni=1',
+        'omni_model=' + fields.omniCameraModel.value,
+        'omni_script=' + fields.omniScript.value.replace(/[;=]/g, ''),
+        'omni_cam_pose=' + [om.lens.x, om.lens.y, om.lens.z, camTilt, camRot].map(f).join(','),
+        'omni_lens=' + [checked(fields.omniLensFov, 'omniLensFov', 10, 220) * DEG, fields.omniLensProjection.value === 'fisheye' ? 1 : 0,
+                        checked(fields.omniLensK1, 'omniLensK1', -1, 1), checked(fields.omniLensK2, 'omniLensK2', -1, 1),
+                        mmOf(fields.omniLensFocus, 'omniLensFocus', 5, 10000), checked(fields.omniLensAperture, 'omniLensAperture', 0.8, 32),
+                        checked(fields.omniLensVignetting, 'omniLensVignetting', 0, 1)].map(f).join(','),
+        'omni_mirror_shape=' + shape,
+        'omni_mirror_params=' + [mr, coneAngle, ha, hb, sphereR, focal].map(f).join(','),
+        'omni_mirror_profile=' + pr.map((r, i) => f(r) + ',' + f(pz[i])).join(','),
+        'omni_mirror_pose=' + [om.vertex.x, om.vertex.y, om.vertex.z, mTilt].map(f).join(','),
+        'omni_mirror_surface=' + [mc.r, mc.g, mc.b, checked(fields.omniMirrorRoughness, 'omniMirrorRoughness', 0, 20) * DEG].map(f).join(','),
+        'omni_mirror_finish=' + finish,
+        'omni_mirror_ripple=' + [mmOf(fields.omniMirrorRipplePeriod, 'omniMirrorRipplePeriod', 0.01, 5),
+                                 checked(fields.omniMirrorRippleDepth, 'omniMirrorRippleDepth', 0, 100) * 1e-6].map(f).join(','),
+        'omni_mirror_dirt=' + [checked(fields.omniMirrorDirt, 'omniMirrorDirt', 0, 1), checked(fields.omniMirrorScratches, 'omniMirrorScratches', 0, 1)].map(f).join(','),
+        'omni_support=' + om.support,
+        'omni_support_geom=' + [om.vertex.x, om.vertex.y, H, zSupTop, sBot - sThick, sTop - sThick, sThick, sIndex].map(f).join(','),
+        'omni_support_color=' + [sc.r, sc.g, sc.b].map(f).join(','),
+        'omni_support_dirt=' + f(checked(fields.omniSupportDirt, 'omniSupportDirt', 0, 1)),
+        'omni_env=' + om.env.split(' ').join(',') + ',' + om.envRes + ',' + om.envFov,
+        'omni_uart=' + port + ',' + buffer,
+        'omni_parallax=' + (fields.omniParallax.value ? 1 : 0)
+      ];
+    }
+
     const customData = [
       'wheels=' + angles.map(f).join(','),
       'wheel_radius=' + f(wr),
@@ -241,7 +481,7 @@ PROTO IcaroRobot [
       'dribbler_max_torque=' + f(dMaxTorque),
       'noise_seed=' + fields.noiseSeed.value,
       'telemetry=' + (fields.telemetry.value ? 1 : 0)
-    ].join(';');
+    ].concat(om.data).join(';');
     const ringPos = (deg, radius, z) => {
       const a = deg * Math.PI / 180;
       return {a: f(a), p: v3(radius * Math.cos(a), radius * Math.sin(a), z)};
@@ -570,6 +810,183 @@ PROTO IcaroRobot [
           }
         ]
       }
+      %< } >%
+      %< if (omni) { >%
+      # Omnidirectional camera (SPEC §4.5): lens, mirror, support and cap, one rigid part.
+      Solid {
+        name "omni camera"
+        contactMaterial "robot"
+        children [
+          # Lens barrel of the OpenMV, through the top plate.
+          Pose {
+            translation %<= v3(om.lens.x, om.lens.y, om.lens.z - 0.004) >%
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.05 0.05 0.05
+                  roughness 0.4
+                  metalness 0
+                }
+                geometry Cylinder {
+                  radius 0.007
+                  height 0.01
+                }
+              }
+            ]
+          }
+          Pose {
+            translation %<= v3(om.vertex.x, om.vertex.y, om.vertex.z) >%
+            rotation 0 1 0 %<= om.tilt >%
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor IS omniMirrorColor
+                  roughness %<= om.visualRoughness >%
+                  metalness 1
+                }
+                geometry IndexedFaceSet {
+                  coord DEF OMNI_MIRROR_COORD Coordinate {
+                    point [
+                      %<= om.mesh.point >%
+                    ]
+                  }
+                  coordIndex [
+                    %<= om.mesh.index >%
+                  ]
+                  creaseAngle 0.5
+                }
+              }
+              # Mount above the mirror.
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.04 0.04 0.04
+                  roughness 0.6
+                  metalness 0
+                }
+                geometry IndexedFaceSet {
+                  coord Coordinate {
+                    point [
+                      %<= om.cap.point >%
+                    ]
+                  }
+                  coordIndex [
+                    %<= om.cap.index >%
+                  ]
+                  creaseAngle 0.5
+                }
+              }
+              # Top marker (rules): white circle of 4 cm, seen from above only.
+              Pose {
+                translation 0 0 %<= om.markerZ >%
+                children [
+                  Shape {
+                    appearance PBRAppearance {
+                      baseColor 0.95 0.95 0.95
+                      roughness 0.5
+                      metalness 0
+                    }
+                    geometry IndexedFaceSet {
+                      coord Coordinate {
+                        point [
+                          %<= om.marker.point >%
+                        ]
+                      }
+                      coordIndex [
+                        %<= om.marker.index >%
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+          %< if (om.support === 'tubo' || om.support === 'cono') { >%
+          # Transparent support: outer surface only (invisible from inside, like the mirror).
+          Pose {
+            translation %<= v3(om.vertex.x, om.vertex.y, om.vertex.z) >%
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor IS omniSupportColor
+                  transparency 0.85
+                  roughness 0.05
+                  metalness 0
+                }
+                geometry IndexedFaceSet {
+                  coord Coordinate {
+                    point [
+                      %<= om.tube.point >%
+                    ]
+                  }
+                  coordIndex [
+                    %<= om.tube.index >%
+                  ]
+                  creaseAngle 0.5
+                }
+              }
+            ]
+          }
+          %< } else if (om.support === 'colonnine') {
+               for (let k = 0; k < om.pillars; k++) {
+                 const a = (k + 0.5) * 2 * Math.PI / om.pillars; >%
+          Pose {
+            translation %<= v3(om.vertex.x + om.pillarR * Math.cos(a), om.vertex.y + om.pillarR * Math.sin(a), (H + om.vertex.z + om.supportShape.zt) / 2) >%
+            rotation 0 0 1 %<= f(a) >%
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.08 0.08 0.08
+                  roughness 0.7
+                  metalness 0
+                }
+                geometry Box {
+                  size %<= v3(om.pillarW, om.pillarW, om.supportShape.zt - om.supportShape.zb) >%
+                }
+              }
+            ]
+          }
+          %< } } >%
+        ]
+        boundingObject Pose {
+          translation %<= v3(om.vertex.x, om.vertex.y, (H + om.capTopZ) / 2) >%
+          children [
+            Cylinder {
+              radius %<= f(om.outerR) >%
+              height %<= f(om.capTopZ - H) >%
+            }
+          ]
+        }
+        physics Physics {
+          density -1
+          mass %<= f(omniMass) >%
+          centerOfMass [
+            %<= v3(om.vertex.x, om.vertex.y, (H + om.capTopZ) / 2) >%
+          ]
+        }
+      }
+      # Views around the mirror (cube_env.h): what the mirror can reflect, with distances.
+      %< for (let i = 0; i < 6; i++) { >%
+      Camera {
+        translation %<= om.env >%
+        rotation %<= om.envRot[i] >%
+        name "omni env %<= i >%"
+        fieldOfView %<= om.envFov >%
+        width %<= om.envRes >%
+        height %<= om.envRes >%
+        near 0.002
+      }
+      RangeFinder {
+        translation %<= om.env >%
+        rotation %<= om.envRot[i] >%
+        name "omni depth %<= i >%"
+        fieldOfView %<= om.envFov >%
+        width %<= om.envRes >%
+        height %<= om.envRes >%
+        near 0.002
+        minRange 0.002
+        maxRange 8
+      }
+      %< } >%
       %< } >%
       InertialUnit {
         name "imu"

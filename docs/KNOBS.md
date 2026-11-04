@@ -86,6 +86,48 @@ File: `protos/IcaroRobot.proto`
 | `dribblerMaxTorque` | `0.04` | N m, driver limit. | Dribbler |
 | `dribblerRotorInertia` | `5e-6` | kg m^2 seen at the roller. | Dribbler |
 | `dribblerSqueeze` | `0.0015` | m the roller presses into a ball against the plate. | Dribbler |
+| `omniLensFov` | `70.8` | Lens: degrees across the full sensor width (2.8 mm M12 lens on the OV7725). | Camera omnidirezionale |
+| `omniLensProjection` | `"rettilineo"` | Lens projection. | Camera omnidirezionale |
+| `omniLensK1` | `-0.05` | Radial distortion k1 (barrel < 0). | Camera omnidirezionale |
+| `omniLensK2` | `0` | Radial distortion k2. | Camera omnidirezionale |
+| `omniLensFocus` | `60` | mm, distance the lens is focused at. | Camera omnidirezionale |
+| `omniLensAperture` | `2.0` | f-number: smaller = shallower focus. | Camera omnidirezionale |
+| `omniLensVignetting` | `0.3` | 0 none .. 1 full cos^4 darkening of the corners. | Camera omnidirezionale |
+| `omniCameraHeight` | `0` | mm, lens above the top plate. | Camera omnidirezionale |
+| `omniCameraOffsetX` | `0` | mm, lens forward of the robot centre. | Camera omnidirezionale |
+| `omniCameraOffsetY` | `0` | mm, lens left of the robot centre. | Camera omnidirezionale |
+| `omniCameraTilt` | `0` | degrees, the camera leans forward. | Camera omnidirezionale |
+| `omniCameraRotation` | `0` | degrees about the vertical: 0 = robot front at the top of the image. | Camera omnidirezionale |
+| `omniMirrorShape` | `"iperbole"` | Mirror shape. | Camera omnidirezionale |
+| `omniMirrorDiameter` | `60` | mm. | Camera omnidirezionale |
+| `omniMirrorDistance` | `52` | mm, lens to mirror tip (hyperbola: a + sqrt(a^2 + b^2) is ideal). | Camera omnidirezionale |
+| `omniMirrorConeAngle` | `60` | Cone: degrees between surface and axis. | Camera omnidirezionale |
+| `omniMirrorA` | `20` | Hyperbola: a, mm. | Camera omnidirezionale |
+| `omniMirrorB` | `25` | Hyperbola: b, mm. | Camera omnidirezionale |
+| `omniMirrorRadius` | `60` | Sphere: radius, mm. | Camera omnidirezionale |
+| `omniMirrorFocal` | `15` | Parabola: focal length, mm. | Camera omnidirezionale |
+| `omniMirrorProfile` | `[0 0, 10 1.54, 20 5.61, 30 11.24]` | Measured profile: pairs r z in mm from the tip. | Camera omnidirezionale |
+| `omniMirrorOffsetX` | `0` | mm, mirror axis forward of the lens axis. | Camera omnidirezionale |
+| `omniMirrorOffsetY` | `0` | mm, mirror axis left of the lens axis. | Camera omnidirezionale |
+| `omniMirrorTilt` | `0` | degrees, the mirror leans forward. | Camera omnidirezionale |
+| `omniMirrorColor` | `0.8 0.81 0.82` | Reflectance of each colour (aluminium about 0.8, chrome 0.6, silvered glass 0.95). | Camera omnidirezionale |
+| `omniMirrorFinish` | `"tornito"` | Surface finish. | Camera omnidirezionale |
+| `omniMirrorRoughness` | `0.15` | degrees, rms tilt of the surface (blur). | Camera omnidirezionale |
+| `omniMirrorRipplePeriod` | `0.1` | mm, turning feed or printed layer height. | Camera omnidirezionale |
+| `omniMirrorRippleDepth` | `0` | um, height of those ridges. | Camera omnidirezionale |
+| `omniMirrorDirt` | `0.1` | 0 clean .. 1 very dirty (dust, fingerprints). | Camera omnidirezionale |
+| `omniMirrorScratches` | `0` | 0 none .. 1 many. | Camera omnidirezionale |
+| `omniSupport` | `"tubo"` | What holds the mirror. | Camera omnidirezionale |
+| `omniSupportDiameter` | `70` | mm, outside, at the bottom. | Camera omnidirezionale |
+| `omniSupportTopDiameter` | `70` | mm, outside, at the top (cone). | Camera omnidirezionale |
+| `omniSupportThickness` | `2` | mm, wall. | Camera omnidirezionale |
+| `omniSupportIndex` | `1.49` | Refractive index (PMMA 1.49, polycarbonate 1.58, PETG 1.57). | Camera omnidirezionale |
+| `omniSupportColor` | `0.985 0.99 0.99` | Light through one wall, per colour. | Camera omnidirezionale |
+| `omniSupportDirt` | `0.1` | 0 clean .. 1 very dirty. | Camera omnidirezionale |
+| `omniSupportPillars` | `3` | Pillars, for omniSupport "colonnine". | Camera omnidirezionale |
+| `omniSupportPillarWidth` | `4` | mm. | Camera omnidirezionale |
+| `omniMass` | `0.07` | kg: camera, mirror and support (part of mass). | Camera omnidirezionale |
+| `omniUartBuffer` | `64` | bytes, receive buffer of that port. | Camera omnidirezionale |
 
 ## Palla IR (`IRBall { ... }`)
 
@@ -120,4 +162,4 @@ File: `controllers/referee/rcj_rules.py`
 | `half_length` | `600.0` | s | Arbitro |
 | `lop_time` | `10.0` | s without progress before lack of progress | Arbitro |
 
-Totale: 74 knob.
+Totale: 116 knob.

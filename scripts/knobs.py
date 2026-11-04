@@ -39,6 +39,7 @@ SECTIONS = [
     (("line", "CARPET"), "Sensori di linea"),
     (("imu", "gyro"), "IMU"),
     (("ultrasonic",), "Ultrasuoni"),
+    (("omni",), "Camera omnidirezionale"),
     (("robot", "wedge"), "Urti e campo"),
     (("half_length", "lop_time"), "Arbitro"),
     (("basicTimeStep", "randomSeed"), "Simulazione"),

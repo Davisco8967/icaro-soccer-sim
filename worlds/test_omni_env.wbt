@@ -1,0 +1,93 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_omni_env: the views around the omni camera's mirror (docs/SPEC.md 4.5): no self view, face mapping, depth, mesh = profile, ball and goals in the image."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+DirectionalLight {
+  ambientIntensity 1
+  direction 0.25 0.35 -1
+  intensity 2
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+  translation 0.4 0 0.02135
+}
+DEF OMNI IcaroRobot {
+  name "omni"
+  controller "test_omni_env"
+  supervisor TRUE
+  extensionSlot [
+    Pose {
+      translation 0 0.03 0.1505
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.9 0.05 0.05
+            roughness 0.6
+            metalness 0
+          }
+          geometry Box {
+            size 0.012 0.012 0.001
+          }
+        }
+      ]
+    }
+  ]
+  teamColor 0.1 0.8 0.1
+  omniCamera TRUE
+}
+DEF CONE IcaroRobot {
+  translation -0.85 0.65 0
+  name "cone"
+  omniCamera TRUE
+  omniMirrorShape "cono"
+  omniMirrorDistance 40
+  omniMirrorFinish "stampato"
+  omniSupport "colonnine"
+}
+DEF SPHERE IcaroRobot {
+  translation -0.85 -0.65 0
+  name "sphere"
+  omniCamera TRUE
+  omniMirrorShape "sfera"
+  omniMirrorDiameter 50
+  omniSupport "cono"
+  omniSupportDiameter 90
+  omniSupportTopDiameter 60
+}
+DEF PARABOLA IcaroRobot {
+  translation 0.85 0.65 0
+  name "parabola"
+  omniCamera TRUE
+  omniMirrorShape "parabola"
+  omniSupport "nessuno"
+  omniMirrorTilt 3
+}
+DEF PROFILE IcaroRobot {
+  translation 0.85 -0.65 0
+  name "profile"
+  omniCamera TRUE
+  omniMirrorShape "profilo"
+  omniMirrorProfile [
+    4 0.5, 12 2.4, 22 7, 28 10.5
+  ]
+  omniMirrorOffsetX 1.5
+  omniCameraTilt 2
+}

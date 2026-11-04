@@ -215,5 +215,6 @@ int main() {
   sup.step(simtest::stepMs(sup));
   checkRobot(sup, "ROBOT4");
   checkRobot(sup, "ROBOT3");
+  checkRobot(sup, "ROBOT_OMNI");  // omni camera: mirror, support and cap count
   return simtest::finish(sup, "test_rules_robot");
 }
