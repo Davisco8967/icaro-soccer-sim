@@ -46,10 +46,10 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] Dribbler: rullo con backspin, attriti **[knob]**
 - **Accettazione**: `test_kicker`: test 2026 (rimbalzo sulla porta opposta, la palla non torna al muro di partenza) passa con potenza bassa e fallisce con potenza massima; `test_dribbler`: robot ruota di 180° con la palla e la palla resta nella zona di cattura ≤ 15 mm, ma gira (non è intrappolata)
 
-## Fase 7 — Arbitro e partita 2 v 2
-- [ ] Supervisor Python `controllers/referee/` (SPEC §6), test `python3 -m unittest`
-- [ ] `worlds/match_2v2.wbt`, squadre gialla/blu con sketch scelti
-- [ ] Comunicazione tra i due robot della stessa squadra (Emitter/Receiver radio)
+## Fase 7 — Arbitro e partita 2 v 2 ✅
+- [x] Supervisor Python `controllers/referee/` (SPEC §6), test `python3 -m unittest`
+- [x] `worlds/match_2v2.wbt`, squadre gialla/blu con sketch scelti
+- [x] Comunicazione tra i due robot della stessa squadra (Emitter/Receiver radio)
 - **Accettazione**: unit test per ogni regola (gol, out of bounds, multiple defense, pushing, lack of progress, kick-off); `test_match_short`: partita da 60 s senza crash, log eventi JSON valido
 
 ## Fase 8 — Strumenti
