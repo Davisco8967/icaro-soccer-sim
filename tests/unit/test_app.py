@@ -1,0 +1,397 @@
+"""Unit tests for the app (app/icaro_app.py), without Webots: helpers, jobs, and the HTTP API
+on a temporary project (token, cookie, sketches, robots, uploads, telemetry, calibration)."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "app"))
+
+import icaro_app as app  # noqa: E402
+from sketches import UserError  # noqa: E402
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class HelpersTest(unittest.TestCase):
+    def test_clean(self):
+        self.assertEqual(app.clean({"a": [1.0, float("nan")], "b": float("inf"), "c": "x"}),
+                         {"a": [1.0, None], "b": None, "c": "x"})
+
+    def test_make_command(self):
+        self.assertEqual(app.make_command(["build"], windows=True), ["cmd", "/c", "make.cmd", "build"])
+        self.assertEqual(app.make_command(["build"], windows=False), ["make", "build"])
+
+    def test_compiler_errors(self):
+        lines = ["# compiling x.cpp", "../../sketches/x/x.ino:12:5: error: expected ';' before '}' token",
+                 "x.cpp:3: warning: unused", "In file included from x.cpp:2:", "make: *** [x] Error 1"]
+        errors = app.compiler_errors(lines, "x")
+        self.assertEqual(errors[0], {"file": "sketches/x/x.ino", "line": 12, "col": 5, "kind": "error",
+                                     "message": "expected ';' before '}' token"})
+        self.assertEqual((errors[1]["file"], errors[1]["kind"], errors[1]["col"]), ("controllers/x/x.cpp", "warning", 0))
+        self.assertEqual(len(errors), 2)
+
+    def test_webots_version(self):
+        top = tempfile.mkdtemp()
+        try:
+            layouts = {"linux": ("webots", ""), "mac": (os.path.join("Contents", "MacOS", "webots"), "Contents"),
+                       "win": (os.path.join("msys64", "mingw64", "bin", "webots.exe"), "")}
+            for name, (exe, home) in layouts.items():
+                base = os.path.join(top, name)
+                write(os.path.join(base, exe), "")
+                write(os.path.join(base, home, "resources", "version.txt"), "R2025a\n")
+                self.assertEqual(app.webots_version(os.path.join(base, exe)), "R2025a", name)
+            self.assertIsNone(app.webots_version(os.path.join(top, "nothing", "webots")))
+            self.assertIsNone(app.webots_version(None))
+        finally:
+            shutil.rmtree(top)
+
+    def test_compiler_status(self):
+        none = lambda name: None  # noqa: E731
+        self.assertFalse(app.compiler_status(None, platform="win32")["ok"])
+        self.assertIn("xcode-select --install", app.compiler_status(
+            None, platform="darwin", which=lambda n: "/usr/bin/make",
+            run=lambda *a, **k: subprocess.CompletedProcess(a, 2))["hint"])
+        self.assertTrue(app.compiler_status(None, platform="darwin", which=lambda n: "/usr/bin/" + n,
+                                            run=lambda *a, **k: subprocess.CompletedProcess(a, 0))["ok"])
+        self.assertFalse(app.compiler_status(None, platform="linux", which=none)["ok"])
+        self.assertTrue(app.compiler_status(None, platform="linux", which=lambda n: "/usr/bin/" + n)["ok"])
+
+    def test_safe_log_path(self):
+        logs = tempfile.mkdtemp()
+        try:
+            self.assertEqual(app.safe_log_path("a/b.csv", logs), os.path.join(os.path.realpath(logs), "a", "b.csv"))
+            for bad in ("../x.csv", "/etc/passwd", "", "a/../../x", None, "a\0b"):
+                with self.assertRaises(UserError, msg=repr(bad)):
+                    app.safe_log_path(bad, logs)
+        finally:
+            shutil.rmtree(logs)
+
+    def test_upload_name(self):
+        self.assertEqual(app.upload_name("../../prova vera.csv"), "prova_vera.csv")
+        self.assertEqual(app.upload_name("C:\\dati\\seriale.txt"), "seriale.txt")
+        self.assertEqual(app.upload_name(".bashrc"), "bashrc.csv")
+        self.assertEqual(app.upload_name(""), "file.csv")
+
+    def test_stamp_text(self):
+        self.assertEqual(app.stamp_text("20261104_165151"), "04/11/2026 16:51")
+        self.assertEqual(app.stamp_text("x"), "x")
+
+    def test_live_state(self):
+        events = [{"t": 0.0, "half": 1, "event": "match_start"},
+                  {"t": 12.0, "half": 1, "event": "goal", "team": "blue", "score": {"yellow": 0, "blue": 1}},
+                  {"t": 20.0, "half": 2, "event": "kickoff", "team": "yellow"}]
+        live = app.live_state(events)
+        self.assertEqual((live["score"], live["half"], live["t"], live["ended"]), ({"yellow": 0, "blue": 1}, 2, 20.0, False))
+        self.assertEqual([e["event"] for e in live["events"]], ["goal"])
+        self.assertTrue(app.live_state(events + [{"t": 30, "event": "match_end", "score": {}}])["ended"])
+
+    def test_rules_result(self):
+        good = ["INFO ROBOT4: 9 solids, 20 bounding shapes, diameter 0.2170 m, height 0.1580 m, mass 1.4500 kg",
+                "INFO ROBOT3: 8 solids, 18 bounding shapes, diameter 0.2170 m, height 0.1580 m, mass 1.4500 kg",
+                "PASS test_rules_robot (20 checks, t=0.004 s)"]
+        self.assertEqual(app.rules_result(good), {"ok": True, "diameter": 0.217, "height": 0.158, "mass": 1.45,
+                                                  "problems": []})
+        bad = good[:2] + ["FAIL ROBOT4: mass 1.6000 kg, rules <= 1.5 kg", "FAIL ROBOT3: mass 1.6000 kg, rules <= 1.5 kg",
+                          "FAIL test_rules_robot: 2 of 20 checks failed"]
+        res = app.rules_result(bad)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["problems"], ["ROBOT4: mass 1.6000 kg, rules <= 1.5 kg"])
+        self.assertFalse(app.rules_result([])["ok"])
+
+    def test_open_folder(self):
+        calls = []
+        app.open_folder("/x", platform="darwin", popen=lambda cmd, **k: calls.append(cmd))
+        app.open_folder("/x", platform="linux", popen=lambda cmd, **k: calls.append(cmd))
+        self.assertEqual(calls, [["open", "/x"], ["xdg-open", "/x"]])
+
+
+TELEMETRY = "t,heading,ir0\n" + "".join("%g,%g,%s\n" % (0.004 * i, i % 360, "500" if i == 777 else ("nan" if i == 5 else "0"))
+                                       for i in range(1, 2001))
+TRIAL = "esempio: ready\n" + "".join("CSV,%s\n" % r for r in ["t_ms,trial,enc0,heading"] +
+                                     ["%d,1,%d,0" % (1000 + 10 * i, 5 * i) for i in range(100)]) + "CSV_END\n"
+
+
+class CsvTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.path = os.path.join(self.folder, "telemetry_x.csv")
+        write(self.path, TELEMETRY)
+
+    def tearDown(self):
+        shutil.rmtree(self.folder)
+
+    def test_header_and_time_column(self):
+        self.assertEqual(app.csv_header(self.path), ["t", "heading", "ir0"])
+        trial = os.path.join(self.folder, "prova.csv")
+        write(trial, TRIAL)
+        self.assertEqual(app.csv_header(trial), ["t_ms", "trial", "enc0", "heading"])
+        self.assertEqual(app.time_column(["t_ms", "trial"]), ("t_ms", 0.001))
+        self.assertEqual(app.time_column(["a", "b"]), ("a", 1.0))
+
+    def test_columns_and_downsampling_keep_peaks(self):
+        cache = app.ColumnCache()
+        t, cols = cache.get(self.path, ["ir0", "heading"])
+        self.assertEqual(len(t), 2000)
+        self.assertTrue(cols["ir0"][4] != cols["ir0"][4])  # nan
+        out = app.downsample(t, cols, points=100)
+        self.assertLessEqual(len(out["t"]), 100)
+        self.assertEqual(max(v for v in out["max"]["ir0"] if v is not None), 500)
+        self.assertEqual(out["rows"], 2000)
+        part = app.downsample(t, cols, t0=1.0, t1=2.0, points=1000)
+        self.assertTrue(all(1.0 <= x <= 2.0 for x in part["t"]))
+        self.assertEqual(part["min"]["heading"], part["max"]["heading"])  # few rows: no buckets
+        with self.assertRaises(UserError):
+            cache.get(self.path, ["nope"])
+
+    def test_cache_reads_a_changed_file_again(self):
+        cache = app.ColumnCache()
+        self.assertEqual(len(cache.get(self.path, ["ir0"])[0]), 2000)
+        write(self.path, "t,ir0\n0,1\n1,2\n")
+        self.assertEqual(list(cache.get(self.path, ["ir0"])[1]["ir0"]), [1.0, 2.0])
+
+    def test_trial_time_in_seconds(self):
+        trial = os.path.join(self.folder, "prova.csv")
+        write(trial, TRIAL)
+        t, cols = app.ColumnCache().get(trial, ["enc0"])
+        self.assertEqual((t[0], t[1], len(cols["enc0"])), (1.0, 1.01, 100))
+
+    def test_thin(self):
+        self.assertEqual(app.thin(list(range(10)), 5), [0, 2, 4, 6, 8])
+        self.assertEqual(app.thin([1, 2], 600), [1, 2])
+
+    def test_csv_files(self):
+        write(os.path.join(self.folder, "match_20261104_165151", "telemetry_yellow_1.csv"), "t,a\n0,1\n")
+        write(os.path.join(self.folder, "uploads", "vera.csv"), "t_ms,trial\n")
+        write(os.path.join(self.folder, "match_20261104_165151", "textures", "x.csv"), "")
+        files = {f["file"]: f for f in app.csv_files(self.folder)}
+        self.assertEqual(set(files), {"telemetry_x.csv", "match_20261104_165151/telemetry_yellow_1.csv", "uploads/vera.csv"})
+        self.assertEqual(files["match_20261104_165151/telemetry_yellow_1.csv"]["label"], "Partita 04/11/2026 16:51 · yellow 1")
+        self.assertEqual(files["telemetry_x.csv"]["kind"], "telemetry")
+
+
+class JobsTest(unittest.TestCase):
+    def setUp(self):
+        self.app = app.App(root=ROOT)
+
+    def wait(self, job, timeout=30):
+        end = time.monotonic() + timeout
+        while job.state == "running" and time.monotonic() < end:
+            time.sleep(0.05)
+        return job
+
+    def test_process_output_and_result(self):
+        def work(job):
+            status = self.app.run_process(job, [sys.executable, "-c", "print('uno'); print('due')"])
+            return {"status": status}
+
+        job = self.wait(self.app.jobs.start("test", "prova", work))
+        self.assertEqual(job.state, "done")
+        self.assertEqual(job.result, {"status": 0})
+        snap = job.snapshot()
+        self.assertEqual(snap["lines"], ["uno", "due"])
+        self.assertEqual(job.snapshot(since=1)["lines"], ["due"])
+        self.assertEqual(snap["next"], 2)
+
+    def test_one_job_at_a_time_and_stop(self):
+        job = self.app.jobs.start("test", "lungo", lambda j: self.app.run_process(
+            j, [sys.executable, "-c", "import time; print('via', flush=True); time.sleep(60)"]))
+        end = time.monotonic() + 20
+        while job.proc is None and time.monotonic() < end:
+            time.sleep(0.05)
+        with self.assertRaises(UserError):
+            self.app.jobs.start("test", "altro", lambda j: None)
+        job.stop()
+        self.assertEqual(self.wait(job).state, "stopped")
+        self.assertEqual(self.wait(self.app.jobs.start("test", "dopo", lambda j: 1)).state, "done")
+
+    def test_errors(self):
+        def fail(job):
+            raise UserError("niente")
+
+        job = self.wait(self.app.jobs.start("test", "x", fail))
+        self.assertEqual((job.state, job.error), ("failed", "niente"))
+        job = self.wait(self.app.jobs.start("test", "y", lambda j: 1 / 0))
+        self.assertEqual(job.state, "failed")
+        self.assertIn("errore interno", job.error)
+
+    def test_line_limit(self):
+        job = app.Job(1, "t", "t")
+        for i in range(app.MAX_LINES + 10):
+            job.log(str(i))
+        snap = job.snapshot(since=5)
+        self.assertEqual(snap["lines"][0], "10")
+        self.assertEqual(snap["next"], app.MAX_LINES + 10)
+
+
+class ApiTest(unittest.TestCase):
+    """The HTTP API on a temporary project with one sketch."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        write(os.path.join(self.root, "sketches", "esempio", "esempio.ino"), "void setup() {}\nvoid loop() {}\n")
+        os.makedirs(os.path.join(self.root, "logs"))
+        self.app = app.App(root=self.root)
+        self.server = app.serve(self.app, port=0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.client = app.Client(self.server, self.app)
+        self.port = self.server.server_address[1]
+        self.plain = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.root)
+
+    def raw(self, path, headers=None):
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), headers=headers or {})
+        try:
+            with self.plain.open(req, timeout=10) as resp:
+                return resp.status, resp.read().decode("utf-8"), resp.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8"), e.headers
+
+    def test_page_needs_the_token(self):
+        self.assertEqual(self.raw("/")[0], 403)
+        self.assertEqual(self.raw("/?t=wrong")[0], 403)
+        status, page, headers = self.raw("/?t=" + self.app.token)
+        self.assertEqual(status, 200)
+        self.assertIn(self.app.token, page)
+        self.assertIn("SameSite=Strict", headers["Set-Cookie"])
+        self.assertEqual(self.raw("/ui/app.js")[0], 403)  # no cookie
+        cookie = {"Cookie": "icaro_%d=%s" % (self.port, self.app.token)}
+        self.assertEqual(self.raw("/ui/app.js", cookie)[0], 200)
+        self.assertEqual(self.raw("/ui/../icaro_app.py", cookie)[0], 404)
+        self.assertEqual(self.raw("/?t=" + self.app.token, {"Host": "evil.example:%d" % self.port})[0], 403)
+
+    def test_api_needs_the_header(self):
+        cookie = {"Cookie": "icaro_%d=%s" % (self.port, self.app.token)}
+        self.assertEqual(self.raw("/api/status", cookie)[0], 403)
+        status, st = self.client.call("GET", "/api/status")
+        self.assertEqual(status, 200)
+        self.assertEqual([s["name"] for s in st["sketches"]], ["esempio"])
+        self.assertEqual(st["sketches"][0]["state"], "da compilare")
+        self.assertEqual(st["robots"], ["standard"])
+        self.assertIsNone(st["job"])
+        for key in ("webots", "webots_download", "compiler", "templates", "demos", "matches"):
+            self.assertIn(key, st)
+        self.assertEqual(self.client.call("GET", "/api/nope")[0], 404)
+        self.assertEqual(self.client.call("POST", "/api/sketch/new", raw=b"{not json")[0], 400)
+        self.assertEqual(self.client.call("POST", "/api/sketch/new", raw=b"[1]")[0], 400)
+
+    def test_new_sketch(self):
+        status, res = self.client.call("POST", "/api/sketch/new", {"name": "mio", "template": "base"})
+        self.assertEqual(status, 200)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "sketches", "mio", "mio.ino")))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "controllers", "mio", "Makefile")))
+        status, res = self.client.call("POST", "/api/sketch/new", {"name": "mio"})
+        self.assertEqual(status, 400)
+        self.assertIn("esiste già", res["error"])
+        self.assertEqual(self.client.call("POST", "/api/build", {"sketches": ["nessuno"]})[0], 400)
+        self.assertEqual(self.client.call("POST", "/api/match", {"yellow": "esempio", "blue": "x"})[0], 400)
+
+    def test_robots(self):
+        status, fields = self.client.call("GET", "/api/robot/fields")
+        names = [f["name"] for f in fields["fields"]]
+        self.assertIn("wheelAngles", names)
+        self.assertNotIn("controller", names)
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "leggero", "config": {"mass": 1.2}})
+        self.assertEqual((status, res["config"]), (200, {"mass": 1.2}))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "robots", "leggero.json")))
+        self.assertEqual(self.client.call("GET", "/api/robot?name=leggero")[1]["config"], {"mass": 1.2})
+        self.assertEqual(self.client.call("GET", "/api/status")[1]["robots"], ["standard", "leggero"])
+        self.assertEqual(self.client.call("POST", "/api/robot/save", {"name": "x", "config": {"mass": "a"}})[0], 400)
+        self.assertEqual(self.client.call("POST", "/api/robot/delete", {"name": "leggero"})[0], 200)
+        self.assertEqual(self.client.call("GET", "/api/robot?name=leggero")[0], 400)
+
+    def test_upload_telemetry_and_logs_files(self):
+        status, res = self.client.call("POST", "/api/upload?name=../telemetria%20vera.csv", raw=TELEMETRY.encode("utf-8"),
+                                       headers={"Content-Type": "text/csv"})
+        self.assertEqual((status, res["file"]), (200, "uploads/telemetria_vera.csv"))
+        files = self.client.call("GET", "/api/telemetry/files")[1]["files"]
+        self.assertEqual([f["file"] for f in files], ["uploads/telemetria_vera.csv"])
+        cols = self.client.call("GET", "/api/telemetry/columns?file=uploads/telemetria_vera.csv")[1]
+        self.assertEqual(cols, {"columns": ["t", "heading", "ir0"], "time": "t"})
+        status, data = self.client.call("GET", "/api/telemetry/data?file=uploads/telemetria_vera.csv&cols=ir0&points=50")
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(data["t"]), 50)
+        self.assertEqual(max(v for v in data["max"]["ir0"] if v is not None), 500)
+        self.assertEqual(self.client.call("GET", "/api/telemetry/data?file=../app/x.csv&cols=a")[0], 400)
+        cookie = {"Cookie": "icaro_%d=%s" % (self.port, self.app.token)}
+        status, text, _ = self.raw("/logs/uploads/telemetria_vera.csv", cookie)
+        self.assertEqual((status, text[:13]), (200, "t,heading,ir0"))
+        self.assertEqual(self.raw("/logs/uploads/telemetria_vera.csv")[0], 403)
+        self.assertEqual(self.raw("/logs/%2e%2e/sketches/esempio/esempio.ino", cookie)[0], 404)
+
+    def test_trial_compare(self):
+        for name, scale in (("sim.csv", 5), ("vera.csv", 10)):
+            rows = ["t_ms,trial,enc0,heading"] + ["%d,1,%d,0" % (1000 + 10 * i, scale * i) for i in range(100)]
+            text = "".join("CSV,%s\n" % r for r in rows) + "CSV_END\n"
+            self.client.call("POST", "/api/upload?name=" + name, raw=text.encode("utf-8"))
+        status, res = self.client.call("POST", "/api/trial/compare", {"sim": "uploads/sim.csv", "real": "uploads/vera.csv"})
+        self.assertEqual(status, 200)
+        rows = {r["column"]: r for r in res["table"]}
+        self.assertFalse(rows["enc0"]["ok"])
+        self.assertTrue(rows["heading"]["ok"])
+        self.assertEqual(res["total"], 2)
+        chart = res["charts"]["1"]
+        self.assertEqual(len(chart["t"]), len(chart["cols"]["enc0"]["sim"]))
+        self.assertEqual(self.client.call("POST", "/api/trial/compare", {"sim": "uploads/sim.csv", "real": "nope.csv"})[0], 400)
+
+    def test_match_detail(self):
+        folder = os.path.join(self.root, "logs", "match_20261104_120000")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
+            json.dump({"stamp": "20261104_120000", "score": {"yellow": 2, "blue": 1}}, f)
+        write(os.path.join(folder, "events.jsonl"), json.dumps(
+            {"t": 3.0, "half": 1, "event": "goal", "team": "yellow", "score": {"yellow": 1, "blue": 0}}) + "\n")
+        status, info = self.client.call("GET", "/api/match?id=match_20261104_120000")
+        self.assertEqual((status, info["live"]["events"][0]["event"]), (200, "goal"))
+        self.assertEqual(self.client.call("GET", "/api/match?id=../x")[0], 400)
+        self.assertEqual(self.client.call("GET", "/api/status")[1]["matches"][0]["id"], "match_20261104_120000")
+
+    def test_no_job_to_stop(self):
+        self.assertEqual(self.client.call("GET", "/api/job")[1], None)
+        self.assertEqual(self.client.call("POST", "/api/job/stop")[0], 400)
+
+
+class PageTest(unittest.TestCase):
+    """The page calls only routes the server has, and loads nothing from the internet."""
+
+    def read(self, name):
+        with open(os.path.join(app.UI_DIR, name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_api_calls_exist(self):
+        js = self.read("app.js")
+        used = set(re.findall(r"""["'`](/api/[a-z/]+)""", js))
+        routes = {path for _, path in app.App.ROUTES}
+        self.assertTrue(used)
+        self.assertEqual(used - routes, set(), "unknown routes in app.js")
+        self.assertEqual(routes - used, set(), "routes the page never uses")
+
+    def test_offline(self):
+        for name in ("index.html", "app.js", "style.css"):
+            text = self.read(name)
+            self.assertNotRegex(text, r"(src|href)\s*=\s*[\"']?https?:", name)
+            self.assertNotIn("@import", text, name)
+            self.assertNotRegex(text, r"fetch\(\s*[\"']https?:", name)
+        self.assertIn("__ICARO_TOKEN__", self.read("index.html"))
+
+
+if __name__ == "__main__":
+    unittest.main()
