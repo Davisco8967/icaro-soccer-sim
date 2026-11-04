@@ -263,6 +263,7 @@ body.console-open .console pre { display: block; }
 
 /* Toasts */
 .toasts { position: fixed; right: 16px; bottom: 56px; z-index: 40; display: grid; gap: 8px; max-width: 420px; }
+body.console-open .toasts { bottom: 308px; } /* above the open console */
 .toast { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; box-shadow: var(--shadow); font-size: 14px; }
 .toast.bad { border-left-color: var(--bad); }
 .toast.ok { border-left-color: var(--ok); }
