@@ -66,3 +66,12 @@ jobs:
           MESA_GL_VERSION_OVERRIDE: "3.3"
           LIBGL_ALWAYS_SOFTWARE: "true"
         run: call make.cmd test
+      - name: Compiler and C++ runtime DLLs that Windows finds (only on failure)
+        if: failure()
+        shell: cmd
+        run: |
+          set "PATH=C:\Program Files\Webots\msys64\mingw64\bin;C:\Program Files\Webots\msys64\usr\bin;%PATH%"
+          g++ --version
+          where libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll
+          dir /b C:\Windows\System32\libstdc* C:\Windows\System32\libgcc* C:\Windows\System32\libwinpthread* 2>nul
+          exit /b 0

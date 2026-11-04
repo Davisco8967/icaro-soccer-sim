@@ -18,6 +18,9 @@ ifeq ($(OS),Windows_NT)
   WEBOTS ?=
   # python.org installs python.exe; "python3" is only the Microsoft Store shortcut.
   PYTHON := python
+  # C++ runtime inside the test programs: they must not load another program's
+  # libstdc++-6.dll found on PATH.
+  UNIT_LDFLAGS := -static
 else ifeq ($(shell uname),Darwin)
   # On macOS headers live in Webots.app/Contents, so the two variables differ.
   WEBOTS_HOME ?= /Applications/Webots.app
@@ -56,7 +59,7 @@ unit:
 	@mkdir -p build/unit
 	@for f in $(UNIT_CPP); do \
 	  n=$$(basename $$f .cpp); echo "== $$n"; \
-	  $(CXX) $(UNIT_CXXFLAGS) -o build/unit/$$n $$f || exit 1; \
+	  $(CXX) $(UNIT_CXXFLAGS) -o build/unit/$$n $$f $(UNIT_LDFLAGS) || exit 1; \
 	  ./build/unit/$$n || { echo "FAIL $$n: exit status $$?"; exit 1; }; \
 	done
 	@for s in $(SKETCHES); do \
