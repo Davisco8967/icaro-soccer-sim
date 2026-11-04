@@ -287,6 +287,10 @@ class Match:
                 actions.append({"do": "place_robot", "robot": robot.name, "x": nx, "y": ny, "yaw": robot.yaw})
             else:
                 ev, ac = self._penalize(t, robot, "out_of_bounds", reason)
+                # Where it happened, for whoever debugs the strategy from the log.
+                ev[0]["x"], ev[0]["y"] = round(robot.x, 3), round(robot.y, 3)
+                if reason == "penalty_area":
+                    ev[0]["area"] = "own" if robot.fully_in_area(self.defended_side(robot.team)) else "opponent"
                 events += ev
                 actions += ac
 

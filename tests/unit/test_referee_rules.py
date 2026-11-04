@@ -140,6 +140,8 @@ class OutOfBoundsTest(unittest.TestCase):
         m.robots["B1"].x, m.robots["B1"].y = 0.95, 0.0
         oob = events(m.step(5.0, Ball(0.0, 0.0)), "out_of_bounds")
         self.assertEqual((oob[0]["robot"], oob[0]["reason"]), ("B1", "penalty_area"))
+        # First half: blue defends +X, so this is its own area; the log says where.
+        self.assertEqual((oob[0]["area"], oob[0]["x"], oob[0]["y"]), ("own", 0.95, 0.0))
 
     def test_pushed_out_by_opponent_is_waived(self):
         m = started()
