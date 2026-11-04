@@ -162,6 +162,34 @@ Implementazione (fase 3):
 Nota ponytail sul Receiver unico: l'occlusione vale per tutto l'anello, non per singolo
 sensore. Se servirà, passare a un Receiver per sensore.
 
+Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
+- **Anello IR** (`libraries/sim_models/ir_ring.h`): dal Receiver al centro si ricava la
+  posizione della palla (direzione × 1/√intensità); per ogni sensore si calcolano distanza e
+  angolo veri dalla sua posizione sull'anello, guadagno dalla tabella
+  `irResponseAngles`/`irResponseGains` (TSSP: 1 a 0°, 0,5 a 60°, 0 a 90°), intensità =
+  guadagno / d². Soglia: il gruppo a piena potenza si vede fino a `irRange` (3 m) davanti.
+  Impulso = 200 µs (piena) + 100 (1/4) + 100 (1/16) + 100 (1/64) per ogni gruppo sopra
+  soglia, con gradini morbidi larghi `irSoftness` ottave e rumore `irNoise` (5 µs). Con i
+  default, palla davanti: 500 µs entro ~30 cm, ~420 a 50 cm, 300 a 1 m, 200 a 2 m, ~120 a
+  3 m, 0 oltre ~3,5 m. L'occlusione la fa Webots: blocca ogni Solid con bounding object
+  tranne la palla e il robot che riceve.
+- **Linea**: `DistanceSensor` `infra-red` verso il basso. Webots divide la distanza per
+  0,8 · rosso · (1 − 0,5 · roughness) + 0,2 (`WbDistanceSensor.cpp`); la tabella lineare
+  `1023 · (1 − d / lineSensorRange)` dà, a 5 mm dalla moquette opaca, circa 350 sul verde
+  e 700–730 sul bianco. Soglia consigliata 512. Rumore relativo `lineSensorNoise` (2%).
+- **IMU**: `InertialUnit` + `Gyro`; heading 0…360° antiorario, 0 = direzione a
+  `halBegin()` o a `resetHeading()`, deriva `imuDrift` (0,5°/min) e rumore 0,2°; gyro in
+  °/s con rumore 0,5 °/s (`libraries/sim_models/imu.h`).
+- **Ultrasuoni**: `DistanceSensor` `sonar` a 10 cm d'altezza sul bordo, 5 raggi in un cono
+  di 30°, uscita in cm, 400 cm se non c'è eco. Webots scarta le eco con incidenza oltre
+  22,5° (pareti molto inclinate o pavimento).
+- **Palla in bocca**: raggio corto davanti all'altezza del centro della palla; vero se la
+  palla è entro `mouthThreshold` (1 cm). La bocca vera arriva in fase 6.
+- **Batteria**: `batteryVoltage` meno `batteryDropPerMinute` × minuti; la vedono anche i
+  motori.
+- Rumore deterministico (`libraries/sim_models/noise.h`, seme `noiseSeed`): stesso seme,
+  stessa partita anche tra macOS e Linux.
+
 ### 4.3 Attuatori della palla
 
 - **Kicker**: solenoide con piastra, `SliderJoint` + `LinearMotor`. Impulso di forza,
@@ -195,9 +223,12 @@ Il codice del robot è Arduino C++ (Teensy / ESP32 / STM32, da decidere).
 - Libreria comune opzionale per tutti gli sketch (angolo palla dall'anello IR, vettore di
   fuga dalla linea, cinematica omni): testabile senza Webots.
 
-Implementazione (fase 3): `icaro_hal.h` ha per ora vita (`halBegin`, `halStep`), tempo
+Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 (`halMicros`, `halMillis`, `halDelayMs`), motori (`motorCount`, `motorAngleDeg`, `setMotor`,
-`encoderCount`) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
+`encoderCount`), anello IR (`irCount`, `irAngleDeg`, `irPulseUs`), linea (`lineCount`,
+`lineAngleDeg`, `lineRadius`, `lineRead`), IMU (`headingDeg`, `resetHeading`, `gyroZ`),
+ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth` e
+`batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
 anche sul microcontrollore).

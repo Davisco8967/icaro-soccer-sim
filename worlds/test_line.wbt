@@ -1,0 +1,49 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_line: line sensors over the white line and the green carpet (docs/SPEC.md 4.2)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+RCJInfraredField {
+}
+DEF ROBOT IcaroRobot {
+  name "probed robot"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 1
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 2
+    }
+  ]
+}
+DEF BALL IRBall {
+  translation 0 -0.6 0.02135
+}
+Robot {
+  children [
+    Emitter {
+      name "command emitter"
+    }
+    Receiver {
+      name "telemetry receiver"
+      channel 2
+    }
+  ]
+  name "test_line"
+  controller "test_line"
+  supervisor TRUE
+}

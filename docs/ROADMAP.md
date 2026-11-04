@@ -28,10 +28,10 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `libraries/icaro_hal/` (header + `hal_webots.cpp`, solo motori e tempo per ora)
 - **Accettazione**: `test_drive` con 3 e 4 ruote: comando avanti, laterale e rotazione → velocità entro ±10% della cinematica ideale con duty 0,5, deriva di rotta < 5° su 1 m; `test_rules_robot`: Ø ≤ 22 cm, h ≤ 22 cm, massa ≤ 1,5 kg
 
-## Fase 4 — Sensori
-- [ ] Anello IR con modello a gradini (SPEC §3, §4.2) e occlusione
-- [ ] Sensori di linea, IMU, ultrasuoni, palla in bocca, batteria
-- [ ] Modelli puri in C++ con `make unit`
+## Fase 4 — Sensori ✅
+- [x] Anello IR con modello a gradini (SPEC §3, §4.2) e occlusione
+- [x] Sensori di linea, IMU, ultrasuoni, palla in bocca, batteria (`test_sensors`)
+- [x] Modelli puri in C++ con `make unit`
 - **Accettazione**: `test_ir`: palla a 8 angoli noti → sensore massimo è quello giusto (±1), durata impulso decresce con la distanza, robot tra palla e sensore → segnale nullo; `test_line`: robot sopra la linea → i sensori sopra la linea superano la soglia, quelli sul verde no; `test_imu`: rotazione di 90° letta con errore < 2°
 
 ## Fase 5 — Livello Arduino e sketch di esempio

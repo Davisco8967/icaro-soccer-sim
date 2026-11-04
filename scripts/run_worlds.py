@@ -25,6 +25,7 @@ IGNORED = (
     "System below the minimal requirements",
     "It is not recommended to run Webots as root",
     "USER or USERNAME environment variable not set",
+    'Detected locale "C"',
 )
 
 OPEN_CHECK_NODE = """
@@ -37,10 +38,12 @@ Robot {
 
 
 def warnings_in(output):
-    """Lines of `output` that report a Webots warning or error."""
+    """Lines of `output` that report a Webots warning or error (Webots prints
+    "WARNING:"/"ERROR:", the controller library "Warning:"/"Error:")."""
     found = []
     for line in output.splitlines():
-        if ("WARNING" in line or "ERROR" in line) and not any(i in line for i in IGNORED):
+        flagged = "WARNING" in line or "ERROR" in line or line.startswith(("Warning:", "Error:"))
+        if flagged and not any(i in line for i in IGNORED):
             found.append(line)
     return found
 

@@ -1,6 +1,6 @@
 // test_drive: omni drive against ideal kinematics (docs/ROADMAP.md fase 3).
 // Two IcaroRobot (4 wheels at 45/135/225/315 deg, 3 wheels at 60/180/300 deg) run
-// controllers/drive_probe, which drives through icaro_hal + icaro_common/omni.h.
+// controllers/hal_probe, which drives through icaro_hal + icaro_common/omni.h.
 // For forward, left and rotation commands with largest duty 0.5:
 // - steady speed within ±10% of the ideal kinematics: wheel surface speed
 //   d * omega_0 * (V_batt / V_nom) * r, combined with the wheel angles;

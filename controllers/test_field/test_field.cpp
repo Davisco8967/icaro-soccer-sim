@@ -55,7 +55,8 @@ bool near(double a, double b) { return std::fabs(a - b) <= TOL; }
 // Fields of nodes inside a PROTO body are only reachable as base node fields.
 Field *fieldOf(Node *node, const char *name) {
   Field *f = node->getField(name);
-  return f ? f : node->getBaseNodeField(name);
+  // getBaseNodeField prints an error on nodes that are not PROTO instances.
+  return f || !node->isProto() ? f : node->getBaseNodeField(name);
 }
 
 Node *protoNode(Node *field, const std::string &def) {
