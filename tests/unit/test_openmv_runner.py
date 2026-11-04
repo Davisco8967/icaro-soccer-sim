@@ -54,7 +54,7 @@ def write(path, text):
 
 
 class OfflineTest(unittest.TestCase):
-    def run_offline(self, script_text, photos, frames=6, model=None):
+    def run_offline(self, script_text, photos, frames=6, model=None, extra=()):
         with tempfile.TemporaryDirectory() as d:
             script = os.path.join(d, "main.py")
             write(script, script_text)
@@ -67,7 +67,7 @@ class OfflineTest(unittest.TestCase):
                                                                    "--out", os.path.join(d, "out")]
             if model:
                 cmd += ["--model", model]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=ENV)
+            r = subprocess.run(cmd + list(extra), capture_output=True, text=True, timeout=60, env=ENV)
             frames_saved = sorted(os.listdir(os.path.join(d, "out"))) if os.path.isdir(os.path.join(d, "out")) else []
         lines = [__import__("json").loads(line) for line in r.stdout.splitlines() if line.strip()]
         return r, lines, frames_saved
@@ -85,6 +85,16 @@ class OfflineTest(unittest.TestCase):
         _, again, _ = self.run_offline(BALL_SCRIPT, [(100, 40), (60, 90)])
         strip = lambda ls: [{k: v for k, v in ln.items() if k != "file"} for ln in ls]  # noqa: E731
         self.assertEqual(strip(lines), strip(again))
+
+    def test_last_frame_only(self):
+        r, lines, saved = self.run_offline(BALL_SCRIPT, [(100, 40), (60, 90)], extra=["--last-frame"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(saved, ["frame_005.bmp"])  # the 6th and last frame, with its drawings
+        frames = [ln for ln in lines if ln["kind"] == "frame"]
+        self.assertEqual([f["index"] for f in frames], [5])
+        _, every, _ = self.run_offline(BALL_SCRIPT, [(100, 40), (60, 90)])
+        same = lambda ls: [ln for ln in ls if ln["kind"] in ("uart", "print", "done")]  # noqa: E731
+        self.assertEqual(same(lines), same(every))  # saving changes nothing else
 
     def test_error_like_the_camera(self):
         text = "import sensor\nsensor.reset()\nx = 1\ny = undefined_name + x\n"
