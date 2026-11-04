@@ -41,9 +41,9 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] Controllo che `sketches/` e `icaro_hal.h` non includano header Webots (script o test)
 - **Accettazione**: `test_striker`: da 3 posizioni di partenza segna entro 30 s senza uscire dal campo
 
-## Fase 6 — Kicker e dribbler
-- [ ] Kicker: SliderJoint + LinearMotor, ricarica, potenza regolabile
-- [ ] Dribbler: rullo con backspin, attriti **[knob]**
+## Fase 6 — Kicker e dribbler ✅
+- [x] Kicker: SliderJoint + LinearMotor, ricarica, potenza regolabile
+- [x] Dribbler: rullo con backspin, attriti **[knob]**
 - **Accettazione**: `test_kicker`: test 2026 (rimbalzo sulla porta opposta, la palla non torna al muro di partenza) passa con potenza bassa e fallisce con potenza massima; `test_dribbler`: robot ruota di 180° con la palla e la palla resta nella zona di cattura ≤ 15 mm, ma gira (non è intrappolata)
 
 ## Fase 7 — Arbitro e partita 2 v 2

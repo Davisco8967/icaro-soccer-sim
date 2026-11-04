@@ -200,6 +200,31 @@ Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
   `RotationalMotor`, attrito rullo–palla **[knob]**. Deve restare legale: la palla deve
   poter essere presa dagli avversari e continuare a girare.
 
+Implementazione (fase 6), knob come campi di `IcaroRobot` e `RCJWorldInfo`:
+- **Corpo e bocca**: il corpo è un prisma a 12 lati (vertici sul cerchio di Ø 21,7 cm) fatto
+  di box, così la bocca si può ricavare nella faccia frontale: una fessura dritta larga
+  palla + 3 mm, dal pavimento a `mouthHeight` (5 cm), profonda `mouthDepth` (14 mm ≤ 15 mm
+  del regolamento) dalla linea che chiude l'inviluppo convesso. Le pareti dritte spingono la
+  palla di lato invece che fuori.
+- **Kicker**: piastra su `SliderJoint` con `LinearMotor` in forza: `kick(p)` spinge con
+  p × `kickerForce` per `kickerPulse` (20 ms), poi la molla di ritorno; `kickerReady()`
+  torna vero dopo `kickerRecharge` (2 s). Il colpo vero (1-2 cm in circa 5 ms) è più corto
+  di un passo da 4 ms: con corsa e massa vere la piastra attraversa la palla in un passo.
+  Per questo `kickerStroke` è una corsa *efficace* di 3,5 cm e `kickerMass` 120 g; si tara
+  `kickerForce` (110 N) sulla velocità della palla misurata. Con i default: 3,1 m/s a
+  potenza 0,3, 4,5 a 0,6, 6,1 a piena potenza.
+- **Test kicker 2026**: la porta è alta 10 cm e il robot 15, quindi "dentro la porta" in
+  simulazione significa appoggiato al fronte della porta; il robot viene tolto quando la
+  palla è partita. Con i default passa a potenza 0,3 e fallisce a piena potenza (la palla
+  torna a toccare la parete di fondo di partenza): lo sketch di esempio tira a 0,3.
+- **Dribbler**: rullo Ø 14 mm sopra la palla, a 55° sopra il centro, che la preme di
+  `dribblerSqueeze` (1,5 mm); motore DC come le ruote; positivo = backspin. Contatto
+  palla-rullo morbido (softCFM 0,01, silicone) con attrito `ballDribblerFriction` (1,5). La
+  palla resta presa grazie al backspin: la moquette la spinge contro il robot. Con i default
+  il robot gira di 180° con la palla a circa 1 rad/s; più veloce la perde (il regolamento
+  vieta di avvolgerla: entra al massimo 15 mm, quindi la tiene solo il rullo).
+- `ballRobotBounce` 0,1 (paraurti) e `ballKickerBounce` 0,5.
+
 ## 5. Firmware: stesso codice sul robot e in simulazione
 
 Il codice del robot è Arduino C++ (Teensy / ESP32 / STM32, da decidere).
@@ -238,17 +263,19 @@ Implementazione (fase 5):
   `sketches/`, `icaro_hal.h`, `icaro_common` e `Arduino.h`.
 - `sketches/esempio_attaccante`: posizione stimata dagli ultrasuoni (tiene conto del
   cono del sonar e preferisce la stima più vicina al muro), rotazione verso la porta,
-  avvicinamento girando intorno alla palla, spinta. Regole 2026: si tiene lontano dai muri
-  e non entra mai del tutto in un'area (rallenta verso questi limiti); la linea bianca si
-  può attraversare e i sensori di linea fanno da rete di sicurezza vicino ai muri. Limite
-  noto: una palla ferma contro un muro lungo o in un angolo spesso non la recupera.
+  avvicinamento girando intorno alla palla, dribbler acceso quando la palla è vicina davanti,
+  tiro a potenza 0,3 con la palla in bocca e la porta davanti. Regole 2026: si tiene lontano
+  dai muri e non entra mai del tutto in un'area (rallenta verso questi limiti); la linea
+  bianca si può attraversare e i sensori di linea fanno da rete di sicurezza vicino ai muri.
+  Limiti noti: una palla ferma contro un muro lungo, in un angolo o dentro l'area avversaria
+  spesso non la recupera.
 
 Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 (`halMicros`, `halMillis`, `halDelayMs`), motori (`motorCount`, `motorAngleDeg`, `setMotor`,
 `encoderCount`), anello IR (`irCount`, `irAngleDeg`, `irPulseUs`), linea (`lineCount`,
 `lineAngleDeg`, `lineRadius`, `lineRead`), IMU (`headingDeg`, `resetHeading`, `gyroZ`),
-ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth` e
-`batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
+ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth`,
+kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
 anche sul microcontrollore).
