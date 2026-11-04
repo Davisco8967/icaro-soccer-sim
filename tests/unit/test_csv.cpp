@@ -9,6 +9,14 @@
 
 using simmodels::CsvWriter;
 
+// Whole file, closed again before returning: Windows cannot remove a file that is open.
+static std::string readAll(const char *path) {
+  std::ifstream in(path);
+  std::stringstream all;
+  all << in.rdbuf();
+  return all.str();
+}
+
 int main() {
   assert(CsvWriter::headerLine({"t", "ir 0", "a,b", "q\"x"}) == "t,\"ir 0\",\"a,b\",\"q\"\"x\"\n");
   assert(CsvWriter::rowLine({0.004, -1.5, 3}, 3) == "0.004,-1.5,3\n");
@@ -22,29 +30,20 @@ int main() {
   w.row({0.004, 1});
   w.row({0.008, 2});
   // Flushed at every row: readable while still open.
-  std::ifstream in(path);
-  std::stringstream all;
-  all << in.rdbuf();
-  assert(all.str() == "t,x\n0.004,1\n0.008,2\n");
+  assert(readAll(path) == "t,x\n0.004,1\n0.008,2\n");
   w.close();
   assert(!w.isOpen());
   // Append (controller restarted at half time): rows go on, no second header.
   assert(w.open(path, {"t", "x"}, true));
   w.row({0.012, 3});
   w.close();
-  std::ifstream again(path);
-  std::stringstream appended;
-  appended << again.rdbuf();
-  assert(appended.str() == "t,x\n0.004,1\n0.008,2\n0.012,3\n");
+  assert(readAll(path) == "t,x\n0.004,1\n0.008,2\n0.012,3\n");
   // Append to a missing file: a new file with its header.
-  std::remove(path);
+  assert(std::remove(path) == 0);
   assert(w.open(path, {"t"}, true));
   w.row({1});
   w.close();
-  std::ifstream fresh(path);
-  std::stringstream created;
-  created << fresh.rdbuf();
-  assert(created.str() == "t\n1\n");
+  assert(readAll(path) == "t\n1\n");
   assert(!CsvWriter().open("/no/such/folder/x.csv", {"t"}));
   std::remove(path);
   std::printf("PASS test_csv\n");
