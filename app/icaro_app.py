@@ -492,8 +492,9 @@ class App:
         proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 start_new_session=True)
         job.attach(proc)
-        for raw in proc.stdout:
-            job.log(raw.decode("utf-8", "replace").rstrip())
+        with proc.stdout:
+            for raw in proc.stdout:
+                job.log(raw.decode("utf-8", "replace").rstrip())
         return proc.wait()
 
     def build(self, job, controllers=None):
