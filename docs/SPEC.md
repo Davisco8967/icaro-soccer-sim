@@ -276,7 +276,8 @@ Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 `lineAngleDeg`, `lineRadius`, `lineRead`), IMU (`headingDeg`, `resetHeading`, `gyroZ`),
 ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth`,
 kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6), partita (`startSignal`,
-`teamSend`, `teamReceive`, fase 7) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
+`teamSend`, `teamReceive`, fase 7), camera opzionale (`cameraWidth`, `cameraHeight`,
+`cameraPixel`, fase 8) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
 anche sul microcontrollore).
@@ -330,6 +331,25 @@ Implementazione (fase 7):
 - Radio di squadra: `teamSend` / `teamReceive`, al massimo 32 byte per messaggio, sul canale
   `teamChannel` (1 gialli, 2 blu nei mondi). Un robot non riceve i propri messaggi.
 - Log: `logs/match_<data>.jsonl`, una riga JSON per evento con `t` e `half`.
+
+## 6bis. Strumenti (fase 8)
+
+- **Telemetria**: `IcaroRobot { telemetry TRUE }` → la HAL scrive
+  `logs/telemetry_<nome robot>.csv`, una riga per passo: tempo, start/stop, batteria, heading,
+  gyro, palla in bocca, kicker pronto, per ogni motore duty/velocità/coppia/encoder, dribbler,
+  impulsi IR, sensori di linea, ultrasuoni (`libraries/sim_models/csv.h`). Serve per i grafici
+  e per il confronto col robot vero (fase 9).
+- **Overlay**: punteggio, tempo del tempo di gioco (con STOP durante i posizionamenti) e
+  l'ultimo evento per 3 s (`rcj_rules.describe`).
+- **Lanciatore**: `python3 scripts/match.py --yellow <sketch> --blue <sketch> [--half 600]
+  [--fast] [--record]`: copia `worlds/match_2v2.wbt` con gli sketch scelti, avvia Webots
+  (`--fast` senza grafica) e alla fine stampa eventi e punteggio dal log.
+- **Replay**: arbitro con `--record percorso.html` (o `match.py --record`): animazione HTML di
+  Webots di tutta la partita; si apre da un server web locale
+  (`python3 -m http.server` nella cartella, poi il browser).
+- **Camera** opzionale: `IcaroRobot { camera TRUE }` (+ `cameraWidth`, `cameraHeight`,
+  `cameraFov`, `cameraTilt`), davanti in alto, inclinata verso il basso; HAL `cameraWidth()`,
+  `cameraHeight()`, `cameraPixel(x, y)`. Nei mondi senza luce l'immagine è nera.
 
 ## 7. Prestazioni e test
 

@@ -1,0 +1,35 @@
+// Unit test for libraries/sim_models/csv.h. Built by `make unit`.
+#include "sim_models/csv.h"
+
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+
+using simmodels::CsvWriter;
+
+int main() {
+  assert(CsvWriter::headerLine({"t", "ir 0", "a,b", "q\"x"}) == "t,\"ir 0\",\"a,b\",\"q\"\"x\"\n");
+  assert(CsvWriter::rowLine({0.004, -1.5, 3}, 3) == "0.004,-1.5,3\n");
+  assert(CsvWriter::rowLine({1}, 3) == "1,,\n");
+  assert(CsvWriter::rowLine({1, 2, 3}, 2) == "1,2\n");
+  assert(CsvWriter::rowLine({123456789.0}, 1) == "1.23457e+08\n");
+
+  const char *path = "build/unit/test_csv.csv";
+  CsvWriter w;
+  assert(w.open(path, {"t", "x"}));
+  w.row({0.004, 1});
+  w.row({0.008, 2});
+  // Flushed at every row: readable while still open.
+  std::ifstream in(path);
+  std::stringstream all;
+  all << in.rdbuf();
+  assert(all.str() == "t,x\n0.004,1\n0.008,2\n");
+  w.close();
+  assert(!w.isOpen());
+  assert(!CsvWriter().open("/no/such/folder/x.csv", {"t"}));
+  std::remove(path);
+  std::printf("PASS test_csv\n");
+  return 0;
+}

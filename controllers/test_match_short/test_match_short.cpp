@@ -2,7 +2,8 @@
 // docs/ROADMAP.md fase 7). Waits for the end, then reads the referee log:
 // - every line is a valid JSON object with a time "t" and an "event";
 // - the match went through start, kick-off, play, half time and end;
-// - times never go backwards.
+// - times never go backwards;
+// - the replay (Webots HTML animation, referee --record) was written.
 // A crashed robot controller makes Webots print a warning, which fails the world anyway.
 #include <webots/Supervisor.hpp>
 
@@ -21,6 +22,12 @@ using simtest::info;
 namespace {
 
 const char *kLog = "../../build/test_match_short.jsonl";  // written by the referee (controllerArgs)
+const char *kReplay = "../../build/test_match_short_replay/replay";  // .html, .json
+
+long fileSize(const std::string &path) {
+  std::ifstream f(path, std::ios::binary | std::ios::ate);
+  return f.good() ? static_cast<long>(f.tellg()) : -1;
+}
 
 // Value of "key" in a flat JSON line written by Python's json.dumps.
 std::string field(const std::string &line, const std::string &key) {
@@ -64,5 +71,8 @@ int main() {
     check(count[e] > 0, "no \"%s\" event in the log", e);
   check(count["match_start"] == 1 && count["half_time"] == 1 && count["match_end"] == 1,
         "match_start, half_time and match_end must appear exactly once");
+  const long html = fileSize(std::string(kReplay) + ".html"), json = fileSize(std::string(kReplay) + ".json");
+  info("replay: %ld bytes of html, %ld bytes of animation", html, json);
+  check(html > 0 && json > 10000, "replay not written (%s.html / .json)", kReplay);
   return simtest::finish(sup, "test_match_short");
 }

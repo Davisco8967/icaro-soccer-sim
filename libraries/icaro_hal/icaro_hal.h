@@ -88,6 +88,13 @@ bool teamSend(const void *data, int length);
 // Oldest message received from the team mate copied into buf; its length, or 0 if none.
 int teamReceive(void *buf, int maxLength);
 
+// ---- Camera (optional, ROADMAP fase 8) -------------------------------------
+// Size of the camera image in pixels; 0 if the robot has no camera.
+int cameraWidth();
+int cameraHeight();
+// Colour of pixel (x, y) of the last image as 0xRRGGBB; 0 outside or without camera.
+uint32_t cameraPixel(int x, int y);
+
 // ---- Power -----------------------------------------------------------------
 float batteryVolts();
 

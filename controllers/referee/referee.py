@@ -12,6 +12,7 @@ controllerArgs (all optional):
   --penalty 60                  seconds out of play
   --log PATH                    JSON lines log (default ../../logs/match_<date>.jsonl)
   --quit-at-end                 quit Webots when the match ends (tests, scripts/match.py)
+  --record PATH.html            record a replay (Webots HTML animation) of the whole match
 """
 
 import argparse
@@ -38,6 +39,7 @@ def parse_args(argv):
     p.add_argument("--penalty", type=float, default=rules.DEFAULTS["penalty_time"])
     p.add_argument("--log", default=None)
     p.add_argument("--quit-at-end", action="store_true")
+    p.add_argument("--record", default=None)
     return p.parse_args(argv)
 
 
@@ -67,6 +69,13 @@ class Referee:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         self.log = open(path, "w")
         self.log_path = path
+        self.banner, self.banner_until = "", 0.0  # last event shown on screen
+        self.recording = False
+        if args.record:
+            os.makedirs(os.path.dirname(os.path.abspath(args.record)), exist_ok=True)
+            self.recording = bool(self.sup.animationStartRecording(args.record))
+            if not self.recording:
+                print("referee: cannot record %s" % args.record, file=sys.stderr)
 
     def _node(self, name):
         node = self.sup.getFromDef(name)
@@ -136,6 +145,7 @@ class Referee:
         self.sup.setLabel(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60,
                                                        "" if self.signal == "start" else "STOP"),
                           0.02, 0.08, 0.07, 0xFFFFFF, 0, "Arial")
+        self.sup.setLabel(2, self.banner if t < self.banner_until else "", 0.02, 0.14, 0.08, 0xFFDD33, 0, "Arial")
 
     def write(self, t, event):
         record = {"t": round(t, 3), "half": self.match.half}
@@ -144,6 +154,9 @@ class Referee:
         self.log.write(line + "\n")
         self.log.flush()
         print("referee: " + line, flush=True)
+        text = rules.describe(event)
+        if text:
+            self.banner, self.banner_until = text, t + 3.0
 
     # ---- Main loop ------------------------------------------------------------
     def run(self):
@@ -160,6 +173,9 @@ class Referee:
             self.show(t)
             if self.match.phase == "finished":
                 self.log.close()
+                if self.recording:
+                    self.sup.animationStopRecording()
+                    self.recording = False
                 if self.args.quit_at_end:
                     self.sup.simulationQuit(0)
                     self.sup.step(self.step_ms)

@@ -9,7 +9,7 @@
 //     "dribbler <duty>"                  setDribbler(duty)
 // - Emitter "telemetry emitter" (optional): after every step, every HAL reading as
 //   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;ready=0|1;
-//   dribbler=<rad/s>;enc=.."
+//   dribbler=<rad/s>;enc=..;cam=<w>,<h>,<mean r>,<mean g>,<mean b> (with a camera)"
 //   (parse it with simmodels::Params, see libraries/sim_test/probe.h).
 #include <webots/Device.hpp>
 #include <webots/Emitter.hpp>
@@ -75,8 +75,25 @@ static std::string telemetry() {
   std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f;ready=%d;dribbler=%.2f",
                 halMillis(), static_cast<double>(headingDeg()), static_cast<double>(gyroZ()), ballInMouth() ? 1 : 0,
                 static_cast<double>(batteryVolts()), kickerReady() ? 1 : 0, halDribblerSpeed());
-  return std::string(head) + ";ir=" + list(irCount(), irPulseUs) + ";line=" + list(lineCount(), lineRead) +
-         ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount);
+  std::string out = std::string(head) + ";ir=" + list(irCount(), irPulseUs) + ";line=" + list(lineCount(), lineRead) +
+                    ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount);
+  if (cameraWidth() > 0) {
+    // Mean colour of the middle of the image.
+    const int w = cameraWidth(), h = cameraHeight();
+    double r = 0, g = 0, b = 0;
+    int n = 0;
+    for (int y = h / 3; y < 2 * h / 3; y++)
+      for (int x = w / 3; x < 2 * w / 3; x++, n++) {
+        const uint32_t p = cameraPixel(x, y);
+        r += (p >> 16) & 255;
+        g += (p >> 8) & 255;
+        b += p & 255;
+      }
+    char cam[96];
+    std::snprintf(cam, sizeof cam, ";cam=%d,%d,%.0f,%.0f,%.0f", w, h, r / n, g / n, b / n);
+    out += cam;
+  }
+  return out;
 }
 
 // Optional device by name, without the warning of Robot::getDevice when missing.
