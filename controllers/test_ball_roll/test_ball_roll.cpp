@@ -22,6 +22,8 @@ using webots::Supervisor;
 
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;  // M_PI is missing with MinGW -std=c++17
+
 // SPEC §2 and §3, written here on purpose: the test must catch a wrong PROTO.
 constexpr double BALL_R = 0.0427 / 2;
 constexpr double BALL_MASS = 0.05795;
@@ -123,7 +125,7 @@ void checkEmitter(const BallModel &b) {
         want, dist);
   const double *dir = rx->getEmitterDirection();
   const double cosAngle = (dir[0] * d[0] + dir[1] * d[1] + dir[2] * d[2]) / dist;
-  check(cosAngle > 0.9998, "IR direction off by %.2f deg", std::acos(std::fmin(1, cosAngle)) * 180 / M_PI);
+  check(cosAngle > 0.9998, "IR direction off by %.2f deg", std::acos(std::fmin(1, cosAngle)) * 180 / kPi);
   rx->disable();
 }
 
