@@ -119,19 +119,30 @@ class String {
   std::string s_;
 };
 
-// ---- Serial: prints on the Webots console (stdout) -----------------------------
+// ---- Serial: Serial prints on the Webots console (stdout); Serial1..Serial8 are UART
+// ports with baud-rate timing and a 64-byte receive buffer (sim_models/uart.h), wired to
+// what the robot has on them (e.g. the omni camera, IcaroRobot omniUartPort).
 class HardwareSerial {
  public:
-  void begin(unsigned long) {}
-  void end() {}
-  int available() { return 0; }
-  int read() { return -1; }
+  explicit HardwareSerial(int port = 0) : port_(port) {}
+  void begin(unsigned long baud);
+  void begin(unsigned long baud, int /*config*/) { begin(baud); }
+  void end();
+  int available();
+  int read();
+  int peek();
+  int availableForWrite();
   void flush();
+  void setTimeout(unsigned long ms) { timeoutMs_ = ms; }
+  size_t readBytes(char *buf, size_t n);
+  size_t readBytes(uint8_t *buf, size_t n) { return readBytes(reinterpret_cast<char *>(buf), n); }
+  size_t readBytesUntil(char terminator, char *buf, size_t n);
+  String readStringUntil(char terminator);
   explicit operator bool() const { return true; }
 
   size_t print(const char *s);
   size_t print(const String &s) { return print(s.c_str()); }
-  size_t print(char c);
+  size_t print(char c) { return write(static_cast<uint8_t>(c)); }
   size_t print(int v, int base = DEC) { return print(static_cast<long>(v), base); }
   size_t print(unsigned int v, int base = DEC) { return print(static_cast<unsigned long>(v), base); }
   size_t print(long v, int base = DEC);
@@ -152,14 +163,21 @@ class HardwareSerial {
     return n + println();
   }
   size_t printf(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-  size_t write(uint8_t c) { return print(static_cast<char>(c)); }
+  size_t write(uint8_t c);
   size_t write(const uint8_t *buf, size_t n) {
     for (size_t i = 0; i < n; i++) write(buf[i]);
     return n;
   }
+  size_t write(const char *buf, size_t n) { return write(reinterpret_cast<const uint8_t *>(buf), n); }
+
+ private:
+  int timedRead();
+  int port_;
+  unsigned long timeoutMs_ = 1000;
 };
 
 extern HardwareSerial Serial;
+extern HardwareSerial Serial1, Serial2, Serial3, Serial4, Serial5, Serial6, Serial7, Serial8;
 
 // ---- The sketch ------------------------------------------------------------
 void setup();
