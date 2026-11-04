@@ -275,7 +275,8 @@ Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 `encoderCount`), anello IR (`irCount`, `irAngleDeg`, `irPulseUs`), linea (`lineCount`,
 `lineAngleDeg`, `lineRadius`, `lineRead`), IMU (`headingDeg`, `resetHeading`, `gyroZ`),
 ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth`,
-kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
+kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6), partita (`startSignal`,
+`teamSend`, `teamReceive`, fase 7) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
 anche sul microcontrollore).
@@ -301,6 +302,34 @@ licenza e aggiungere `NOTICE`.
 - Palla fuori dal campo (oltre i muri o sopra) → robot danneggiato.
 - Segnale start/stop ai robot come il Communication Module ufficiale.
 - Log eventi (JSON lines) e punteggio a schermo (`Supervisor.setLabel`).
+
+Implementazione (fase 7):
+- `controllers/referee/rcj_rules.py`: tutte le regole in Python puro (test in
+  `tests/unit/test_referee_rules.py`, una o più prove per regola);
+  `controllers/referee/referee.py` è solo il collegamento con Webots. Opzioni in
+  `controllerArgs`: `--yellow Y1,Y2 --blue B1,B2 --ball BALL --half 600 --lop-time 10
+  --penalty 60 --log PATH --quit-at-end`.
+- Lati: nel primo tempo la squadra gialla difende la porta gialla (−X). All'intervallo si
+  cambia lato, il calcio d'inizio passa all'altra squadra e i controller dei robot
+  ripartono (come un robot riacceso: `setup()` di nuovo, heading 0 verso la nuova porta).
+- Calcio d'inizio: l'arbitro manda "stop", mette palla e robot in formazione nella propria
+  metà, rivolti alla porta avversaria (chi non batte fuori dal cerchio), e dopo 1 s manda
+  "start". I robot fuori gioco rientrano.
+- Fuori (muro toccato o tutti i 12 vertici del corpo dentro un'area): 1 minuto fuori dal
+  campo, poi sul punto neutro libero più lontano dalla palla, rivolto alla propria porta. Se
+  il robot tocca un avversario in quel momento è "pushed out": niente penalità, viene
+  spostato di 12 cm verso il centro.
+- Mancanza di progresso: la palla resta in un cerchio di 15 cm per `lop_time` (10 s) **[knob]**
+  → punto neutro libero più vicino (un altro se la palla era già lì). Un punto è occupato se
+  un robot è a meno di 25 cm (per mettere un robot conta anche la palla).
+- Gol: la palla tocca il fondo della porta (2 cm di tolleranza: a 6 m/s fa 2,4 cm a passo).
+  Palla fuori dai muri o sopra: l'ultimo robot che l'ha toccata è danneggiato (1 minuto).
+  Punteggio finale con al massimo 10 gol di differenza.
+- Segnale start/stop: stringhe "start"/"stop" via radio sul canale `refereeChannel` dei
+  robot (99), ripetute a ogni passo. HAL: `startSignal()` (vero se non c'è arbitro).
+- Radio di squadra: `teamSend` / `teamReceive`, al massimo 32 byte per messaggio, sul canale
+  `teamChannel` (1 gialli, 2 blu nei mondi). Un robot non riceve i propri messaggi.
+- Log: `logs/match_<data>.jsonl`, una riga JSON per evento con `t` e `half`.
 
 ## 7. Prestazioni e test
 

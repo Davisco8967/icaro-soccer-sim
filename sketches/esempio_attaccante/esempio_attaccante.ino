@@ -11,6 +11,10 @@
 // - 2026 rules: never touch a wall, never be completely inside a penalty area. The
 //   position keeps the robot away from both (the white line can be crossed); the
 //   line sensors are the safety net near the walls or when the position is unknown.
+// - team play (2 v 2): the two robots tell each other by radio how well they see the
+//   ball; the one that sees it better attacks, the other defends in front of its own
+//   area, following the ball sideways. Alone (no team mate heard), it always attacks;
+// - referee stop signal: everything stops;
 // - dribbler on when the ball is close in front; with the ball in the mouth, facing the
 //   goal and not too far, kick (KICK_POWER passes the 2026 kicker test with the
 //   default robot, see test_kicker). Pushing the ball at the opponent's area also
@@ -50,6 +54,16 @@ const float AREA_MARGIN = 0.05f;     // m: never closer than this to being fully
 const float BRAKING = 0.2f;          // m: motion towards a limit fades out over this
 const float PUSH_BACK_GAIN = 10.0f;  // push back per metre past a limit
 const float NEAR_WALL = 0.25f;       // m, centre to wall: the line sensors may act
+
+// Team play.
+const unsigned long TEAM_PERIOD_MS = 50;   // how often to tell the mate what we see
+const unsigned long TEAM_TIMEOUT_MS = 300; // mate silent this long = playing alone
+const float ROLE_MARGIN = 20.0f;     // us of IR pulse: hysteresis between attack and defence
+const float DEFEND_X = -0.6f;        // m, defender line, in front of the own penalty area
+const float DEFEND_MAX_Y = 0.3f;     // m, how far the defender follows the ball sideways
+const float DEFEND_GAIN = 4.0f;      // speed per metre from the defence point
+const float DEFEND_DUTY = 0.4f;
+const float CLEAR_PULSE = 450.0f;    // a defender with the ball this close goes for it
 
 const bool DEBUG = false;            // print the state every 100 ms on Serial
 
@@ -154,6 +168,53 @@ bool nearWall(float x, float y) {
 
 float aimDeg = 0;  // heading that faces the opponent goal
 
+// ---- Team radio -----------------------------------------------------------
+struct TeamMessage {
+  char tag;           // 'I'
+  uint8_t attacking;  // 1 if the sender is attacking
+  uint16_t pulseUs;   // its longest IR pulse
+};
+uint16_t matePulse = 0;
+unsigned long mateHeardAt = 0;
+bool attacking = true;
+
+// Reads the mate's messages, chooses the role and tells the mate what we see.
+void talkToMate(uint16_t pulseUs) {
+  TeamMessage in;
+  for (int n = teamReceive(&in, sizeof in); n > 0; n = teamReceive(&in, sizeof in)) {
+    if (n == (int)sizeof in && in.tag == 'I') {
+      matePulse = in.pulseUs;
+      mateHeardAt = millis();
+    }
+  }
+  const bool mateHeard = mateHeardAt > 0 && millis() - mateHeardAt < TEAM_TIMEOUT_MS;
+  if (!mateHeard)
+    attacking = true;
+  else if (attacking && matePulse > pulseUs + ROLE_MARGIN)
+    attacking = false;
+  else if (!attacking && pulseUs > matePulse + ROLE_MARGIN)
+    attacking = true;
+  static unsigned long sentAt = 0;
+  if (millis() - sentAt >= TEAM_PERIOD_MS) {
+    TeamMessage out = {'I', (uint8_t)(attacking ? 1 : 0), pulseUs};
+    teamSend(&out, sizeof out);
+    sentAt = millis();
+  }
+}
+
+// Defender: stay on the defence line, level with the ball (field frame motion).
+void defend(float x, float y, float heading, const icaro::BallReading &ball, float *fx, float *fy) {
+  const float ballField = (heading + ball.angleDeg) * icaro::kDegToRad;
+  const float targetY = ball.seen ? constrain(y + 0.5f * sinf(ballField), -DEFEND_MAX_Y, DEFEND_MAX_Y) : 0.0f;
+  *fx = (DEFEND_X - x) * DEFEND_GAIN;
+  *fy = (targetY - y) * DEFEND_GAIN;
+  const float n = sqrtf(*fx * *fx + *fy * *fy);
+  if (n > 1) {
+    *fx /= n;
+    *fy /= n;
+  }
+}
+
 // Ball seen by the IR ring.
 icaro::BallReading readBall() {
   uint16_t ir[MAX_SENSORS];
@@ -183,7 +244,16 @@ bool chaseBall(const icaro::BallReading &ball, float *dirDeg, float *duty) {
   return true;
 }
 
+void stopAll() {
+  for (int i = 0; i < motorCount(); i++) setMotor(i, 0);
+  setDribbler(0);
+}
+
 void loop() {
+  if (!startSignal()) {  // referee: stop
+    stopAll();
+    return;
+  }
   const float heading = icaro::wrap180(headingDeg());
   float x = 0, y = 0;
   const bool located = estimatePosition(heading, &x, &y);
@@ -197,7 +267,8 @@ void loop() {
   static unsigned long lastPrint = 0;
   if (DEBUG && millis() - lastPrint >= 100) {
     lastPrint = millis();
-    Serial.printf("t=%lu located=%d x=%.2f y=%.2f heading=%.0f aim=%.0f\n", millis(), located, x, y, heading, aimDeg);
+    Serial.printf("t=%lu located=%d x=%.2f y=%.2f heading=%.0f aim=%.0f %s\n", millis(), located, x, y, heading,
+                  aimDeg, attacking ? "attack" : "defend");
   }
 
   // Safety net: the white line near a wall, or anywhere when the position is unknown.
@@ -215,6 +286,7 @@ void loop() {
   }
 
   const icaro::BallReading seen = readBall();
+  talkToMate((uint16_t)seen.pulseUs);
   const bool inFront = seen.seen && fabsf(seen.angleDeg) <= FRONT_DEG;
   setDribbler(inFront && closenessOf(seen) > DRIBBLE_CLOSENESS ? 1.0f : 0.0f);
   if (ballInMouth() && located && x > KICK_MAX_X && fabsf(icaro::wrap180(heading - aimDeg)) < KICK_AIM_DEG &&
@@ -226,6 +298,15 @@ void loop() {
   float dirDeg = 0, duty = 0;
   const bool ball = chaseBall(seen, &dirDeg, &duty);
   float vx = ball ? cosf(dirDeg * icaro::kDegToRad) : 0, vy = ball ? sinf(dirDeg * icaro::kDegToRad) : 0;
+  const bool defending = !attacking && located && seen.pulseUs < CLEAR_PULSE;
+  if (defending) {
+    float fx, fy;
+    defend(x, y, heading, seen, &fx, &fy);
+    const float h = heading * icaro::kDegToRad;
+    vx = cosf(h) * fx + sinf(h) * fy;
+    vy = -sinf(h) * fx + cosf(h) * fy;
+    duty = DEFEND_DUTY;
+  }
   if (located) {
     // Robot frame -> field frame, limits, and back.
     const float h = heading * icaro::kDegToRad, c = cosf(h), sn = sinf(h);

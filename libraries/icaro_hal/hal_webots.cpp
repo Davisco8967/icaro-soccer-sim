@@ -10,6 +10,7 @@
 #include "icaro_hal/icaro_hal.h"
 
 #include <webots/DistanceSensor.hpp>
+#include <webots/Emitter.hpp>
 #include <webots/Gyro.hpp>
 #include <webots/InertialUnit.hpp>
 #include <webots/Motor.hpp>
@@ -17,9 +18,11 @@
 #include <webots/Receiver.hpp>
 #include <webots/Robot.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -84,6 +87,12 @@ double kickStart = -1e9, kickPower = 0;
 // Dribbler: DC motor model on the roller.
 Wheel dribbler;
 simmodels::DcMotorParams dribblerMotor;
+
+// Referee start/stop and team radio.
+webots::Receiver *refereeReceiver = nullptr;
+bool playing = true;  // no referee: play
+webots::Emitter *teamEmitter = nullptr;
+webots::Receiver *teamReceiver = nullptr;
 
 void fatal(const char *message) {
   std::fprintf(stderr, "icaro_hal: %s\n", message);
@@ -151,6 +160,13 @@ void readSensors() {
   gyroValue = simmodels::gyroZDps(imuParams, gyro->getValues()[2], &rng);
   for (size_t i = 0; i < ultrasonics.size(); i++) ultrasonicValues[i] = ultrasonics[i]->getValue();
   mouthValue = mouth->getValue() < mouthThreshold;
+  while (refereeReceiver->getQueueLength() > 0) {
+    const char *data = static_cast<const char *>(refereeReceiver->getData());
+    const std::string cmd(data, strnlen(data, refereeReceiver->getDataSize()));
+    if (cmd == "start") playing = true;
+    if (cmd == "stop") playing = false;
+    refereeReceiver->nextPacket();
+  }
 }
 
 template <typename T>
@@ -245,6 +261,12 @@ void halBegin() {
   dribblerMotor.maxTorque = params.number("dribbler_max_torque", 0);
   dribblerMotor.frictionTorque = 0;
 
+  refereeReceiver = device(robot->getReceiver("referee receiver"), "referee receiver");
+  refereeReceiver->enable(stepMs);
+  teamEmitter = device(robot->getEmitter("team emitter"), "team emitter");
+  teamReceiver = device(robot->getReceiver("team receiver"), "team receiver");
+  teamReceiver->enable(stepMs);
+
   // Sensors give their first values after one step.
   halStep();
 }
@@ -334,6 +356,21 @@ bool kick(float power) {
 }
 
 void setDribbler(float duty) { dribbler.duty = simmodels::clampUnit(duty); }
+
+bool startSignal() { return playing; }
+
+bool teamSend(const void *data, int length) {
+  if (!teamEmitter || length <= 0 || length > kTeamMessageMax) return false;
+  return teamEmitter->send(data, length) == 1;
+}
+
+int teamReceive(void *buf, int maxLength) {
+  if (!teamReceiver || teamReceiver->getQueueLength() == 0) return 0;
+  const int n = std::min(teamReceiver->getDataSize(), maxLength);
+  std::memcpy(buf, teamReceiver->getData(), static_cast<size_t>(n > 0 ? n : 0));
+  teamReceiver->nextPacket();
+  return n > 0 ? n : 0;
+}
 
 double halDribblerSpeed() { return dribbler.speed; }
 

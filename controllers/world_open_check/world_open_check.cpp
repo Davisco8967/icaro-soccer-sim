@@ -10,6 +10,10 @@ int main() {
   for (int i = 0; i < 10; i++)
     if (sup.step(step) == -1) return 1;
   std::printf("PASS world_open_check t=%.3f s\n", sup.getTime());
+  // stdout is a pipe that Webots reads while stepping: flush, and step a little before
+  // quitting so that the line reaches the output.
+  std::fflush(stdout);
+  for (int i = 0; i < 5; i++) sup.step(step);
   sup.simulationQuit(0);
   sup.step(step);
   return 0;

@@ -7,9 +7,15 @@ L'obiettivo è provare **lo stesso codice Arduino C++ del robot vero** in simula
 campo regolamentare, palla IR da 42 mm, anello IR, sensori di linea, IMU, ultrasuoni,
 trazione omni, kicker e dribbler. Poi partite 2 v 2 con arbitro automatico.
 
-Stato: fase 6 completata: campo 3D, palla IR, robot omni parametrico con tutti i sensori, kicker e
-dribbler, e lo sketch Arduino di esempio `sketches/esempio_attaccante` che gioca da solo
-(`worlds/striker_demo.wbt`). Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
+Stato: fase 7 completata: campo 3D, palla IR, robot omni parametrico con tutti i sensori, kicker e
+dribbler, sketch Arduino di esempio e partite 2 v 2 con arbitro automatico (`worlds/match_2v2.wbt`).
+
+## Partita 2 v 2
+
+Apri `worlds/match_2v2.wbt` e premi play: gialli (Y1, Y2) contro blu (B1, B2), due tempi da 10
+minuti. Punteggio e tempo in alto a sinistra, eventi nella console e in `logs/match_<data>.jsonl`.
+Per cambiare lo sketch di una squadra cambia il campo `controller` dei suoi due robot; per la
+durata, `--half` nei `controllerArgs` dell'arbitro. Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
 misure e modelli in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Requisiti

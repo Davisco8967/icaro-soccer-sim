@@ -78,6 +78,16 @@ bool kick(float power);
 // Dribbler duty -1..1 (clamped): positive spins the ball backwards, towards the robot.
 void setDribbler(float duty);
 
+// ---- Match (SPEC §6) -------------------------------------------------------
+// Start/stop from the referee, like the official Communication Module: true = play.
+// True when there is no referee (worlds with a single robot).
+bool startSignal();
+// Radio to the other robot of the team, at most kTeamMessageMax bytes per message.
+static const int kTeamMessageMax = 32;
+bool teamSend(const void *data, int length);
+// Oldest message received from the team mate copied into buf; its length, or 0 if none.
+int teamReceive(void *buf, int maxLength);
+
 // ---- Power -----------------------------------------------------------------
 float batteryVolts();
 

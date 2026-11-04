@@ -86,6 +86,10 @@ PROTO IcaroRobot [
   field SFFloat    dribblerRotorInertia 5e-6               # [knob] kg m^2 seen at the roller.
   field SFFloat    dribblerSqueeze      0.0015             # [knob] m the roller presses into a ball against the plate.
   field SFInt32    noiseSeed            1                  # SPEC §7: same seed, same noise.
+  # Match (SPEC §6): referee start/stop and radio between the two robots of a team.
+  field SFInt32    teamChannel          1                  # Radio channel shared with the team mate.
+  field SFInt32    refereeChannel       99                 # Channel of the referee start/stop signal.
+  field SFColor    teamColor            0.85 0.85 0.85     # Disc on the top plate, only to tell teams apart.
 ]
 {
   %<
@@ -319,8 +323,38 @@ PROTO IcaroRobot [
           }
         ]
       }
+      # Team disc on the top plate (seen by people, not by the sensors).
+      Pose {
+        translation %<= f(-R * 0.3) >% 0 %<= f(H + 0.001) >%
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor IS teamColor
+              roughness 0.5
+              metalness 0
+            }
+            geometry Cylinder {
+              radius %<= f(R * 0.35) >%
+              height 0.002
+            }
+          }
+        ]
+      }
       Group {
         children IS extensionSlot
+      }
+      # Referee signal and team radio (SPEC §6).
+      Receiver {
+        name "referee receiver"
+        channel IS refereeChannel
+      }
+      Emitter {
+        name "team emitter"
+        channel IS teamChannel
+      }
+      Receiver {
+        name "team receiver"
+        channel IS teamChannel
       }
       # IR ring: one infra-red Receiver; the TSSP model is in hal_webots.cpp.
       Receiver {
