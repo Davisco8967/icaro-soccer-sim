@@ -7,15 +7,31 @@ L'obiettivo è provare **lo stesso codice Arduino C++ del robot vero** in simula
 campo regolamentare, palla IR da 42 mm, anello IR, sensori di linea, IMU, ultrasuoni,
 trazione omni, kicker e dribbler. Poi partite 2 v 2 con arbitro automatico.
 
-Stato: fase 7 completata: campo 3D, palla IR, robot omni parametrico con tutti i sensori, kicker e
-dribbler, sketch Arduino di esempio e partite 2 v 2 con arbitro automatico (`worlds/match_2v2.wbt`).
+Stato: fase 8 completata: campo 3D, palla IR, robot omni parametrico con tutti i sensori, kicker e
+dribbler, sketch Arduino di esempio, partite 2 v 2 con arbitro automatico (`worlds/match_2v2.wbt`)
+e strumenti (lanciatore, telemetria, replay, camera).
 
 ## Partita 2 v 2
 
 Apri `worlds/match_2v2.wbt` e premi play: gialli (Y1, Y2) contro blu (B1, B2), due tempi da 10
 minuti. Punteggio e tempo in alto a sinistra, eventi nella console e in `logs/match_<data>.jsonl`.
 Per cambiare lo sketch di una squadra cambia il campo `controller` dei suoi due robot; per la
-durata, `--half` nei `controllerArgs` dell'arbitro. Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
+durata, `--half` nei `controllerArgs` dell'arbitro.
+
+Da riga di comando (dopo `make build`):
+
+```sh
+python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante --half 120 --fast --record
+```
+
+`--fast` gioca senza grafica il più veloce possibile; `--record` salva il replay in
+`logs/match_<data>/replay.html` (aprilo con `python3 -m http.server` da quella cartella).
+
+## Telemetria e camera
+
+Nel mondo, sul robot: `telemetry TRUE` scrive `logs/telemetry_<nome>.csv` con tutti i sensori e i
+comandi a ogni passo (per i grafici, ad esempio in un foglio di calcolo); `camera TRUE` aggiunge
+una camera frontale leggibile dallo sketch con `cameraPixel(x, y)`. Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
 misure e modelli in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Requisiti

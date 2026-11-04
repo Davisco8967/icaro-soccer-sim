@@ -52,12 +52,12 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] Comunicazione tra i due robot della stessa squadra (Emitter/Receiver radio)
 - **Accettazione**: unit test per ogni regola (gol, out of bounds, multiple defense, pushing, lack of progress, kick-off); `test_match_short`: partita da 60 s senza crash, log eventi JSON valido
 
-## Fase 8 — Strumenti
-- [ ] Telemetria: log CSV per robot (sensori + comandi) per grafici
-- [ ] Overlay a schermo: punteggio, tempo, eventi
-- [ ] Lanciatore da riga di comando: `scripts/match.py --yellow sketchA --blue sketchB --fast`
-- [ ] Registrazione replay (animazione HTML di Webots)
-- [ ] Camera opzionale sul robot
+## Fase 8 — Strumenti ✅
+- [x] Telemetria: log CSV per robot (sensori + comandi) per grafici (`test_tools`)
+- [x] Overlay a schermo: punteggio, tempo, eventi
+- [x] Lanciatore da riga di comando: `scripts/match.py --yellow sketchA --blue sketchB --fast`
+- [x] Registrazione replay (animazione HTML di Webots) (`test_match_short`)
+- [x] Camera opzionale sul robot (`test_tools`)
 
 ## Fase 9 — Taratura sim-to-real
 - [ ] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
