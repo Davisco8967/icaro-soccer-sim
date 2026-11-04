@@ -9,6 +9,7 @@
 // on the direction and strength (1/r^2) of the infra-red Receiver at the centre.
 #include "icaro_hal/icaro_hal.h"
 
+#include <webots/Camera.hpp>
 #include <webots/DistanceSensor.hpp>
 #include <webots/Emitter.hpp>
 #include <webots/Gyro.hpp>
@@ -19,15 +20,18 @@
 #include <webots/Robot.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
 #include "icaro_hal/hal_webots.h"
 #include "sim_models/battery.h"
+#include "sim_models/csv.h"
 #include "sim_models/dc_motor.h"
 #include "sim_models/imu.h"
 #include "sim_models/ir_ring.h"
@@ -87,6 +91,10 @@ double kickStart = -1e9, kickPower = 0;
 // Dribbler: DC motor model on the roller.
 Wheel dribbler;
 simmodels::DcMotorParams dribblerMotor;
+
+// Optional camera and telemetry (CSV of every reading and command, ROADMAP fase 8).
+webots::Camera *camera = nullptr;
+simmodels::CsvWriter telemetryLog;
 
 // Referee start/stop and team radio.
 webots::Receiver *refereeReceiver = nullptr;
@@ -167,6 +175,54 @@ void readSensors() {
     if (cmd == "stop") playing = false;
     refereeReceiver->nextPacket();
   }
+}
+
+// Optional device by name, without the warning of Robot::getDevice when missing.
+webots::Device *findDevice(const std::string &name) {
+  for (int i = 0; i < robot->getNumberOfDevices(); i++)
+    if (robot->getDeviceByIndex(i)->getName() == name) return robot->getDeviceByIndex(i);
+  return nullptr;
+}
+
+std::string fileSafe(std::string s) {
+  for (char &c : s)
+    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') c = '_';
+  return s;
+}
+
+void openTelemetry() {
+  std::vector<std::string> cols = {"t", "playing", "battery", "heading", "gyro", "mouth", "kicker_ready"};
+  for (size_t i = 0; i < wheels.size(); i++)
+    for (const char *what : {"duty", "speed", "torque", "encoder"})
+      cols.push_back("motor" + std::to_string(i) + "_" + what);
+  cols.push_back("dribbler_duty");
+  cols.push_back("dribbler_speed");
+  for (size_t i = 0; i < irValues.size(); i++) cols.push_back("ir" + std::to_string(i));
+  for (size_t i = 0; i < lineValues.size(); i++) cols.push_back("line" + std::to_string(i));
+  for (size_t i = 0; i < ultrasonicValues.size(); i++) cols.push_back("us" + std::to_string(i));
+  // Controllers run in controllers/<name>/: the log goes to logs/ at the top of the project.
+  const std::string dir = "../../logs";
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  const std::string path = dir + "/telemetry_" + fileSafe(robot->getName()) + ".csv";
+  if (!telemetryLog.open(path, cols)) std::fprintf(stderr, "icaro_hal: cannot write %s\n", path.c_str());
+}
+
+void writeTelemetry() {
+  std::vector<double> v = {robot->getTime(), playing ? 1.0 : 0.0, batteryVolts(), headingValue, gyroValue,
+                           mouthValue ? 1.0 : 0.0, kickerReady() ? 1.0 : 0.0};
+  for (size_t i = 0; i < wheels.size(); i++) {
+    v.push_back(wheels[i].duty);
+    v.push_back(wheels[i].speed);
+    v.push_back(wheels[i].torque);
+    v.push_back(encoderCount(static_cast<int>(i)));
+  }
+  v.push_back(dribbler.duty);
+  v.push_back(dribbler.speed);
+  for (uint16_t x : irValues) v.push_back(x);
+  for (uint16_t x : lineValues) v.push_back(x);
+  for (double x : ultrasonicValues) v.push_back(x);
+  telemetryLog.row(v);
 }
 
 template <typename T>
@@ -267,6 +323,10 @@ void halBegin() {
   teamReceiver = device(robot->getReceiver("team receiver"), "team receiver");
   teamReceiver->enable(stepMs);
 
+  camera = dynamic_cast<webots::Camera *>(findDevice("camera"));
+  if (camera) camera->enable(stepMs);
+  if (params.number("telemetry", 0) != 0) openTelemetry();
+
   // Sensors give their first values after one step.
   halStep();
 }
@@ -279,6 +339,7 @@ void halStep() {
     std::exit(0);
   }
   readSensors();
+  if (telemetryLog.isOpen()) writeTelemetry();
 }
 
 uint32_t halMicros() {
@@ -358,6 +419,20 @@ bool kick(float power) {
 void setDribbler(float duty) { dribbler.duty = simmodels::clampUnit(duty); }
 
 bool startSignal() { return playing; }
+
+int cameraWidth() { return camera ? camera->getWidth() : 0; }
+
+int cameraHeight() { return camera ? camera->getHeight() : 0; }
+
+uint32_t cameraPixel(int x, int y) {
+  if (!camera || x < 0 || y < 0 || x >= camera->getWidth() || y >= camera->getHeight()) return 0;
+  const unsigned char *img = camera->getImage();
+  if (!img) return 0;
+  const int w = camera->getWidth();
+  const uint32_t r = webots::Camera::imageGetRed(img, w, x, y), g = webots::Camera::imageGetGreen(img, w, x, y),
+                 b = webots::Camera::imageGetBlue(img, w, x, y);
+  return (r << 16) | (g << 8) | b;
+}
 
 bool teamSend(const void *data, int length) {
   if (!teamEmitter || length <= 0 || length > kTeamMessageMax) return false;

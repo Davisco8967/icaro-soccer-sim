@@ -90,6 +90,13 @@ PROTO IcaroRobot [
   field SFInt32    teamChannel          1                  # Radio channel shared with the team mate.
   field SFInt32    refereeChannel       99                 # Channel of the referee start/stop signal.
   field SFColor    teamColor            0.85 0.85 0.85     # Disc on the top plate, only to tell teams apart.
+  # Tools (ROADMAP fase 8).
+  field SFBool     telemetry            FALSE              # CSV of every HAL reading and command each step: logs/telemetry_<name>.csv
+  field SFBool     camera               FALSE              # Optional front camera "camera" (HAL cameraPixel).
+  field SFInt32    cameraWidth          160                # pixels
+  field SFInt32    cameraHeight         120                # pixels
+  field SFFloat    cameraFov            1.2                # rad, horizontal
+  field SFFloat    cameraTilt           0.35               # rad down from horizontal
 ]
 {
   %<
@@ -231,7 +238,8 @@ PROTO IcaroRobot [
       'dribbler_stall_torque=' + f(dStall),
       'dribbler_no_load_speed=' + f(dNoLoad),
       'dribbler_max_torque=' + f(dMaxTorque),
-      'noise_seed=' + fields.noiseSeed.value
+      'noise_seed=' + fields.noiseSeed.value,
+      'telemetry=' + (fields.telemetry.value ? 1 : 0)
     ].join(';');
     const ringPos = (deg, radius, z) => {
       const a = deg * Math.PI / 180;
@@ -505,6 +513,36 @@ PROTO IcaroRobot [
           }
         }
       }
+      %< if (fields.camera.value) { >%
+      Camera {
+        translation %<= f(R * 0.6) >% 0 %<= f(H + 0.012) >%
+        rotation 0 1 0 %<= f(checked(fields.cameraTilt, 'cameraTilt', -1.5, 1.5)) >%
+        name "camera"
+        fieldOfView %<= f(checked(fields.cameraFov, 'cameraFov', 0.1, 3)) >%
+        width %<= Math.round(checked(fields.cameraWidth, 'cameraWidth', 8, 1280)) >%
+        height %<= Math.round(checked(fields.cameraHeight, 'cameraHeight', 8, 960)) >%
+        children [
+          # Camera body, behind the lens (a camera sees its own children).
+          Pose {
+            translation -0.0075 0 0
+            rotation 0 1 0 1.5707963
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.1 0.1 0.1
+                  roughness 0.5
+                  metalness 0
+                }
+                geometry Cylinder {
+                  radius 0.008
+                  height 0.012
+                }
+              }
+            ]
+          }
+        ]
+      }
+      %< } >%
       InertialUnit {
         name "imu"
       }
