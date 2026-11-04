@@ -445,6 +445,11 @@ const GROUPS = [
   ["Camera e LED", ["camera", "cameraWidth", "cameraHeight", "cameraFov", "cameraTilt", "ledColors"]],
 ];
 
+// Shown names of the values of choice fields (SFString{...}); the value itself if missing.
+const CHOICE_LABELS = {};
+// A field shown only when another field has one of some values: name -> [other field, [values]].
+const SHOW_IF = {};
+
 const round = (v, digits) => Number(Number(v).toPrecision(digits));
 function sameValue(a, b) {
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -520,7 +525,8 @@ const robotTab = {
   renderForm() {
     const byName = Object.fromEntries(this.fields.map((f) => [f.name, f]));
     const used = new Set(GROUPS.flatMap((g) => g[1]));
-    const groups = GROUPS.map(([title, names]) => [title, names.filter((n) => byName[n])]);
+    const shown = (n) => !SHOW_IF[n] || SHOW_IF[n][1].includes(this.value(byName[SHOW_IF[n][0]]));
+    const groups = GROUPS.map(([title, names]) => [title, names.filter((n) => byName[n] && shown(n))]);
     const other = this.fields.filter((f) => !used.has(f.name)).map((f) => f.name);
     if (other.length) groups.push(["Altro", other]);
     const open = store.get("robot-open", ["Corpo", "Ruote e motori"]);
@@ -548,7 +554,10 @@ const robotTab = {
     const change = (v) => { this.setValue(f, v); rerender(); };
     let input;
     const v = this.value(f);
-    if (f.type === "SFBool") {
+    if (f.type === "SFString" && f.choices) {
+      input = el("select", { onchange: (e) => { change(e.target.value); this.renderForm(); } },
+        f.choices.map((c) => el("option", { value: c, selected: c === v }, CHOICE_LABELS[c] || c)));
+    } else if (f.type === "SFBool") {
       input = el("label", { class: "check" }, el("input", { type: "checkbox", checked: v, onchange: (e) => change(e.target.checked) }), "attiva");
     } else if (f.type === "SFColor") {
       input = el("input", { type: "color", value: toHex(v), onchange: (e) => change(fromHex(e.target.value)) });
@@ -583,7 +592,7 @@ const robotTab = {
           onclick: () => change(Array.from({ length: n }, (_, i) => round(i * 360 / n, 6))) }, String(n)));
       }
     }
-    const def = f.type === "SFColor" || f.type === "MFColor" ? "" : Array.isArray(f.default)
+    const def = f.type === "SFColor" || f.type === "MFColor" ? "" : f.choices ? CHOICE_LABELS[f.default] || f.default : Array.isArray(f.default)
       ? f.default.map((x) => show(x)).join(", ") : String(show(f.default));
     box.append(...[
       el("div", { class: "lab" }, label, unit ? el("span", { class: "unit" }, unit) : null),

@@ -159,9 +159,47 @@ class FormatTest(unittest.TestCase):
     def test_bad_values(self):
         for kind, value in (("SFFloat", "1"), ("SFFloat", float("nan")), ("SFFloat", True), ("SFInt32", 1.5),
                             ("SFBool", 1), ("SFColor", [1, 2, 0]), ("SFColor", [1, 0]), ("MFFloat", 3),
-                            ("MFFloat", ['1" } Robot {']), ("MFColor", [[1, 0]]), ("SFString", "x")):
+                            ("MFFloat", ['1" } Robot {']), ("MFColor", [[1, 0]]), ("SFString", 'a" } Robot {'),
+                            ("SFString", 3), ("SFString", "a\nb")):
             with self.assertRaises(UserError, msg="%s %r" % (kind, value)):
                 robots.format_value(kind, value)
+
+    def test_choices(self):
+        self.assertEqual(robots.format_value("SFString", "cono", ["cono", "iperbole"]), '"cono"')
+        self.assertEqual(robots.format_value("SFString", "icaro_base"), '"icaro_base"')
+        with self.assertRaises(UserError):
+            robots.format_value("SFString", "piramide", ["cono", "iperbole"])
+
+
+class ChoiceFieldTest(unittest.TestCase):
+    PROTO = """#VRML_SIM R2025a utf8
+PROTO X [
+  field SFString{"cono", "iperbole", "profilo"} shape "cono"  # mirror shape
+  field SFString   name   "x"
+  field SFFloat    mass   1.5  # [knob] kg
+]
+{ Robot { } }
+"""
+
+    def test_parse_and_configurable(self):
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, "X.proto")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(self.PROTO)
+            fields = robots.proto_fields(path)
+        finally:
+            shutil.rmtree(folder)
+        by_name = {f["name"]: f for f in fields}
+        self.assertEqual(by_name["shape"]["choices"], ["cono", "iperbole", "profilo"])
+        self.assertEqual(by_name["shape"]["default"], "cono")
+        self.assertEqual(by_name["shape"]["comment"], "mirror shape")
+        allowed = robots.configurable(fields)
+        self.assertIn("shape", allowed)
+        self.assertNotIn("name", allowed)  # a free string is never configurable
+        robots.check_config({"shape": "profilo"}, fields)
+        with self.assertRaises(UserError):
+            robots.check_config({"shape": "piramide"}, fields)
 
 
 class SetFieldsTest(unittest.TestCase):

@@ -20,11 +20,15 @@ PROTO = os.path.join(ROOT, "protos", "IcaroRobot.proto")
 FOLDER = os.path.join(ROOT, "robots")
 STANDARD = "standard"  # every field at its PROTO default
 
-FIELD = re.compile(r"^\s*field\s+(\w+)\s+(\w+)\s+(.*)$")
+FIELD = re.compile(r"^\s*field\s+(\w+)(\{[^}]*\})?\s+(\w+)\s+(.*)$")
 # Fields a configuration may set: the robot itself, not its place, name, program or team.
-TYPES = ("SFFloat", "SFInt32", "SFBool", "SFColor", "MFFloat", "MFColor")
+# An SFString is configurable only with a list of choices, e.g. SFString{"cono", "iperbole"}.
+TYPES = ("SFFloat", "SFInt32", "SFBool", "SFColor", "MFFloat", "MFColor", "SFString")
 NOT_CONFIGURABLE = ("supervisor", "synchronization", "teamChannel", "refereeChannel", "teamColor", "noiseSeed",
-                    "telemetry")
+                    "telemetry", "omniScript")
+# A free SFString written into a world (e.g. omniScript): a plain name, nothing to escape.
+PLAIN_TEXT = re.compile(r"^[A-Za-z0-9_.\- ]{0,64}$")
+MAX_LIST = 200  # MFFloat/MFColor items (a measured mirror profile is a long list of r, z)
 NODE_START = re.compile(r"^(DEF (\w+) )?IcaroRobot \{$")
 TOP_FIELD = re.compile(r"^  (\w+)\b(.*)$")
 
@@ -70,17 +74,21 @@ def proto_fields(path=PROTO):
             m = FIELD.match(line) if inside else None
             if not m:
                 continue
-            kind, name, rest = m.groups()
+            kind, choices, name, rest = m.groups()
             text, comment = _split_comment(rest)
             knob = "[knob]" in comment
-            fields.append({"name": name, "type": kind, "default": parse_value(kind, text),
-                           "comment": comment.replace("[knob]", "").strip(), "knob": knob})
+            field = {"name": name, "type": kind, "default": parse_value(kind, text),
+                     "comment": comment.replace("[knob]", "").strip(), "knob": knob}
+            if choices:
+                field["choices"] = re.findall(r'"([^"]*)"', choices)
+            fields.append(field)
     return fields
 
 
 def configurable(fields):
     """{name: field} of the fields a configuration may set."""
-    return {f["name"]: f for f in fields if f["type"] in TYPES and f["name"] not in NOT_CONFIGURABLE}
+    return {f["name"]: f for f in fields if f["type"] in TYPES and f["name"] not in NOT_CONFIGURABLE
+            and (f["type"] != "SFString" or f.get("choices"))}
 
 
 def _number(v):
@@ -99,8 +107,9 @@ def _num_text(v):
     return format(float(v), ".9g")
 
 
-def format_value(kind, value):
-    """VRML text of `value` for a field of type `kind`; UserError if the value does not fit."""
+def format_value(kind, value, choices=None):
+    """VRML text of `value` for a field of type `kind` (and its `choices`, if any);
+    UserError if the value does not fit."""
     if kind == "SFFloat":
         return _num_text(_number(value))
     if kind == "SFInt32":
@@ -114,11 +123,20 @@ def format_value(kind, value):
     if kind == "SFColor":
         return " ".join(_num_text(c) for c in _color(value))
     if kind == "MFFloat":
-        if not isinstance(value, list) or len(value) > 64:
+        if not isinstance(value, list) or len(value) > MAX_LIST:
             raise UserError("serve una lista di numeri: %r" % (value,))
         return "[" + " ".join(_num_text(_number(x)) for x in value) + "]"
+    if kind == "SFString":
+        if not isinstance(value, str):
+            raise UserError("serve un testo: %r" % (value,))
+        if choices:
+            if value not in choices:
+                raise UserError("%r non è tra le scelte: %s" % (value, ", ".join(choices)))
+        elif not PLAIN_TEXT.match(value):
+            raise UserError("testo non valido (solo lettere, cifre, _ . -): %r" % (value,))
+        return '"%s"' % value
     if kind == "MFColor":
-        if not isinstance(value, list) or len(value) > 64:
+        if not isinstance(value, list) or len(value) > MAX_LIST:
             raise UserError("serve una lista di colori: %r" % (value,))
         return "[" + ", ".join(" ".join(_num_text(c) for c in _color(x)) for x in value) + "]"
     raise UserError("tipo di campo non gestito: %s" % kind)
@@ -134,7 +152,7 @@ def check_config(config, fields):
         if name not in allowed:
             raise UserError("campo sconosciuto o non modificabile: %s" % name)
         try:
-            format_value(allowed[name]["type"], value)
+            format_value(allowed[name]["type"], value, allowed[name].get("choices"))
         except UserError as e:
             raise UserError("%s: %s" % (name, e))
     return config
@@ -149,12 +167,13 @@ def only_changes(config, fields):
 def set_fields(world, values, fields, def_name=None):
     """World text with `values` ({field: value}) written into the IcaroRobot node `def_name`
     (every IcaroRobot node if None). Lines already setting those fields are replaced.
-    `fields` is proto_fields(); `telemetry` and `camera` may be set here too."""
-    types = {f["name"]: f["type"] for f in fields}
+    `fields` is proto_fields(); `telemetry`, `camera` and `omniScript` may be set here too."""
+    by_name = {f["name"]: f for f in fields}
     for name in values:
-        if name not in types or types[name] not in TYPES:
+        if name not in by_name or by_name[name]["type"] not in TYPES or name in ("name", "controller"):
             raise UserError("campo sconosciuto o non modificabile: %s" % name)
-    new_lines = ["  %s %s" % (n, format_value(types[n], v)) for n, v in values.items()]
+    new_lines = ["  %s %s" % (n, format_value(by_name[n]["type"], v, by_name[n].get("choices")))
+                 for n, v in values.items()]
     out, lines, i, found = [], world.split("\n"), 0, 0
     while i < len(lines):
         line = lines[i]

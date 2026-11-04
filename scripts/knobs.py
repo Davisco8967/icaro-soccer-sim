@@ -24,7 +24,7 @@ SOURCES = [
     ("controllers/referee/rcj_rules.py", "Arbitro (`controllerArgs` dell'arbitro o `rcj_rules.DEFAULTS`)"),
 ]
 
-PROTO_FIELD = re.compile(r"^\s*field\s+\w+\s+(\w+)\s+(.+?)\s+#\s*\[knob\]\s*(.*)$")
+PROTO_FIELD = re.compile(r"^\s*field\s+\w+(?:\{[^}]*\})?\s+(\w+)\s+(.+?)\s+#\s*\[knob\]\s*(.*)$")
 PY_DICT_ITEM = re.compile(r'^\s*"(\w+)":\s*([^,#]+),\s*#\s*(.*?)\[knob\]\s*(.*)$')
 PY_ASSIGN = re.compile(r"^\s*([A-Z_]+)\s*=\s*([^#]+?)\s*#\s*\[knob\]\s*(.*)$")
 
