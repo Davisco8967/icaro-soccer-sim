@@ -79,3 +79,23 @@ macOS": quale mondo aprire e cosa si deve vedere.
   della pagina esiste nel server, nessun file da internet); `app/icaro_app.py --selftest` in
   `make test`: partita veloce con un robot a 3 ruote contro quello standard, punteggio,
   telemetria di entrambi i tempi, controllo del regolamento
+
+## Fase 11 — Camera omnidirezionale con specchio e OpenMV simulata (in corso)
+Stato dettagliato e lavoro rimasto: `docs/CAMERA_OMNI.md`.
+- [x] Palla arancione (regolamento), campi a scelta `SFString{...}` nelle configurazioni
+- [x] `Serial1..8` con i tempi del baud e buffer di ricezione (`sim_models/uart.h`, `test_uart`)
+- [x] Processo figlio POSIX e Windows (`icaro_hal/child_process.*`, `test_child_process`)
+- [x] Ottica dello specchio (iperbole, cono, sfera, parabola, profilo misurato), supporto
+  trasparente, disallineamenti, sporco, finiture; sensore con esposizione, rumore, rolling
+  shutter, sfarfallio, RGB565 (`test_omni_optics`, `test_omni_sensor`, `test_omni_env`)
+- [x] OpenMV simulata: libreria immagine, moduli, runner in lockstep con tempo virtuale, modo
+  offline sulle foto (`test_openmv_image`, `test_openmv_runner`)
+- [x] Esempi `openmv/` (icaro_base, polare, linee_posizione, minimo, taratura_distanze), sketch
+  `esempio_camera`, `omni_link.h` (`test_openmv_examples`, `test_omni_openmv`, `test_omni_striker`)
+- [x] Sala: luci (normale, scarsa, forte, finestra), sfarfallio, pubblico (`test_hall`)
+- [ ] App: anteprima nella scheda Robot, scheda Camera (su foto, in campo, soglie LAB, salva
+  foto, confronto con foto vera), script camera e ambiente nella Partita; selftest
+- [ ] `scripts/match.py`: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`, `--audience`
+- [ ] Documenti: SPEC §4.5 e §4.6, TARATURA (Camera), SVILUPPO, README
+- **Accettazione**: i test elencati sopra verdi in `make unit` e `make test`, più i test
+  dell'app e di `match.py` per le parti nuove

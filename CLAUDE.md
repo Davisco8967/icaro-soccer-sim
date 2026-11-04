@@ -5,6 +5,13 @@ del team I.C.A.RO (Napoli). Scopo principale: far girare **lo stesso codice Ardu
 robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
+## Lavoro in corso (leggi subito)
+La **camera omnidirezionale con specchio e OpenMV simulata** (ROADMAP fase 11) è a metà:
+simulazione, script OpenMV, sketch, sala e test sono fatti; mancano l'app (scheda Camera,
+anteprima nella scheda Robot, script camera e ambiente nella Partita), i flag di
+`scripts/match.py` e i documenti. Stato, scelte fatte e lavoro rimasto, passo per passo, in
+**`docs/CAMERA_OMNI.md`**. Togli questa sezione quando la fase 11 è finita.
+
 ## Leggi prima
 - `docs/SPEC.md` — misure e comportamenti. È la fonte di verità: non inventare numeri.
 - `docs/ROADMAP.md` — fasi con criteri di accettazione. Lavora su una fase alla volta e
