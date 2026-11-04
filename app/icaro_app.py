@@ -969,12 +969,12 @@ class Client:
                         "Cookie": "icaro_%d=%s" % (server.server_address[1], app.token)}
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
 
-    def call(self, method, path, body=None, raw=None, headers=None):
+    def call(self, method, path, body=None, raw=None, headers=None, timeout=60):
         data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
         req = urllib.request.Request(self.base + path, data=data, method=method,
                                      headers=dict(self.headers, **(headers or {})))
         try:
-            with self.opener.open(req, timeout=60) as resp:
+            with self.opener.open(req, timeout=timeout) as resp:
                 return resp.status, json.loads(resp.read().decode("utf-8") or "null")
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace")
@@ -998,9 +998,54 @@ class Client:
         raise RuntimeError("job still running after %d s" % timeout)
 
 
+SELFTEST_POSE = (-0.35, 0.2, 30.0)  # robot x, y (m) and heading (deg) of the camera selftest
+SELFTEST_BALL = (0.2, 0.45)         # the ball 60 cm away, 5.6 deg to the right of the robot
+
+
+def selftest_camera(client, app, status, expect):
+    """Part of selftest(): a camera preview job of the standard robot, then openmv/icaro_base
+    on its image without Webots; its packets must put the ball where it is."""
+    omni = status.get("omni") or {}
+    script = omni_app.openmv_scripts.DEFAULT
+    expect(script in (omni.get("scripts") or []), "camera scripts: %s" % omni.get("scripts"))
+    code, _ = client.call("POST", "/api/omni/preview", {"robot": robots.STANDARD, "pose": list(SELFTEST_POSE),
+                                                        "ball": list(SELFTEST_BALL)})
+    expect(code == 200, "camera preview started")
+    job = client.wait()
+    res = job["result"] or {}
+    info = res.get("info") or {}
+    image = res.get("image") or ""
+    expect(job["state"] == "done" and image and omni_app.complete_bmp(app.log_path(image)),
+           "camera preview: %s %s %s" % (job["state"], job.get("error") or "", image))
+    w, h = info.get("w") or 0, info.get("h") or 0
+    cx, cy = info.get("center") or (0, 0)
+    ring = info.get("ring") or (0, 0)
+    expect(abs(cx - w / 2) <= 3 and abs(cy - h / 2) <= 3 and 90 <= ring[1] <= 120,
+           "mirror in the image: %s x %s px, centre (%s, %s), ring %s px" % (w, h, cx, cy, ring))
+    iso = info.get("iso") or {}
+    expect(sorted(iso) == ["0.25", "0.5", "1", "1.5"] and all(len(p) > 8 for p in iso.values()),
+           "floor circles in the preview: %s" % sorted(iso))
+    code, off = client.call("POST", "/api/omni/offline", {"photos": [image], "script": script,
+                                                         "frames": omni_app.DEFAULT_FRAMES},
+                            timeout=omni_app.OFFLINE_TIMEOUT_S + 30)
+    off = off if isinstance(off, dict) else {"errors": [off]}
+    packets = off.get("packets") or []
+    ball = packets[-1]["ball"] if packets else {}
+    x, y, heading = SELFTEST_POSE
+    bx, by = SELFTEST_BALL
+    angle = (math.degrees(math.atan2(by - y, bx - x)) - heading + 180) % 360 - 180
+    cm = math.hypot(bx - x, by - y) * 100
+    expect(code == 200 and not off.get("errors") and ball.get("seen")
+           and abs(ball["angle"] - angle) <= 3 and abs(ball["cm"] - cm) <= 6,
+           "%s on the preview sees the ball at %s deg %s cm (it is at %.1f deg %.1f cm) %s"
+           % (script, ball.get("angle"), ball.get("cm"), angle, cm, off.get("errors") or ""))
+
+
 def selftest():
     """Plays a short fast match with a 3 wheel robot against the standard one through the
-    HTTP API, then checks score, telemetry (3 motors against 4) and the rules check."""
+    HTTP API, then checks score, telemetry (3 motors against 4) and the rules check; then the
+    omni camera: a preview and the base OpenMV script on its image, which must find the ball
+    where it is (SELFTEST_POSE, SELFTEST_BALL)."""
     folder = tempfile.mkdtemp()
     app = App(robots_folder=folder)
     server = serve(app, port=0)
@@ -1048,6 +1093,7 @@ def selftest():
         res = job["result"] or {}
         expect(job["state"] == "done" and res.get("ok") and abs((res.get("mass") or 0) - 1.35) < 1e-6,
                "rules check: ok, mass %s kg, diameter %s m" % (res.get("mass"), res.get("diameter")))
+        selftest_camera(client, app, st, expect)
     finally:
         server.shutdown()
         shutil.rmtree(folder)
