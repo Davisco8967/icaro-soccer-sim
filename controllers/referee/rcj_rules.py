@@ -38,6 +38,27 @@ DEFAULTS = {
 }
 
 
+def describe(event):
+    """Short text of an event for the on-screen overlay, or None if not worth showing."""
+    kind = event.get("event")
+    robot = event.get("robot", "")
+    texts = {
+        "goal": "GOAL %s" % str(event.get("team", "")).upper(),
+        "out_of_bounds": "OUT %s (%s)" % (robot, str(event.get("reason", "")).replace("_", " ")),
+        "pushed_out": "PUSHED OUT %s by %s" % (robot, event.get("by", "")),
+        "damaged": "DAMAGED %s" % robot,
+        "robot_return": "%s BACK" % robot,
+        "multiple_defense": "MULTIPLE DEFENSE %s" % robot,
+        "pushing": "PUSHING %s" % " / ".join(event.get("robots", [])),
+        "lack_of_progress": "LACK OF PROGRESS",
+        "ball_out": "BALL OUT",
+        "half_time": "HALF TIME",
+        "match_end": "FULL TIME",
+        "kickoff": "KICK-OFF %s" % ("NEUTRAL" if event.get("team") is None else str(event["team"]).upper()),
+    }
+    return texts.get(kind)
+
+
 def other(team):
     return "blue" if team == "yellow" else "yellow"
 

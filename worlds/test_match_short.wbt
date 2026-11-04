@@ -7,7 +7,7 @@ EXTERNPROTO "../protos/IcaroRobot.proto"
 
 RCJWorldInfo {
   info [
-    "test_match_short: 2 v 2 match of 2 x 30 s with the referee; no crash, valid JSON event log"
+    "test_match_short: 2 v 2 match of 2 x 30 s with the referee; no crash, valid JSON event log, replay"
     "(docs/ROADMAP.md fase 7)."
   ]
   title "I.C.A.RO Soccer Sim - 2 v 2"
@@ -79,6 +79,8 @@ Robot {
     "30"
     "--log"
     "../../build/test_match_short.jsonl"
+    "--record"
+    "../../build/test_match_short_replay/replay.html"
   ]
   supervisor TRUE
 }

@@ -287,6 +287,16 @@ class BallOutTest(unittest.TestCase):
         self.assertTrue(any(a["do"] == "place_ball" for a in res[1]))
 
 
+class DescribeTest(unittest.TestCase):
+    def test_overlay_texts(self):
+        self.assertEqual(rules.describe({"event": "goal", "team": "yellow"}), "GOAL YELLOW")
+        self.assertEqual(rules.describe({"event": "out_of_bounds", "robot": "B1", "reason": "penalty_area"}),
+                         "OUT B1 (penalty area)")
+        self.assertEqual(rules.describe({"event": "kickoff", "team": None}), "KICK-OFF NEUTRAL")
+        self.assertEqual(rules.describe({"event": "pushing", "robots": ["B1", "Y1"]}), "PUSHING B1 / Y1")
+        self.assertIsNone(rules.describe({"event": "play"}))
+
+
 class ConfigTest(unittest.TestCase):
     def test_unknown_setting(self):
         with self.assertRaises(ValueError):
