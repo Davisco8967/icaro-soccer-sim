@@ -56,7 +56,8 @@ unit:
 	@mkdir -p build/unit
 	@for f in $(UNIT_CPP); do \
 	  n=$$(basename $$f .cpp); echo "== $$n"; \
-	  $(CXX) $(UNIT_CXXFLAGS) -o build/unit/$$n $$f && ./build/unit/$$n || exit 1; \
+	  $(CXX) $(UNIT_CXXFLAGS) -o build/unit/$$n $$f || exit 1; \
+	  ./build/unit/$$n || { echo "FAIL $$n: exit status $$?"; exit 1; }; \
 	done
 	@for s in $(SKETCHES); do \
 	  echo "== $$s (without Webots)"; \
