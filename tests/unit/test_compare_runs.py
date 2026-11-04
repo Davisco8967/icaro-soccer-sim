@@ -101,6 +101,25 @@ class CompareTest(unittest.TestCase):
         self.assertIsNone(cr.interpolate([0, 1], [0, 1], 2))
 
 
+class AlignedTest(unittest.TestCase):
+    def test_side_by_side(self):
+        sim = {1: ([0.0, 1.0, 2.0], {"enc0": [0, 10, 20], "only_sim": [1, 1, 1]})}
+        real = {1: ([0.0, 1.5], {"enc0": [0, 30]}), 2: ([0.0], {"enc0": [0]})}
+        st, cols = cr.aligned(sim, real)[1]
+        self.assertEqual(list(cr.aligned(sim, real)), [1])
+        self.assertEqual(st, [0.0, 1.0, 2.0])
+        self.assertEqual(list(cols), ["enc0"])
+        self.assertEqual(cols["enc0"], ([0, 10, 20], [0.0, 20.0, None]))
+        path = write("")
+        try:
+            cr.write_aligned(path, sim, real, None)
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), ["trial,t_s,enc0_sim,enc0_real", "1,0.000,0,0",
+                                                         "1,1.000,10,20", "1,2.000,20,"])
+        finally:
+            os.remove(path)
+
+
 class CaptureTest(unittest.TestCase):
     def test_rows_until_end(self):
         out = io.StringIO("INFO: start\nCSV,t_ms,trial\nhello\nCSV,4,1\nCSV_END\nCSV,8,1\n")
