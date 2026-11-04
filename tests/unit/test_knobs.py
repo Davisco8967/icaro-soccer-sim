@@ -16,7 +16,7 @@ class KnobsTest(unittest.TestCase):
             self.assertEqual(f.read(), knobs.render(), "run: python3 scripts/knobs.py")
 
     def test_every_marked_line_is_collected(self):
-        for path, _ in knobs.SOURCES:
+        for path, *_ in knobs.SOURCES:
             with open(os.path.join(ROOT, path), encoding="utf-8") as f:
                 marked = [line for line in f if "[knob]" in line]
             self.assertEqual(len(knobs.read_knobs(path)), len(marked), path)

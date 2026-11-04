@@ -22,6 +22,8 @@ SOURCES = [
     ("protos/RCJInfraredField.proto", "Campo (`RCJInfraredField { ... }`)"),
     ("scripts/gen_field_texture.py", "Texture del campo (poi `python3 scripts/gen_field_texture.py`)"),
     ("controllers/referee/rcj_rules.py", "Arbitro (`controllerArgs` dell'arbitro o `rcj_rules.DEFAULTS`)"),
+    ("libraries/openmv_sim/models.py", "Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)",
+     "Camera omnidirezionale"),
 ]
 
 PROTO_FIELD = re.compile(r"^\s*field\s+\w+(?:\{[^}]*\})?\s+(\w+)\s+(.+?)\s+#\s*\[knob\]\s*(.*)$")
@@ -85,14 +87,14 @@ def render():
         "",
     ]
     total = 0
-    for path, title in SOURCES:
+    for path, title, *fixed in SOURCES:
         knobs = read_knobs(path)
         total += len(knobs)
         out += ["## %s" % title, "", "File: `%s`" % path, "", "| Knob | Default | Note | Taratura |",
                 "|---|---|---|---|"]
         for name, default, note in knobs:
             out.append("| `%s` | `%s` | %s | %s |" % (name, default.replace("|", "\\|"), note.replace("|", "\\|"),
-                                                   section(name)))
+                                                   fixed[0] if fixed else section(name)))
         out.append("")
     out.append("Totale: %d knob." % total)
     return "\n".join(out) + "\n"

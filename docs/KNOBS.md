@@ -162,4 +162,36 @@ File: `controllers/referee/rcj_rules.py`
 | `half_length` | `600.0` | s | Arbitro |
 | `lop_time` | `10.0` | s without progress before lack of progress | Arbitro |
 
-Totale: 116 knob.
+## Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)
+
+File: `libraries/openmv_sim/models.py`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `full_well` | `12000` | OV7725: electrons at saturation, gain 1 | Camera omnidirezionale |
+| `read_noise` | `12` | OV7725: electrons rms | Camera omnidirezionale |
+| `full_well` | `4500` | OV5640: electrons at saturation, gain 1 | Camera omnidirezionale |
+| `read_noise` | `3` | OV5640: electrons rms | Camera omnidirezionale |
+| `find_blobs` | `0.03` | per pixel and threshold | Camera omnidirezionale |
+| `blobs` | `10` | per blob found | Camera omnidirezionale |
+| `binary` | `0.015` | per pixel and threshold | Camera omnidirezionale |
+| `statistics` | `0.02` | per pixel (statistics, histograms) | Camera omnidirezionale |
+| `regression` | `0.03` | per pixel | Camera omnidirezionale |
+| `remap` | `0.05` | per pixel (linpolar, logpolar, lens_corr) | Camera omnidirezionale |
+| `copy` | `0.005` | per pixel (copy, crop, conversions) | Camera omnidirezionale |
+| `mask` | `0.01` | per pixel | Camera omnidirezionale |
+| `filter` | `0.004` | per pixel and kernel tap | Camera omnidirezionale |
+| `draw` | `0.02` | per pixel drawn | Camera omnidirezionale |
+| `pixel` | `3` | per get_pixel/set_pixel call (MicroPython call overhead) | Camera omnidirezionale |
+| `snapshot` | `300` | per snapshot, frame buffer handling | Camera omnidirezionale |
+| `line` | `1.0` | per line of Python executed by the script | Camera omnidirezionale |
+| `speed` | `1.0` | H7: processor time factor (H7 = 1) | Camera omnidirezionale |
+| `reset_s` | `0.2` | H7: sensor.reset() time, s | Camera omnidirezionale |
+| `speed` | `1.15` | H7 Plus: slower than H7 with frame buffers in SDRAM | Camera omnidirezionale |
+| `reset_s` | `0.3` | H7 Plus: sensor.reset() time, s | Camera omnidirezionale |
+| `speed` | `0.8` | RT1062: 600 MHz | Camera omnidirezionale |
+| `reset_s` | `0.3` | RT1062: sensor.reset() time, s | Camera omnidirezionale |
+| `speed` | `2.2` | M7: 216 MHz | Camera omnidirezionale |
+| `reset_s` | `0.2` | M7: sensor.reset() time, s | Camera omnidirezionale |
+
+Totale: 141 knob.
