@@ -23,13 +23,13 @@ Valori marcati **[knob]** sono parametri di calibrazione: vanno esposti come cam
 | Campo di gioco | 219 × 158 cm, la linea bianca fa parte del campo |
 | Linea bianca | 2,0 cm (±10%), bordo esterno a 12 cm dal muro |
 | Area esterna | 12 cm oltre la linea |
-| Cuneo lungo i muri | base 10 cm, salita 2 ± 1 cm **[knob]** verso il muro. Non dentro le porte. Agli angoli tagli a 45° (vedi disegno) |
+| Cuneo lungo i muri | base 10 cm, salita 2 ± 1 cm **[knob]** verso il muro. Non dentro le porte: lungo i lati corti va dall'angolo al fianco esterno della porta, dietro la porta il pavimento è piatto. Agli angoli tagli a 45° (vedi disegno) |
 | Muri | alti 22 cm, nero opaco, spessore libero (2 cm, fuori dai 243 × 182) |
-| Porte | interno 60 cm (Y) × 10 cm (Z) × 7,4 cm (X), a scatola con tetto. Pali sulla linea bianca. Interno giallo (−X) / blu (+X) opaco, blu più chiaro del nero |
+| Porte | interno 60 cm (Y) × 10 cm (Z) × 7,4 cm (X), a scatola con tetto. Pali sulla linea bianca con la linea dentro la porta (guida di costruzione e disegno): bocca sul bordo interno della linea, a \|x\| = 107,5 cm, fondo interno a 114,9 cm. Pannelli spessi 1 cm (non nel regolamento). Interno giallo (−X) / blu (+X) opaco, blu più chiaro del nero; esterno nero come i muri |
 | Gol | la palla tocca la parete di fondo della porta |
-| Aree di rigore | 80 cm (Y) × 25 cm (X) davanti a ogni porta, angoli anteriori raccordati R 15 cm, linea bianca 2 cm che fa parte dell'area |
-| Cerchio centrale | Ø 60 cm, linea nera sottile (solo guida, non deve disturbare i sensori di linea più del reale) |
-| Punti neutri | 5, Ø 1 cm neri: centro + 4 a (±64,5, ±40) cm. Testo: "45 cm dal lato corto, allineati ai lati delle aree"; il disegno quota 40 cm dalla linea laterale. Differenza ≤ 1 cm, non critica |
+| Aree di rigore | 80 cm (Y) × 25 cm (X) davanti a ogni porta, angoli anteriori raccordati R 15 cm, linea bianca 2 cm che fa parte dell'area. Misurato sul disegno: i 25 cm partono dal bordo interno della linea di confine, quindi il bordo esterno della linea dell'area è a \|x\| = 82,5 cm; raccordi concentrici R 15 (esterno) e R 13 (interno) |
+| Cerchio centrale | Ø 60 cm (al centro della linea), linea nera sottile da 3 mm (spessore non nel regolamento; solo guida, non deve disturbare i sensori di linea più del reale) |
+| Punti neutri | 5, Ø 1 cm neri: centro + 4 a (±64,5, ±40) cm. Testo: "45 cm dal lato corto, allineati ai lati delle aree"; il disegno quota 40 cm dalla linea laterale. Differenza ≤ 1 cm, non critica. Misurati sul disegno: (±64,5, ±39,0) cm, cioè allineati al centro della linea laterale dell'area |
 | Moquette | verde (tonalità variabile per evento) **[knob]**: colore, attrito, attrito di rotolamento |
 
 Disegno quotato: `docs/regolamento/SoccerFieldDrawings.png`.
@@ -37,6 +37,20 @@ Disegno quotato: `docs/regolamento/SoccerFieldDrawings.png`.
 Implementazione suggerita: PROTO `protos/RCJInfraredField.proto`. Linee e punti in una
 texture generata da script Python stdlib (`scripts/gen_field_texture.py`, PNG scritto con
 `zlib`), almeno 2 mm/pixel. I sensori di linea leggono il colore della texture (§4.2).
+
+Implementazione (fase 1):
+- Texture `protos/textures/rcj_field.png` 2048 × 1024 px sull'interno muri, cioè 1,19 × 1,78
+  mm/pixel: Webots avvisa se i lati non sono potenze di 2. Il verde della moquette sta solo in
+  `scripts/gen_field_texture.py` (`CARPET`), che scrive anche `rcj_carpet.png` per i cunei.
+  Dopo una modifica: `python3 scripts/gen_field_texture.py` e commit dei due PNG.
+- Il pavimento è un `Plane` e fa anche da bounding object (Webots legge il colore per i
+  sensori infra-red solo da una texture su `Plane`).
+- Cunei: lastre `Box` inclinate; dove si sovrappongono agli angoli formano il taglio a 45°.
+- Campi PROTO: `wedgeRise` **[knob]**, `yellowGoalColor`, `blueGoalColor`, `wallColor`.
+- Materiali di contatto per `WorldInfo.contactProperties`: `carpet` (pavimento e cunei),
+  `wall`, `goal`.
+- Ogni parte è un `Solid` statico con nome DEF (`WALL_PX`, `BLUE_GOAL_BACK`, `WEDGE_PX_PY`…),
+  leggibile da un supervisor con `getFromProtoDef`.
 
 ## 3. Palla IR (v2, open source `robocup-junior/ir-golf-ball`)
 
@@ -166,6 +180,9 @@ licenza e aggiungere `NOTICE`.
 - Partita 2 v 2 in tempo reale (≥ 1×) su MacBook Apple Silicon; test in `--mode=fast`.
 - Ogni test di mondo: `worlds/test_<nome>.wbt` + controller supervisor `test_<nome>` che
   stampa `PASS test_<nome>` ed esce con `simulationQuit(0)`, o `1` se fallisce.
+- `make test` (`scripts/run_worlds.py`) fallisce anche se Webots stampa un warning o un
+  errore, e apre ogni mondo che non è un test (es. `field.wbt`) con un piccolo supervisor
+  aggiunto (`controllers/world_open_check`) per verificare che si carichi pulito.
 - Logica pura (modelli sensori, cinematica, arbitro) con test senza Webots:
   C++ con `assert` compilato da `make unit`, Python con `python3 -m unittest`.
 - Simulazione deterministica a parità di seed (rumore sensori con seed **[knob]**).

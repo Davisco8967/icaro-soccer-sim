@@ -1,0 +1,28 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+
+WorldInfo {
+  info [
+    "RoboCupJunior Soccer Infrared field, rules 2026 (docs/SPEC.md 2)."
+    "Blue goal at +X, yellow goal at -X."
+  ]
+  title "I.C.A.RO Soccer Sim - field"
+  basicTimeStep 4
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+DirectionalLight {
+  ambientIntensity 1
+  direction 0.25 0.35 -1
+  intensity 2
+}
+RCJInfraredField {
+}

@@ -1,0 +1,239 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# RoboCupJunior Soccer Infrared field, rules 2026 (docs/SPEC.md §2).
+# Origin at the field centre on the carpet, +X towards the blue goal, +Z up.
+# Floor texture from scripts/gen_field_texture.py. Contact materials for
+# WorldInfo.contactProperties: "carpet" (floor, wedges), "wall", "goal".
+# Every part is a static Solid with a DEF name, so supervisors can read it
+# with getFromProtoDef (see controllers/test_field).
+
+PROTO RCJInfraredField [
+  field SFVec3f    translation     0 0 0
+  field SFRotation rotation        0 0 1 0
+  field SFString   name            "rcj infrared field"
+  field SFFloat    wedgeRise       0.02             # [knob] SPEC §2: wedge rise at the wall, 0.01 to 0.03 m.
+  field SFColor    yellowGoalColor 1 0.8 0.05       # Matte paint inside the yellow goal (-X).
+  field SFColor    blueGoalColor   0.1 0.4 1        # Matte paint inside the blue goal (+X), lighter than the walls.
+  field SFColor    wallColor       0.03 0.03 0.03   # Matte black: walls, goal outsides, base board.
+]
+{
+  %<
+    // SPEC §2, metres.
+    const HX = 2.43 / 2;                 // inner face of the short walls
+    const HY = 1.82 / 2;                 // inner face of the long walls
+    const WALL_H = 0.22;
+    const WALL_T = 0.02;                 // outside the 243 x 182 cm
+    const LINE_FROM_WALL = 0.12;         // outer edge of the boundary line
+    const LINE_W = 0.02;
+    const GOAL_W = 0.60;                 // inside
+    const GOAL_H = 0.10;
+    const GOAL_D = 0.074;
+    const GOAL_T = 0.01;                 // panel thickness, not in the rules
+    const GOAL_FRONT = HX - LINE_FROM_WALL - LINE_W;  // posts on the line, line inside the goal
+    const WEDGE_BASE = 0.10;
+    const WEDGE_T = 0.02;                // slab thickness
+    const WEDGE_EXT = 0.01;              // slab runs on into the wall and under the carpet
+    const PAINT_INSET = 0.0005;          // goal paint just inside the panels
+
+    let rise = fields.wedgeRise.value;
+    if (!(rise >= 0.01 && rise <= 0.03)) {
+      rise = fields.wedgeRise.defaultValue;
+      console.error('wedgeRise must be between 0.01 and 0.03 m (SPEC 2). Using ' + rise + '.');
+    }
+
+    const f = (v) => Number(v.toFixed(6));
+    const v3 = (x, y, z) => f(x) + ' ' + f(y) + ' ' + f(z);
+
+    // Wedge slab: top surface rises from 0 at WEDGE_BASE from the wall to `rise` at the wall.
+    const slope = Math.atan2(rise, WEDGE_BASE);
+    const slabLength = (WEDGE_BASE + 2 * WEDGE_EXT) / Math.cos(slope);
+    const midIn = HX - WEDGE_BASE / 2;   // middle of the slope, distance from the centre
+    const midInY = HY - WEDGE_BASE / 2;
+    const dropZ = rise / 2 - Math.cos(slope) * WEDGE_T / 2;
+    const shiftOut = Math.sin(slope) * WEDGE_T / 2;
+    const shortLen = HY - (GOAL_W / 2 + GOAL_T);  // from the goal post to the corner
+
+    const wedges = [
+      {def: 'WEDGE_PY', name: 'wedge +Y', t: v3(0, midInY + shiftOut, dropZ), r: '1 0 0 ' + f(slope),
+       size: v3(2 * HX, slabLength, WEDGE_T)},
+      {def: 'WEDGE_NY', name: 'wedge -Y', t: v3(0, -(midInY + shiftOut), dropZ), r: '1 0 0 ' + f(-slope),
+       size: v3(2 * HX, slabLength, WEDGE_T)}
+    ];
+    for (const sx of [1, -1]) {
+      for (const sy of [1, -1]) {
+        wedges.push({
+          def: 'WEDGE_' + (sx > 0 ? 'PX' : 'NX') + '_' + (sy > 0 ? 'PY' : 'NY'),
+          name: 'wedge ' + (sx > 0 ? '+X' : '-X') + ' ' + (sy > 0 ? '+Y' : '-Y'),
+          t: v3(sx * (midIn + shiftOut), sy * (HY - shortLen / 2), dropZ),
+          r: '0 1 0 ' + f(-sx * slope),
+          size: v3(slabLength, shortLen, WEDGE_T)
+        });
+      }
+    }
+
+    const walls = [
+      {def: 'WALL_PX', name: 'wall +X', t: v3(HX + WALL_T / 2, 0, WALL_H / 2), size: v3(WALL_T, 2 * HY, WALL_H)},
+      {def: 'WALL_NX', name: 'wall -X', t: v3(-(HX + WALL_T / 2), 0, WALL_H / 2), size: v3(WALL_T, 2 * HY, WALL_H)},
+      {def: 'WALL_PY', name: 'wall +Y', t: v3(0, HY + WALL_T / 2, WALL_H / 2), size: v3(2 * (HX + WALL_T), WALL_T, WALL_H)},
+      {def: 'WALL_NY', name: 'wall -Y', t: v3(0, -(HY + WALL_T / 2), WALL_H / 2), size: v3(2 * (HX + WALL_T), WALL_T, WALL_H)}
+    ];
+
+    // Goal frame: origin at the middle of the mouth on the carpet, +x into the goal,
+    // +y to the left when looking into it.
+    const goals = [
+      {def: 'BLUE_GOAL', name: 'blue goal', t: v3(GOAL_FRONT, 0, 0), r: '0 0 1 0', color: 'blueGoalColor'},
+      {def: 'YELLOW_GOAL', name: 'yellow goal', t: v3(-GOAL_FRONT, 0, 0), r: '0 0 1 ' + f(Math.PI), color: 'yellowGoalColor'}
+    ];
+    const panels = [
+      {def: 'BACK', name: 'back', t: v3(GOAL_D + GOAL_T / 2, 0, (GOAL_H + GOAL_T) / 2),
+       size: v3(GOAL_T, GOAL_W + 2 * GOAL_T, GOAL_H + GOAL_T)},
+      {def: 'LEFT_POST', name: 'left post', t: v3(GOAL_D / 2, GOAL_W / 2 + GOAL_T / 2, GOAL_H / 2),
+       size: v3(GOAL_D, GOAL_T, GOAL_H)},
+      {def: 'RIGHT_POST', name: 'right post', t: v3(GOAL_D / 2, -(GOAL_W / 2 + GOAL_T / 2), GOAL_H / 2),
+       size: v3(GOAL_D, GOAL_T, GOAL_H)},
+      {def: 'ROOF', name: 'roof', t: v3(GOAL_D / 2, 0, GOAL_H + GOAL_T / 2),
+       size: v3(GOAL_D, GOAL_W + 2 * GOAL_T, GOAL_T)}
+    ];
+    // Paint: four quads facing the inside of the goal (back, left, right, roof).
+    const d = GOAL_D - PAINT_INSET, a = GOAL_W / 2 - PAINT_INSET, h = GOAL_H - PAINT_INSET;
+    const paintPoints = [
+      [d, a, 0], [d, -a, 0], [d, -a, h], [d, a, h],
+      [0, a, 0], [d, a, 0], [d, a, h], [0, a, h],
+      [0, -a, 0], [0, -a, h], [d, -a, h], [d, -a, 0],
+      [0, -a, h], [0, a, h], [d, a, h], [d, -a, h]
+    ].map((p) => v3(p[0], p[1], p[2])).join(', ');
+  >%
+  Solid {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    model "RCJ Soccer Infrared field 2026"
+    contactMaterial "carpet"
+    children [
+      DEF FLOOR Shape {
+        appearance PBRAppearance {
+          baseColorMap ImageTexture {
+            url [
+              "textures/rcj_field.png"
+            ]
+            repeatS FALSE
+            repeatT FALSE
+          }
+          roughness 1
+          metalness 0
+        }
+        geometry Plane {
+          size %<= f(2 * HX) >% %<= f(2 * HY) >%
+        }
+      }
+      # Base board under the field, only for looks.
+      Pose {
+        translation 0 0 -0.0105
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor IS wallColor
+              roughness 1
+              metalness 0
+            }
+            geometry Box {
+              size %<= f(2 * (HX + WALL_T)) >% %<= f(2 * (HY + WALL_T)) >% 0.02
+            }
+          }
+        ]
+      }
+      %< for (const w of wedges) { >%
+      DEF %<= w.def >% Solid {
+        translation %<= w.t >%
+        rotation %<= w.r >%
+        name "%<= w.name >%"
+        contactMaterial "carpet"
+        children [
+          DEF %<= w.def + '_SHAPE' >% Shape {
+            appearance PBRAppearance {
+              baseColorMap ImageTexture {
+                url [
+                  "textures/rcj_carpet.png"
+                ]
+              }
+              roughness 1
+              metalness 0
+            }
+            geometry Box {
+              size %<= w.size >%
+            }
+          }
+        ]
+        boundingObject USE %<= w.def + '_SHAPE' >%
+      }
+      %< } >%
+      %< for (const w of walls) { >%
+      DEF %<= w.def >% Solid {
+        translation %<= w.t >%
+        name "%<= w.name >%"
+        contactMaterial "wall"
+        children [
+          DEF %<= w.def + '_SHAPE' >% Shape {
+            appearance PBRAppearance {
+              baseColor IS wallColor
+              roughness 1
+              metalness 0
+            }
+            geometry Box {
+              size %<= w.size >%
+            }
+          }
+        ]
+        boundingObject USE %<= w.def + '_SHAPE' >%
+      }
+      %< } >%
+      %< for (const g of goals) { >%
+      DEF %<= g.def >% Solid {
+        translation %<= g.t >%
+        rotation %<= g.r >%
+        name "%<= g.name >%"
+        children [
+          %< for (const p of panels) { >%
+          DEF %<= g.def + '_' + p.def >% Solid {
+            translation %<= p.t >%
+            name "%<= p.name >%"
+            contactMaterial "goal"
+            children [
+              DEF %<= g.def + '_' + p.def + '_SHAPE' >% Shape {
+                appearance PBRAppearance {
+                  baseColor IS wallColor
+                  roughness 1
+                  metalness 0
+                }
+                geometry Box {
+                  size %<= p.size >%
+                }
+              }
+            ]
+            boundingObject USE %<= g.def + '_' + p.def + '_SHAPE' >%
+          }
+          %< } >%
+          Shape {
+            appearance DEF %<= g.def + '_PAINT' >% PBRAppearance {
+              baseColor IS %<= g.color >%
+              roughness 1
+              metalness 0
+            }
+            geometry IndexedFaceSet {
+              coord Coordinate {
+                point [
+                  %<= paintPoints >%
+                ]
+              }
+              coordIndex [
+                0, 1, 2, 3, -1, 4, 5, 6, 7, -1, 8, 9, 10, 11, -1, 12, 13, 14, 15, -1
+              ]
+            }
+          }
+        ]
+      }
+      %< } >%
+    ]
+    boundingObject USE FLOOR
+  }
+}
