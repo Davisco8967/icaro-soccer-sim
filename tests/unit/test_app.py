@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 import urllib.error
+from unittest import mock
 import urllib.parse
 import urllib.request
 
@@ -467,6 +468,17 @@ class OmniHelpersTest(unittest.TestCase):
                                           "omni_preview/2026_3.bmp"})
             self.assertEqual(files["omni_yellow_1_raw.bmp"]["kind"], "camera")
             self.assertEqual(files["omni_yellow_1_raw.bmp"]["label"], "Camera di yellow 1 (ultima foto)")
+            real_listdir = os.listdir
+
+            def listdir(path):  # sparita.bmp is listed, then removed before it is read
+                names = real_listdir(path)
+                return names + ["sparita.bmp"] if path.endswith("omni_photos") else names
+
+            with mock.patch.object(omni_app.os, "listdir", listdir), \
+                    mock.patch.object(omni_app.os.path, "isfile", lambda path: True):
+                files = {f["file"] for f in omni_app.photo_files(logs)}
+            self.assertIn("omni_photos/vera.bmp", files)
+            self.assertNotIn("omni_photos/sparita.bmp", files)
         finally:
             shutil.rmtree(logs)
 

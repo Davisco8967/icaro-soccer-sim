@@ -152,7 +152,10 @@ def photo_files(logs):
     found = []
 
     def add(path, label, kind):
-        st = os.stat(path)
+        try:
+            st = os.stat(path)
+        except OSError:  # removed meanwhile (old previews pruned, a snapshot replaced)
+            return
         found.append({"file": os.path.relpath(path, logs).replace(os.sep, "/"), "label": label, "kind": kind,
                       "size": st.st_size, "mtime": st.st_mtime})
 
