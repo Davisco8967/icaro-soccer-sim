@@ -29,10 +29,12 @@ while True:
         r = math.sqrt((b.cxf() - CX) ** 2 + (b.cyf() - CY) ** 2)
         if R_IN <= r <= R_OUT and (best is None or b.pixels() > best.pixels()):
             best, best_r = b, r
-    if best is None:
-        continue
-    img.draw_circle(CX, CY, int(best_r + 0.5), color=(255, 128, 0))
+    if best:
+        img.draw_circle(CX, CY, int(best_r + 0.5), color=(255, 128, 0))
     if time.ticks_diff(time.ticks_ms(), printed) > 250:
         printed = time.ticks_ms()
-        angle = math.degrees(math.atan2(best.cxf() - CX, CY - best.cyf()))
-        print("ball: radius %.1f px, angle %.1f deg, %d pixels" % (best_r, angle, best.pixels()))
+        if best:
+            angle = math.degrees(math.atan2(best.cxf() - CX, CY - best.cyf()))
+            print("ball: radius %.1f px, angle %.1f deg, %d pixels" % (best_r, angle, best.pixels()))
+        else:
+            print("no ball (too far, hidden, or BALL needs tuning)")

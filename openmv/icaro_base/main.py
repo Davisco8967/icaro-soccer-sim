@@ -2,7 +2,9 @@
 #
 # Every frame: one find_blobs per colour inside the ring of the mirror where the field is,
 # the biggest blob of each colour, its angle (robot frame: 0 = front, counter-clockwise
-# positive) and its distance from a table of image radius -> floor distance. The result goes
+# positive) and its distance from a table of image radius -> distance, measured on the ball.
+# Goals and robots are taller than the ball, so their distances come out too long: use their
+# angles, or see openmv/polare (distance of their foot on the floor). The result goes
 # to the main board as a 21-byte packet on UART(3) at 115200 baud; the sketch reads it with
 # libraries/icaro_common/omni_link.h. The same file runs on the real camera.
 #
@@ -20,6 +22,7 @@ CX, CY = 160, 120  # centre of the mirror in the image, pixels
 R_IN = 58          # radius of the robot itself seen in the mirror: nothing to look for inside
 R_OUT = 104        # outer edge of the useful part of the mirror
 R_OBSTACLE = 92    # obstacles only nearer than this (the walls are dark too)
+R_OBSTACLE_IN = 62 # ...and farther than this: the edge of the robot itself is dark
 # Image radius of the ball (pixels) -> its distance from the robot centre (cm), increasing.
 # Measured with openmv/taratura_distanze on the default robot of the simulator; the last pair
 # is a guess (the ball is too small to be found beyond about 1.5 m).
@@ -30,13 +33,13 @@ TABLE = ((58, 27), (63.9, 35), (67.2, 40), (70.6, 45), (73.4, 50), (78.3, 60), (
 BALL = (40, 85, 18, 75, 22, 75)
 YELLOW = (45, 90, -16, 15, 28, 80)
 BLUE = (15, 60, 0, 45, -85, -28)
-OBSTACLE = (19, 34, -10, 12, -10, 8)
+OBSTACLE = (22, 40, -10, 14, -10, 8)  # dark grey robots; the black walls are darker
 
-TARGETS = (  # threshold, farthest radius, fewest pixels, colour of the box drawn on the frame
-    (BALL, R_OUT, 3, (255, 128, 0)),  # 1 m away the ball is a handful of pixels
-    (YELLOW, R_OUT, 10, (255, 255, 0)),
-    (BLUE, R_OUT, 10, (0, 64, 255)),
-    (OBSTACLE, R_OBSTACLE, 10, (255, 0, 255)),
+TARGETS = (  # threshold, nearest and farthest radius, fewest pixels, colour of the box on the frame
+    (BALL, R_IN, R_OUT, 3, (255, 128, 0)),  # 1 m away the ball is a handful of pixels
+    (YELLOW, R_IN, R_OUT, 10, (255, 255, 0)),
+    (BLUE, R_IN, R_OUT, 10, (0, 64, 255)),
+    (OBSTACLE, R_OBSTACLE_IN, R_OBSTACLE, 10, (255, 0, 255)),
 )
 ROI = (CX - R_OUT, CY - R_OUT, 2 * R_OUT, 2 * R_OUT)
 
@@ -77,7 +80,7 @@ while True:
     img.draw_circle(CX, CY, R_IN, color=(128, 128, 128), fill=True)
     flags = 0
     values = []
-    for i, (threshold, r_max, fewest, colour) in enumerate(TARGETS):
+    for i, (threshold, r_min, r_max, fewest, colour) in enumerate(TARGETS):
         search = img
         if threshold is OBSTACLE:  # on a copy, black outside its circle (the walls, the mirror's rim)
             search = img.copy().mask_circle(CX, CY, R_OBSTACLE)
@@ -85,7 +88,7 @@ while True:
         for b in search.find_blobs([threshold], roi=ROI, pixels_threshold=fewest, area_threshold=fewest, merge=True,
                                     margin=3):
             angle, r = polar(b.cx(), b.cy())
-            if R_IN <= r <= r_max and (best is None or b.pixels() > best.pixels()):
+            if r_min <= r <= r_max and (best is None or b.pixels() > best.pixels()):
                 best, best_angle, best_r = b, angle, r
         if best:
             flags |= 1 << i
