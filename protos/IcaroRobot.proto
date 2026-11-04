@@ -90,6 +90,7 @@ PROTO IcaroRobot [
   field SFInt32    teamChannel          1                  # Radio channel shared with the team mate.
   field SFInt32    refereeChannel       99                 # Channel of the referee start/stop signal.
   field SFColor    teamColor            0.85 0.85 0.85     # Disc on the top plate, only to tell teams apart.
+  field MFColor    ledColors            [1 0.1 0.1, 0.1 1 0.1]  # LEDs "led 0", "led 1"... at the back of the top plate (HAL setLed), one colour each.
   # Tools (ROADMAP fase 8).
   field SFBool     telemetry            FALSE              # CSV of every HAL reading and command each step: logs/telemetry_<name>.csv
   field SFBool     camera               FALSE              # Optional front camera "camera" (HAL cameraPixel).
@@ -348,6 +349,33 @@ PROTO IcaroRobot [
           }
         ]
       }
+      # LEDs (SPEC §5 setLed): small domes along the back of the top plate, lit in their colour.
+      %< const leds = fields.ledColors.value.slice(0, 8);
+         if (fields.ledColors.value.length > 8) console.error('ledColors: at most 8 LEDs. Using the first 8.');
+         for (let i = 0; i < leds.length; i++) {
+           const a = Math.PI + (i - (leds.length - 1) / 2) * 0.22;
+           const c = leds[i]; >%
+      LED {
+        translation %<= v3(0.8 * R * Math.cos(a), 0.8 * R * Math.sin(a), H + 0.001) >%
+        name "led %<= i >%"
+        color [
+          %<= v3(c.r, c.g, c.b) >%
+        ]
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor %<= v3(0.25 * c.r, 0.25 * c.g, 0.25 * c.b) >%
+              roughness 0.3
+              metalness 0
+            }
+            geometry Sphere {
+              radius 0.004
+              subdivision 2
+            }
+          }
+        ]
+      }
+      %< } >%
       Group {
         children IS extensionSlot
       }

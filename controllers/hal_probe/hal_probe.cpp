@@ -7,12 +7,15 @@
 //     "reset heading"                    resetHeading()
 //     "kick <power>"                     kick(power)
 //     "dribbler <duty>"                  setDribbler(duty)
+//     "led <i> <0|1>"                    setLed(i, on)
 // - Emitter "telemetry emitter" (optional): after every step, every HAL reading as
 //   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;ready=0|1;
-//   dribbler=<rad/s>;enc=..;cam=<w>,<h>,<mean r>,<mean g>,<mean b> (with a camera)"
+//   dribbler=<rad/s>;enc=..;led=<state of each LED device>;cam=<w>,<h>,<mean r>,<mean g>,<mean b>
+//   (cam only with a camera)"
 //   (parse it with simmodels::Params, see libraries/sim_test/probe.h).
 #include <webots/Device.hpp>
 #include <webots/Emitter.hpp>
+#include <webots/LED.hpp>
 #include <webots/Receiver.hpp>
 
 #include <cstdio>
@@ -52,6 +55,11 @@ static void apply(const std::string &command) {
     in >> d;
     setDribbler(d);
     return;
+  } else if (verb == "led") {
+    int i = -1, on = 0;
+    in >> i >> on;
+    setLed(i, on != 0);
+    return;
   } else {
     std::printf("hal_probe: unknown command \"%s\"\n", command.c_str());
     return;
@@ -70,13 +78,20 @@ static std::string list(int n, F value) {
   return s;
 }
 
+// What the LED device itself shows (checks that setLed reaches Webots).
+static int ledDevice(int i) {
+  auto *led = dynamic_cast<webots::LED *>(halRobot().getDevice("led " + std::to_string(i)));
+  return led ? led->get() : -1;
+}
+
 static std::string telemetry() {
   char head[160];
   std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f;ready=%d;dribbler=%.2f",
                 halMillis(), static_cast<double>(headingDeg()), static_cast<double>(gyroZ()), ballInMouth() ? 1 : 0,
                 static_cast<double>(batteryVolts()), kickerReady() ? 1 : 0, halDribblerSpeed());
   std::string out = std::string(head) + ";ir=" + list(irCount(), irPulseUs) + ";line=" + list(lineCount(), lineRead) +
-                    ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount);
+                    ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount) +
+                    ";led=" + list(ledCount(), ledDevice);
   if (cameraWidth() > 0) {
     // Mean colour of the middle of the image.
     const int w = cameraWidth(), h = cameraHeight();

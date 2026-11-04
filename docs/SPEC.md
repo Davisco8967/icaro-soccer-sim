@@ -279,7 +279,7 @@ Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth`,
 kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6), partita (`startSignal`,
 `teamSend`, `teamReceive`, fase 7), camera opzionale (`cameraWidth`, `cameraHeight`,
-`cameraPixel`, fase 8) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
+`cameraPixel`, fase 8), LED (`ledCount`, `setLed`) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
 anche sul microcontrollore).
@@ -352,6 +352,10 @@ Implementazione (fase 7):
 - **Camera** opzionale: `IcaroRobot { camera TRUE }` (+ `cameraWidth`, `cameraHeight`,
   `cameraFov`, `cameraTilt`), davanti in alto, inclinata verso il basso; HAL `cameraWidth()`,
   `cameraHeight()`, `cameraPixel(x, y)`. Nei mondi senza luce l'immagine è nera.
+- **LED**: `IcaroRobot { ledColors [...] }` (default rosso e verde, al massimo 8), piccole
+  cupole sul retro del piano superiore che si accendono nel loro colore; HAL `ledCount()`,
+  `setLed(i, on)`. Lo sketch di esempio accende il rosso con la palla in bocca e il verde
+  quando l'arbitro dà il via. Nel robot vero `hal_<scheda>.cpp` li collega ai suoi pin.
 
 ## 7. Prestazioni e test
 

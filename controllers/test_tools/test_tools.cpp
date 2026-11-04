@@ -3,7 +3,9 @@
 //   (time, commands, every sensor); the robot drives for a while, then the file is read:
 //   header columns, one row per 4 ms step, time increasing, the duty commands visible;
 // - camera TRUE: the HAL camera gives an image of the configured size; looking down at the
-//   carpet its middle is green.
+//   carpet its middle is green;
+// - LEDs (SPEC §5): setLed turns the LED devices on and off, one at a time, and the lit
+//   LED glows in its colour.
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -88,5 +90,20 @@ int main() {
     check(cam[0] == 160 && cam[1] == 120, "camera %gx%g, expected 160x120", cam[0], cam[1]);
     check(cam[3] > cam[2] + 10 && cam[3] > cam[4] + 10, "camera does not see the green carpet");
   }
+  // LEDs: the default robot has a red "led 0" and a green "led 1".
+  const std::vector<double> off = probe.list("led");
+  probe.send("led 1 1");
+  probe.run(0.1);
+  const std::vector<double> on = probe.list("led");
+  probe.send("led 1 0");
+  probe.send("led 0 1");
+  probe.run(0.1);
+  const std::vector<double> swapped = probe.list("led");
+  info("LEDs: off %zu values, after led 1 on: %s, after swap: %s", off.size(),
+       on.size() == 2 ? (on[0] == 0 && on[1] == 1 ? "0,1" : "wrong") : "?",
+       swapped.size() == 2 ? (swapped[0] == 1 && swapped[1] == 0 ? "1,0" : "wrong") : "?");
+  check(off.size() == 2 && off[0] == 0 && off[1] == 0, "the robot should start with 2 LEDs off");
+  check(on.size() == 2 && on[0] == 0 && on[1] == 1, "setLed(1, true) did not light only LED 1");
+  check(swapped.size() == 2 && swapped[0] == 1 && swapped[1] == 0, "setLed(0, true), setLed(1, false) did not swap");
   return simtest::finish(sup, "test_tools");
 }

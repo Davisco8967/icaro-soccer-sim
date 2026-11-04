@@ -88,6 +88,12 @@ bool teamSend(const void *data, int length);
 // Oldest message received from the team mate copied into buf; its length, or 0 if none.
 int teamReceive(void *buf, int maxLength);
 
+// ---- LEDs (SPEC §5) ----------------------------------------------------------
+// LEDs on the robot, to show what the sketch is doing (robot parameter: how many and
+// their colours). Out-of-range indexes are ignored.
+int ledCount();
+void setLed(int i, bool on);
+
 // ---- Camera (optional, ROADMAP fase 8) -------------------------------------
 // Size of the camera image in pixels; 0 if the robot has no camera.
 int cameraWidth();

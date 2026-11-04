@@ -250,6 +250,9 @@ void stopAll() {
 }
 
 void loop() {
+  // LEDs, if the robot has them: red = ball in the mouth, green = playing.
+  setLed(0, ballInMouth());
+  setLed(1, startSignal());
   if (!startSignal()) {  // referee: stop
     stopAll();
     return;

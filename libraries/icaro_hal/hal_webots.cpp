@@ -14,6 +14,7 @@
 #include <webots/Emitter.hpp>
 #include <webots/Gyro.hpp>
 #include <webots/InertialUnit.hpp>
+#include <webots/LED.hpp>
 #include <webots/Motor.hpp>
 #include <webots/PositionSensor.hpp>
 #include <webots/Receiver.hpp>
@@ -91,6 +92,10 @@ double kickStart = -1e9, kickPower = 0;
 // Dribbler: DC motor model on the roller.
 Wheel dribbler;
 simmodels::DcMotorParams dribblerMotor;
+
+// LEDs "led 0", "led 1"... and their last state (sent to Webots only when it changes).
+std::vector<webots::LED *> leds;
+std::vector<int> ledStates;
 
 // Optional camera and telemetry (CSV of every reading and command, ROADMAP fase 8).
 webots::Camera *camera = nullptr;
@@ -323,6 +328,14 @@ void halBegin() {
   teamReceiver = device(robot->getReceiver("team receiver"), "team receiver");
   teamReceiver->enable(stepMs);
 
+  for (int i = 0;; i++) {
+    auto *led = dynamic_cast<webots::LED *>(findDevice("led " + std::to_string(i)));
+    if (!led) break;
+    led->set(0);
+    leds.push_back(led);
+  }
+  ledStates.assign(leds.size(), 0);
+
   camera = dynamic_cast<webots::Camera *>(findDevice("camera"));
   if (camera) camera->enable(stepMs);
   if (params.number("telemetry", 0) != 0) openTelemetry();
@@ -419,6 +432,14 @@ bool kick(float power) {
 void setDribbler(float duty) { dribbler.duty = simmodels::clampUnit(duty); }
 
 bool startSignal() { return playing; }
+
+int ledCount() { return static_cast<int>(leds.size()); }
+
+void setLed(int i, bool on) {
+  if (i < 0 || i >= ledCount() || ledStates[i] == (on ? 1 : 0)) return;
+  ledStates[i] = on ? 1 : 0;
+  leds[i]->set(ledStates[i]);
+}
 
 int cameraWidth() { return camera ? camera->getWidth() : 0; }
 
