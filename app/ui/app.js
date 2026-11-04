@@ -91,6 +91,7 @@ function showTab(name) {
   for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hidden", s.id !== "tab-" + name);
   store.set("tab", name);
   if (name === "robot") robotTab.show();
+  if (name === "camera") cameraTab.show();
   if (name === "telemetria") telemetryTab.show();
   if (name === "taratura") trialTab.show();
 }
@@ -107,6 +108,11 @@ async function refresh() {
   robotTab.renderList(st);
   const robotOptions = st.robots.map((r) => ({ value: r, label: r }));
   for (const s of document.querySelectorAll(".robot-select")) fill(s, robotOptions, s.value || store.get(s.id, "standard"));
+  const scripts = st.omni.scripts.map((n) => ({ value: n, label: n }));
+  for (const s of document.querySelectorAll(".camera-script")) fill(s, scripts, s.value || store.get(s.id, st.omni.default));
+  env.fill(st.omni.lights);
+  matchTab.cameraRows();
+  cameraTab.render(st);
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
 
@@ -131,7 +137,7 @@ function renderChips(st) {
 // ---- Jobs and console ----------------------------------------------------------------------
 
 const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", try: "Prova finita",
-  rules: "Controllo finito", trial: "Prove finite" };
+  rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita" };
 
 function setBusy(busy, title) {
   $("job").classList.toggle("hidden", !busy);
@@ -146,6 +152,7 @@ function follow(snap, resumed) {
   consoleLine("== " + snap.title + (resumed ? " (in corso)" : ""), "sec");
   if (snap.kind === "build" || snap.kind === "try") openConsole(true);
   if (snap.kind === "match") matchTab.started();
+  if (snap.kind === "live") cameraTab.liveStarted(snap);
   update(snap);
   poll();
 }
@@ -188,6 +195,8 @@ function finished(s) {
   if (s.kind === "match") matchTab.finished(s);
   if (s.kind === "rules") robotTab.rules(s);
   if (s.kind === "trial") trialTab.finished(s);
+  if (s.kind === "preview") robotTab.preview(s);
+  if (s.kind === "live") cameraTab.liveEnded(s);
   refresh();
 }
 
@@ -251,14 +260,22 @@ const matchTab = {
       $(id).checked = store.get(id, false);
       $(id).addEventListener("change", () => store.set(id, $(id).checked));
     }
-    for (const id of ["yellow-sketch", "blue-sketch", "yellow-robot", "blue-robot", "try-robot", "trial-robot"]) {
+    for (const id of ["yellow-sketch", "blue-sketch", "yellow-robot", "blue-robot", "try-robot", "trial-robot",
+      "yellow-camera", "blue-camera", "live-robot", "live-script", "live-sketch", "off-script", "cs-template"]) {
       $(id).addEventListener("change", () => store.set(id, $(id).value));
     }
+    for (const id of ["yellow-robot", "blue-robot"]) $(id).addEventListener("change", () => this.cameraRows());
     $("play").dataset.act = "1";
     $("play").addEventListener("click", () => this.play());
   },
 
   seg(id) { return $(id).querySelector("button.on").dataset.v; },
+
+  // The camera script of a team only when its robot configuration has the omni camera.
+  hasCamera(team) { return !!STATUS && STATUS.omni.cameras.includes($(team + "-robot").value); },
+  cameraRows() {
+    for (const team of ["yellow", "blue"]) $(team + "-camera-row").classList.toggle("hidden", !this.hasCamera(team));
+  },
 
   render(st) {
     const options = st.sketches.map((s) => ({ value: s.name, label: s.name }));
@@ -277,6 +294,9 @@ const matchTab = {
       yellow_robot: $("yellow-robot").value, blue_robot: $("blue-robot").value,
       half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
       record: $("record").checked, telemetry: $("telemetry").checked,
+      yellow_camera: this.hasCamera("yellow") ? $("yellow-camera").value : null,
+      blue_camera: this.hasCamera("blue") ? $("blue-camera").value : null,
+      ...env.value("match-env"),
     };
     const snap = await act(() => api("POST", "/api/match", body));
     if (snap) {
@@ -336,9 +356,9 @@ const matchTab = {
       $("scoreboard").scrollIntoView({ behavior: "smooth", block: "start" });
     }) },
     el("td", { class: "small" }, stampText(m.stamp)),
-    el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot)),
+    el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot + (m.yellow.camera ? " · " + m.yellow.camera : ""))),
     el("td", null, el("b", null, m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
-    el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot)),
+    el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot + (m.blue.camera ? " · " + m.blue.camera : ""))),
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
     $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita"))]));
@@ -521,6 +541,12 @@ const robotTab = {
     $("robot-delete").addEventListener("click", () => this.remove());
     $("robot-check").dataset.act = "1";
     $("robot-check").addEventListener("click", () => this.check());
+    $("pv-run").dataset.act = "1";
+    $("pv-run").addEventListener("click", () => this.runPreview());
+    for (const id of ["pv-x", "pv-y", "pv-h", "pv-bx", "pv-by"]) {
+      $(id).value = store.get(id, $(id).value);
+      $(id).addEventListener("change", () => store.set(id, $(id).value));
+    }
   },
 
   async show() {
@@ -592,6 +618,66 @@ const robotTab = {
       return d;
     }));
     $("robot-dirty").classList.toggle("hidden", !this.dirty());
+    const omni = byName.omniCamera;
+    $("pv-card").classList.toggle("hidden", !omni || !this.value(omni));
+  },
+
+  async runPreview() {
+    const n = (id) => Number($(id).value);
+    const body = { config: this.edit, pose: [n("pv-x"), n("pv-y"), n("pv-h")], ball: [n("pv-bx"), n("pv-by")],
+      ...env.value("pv-env") };
+    const snap = await act(() => api("POST", "/api/omni/preview", body));
+    if (snap) { follow(snap); toast("Webots calcola l'anteprima, senza finestra: qualche secondo."); }
+  },
+
+  // The result of a preview job: the image with the floor circles, and its numbers.
+  async preview(s) {
+    if (s.state !== "done" || !s.result) return;
+    const { image, info } = s.result;
+    const img = await act(() => loadImage(logUrl(image)));
+    if (!img) return;
+    $("pv-result").classList.remove("hidden");
+    const scale = img.width <= 400 ? 2 : 1;
+    const ctx = drawScaled($("pv-canvas"), img, img.width, img.height, scale);
+    const iso = info.iso || {};
+    const colours = { "0.25": "#ff5c5c", "0.5": "#ffd23f", "1": "#3fd2ff", "1.5": "#b28dff" };
+    const fontPx = 11 * scale / 2 + 6;
+    ctx.lineWidth = 1.5;
+    ctx.font = `${fontPx}px system-ui, sans-serif`;
+    // From the nearest circle out; labels alternate above and below, so close circles do not
+    // write on each other ("1" would come first in the object's own key order).
+    const circles = Object.entries(iso).sort((a, b) => Number(a[0]) - Number(b[0]));
+    circles.forEach(([d, pts], k) => {
+      if (!pts.length) return;
+      ctx.strokeStyle = ctx.fillStyle = colours[d] || "#fff";
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, y * scale) : ctx.moveTo(x * scale, y * scale)));
+      ctx.closePath();
+      ctx.stroke();
+      const up = k % 2 === 0;
+      const at = pts.reduce((a, b) => ((up ? b[1] < a[1] : b[1] > a[1]) ? b : a));
+      ctx.fillText(`${Math.round(Number(d) * 100)} cm`, at[0] * scale + 4, at[1] * scale + (up ? -4 : fontPx));
+    });
+    const [cx, cy] = info.center;
+    ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.setLineDash([4, 4]);
+    for (const r of info.ring) { ctx.beginPath(); ctx.arc(cx * scale, cy * scale, r * scale, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo((cx - 6) * scale, cy * scale); ctx.lineTo((cx + 6) * scale, cy * scale);
+    ctx.moveTo(cx * scale, (cy - 6) * scale); ctx.lineTo(cx * scale, (cy + 6) * scale); ctx.stroke();
+    const far = info.max_floor_m > 10 ? "fino all'orizzonte" : num(info.max_floor_m, 2) + " m";
+    const rows = [
+      ["Immagine", `${info.w} × ${info.h} px`],
+      ["Centro dello specchio", `${num(cx, 1)}, ${num(cy, 1)} px (spostato di ${num(info.decenter_px, 1)} px)`],
+      ["Anello utile", `da ${num(info.ring[0], 1)} a ${num(info.ring[1], 1)} px di raggio`],
+      ["Pixel per cm a 1 m", num(info.px_per_cm_1m, 2)],
+      ["Vede il pavimento", far],
+      ["Fotogrammi al secondo", `${num(info.fps, 1)} (${info.frames} in ${num(info.sim_s, 1)} s simulati)`],
+      ["Calcolo", `${num(info.wall_s, 1)} s, ${info.taps} raggi per pixel`],
+    ];
+    $("pv-numbers").replaceChildren(...rows.map(([k, v]) => el("tr", null, el("td", { class: "muted" }, k), el("td", null, v))));
+    $("pv-table").replaceChildren(...(info.floor_table || []).map(([r, cm]) =>
+      el("tr", null, el("td", { class: "mono" }, num(r, 1)), el("td", { class: "mono" }, num(cm, 0)))));
   },
 
   fieldInput(f) {
@@ -696,6 +782,510 @@ const robotTab = {
     $("rules").classList.remove("hidden");
     $("rules-problems").replaceChildren(...r.problems.map((p) => el("li", null, p)));
     toast(r.ok ? "Il robot rispetta il regolamento" : "Il robot non rispetta il regolamento", r.ok ? "ok" : "bad");
+  },
+};
+
+// ---- Omni camera: shared helpers -----------------------------------------------------------
+
+// URL of a file of logs/ (every part of the path encoded), never from the cache.
+const logUrl = (rel) => "/logs/" + rel.split("/").map(encodeURIComponent).join("/") + "?ts=" + Date.now();
+
+function loadImage(src) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => fail(new Error("immagine non trovata"));
+    img.src = src;
+  });
+}
+
+// Draws `source` (w x h pixels) on `canvas` at an integer scale without smoothing; returns its context.
+function drawScaled(canvas, source, w, h, scale) {
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0, w * scale, h * scale);
+  return ctx;
+}
+
+function b64bytes(text) {
+  const bin = atob(text);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function hexBytes(hex) {
+  const out = new Uint8Array(hex.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(2 * i, 2), 16);
+  return out;
+}
+
+// Packets of openmv/icaro_base and openmv/polare, as decode_packets() in app/omni_app.py.
+const TARGETS = ["ball", "yellow", "blue", "obstacle"];
+const TARGET_NAMES = { ball: "Palla", yellow: "Porta gialla", blue: "Porta blu", obstacle: "Ostacolo" };
+function decodePackets(bytes) {
+  const out = [];
+  for (let i = 0; i + 21 <= bytes.length;) {
+    if (bytes[i] !== 0xa5 || bytes[i + 1] !== 0x5a) { i++; continue; }
+    let sum = 0;
+    for (let k = 2; k < 20; k++) sum += bytes[i + k];
+    if ((sum & 255) !== bytes[i + 20]) { i++; continue; }
+    const v = new DataView(bytes.buffer, bytes.byteOffset + i + 2, 18);
+    const p = { seq: v.getUint8(0) };
+    const flags = v.getUint8(1);
+    TARGETS.forEach((name, k) => {
+      p[name] = { seen: !!((flags >> k) & 1), angle: v.getInt16(2 + 4 * k, true) / 10, cm: v.getUint16(4 + 4 * k, true) / 10 };
+    });
+    out.push(p);
+    i += 21;
+  }
+  return out;
+}
+
+function packetRows(p) {
+  if (!p) return [el("tr", null, el("td", { class: "muted" }, "Nessun pacchetto icaro_base dalla camera"))];
+  return [el("tr", null, el("th", null, "Pacchetto " + p.seq), el("th", null, "Angolo"), el("th", null, "Distanza"))]
+    .concat(TARGETS.map((t) => el("tr", { class: p[t].seen ? null : "muted" }, el("td", null, TARGET_NAMES[t]),
+      el("td", { class: "mono" }, p[t].seen ? num(p[t].angle, 1) + "°" : "—"),
+      el("td", { class: "mono" }, p[t].seen ? num(p[t].cm, 1) + " cm" : "non vista"))));
+}
+
+// A picture (JPG, PNG, BMP...) as a 24 bit BMP for the image library, at most 640 x 480.
+async function photoToBmp(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url).catch(() => { throw new Error("il browser non apre questa foto: usa JPG, PNG o BMP"); });
+    const k = Math.min(1, 640 / img.width, 480 / img.height);
+    const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const stride = (3 * w + 3) & ~3;
+    const buf = new ArrayBuffer(54 + stride * h);
+    const v = new DataView(buf);
+    v.setUint8(0, 0x42); v.setUint8(1, 0x4d);
+    v.setUint32(2, buf.byteLength, true); v.setUint32(10, 54, true); v.setUint32(14, 40, true);
+    v.setInt32(18, w, true); v.setInt32(22, h, true); v.setUint16(26, 1, true); v.setUint16(28, 24, true);
+    v.setUint32(34, stride * h, true); v.setInt32(38, 2835, true); v.setInt32(42, 2835, true);
+    const out = new Uint8Array(buf);
+    for (let y = 0; y < h; y++) {
+      let o = 54 + (h - 1 - y) * stride;  // bottom-up rows, blue green red
+      for (let x = 0; x < w; x++) {
+        const i = 4 * (y * w + x);
+        out[o++] = px[i + 2]; out[o++] = px[i + 1]; out[o++] = px[i];
+      }
+    }
+    return buf;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Hall around the field (RCJHall, RCJAudience): the same controls in Partita, Robot and Camera.
+const LIGHT_LABELS = { normale: "Normale", scarsa: "Scarsa", forte: "Forte", finestra: "Finestra (sole di lato)" };
+const env = {
+  ids: ["match-env", "pv-env", "live-env"],
+
+  init() {
+    for (const id of this.ids) {
+      const saved = store.get("env." + id, {});
+      const save = () => store.set("env." + id, this.value(id));
+      $(id).dataset.light = saved.light || "normale";
+      $(id).replaceChildren(
+        el("label", { class: "field inline" }, el("span", null, "Luce"), el("select", { class: "env-light", onchange: save })),
+        el("label", { class: "field inline", title: "Lampade su corrente alternata: bande che vede solo la camera omni" },
+          el("span", null, "Sfarfallio"),
+          el("input", { type: "number", class: "env-flicker", min: 0, max: 1, step: 0.01, value: saved.flicker || 0, onchange: save })),
+        el("label", { class: "check small", title: "Persone intorno al campo, con magliette di tutti i colori" },
+          el("input", { type: "checkbox", class: "env-audience", checked: !!saved.audience, onchange: save }), "Pubblico"));
+    }
+  },
+
+  fill(lights) {
+    for (const id of this.ids) {
+      const sel = $(id).querySelector(".env-light");
+      fill(sel, lights.map((l) => ({ value: l, label: LIGHT_LABELS[l] || l })), sel.value || $(id).dataset.light);
+    }
+  },
+
+  value(id) {
+    const box = $(id);
+    const flicker = Number(box.querySelector(".env-flicker").value);
+    return { light: box.querySelector(".env-light").value || null,
+      flicker: isFinite(flicker) ? Math.max(0, Math.min(1, flicker)) : 0,
+      audience: box.querySelector(".env-audience").checked };
+  },
+};
+
+// ---- Camera: LAB threshold editor ----------------------------------------------------------
+
+const LAB_RANGES = [["L", 0, 100], ["A", -128, 127], ["B", -128, 127]];
+const LAB_DEFAULT = [51, 69, 20, 47, 33, 54];  // the orange ball in simulation
+const GRAY_DEFAULT = [128, 255];
+
+const labEditor = {
+  photo: "", w: 0, h: 0, gray: false, planes: null, pixels: null, off: null, scale: 2,
+  t: LAB_DEFAULT.slice(), inputs: [], blobs: [], drag: null, timer: null,
+
+  init() {
+    this.t = store.get("lab-t", LAB_DEFAULT.slice());
+    this.sliders();
+    $("lab-mask").addEventListener("change", () => this.render());
+    $("lab-pixels").addEventListener("change", () => this.findBlobs());
+    $("lab-copy").addEventListener("click", () => this.copy());
+    const c = $("lab-canvas");
+    const at = (e) => {
+      const r = c.getBoundingClientRect();
+      return [Math.floor((e.clientX - r.left) / r.width * this.w), Math.floor((e.clientY - r.top) / r.height * this.h)];
+    };
+    c.addEventListener("mousedown", (e) => { if (this.planes) { this.drag = { a: at(e), b: at(e) }; e.preventDefault(); } });
+    c.addEventListener("mousemove", (e) => { if (this.drag) { this.drag.b = at(e); this.render(); } });
+    window.addEventListener("mouseup", () => {
+      if (!this.drag) return;
+      this.fromBox();
+      this.drag = null;
+      this.render();
+    });
+  },
+
+  sliders() {
+    const ranges = this.gray ? [["Grigio", 0, 255]] : LAB_RANGES;
+    this.inputs = [];
+    $("lab-sliders").replaceChildren(...ranges.flatMap(([name, lo, hi], k) => [0, 1].map((j) => {
+      const i = 2 * k + j;
+      const out = el("span", { class: "mono" });
+      const input = el("input", { type: "range", min: lo, max: hi, step: 1, oninput: (e) => {
+        this.t[i] = Number(e.target.value);
+        if (j === 0 && this.t[i] > this.t[i + 1]) this.t[i + 1] = this.t[i];  // min never above max
+        if (j === 1 && this.t[i] < this.t[i - 1]) this.t[i - 1] = this.t[i];
+        this.changed();
+      } });
+      this.inputs.push({ input, out });
+      return el("label", { class: "slider" }, el("span", null, `${name} ${j ? "max" : "min"}`), input, out);
+    })));
+    this.sync();
+  },
+
+  sync() {
+    this.inputs.forEach(({ input, out }, i) => { input.value = this.t[i]; out.textContent = this.t[i]; });
+    $("lab-tuple").value = "(" + this.t.join(", ") + ")";
+  },
+
+  changed() {
+    store.set(this.gray ? "lab-tg" : "lab-t", this.t);
+    this.sync();
+    this.render();
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.findBlobs(), 350);
+  },
+
+  async load(photo) {
+    this.photo = photo;
+    this.blobs = [];
+    $("lab-blobs").textContent = "";
+    if (!photo) { this.planes = null; $("lab-view").classList.add("hidden"); return; }
+    const res = await act(async () => {
+      const [lab, img] = await Promise.all([api("GET", "/api/omni/lab?photo=" + encodeURIComponent(photo)), loadImage(logUrl(photo))]);
+      return { lab, img };
+    });
+    if (!res || this.photo !== photo) return;
+    const { lab, img } = res;
+    const wasGray = this.gray;
+    Object.assign(this, { w: lab.w, h: lab.h, gray: lab.gray, scale: lab.w <= 400 ? 2 : 1 });
+    this.planes = lab.gray ? [b64bytes(lab.G)] : [b64bytes(lab.L), b64bytes(lab.A), b64bytes(lab.B)];
+    this.off = document.createElement("canvas");
+    this.off.width = lab.w;
+    this.off.height = lab.h;
+    const octx = this.off.getContext("2d");
+    octx.drawImage(img, 0, 0, lab.w, lab.h);
+    this.pixels = octx.getImageData(0, 0, lab.w, lab.h).data;
+    if (wasGray !== this.gray) {
+      this.t = store.get(this.gray ? "lab-tg" : "lab-t", (this.gray ? GRAY_DEFAULT : LAB_DEFAULT).slice());
+      this.sliders();
+    }
+    $("lab-view").classList.remove("hidden");
+    this.sync();
+    this.render();
+    this.findBlobs();
+  },
+
+  inside(p) {
+    const t = this.t, [L, A, B] = this.planes;
+    if (this.gray) return L[p] >= t[0] && L[p] <= t[1];
+    const a = A[p] - 128, b = B[p] - 128;
+    return L[p] >= t[0] && L[p] <= t[1] && a >= t[2] && a <= t[3] && b >= t[4] && b <= t[5];
+  },
+
+  render() {
+    if (!this.planes) return;
+    const { w, h, scale: s } = this;
+    const data = new ImageData(new Uint8ClampedArray(this.pixels), w, h);
+    if ($("lab-mask").checked) {
+      const d = data.data;
+      for (let p = 0; p < w * h; p++) {
+        const i = 4 * p;
+        if (this.inside(p)) { d[i] = 255; d[i + 1] = 0; d[i + 2] = 200; } else { d[i] *= 0.55; d[i + 1] *= 0.55; d[i + 2] *= 0.55; }
+      }
+    }
+    this.off.getContext("2d").putImageData(data, 0, 0);
+    const ctx = drawScaled($("lab-canvas"), this.off, w, h, s);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#00e5ff";
+    for (const b of this.blobs) {
+      ctx.strokeRect(b.x * s, b.y * s, b.w * s, b.h * s);
+      ctx.beginPath();
+      ctx.moveTo((b.cx - 3) * s, (b.cy + 0.5) * s); ctx.lineTo((b.cx + 4) * s, (b.cy + 0.5) * s);
+      ctx.moveTo((b.cx + 0.5) * s, (b.cy - 3) * s); ctx.lineTo((b.cx + 0.5) * s, (b.cy + 4) * s);
+      ctx.stroke();
+    }
+    if (this.drag) {
+      const [x0, y0] = this.drag.a, [x1, y1] = this.drag.b;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeStyle = "#ffd23f";
+      ctx.strokeRect(Math.min(x0, x1) * s, Math.min(y0, y1) * s, (Math.abs(x1 - x0) + 1) * s, (Math.abs(y1 - y0) + 1) * s);
+      ctx.setLineDash([]);
+    }
+  },
+
+  // Thresholds from the pixels in the box dragged on the image: 2nd to 98th percentile.
+  fromBox() {
+    const [x0, y0] = this.drag.a, [x1, y1] = this.drag.b;
+    const xa = Math.max(0, Math.min(x0, x1)), xb = Math.min(this.w - 1, Math.max(x0, x1));
+    const ya = Math.max(0, Math.min(y0, y1)), yb = Math.min(this.h - 1, Math.max(y0, y1));
+    if (xb - xa < 1 || yb - ya < 1) return;  // a click, not a box
+    const values = this.planes.map(() => []);
+    for (let y = ya; y <= yb; y++) {
+      for (let x = xa; x <= xb; x++) this.planes.forEach((plane, k) => values[k].push(plane[y * this.w + x] - (k ? 128 : 0)));
+    }
+    const pct = (a, q) => a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))];
+    this.t = values.flatMap((a) => { a.sort((u, v) => u - v); return [pct(a, 0.02), pct(a, 0.98)]; });
+    this.changed();
+  },
+
+  async findBlobs() {
+    if (!this.photo || !this.planes) return;
+    const photo = this.photo, t = this.t.slice();
+    const min = Math.max(1, Math.round(Number($("lab-pixels").value)) || 10);
+    const res = await act(() => api("POST", "/api/omni/blobs", { photo, thresholds: [t], pixels_threshold: min, area_threshold: min }));
+    if (!res || photo !== this.photo || t.join() !== this.t.join()) return;
+    this.blobs = res.blobs;
+    const big = res.blobs[0];
+    $("lab-blobs").textContent = res.count
+      ? `${res.count} blob · il più grande: ${big.pixels} pixel, centro (${big.cx}, ${big.cy}), riquadro ${big.w} × ${big.h}`
+      : "Nessun blob con queste soglie";
+    this.render();
+  },
+
+  copy() {
+    const text = $("lab-tuple").value;
+    const done = () => toast("Copiato: " + text, "ok");
+    const fallback = () => {
+      $("lab-tuple").select();
+      try { if (!document.execCommand("copy")) throw new Error(); done(); } catch (e) { toast("Seleziona il testo e copialo a mano", "bad"); }
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  },
+};
+
+// ---- Camera tab ----------------------------------------------------------------------------
+
+const PHOTO_SELECTS = ["off-photo", "lab-photo", "cmp-a", "cmp-b"];
+
+const cameraTab = {
+  photos: [],
+  live: null,  // {robot, timer, busy} while the camera runs in Webots
+
+  init() {
+    $("cs-create").addEventListener("click", () => this.create());
+    $("cs-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+    $("ph-upload").addEventListener("change", (e) => this.upload(e.target));
+    $("off-run").addEventListener("click", () => this.offline());
+    $("off-frames").value = store.get("off-frames", $("off-frames").value);
+    $("off-frames").addEventListener("change", () => store.set("off-frames", $("off-frames").value));
+    $("live-run").dataset.act = "1";
+    $("live-run").addEventListener("click", () => this.startLive());
+    $("live-snap").addEventListener("click", () => this.snap());
+    for (const id of PHOTO_SELECTS) {
+      $(id).addEventListener("change", () => { store.set(id, $(id).value); this.photoChanged(id); });
+    }
+    $("cmp-slider").addEventListener("input", () => this.compareClip());
+    $("cmp-side").addEventListener("change", () => this.compareClip());
+    labEditor.init();
+  },
+
+  render(st) {
+    const sketches = st.sketches.map((s) => ({ value: s.name, label: s.name }));
+    const fallback = st.sketches.some((s) => s.name === st.omni.live_sketch) ? st.omni.live_sketch : (sketches[0] || {}).value;
+    fill($("live-sketch"), sketches, $("live-sketch").value || store.get("live-sketch", fallback));
+  },
+
+  async show() {
+    await Promise.all([this.loadScripts(), this.loadPhotos()]);
+  },
+
+  async loadScripts() {
+    const res = await act(() => api("GET", "/api/omni/scripts"));
+    if (!res) return;
+    $("cs-list").replaceChildren(...res.scripts.map((s) => el("div", { class: "sketch" },
+      el("div", null,
+        el("div", { class: "row" }, el("span", { class: "name" }, s.name),
+          s.name === res.default ? el("span", { class: "badge ok" }, "default") : null),
+        el("div", { class: "muted small", style: "margin-top:2px" }, s.summary.replace(/^[a-z0-9_]+( \([^)]*\))?:\s*/, "")),
+        el("div", { class: "mono muted", style: "margin-top:4px" }, s.path)),
+      el("div", { class: "row" },
+        el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/omni/script/folder", { name: s.name })) },
+          "Apri cartella")))));
+  },
+
+  async create() {
+    const name = $("cs-name").value.trim();
+    const res = await act(() => api("POST", "/api/omni/script/new", { name, template: $("cs-template").value }));
+    if (!res) return;
+    $("cs-name").value = "";
+    toast("Creato openmv/" + name + "/main.py: modificalo con il tuo editor", "ok");
+    await refresh();
+    await this.loadScripts();
+  },
+
+  async loadPhotos(select) {
+    const res = await act(() => api("GET", "/api/omni/photos"));
+    if (!res) return;
+    this.photos = res.photos;
+    const kinds = [["foto", "Foto"], ["camera", "Dalla camera"], ["anteprima", "Anteprime"]];
+    for (const id of PHOTO_SELECTS) {
+      const sel = $(id);
+      const want = select && (id === "off-photo" || id === "lab-photo") ? select : sel.value || store.get(id, "");
+      sel.replaceChildren(el("option", { value: "" }, this.photos.length ? "— scegli una foto —" : "Nessuna foto: caricane una"));
+      for (const [kind, title] of kinds) {
+        const items = this.photos.filter((p) => p.kind === kind);
+        if (items.length) sel.append(el("optgroup", { label: title }, items.map((p) => el("option", { value: p.file }, p.label))));
+      }
+      if (this.photos.some((p) => p.file === want)) sel.value = want;
+      if (sel.value !== (sel.dataset.shown || "") || select) this.photoChanged(id);
+    }
+  },
+
+  photoChanged(id) {
+    $(id).dataset.shown = $(id).value;
+    if (id === "lab-photo") labEditor.load($(id).value);
+    if (id === "cmp-a" || id === "cmp-b") this.compare();
+  },
+
+  async upload(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    const res = await act(async () => api("POST", "/api/upload?kind=photo&name=" + encodeURIComponent(file.name), undefined,
+      await photoToBmp(file)));
+    if (!res) return;
+    toast("Caricata " + res.file, "ok");
+    await this.loadPhotos(res.file);
+  },
+
+  // -- the script on a photo, without Webots
+  async offline() {
+    const photo = $("off-photo").value;
+    if (!photo) { toast("Scegli una foto (o caricane una)", "bad"); return; }
+    $("off-run").disabled = true;
+    $("off-result").classList.remove("hidden");
+    $("off-summary").textContent = "Lo script gira…";
+    try {
+      const res = await act(() => api("POST", "/api/omni/offline",
+        { script: $("off-script").value, photos: [photo], frames: Number($("off-frames").value) }));
+      if (!res) { $("off-summary").textContent = ""; return; }
+      if (res.frame) $("off-frame").src = logUrl(res.frame);
+      $("off-summary").textContent = `${res.frames} fotogrammi · ${num(res.fps, 1)} fps · ${res.uart_bytes} byte sulla seriale` +
+        (res.packets_total ? ` · ${res.packets_total} pacchetti` : "");
+      $("off-errors").replaceChildren(...res.errors.map((e) => el("li", null, e)));
+      $("off-packet").replaceChildren(...(res.packets_total ? packetRows(res.packets[res.packets.length - 1]) : []));
+      $("off-uart-text").textContent = res.uart_text || "";
+      $("off-uart-text").classList.toggle("hidden", !res.uart_text);
+      $("off-prints").textContent = res.prints.map((p) => `${num(p.t, 3)} s  ${p.text}`).join("\n") || "(nessuna stampa)";
+    } finally {
+      $("off-run").disabled = false;
+    }
+  },
+
+  // -- the camera live in Webots
+  async startLive() {
+    const body = { sketch: $("live-sketch").value, robot: $("live-robot").value, script: $("live-script").value,
+      ...env.value("live-env") };
+    const snap = await act(() => api("POST", "/api/omni/live", body));
+    if (snap) { follow(snap); toast("Webots si apre con la camera: chiudilo per finire."); }
+  },
+
+  liveStarted(snap) {
+    this.stopLive();
+    this.live = { robot: snap.robot || STATUS.omni.live_robot, timer: null, busy: false };
+    $("live-result").classList.remove("hidden");
+    $("live-stats").textContent = "La camera parte quando parte la simulazione.";
+    $("live-packet").replaceChildren();
+    $("live-snap").disabled = false;
+    this.live.timer = setInterval(() => this.liveTick(), 300);
+  },
+
+  async liveTick() {
+    const live = this.live;
+    if (!live || live.busy) return;
+    live.busy = true;
+    const base = "omni_" + live.robot.replace(/[^A-Za-z0-9_-]/g, "_");
+    try {
+      const r = await fetch(logUrl(base + ".json"));
+      if (!r.ok) return;
+      const s = await r.json();
+      $("live-stats").textContent = `${num(s.t, 1)} s simulati · ${s.model} · ${num(s.fps, 1)} fps · ritardo ${num(s.latency_ms, 1)} ms · ` +
+        `${s.uart_rx} byte allo sketch (${s.uart_dropped} persi) · ${s.printed} stampe` +
+        (s.running ? "" : " · lo script si è fermato: guarda la console");
+      const packets = decodePackets(hexBytes(s.tail || ""));
+      $("live-packet").replaceChildren(...packetRows(packets[packets.length - 1]));
+      if (s.frames > 0 && this.live === live) {
+        const frame = $("live-frame");
+        await new Promise((done) => { frame.onload = frame.onerror = done; frame.src = logUrl(base + ".bmp"); });
+      }
+    } catch (e) {
+      // the next tick tries again
+    } finally {
+      live.busy = false;
+    }
+  },
+
+  stopLive() {
+    if (this.live && this.live.timer) clearInterval(this.live.timer);
+    this.live = null;
+    $("live-snap").disabled = true;
+  },
+
+  liveEnded() { this.stopLive(); },  // the last frame stays on the page
+
+  async snap() {
+    if (!this.live) return;
+    const res = await act(() => api("POST", "/api/omni/snap", { robot: this.live.robot }));
+    if (!res) return;
+    toast("Foto salvata: " + res.file, "ok");
+    await this.loadPhotos(res.file);
+  },
+
+  // -- simulated photo against the real one
+  compare() {
+    for (const [id, img] of [["cmp-a", "cmp-img-a"], ["cmp-b", "cmp-img-b"]]) {
+      const v = $(id).value;
+      $(img).classList.toggle("hidden", !v);
+      if (v) $(img).src = logUrl(v);
+    }
+    this.compareClip();
+  },
+
+  compareClip() {
+    const side = $("cmp-side").checked;
+    $("cmp-stack").classList.toggle("side", side);
+    $("cmp-slider").classList.toggle("hidden", side);
+    $("cmp-img-a").style.clipPath = side ? "none" : `inset(0 ${100 - Number($("cmp-slider").value)}% 0 0)`;
   },
 };
 
@@ -1034,9 +1624,11 @@ function init() {
     document.body.replaceChildren(el("main", null, el("div", { class: "card" },
       el("h2", null, "ICARO Sim è chiuso"), el("p", { class: "muted" }, "Puoi chiudere questa scheda. Per riaprirlo, doppio clic su ICARO Sim."))));
   });
+  env.init();
   matchTab.init();
   sketchTab.init();
   robotTab.init();
+  cameraTab.init();
   telemetryTab.init();
   trialTab.init();
   openConsole(store.get("console", false));

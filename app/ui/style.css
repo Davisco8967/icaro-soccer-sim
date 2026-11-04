@@ -245,6 +245,29 @@ details.group > summary .badge { margin-left: auto; }
   display: grid; place-items: center; font-weight: 700;
 }
 
+/* Omni camera */
+label.field.narrow input { width: 100px; }
+label.field.inline { grid-auto-flow: column; align-items: center; gap: 6px; }
+.env { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.env input[type=number] { width: 80px; }
+.omni-view { display: grid; grid-template-columns: auto 1fr; gap: 16px; margin-top: 14px; align-items: start; }
+@media (max-width: 1000px) { .omni-view { grid-template-columns: 1fr; } }
+.omni-img canvas, img.omni-frame { display: block; max-width: 100%; border-radius: 8px; background: #000; image-rendering: pixelated; }
+img.omni-frame { width: 640px; }
+canvas.drag { cursor: crosshair; }
+.omni-prints {
+  background: var(--console-bg); color: var(--console-text); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0;
+  font: 12px/1.45 var(--mono); max-height: 220px; overflow: auto; white-space: pre-wrap;
+}
+.omni-prints:empty { display: none; }
+.sliders { display: grid; gap: 6px; }
+.slider { display: grid; grid-template-columns: 64px 1fr 40px; gap: 8px; align-items: center; font-size: 13px; }
+.cmp-stack { position: relative; display: inline-block; max-width: 100%; margin: 10px 0 6px; }
+.cmp-stack img { display: block; width: 640px; max-width: 100%; image-rendering: pixelated; border-radius: 8px; background: #000; }
+.cmp-stack img + img { position: absolute; inset: 0; height: 100%; }
+.cmp-stack.side { display: flex; gap: 10px; flex-wrap: wrap; }
+.cmp-stack.side img { position: static; width: 320px; height: auto; clip-path: none; }
+
 /* Console */
 .console {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
