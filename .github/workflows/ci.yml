@@ -23,3 +23,46 @@ jobs:
         run: command -v g++ && command -v make && command -v xvfb-run && command -v python3 || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3)
       - name: World tests
         run: make test
+
+  # Same steps a team member runs on a Windows PC (README): Webots for Windows ships make,
+  # sh and g++, make.cmd uses them. The runner has no GPU: Mesa gives Webots software OpenGL,
+  # as in the Webots CI for Windows.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Webots R2025a
+        shell: pwsh
+        run: |
+          curl.exe -sSL -o webots-setup.exe https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a_setup.exe
+          if ((Get-FileHash webots-setup.exe -Algorithm SHA256).Hash -ne '9e326a54c104fc5fc88121e26014a409d1e35f0bbf30e23f3a712e7f842b08e7') { throw 'unexpected Webots installer' }
+          $p = Start-Process -FilePath .\webots-setup.exe -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Webots installer exit code $($p.ExitCode)" }
+          Remove-Item webots-setup.exe
+          if (-not (Test-Path 'C:\Program Files\Webots\msys64\mingw64\bin\webots.exe')) { throw 'webots.exe not installed' }
+      - name: Unit tests (g++ of Webots)
+        shell: cmd
+        run: call make.cmd unit
+      - name: Build controllers
+        shell: cmd
+        run: call make.cmd build
+      - name: Software OpenGL (Mesa, next to webots-bin.exe)
+        shell: pwsh
+        run: |
+          curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.1/mesa3d-24.2.1-release-mingw.7z
+          if ((Get-FileHash mesa.7z -Algorithm SHA256).Hash -ne 'f8355fa7274d8414f88160f0f0af3469bf0f9f192f84d7a7ffb06a4887ceb214') { throw 'unexpected Mesa archive' }
+          7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll x64/libglapi.dll x64/dxil.dll
+          $bin = 'C:\Program Files\Webots\msys64\mingw64\bin'
+          Copy-Item mesa\*.dll $bin
+          New-Item -ItemType File -Path "$bin\webots-bin.exe.local" | Out-Null
+          Remove-Item -Recurse mesa, mesa.7z
+      - name: World tests
+        shell: cmd
+        env:
+          MESA_GL_VERSION_OVERRIDE: "3.3"
+          LIBGL_ALWAYS_SOFTWARE: "true"
+        run: call make.cmd test
