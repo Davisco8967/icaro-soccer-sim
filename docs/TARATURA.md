@@ -132,6 +132,11 @@ Dopo 2 s lo sketch fa da solo:
 
 Stampa una riga `CSV,...` ogni 10 ms sul seriale.
 
+Il modo più comodo è la scheda **Taratura** dell'app: esegue le prove in simulazione con la
+configurazione del robot scelta, carica il file del robot vero e mostra il confronto in una
+tabella (verde ok, rosso da tarare) con il grafico sim/vero di ogni colonna. Se una colonna non
+torna, cambia il valore nella scheda Robot, salva e rifai le prove. Da terminale:
+
 1. **Robot vero**: carica lo sketch, apri il monitor seriale a 115200, salva tutto in un
    file (es. `prova_vera.csv`; le righe che non iniziano con `CSV,` vengono ignorate).
 2. **Simulazione**: `make build`, poi `python3 scripts/run_trial.py` → `logs/prova_sim.csv`.

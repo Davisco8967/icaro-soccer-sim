@@ -1,0 +1,1067 @@
+#!/usr/bin/env python3
+"""I.C.A.RO Sim, the app of the simulator (docs/ROADMAP.md fase 10).
+
+  python3 app/icaro_app.py               # opens the app in the browser (or double click "ICARO Sim")
+  python3 app/icaro_app.py --no-browser  # only prints the address
+  python3 app/icaro_app.py --selftest    # plays a short match through the app API and checks it (make test)
+
+A small web server on 127.0.0.1 with the page in app/ui/: matches, sketches, robot
+configurations, telemetry charts and calibration, without a terminal. Webots shows the 3D.
+Whatever runs a program (build, match, trial, rules check) is a job: one at a time, the page
+polls it. Only this computer can reach the server, and only with the token of the address the
+app opened (a cookie for the files, a header for the API), so other web pages cannot use it.
+Python 3 standard library only.
+"""
+
+import argparse
+import array
+import bisect
+import collections
+import json
+import math
+import mimetypes
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(APP_DIR)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+import compare_runs  # noqa: E402
+import match  # noqa: E402
+import robots  # noqa: E402
+import run_trial  # noqa: E402
+import sketches  # noqa: E402
+from sketches import UserError  # noqa: E402
+
+UI_DIR = os.path.join(APP_DIR, "ui")
+LOGS = os.path.join(ROOT, "logs")
+WORLDS = os.path.join(ROOT, "worlds")
+PORT = 8642
+WEBOTS_VERSION = "R2025a"
+WEBOTS_DOWNLOAD = "https://github.com/cyberbotics/webots/releases/tag/R2025a"
+DEMOS = [
+    {"id": "partita", "title": "Partita 2 contro 2", "world": "match_2v2.wbt"},
+    {"id": "attaccante", "title": "Attaccante da solo", "world": "striker_demo.wbt"},
+    {"id": "guida", "title": "Guida omni", "world": "drive_demo.wbt"},
+    {"id": "campo", "title": "Solo il campo", "world": "field.wbt"},
+    {"id": "taratura", "title": "Prove di taratura", "world": "prova_taratura.wbt"},
+]
+SOLO_WORLD = os.path.join(WORLDS, "striker_demo.wbt")
+RULES_WORLD = os.path.join(WORLDS, "test_rules_robot.wbt")
+RULES_ROBOTS = ("ROBOT4", "ROBOT3")
+TRIAL_SKETCH = "prova_taratura"
+MATCH_ID = re.compile(r"^match_\d{8}_\d{6}$")
+COMPILER_LINE = re.compile(r"^(.+?):(\d+):(?:(\d+):)? (fatal error|error|warning): (.*)$")
+UPLOAD_NAME = re.compile(r"[^A-Za-z0-9._-]")
+MAX_JSON = 1 << 20
+MAX_UPLOAD = 64 << 20
+MAX_LINES = 4000
+MIME = {".w3d": "text/plain; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".csv": "text/csv; charset=utf-8",
+        ".json": "application/json", ".jsonl": "text/plain; charset=utf-8", ".svg": "image/svg+xml"}
+
+
+# ---- Helpers (tested in tests/unit/test_app.py) --------------------------------------------
+
+def clean(obj):
+    """`obj` ready for strict JSON: NaN and infinities become None."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: clean(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [clean(v) for v in obj]
+    return obj
+
+
+def make_command(args, windows=os.name == "nt"):
+    """make with `args`: on Windows through make.cmd (it finds the make and g++ of Webots).
+    Runs in the project folder: make.cmd is found there, also when the path has spaces."""
+    return (["cmd", "/c", "make.cmd"] if windows else ["make"]) + list(args)
+
+
+def compiler_errors(lines, controller):
+    """[{file, line, col, kind, message}] of the g++ errors and warnings in `lines`, with the
+    file relative to the project (g++ runs in controllers/<controller>/)."""
+    found = []
+    for text in lines:
+        m = COMPILER_LINE.match(text.strip())
+        if not m:
+            continue
+        path, line, col, kind, message = m.groups()
+        full = os.path.normpath(os.path.join(ROOT, "controllers", controller, path))
+        rel = os.path.relpath(full, ROOT) if full.startswith(ROOT + os.sep) else path
+        found.append({"file": rel.replace(os.sep, "/"), "line": int(line), "col": int(col or 0),
+                      "kind": "warning" if kind == "warning" else "error", "message": message})
+    return found
+
+
+def webots_version(webots_path):
+    """Version written in the resources of the Webots install that `webots_path` starts (Linux,
+    macOS and Windows layouts), or None."""
+    if not webots_path:
+        return None
+    exe = os.path.realpath(webots_path)
+    here = os.path.dirname(exe)
+    for home in (here, os.path.dirname(here), os.path.dirname(os.path.dirname(os.path.dirname(here)))):
+        try:
+            with open(os.path.join(home, "resources", "version.txt"), encoding="utf-8") as f:
+                return f.read().strip() or None
+        except OSError:
+            continue
+    return None
+
+
+def compiler_status(webots_path, platform=sys.platform, which=shutil.which, run=subprocess.run):
+    """{ok, hint}: can sketches be built here? On Windows make and g++ come with Webots."""
+    if platform.startswith("win"):
+        if not webots_path:
+            return {"ok": False, "hint": "Il compilatore è dentro Webots: installa prima Webots %s." % WEBOTS_VERSION}
+        home = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(webots_path)))))
+        ok = os.path.isfile(os.path.join(home, "msys64", "usr", "bin", "make.exe"))
+        return {"ok": ok, "hint": "" if ok else "Nella cartella di Webots manca make.exe: reinstalla Webots."}
+    if platform == "darwin":
+        try:
+            ok = run(["xcode-select", "-p"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        except OSError:
+            ok = False
+        ok = ok and bool(which("make"))
+        return {"ok": ok, "hint": "" if ok else "Installa i Command Line Tools: nel Terminale scrivi xcode-select --install"}
+    ok = bool(which("make")) and bool(which("g++") or which("c++"))
+    return {"ok": ok, "hint": "" if ok else "Installa make e g++ (ad esempio: sudo apt install build-essential)."}
+
+
+def safe_log_path(rel, logs=LOGS):
+    """Absolute path of `rel` inside logs/; UserError if it points elsewhere."""
+    if not isinstance(rel, str) or not rel or "\0" in rel:
+        raise UserError("file non valido")
+    base = os.path.realpath(logs)
+    path = os.path.realpath(os.path.join(base, rel.replace("/", os.sep)))
+    if not path.startswith(base + os.sep):
+        raise UserError("il file deve stare nella cartella logs/")
+    return path
+
+
+def rel_log(path, logs=LOGS):
+    return os.path.relpath(path, logs).replace(os.sep, "/")
+
+
+def upload_name(name):
+    """Safe file name for an uploaded CSV (basename, plain characters, .csv or .txt)."""
+    base = UPLOAD_NAME.sub("_", os.path.basename(str(name or "").replace("\\", "/")))
+    base = base.lstrip(".") or "file.csv"
+    if not base.lower().endswith((".csv", ".txt")):
+        base += ".csv"
+    return base[-80:]
+
+
+def csv_files(logs=LOGS):
+    """[{file, size, mtime, label, kind}] of the CSVs in logs/, newest first. kind: telemetry,
+    trial (calibration trials) or other."""
+    found = []
+    for folder, dirs, names in os.walk(logs):
+        dirs[:] = [d for d in dirs if d != "textures"]
+        for name in names:
+            if not name.lower().endswith((".csv", ".txt")):
+                continue
+            path = os.path.join(folder, name)
+            rel = rel_log(path, logs)
+            parent = rel.split("/")[0] if "/" in rel else ""
+            kind = "telemetry" if name.startswith("telemetry_") else ("trial" if name.startswith("prova") else "other")
+            if parent.startswith("match_"):
+                label = "Partita %s · %s" % (stamp_text(parent[6:]), name[10:-4].replace("_", " "))
+            elif parent == "uploads":
+                label = "Caricato · %s" % name
+            else:
+                label = name
+            st = os.stat(path)
+            found.append({"file": rel, "size": st.st_size, "mtime": st.st_mtime, "label": label, "kind": kind})
+    return sorted(found, key=lambda f: -f["mtime"])
+
+
+def stamp_text(stamp):
+    """"20261104_165151" -> "04/11/2026 16:51"."""
+    m = re.match(r"^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)", stamp)
+    return "%s/%s/%s %s:%s" % (m.group(3), m.group(2), m.group(1), m.group(4), m.group(5)) if m else stamp
+
+
+def split_csv_line(line):
+    line = line.strip()
+    if line.startswith("CSV,"):  # raw serial capture of sketches/prova_taratura
+        line = line[4:]
+    return line.split(",") if line else []
+
+
+def _is_number(text):
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
+
+
+def csv_header(path):
+    """Column names of a CSV: the first line that is not all numbers (a serial capture may have
+    other prints before it)."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for i, line in enumerate(f):
+            cells = split_csv_line(line)
+            if len(cells) > 1 and not all(_is_number(c) for c in cells):
+                return cells
+            if i > 1000:
+                break
+    raise UserError("nessuna intestazione CSV trovata")
+
+
+def time_column(header):
+    """(name, scale to seconds) of the time column: t (s), t_ms (ms) or the first one."""
+    if "t" in header:
+        return "t", 1.0
+    if "t_ms" in header:
+        return "t_ms", 0.001
+    return header[0], 1.0
+
+
+class ColumnCache:
+    """Columns of CSV files as arrays of doubles, read only when asked and kept for the next
+    request (a 10 minute match writes about 60 MB per robot)."""
+
+    def __init__(self, limit=64):
+        self.limit, self.data, self.lock = limit, collections.OrderedDict(), threading.Lock()
+
+    def get(self, path, names):
+        """(time in s, {name: array}) of `names` in file `path`."""
+        st = os.stat(path)
+        key = (path, st.st_mtime, st.st_size)
+        header = csv_header(path)
+        tname, scale = time_column(header)
+        wanted = [n for n in names if n in header]
+        if len(wanted) != len(names):
+            raise UserError("colonne sconosciute: %s" % ", ".join(n for n in names if n not in header))
+        with self.lock:
+            missing = [n for n in [tname] + wanted if (key, n) not in self.data]
+        if missing:
+            self._read(path, key, header, missing)
+        with self.lock:
+            for n in [tname] + wanted:
+                self.data.move_to_end((key, n))
+            t = self.data[(key, tname)]
+            cols = {n: self.data[(key, n)] for n in wanted}
+        if scale != 1.0:
+            t = array.array("d", (v * scale for v in t))
+        return t, cols
+
+    def _read(self, path, key, header, names):
+        index = [header.index(n) for n in names]
+        out = [array.array("d") for _ in names]
+        seen_header = False
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                cells = split_csv_line(line)
+                if not seen_header:
+                    seen_header = cells == header
+                    continue
+                if len(cells) != len(header):
+                    continue
+                for a, i in zip(out, index):
+                    try:
+                        a.append(float(cells[i]))
+                    except ValueError:
+                        a.append(float("nan"))
+        with self.lock:
+            for n, a in zip(names, out):
+                self.data[(key, n)] = a
+            while len(self.data) > self.limit:
+                self.data.popitem(last=False)
+
+
+def downsample(t, columns, t0=None, t1=None, points=1500):
+    """At most `points` buckets of the samples with t0 <= t <= t1: {t: bucket start times,
+    min: {name: [...]}, max: {name: [...]}}. Min and max of each bucket keep the peaks that
+    plain skipping would lose; NaN samples are ignored (None if a bucket has only NaN)."""
+    i0 = 0 if t0 is None else bisect.bisect_left(t, t0)
+    i1 = len(t) if t1 is None else bisect.bisect_right(t, t1)
+    n = max(i1 - i0, 0)
+    points = max(int(points), 2)
+    step = max(1, math.ceil(n / points))
+    starts = list(range(i0, i1, step))
+    out = {"t": [t[i] for i in starts], "min": {}, "max": {}, "rows": n}
+    for name, values in columns.items():
+        lo, hi = [], []
+        for s in starts:
+            chunk = [v for v in values[s:min(s + step, i1)] if v == v]
+            lo.append(min(chunk) if chunk else None)
+            hi.append(max(chunk) if chunk else None)
+        out["min"][name], out["max"][name] = lo, hi
+    return out
+
+
+def thin(values, points):
+    """Every k-th value so that at most about `points` are left (charts of short runs)."""
+    step = max(1, math.ceil(len(values) / max(points, 1)))
+    return values[::step]
+
+
+def open_folder(path, platform=sys.platform, popen=subprocess.Popen):
+    """Shows `path` in Finder, Explorer or the Linux file manager."""
+    if platform.startswith("win"):
+        os.startfile(path)  # noqa: only on Windows
+    else:
+        popen(["open" if platform == "darwin" else "xdg-open", path],
+              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def live_state(events):
+    """What the page shows while a match runs: score, half, simulated time, shown events."""
+    state = {"score": {"yellow": 0, "blue": 0}, "half": 1, "t": 0.0, "events": [], "ended": False}
+    for e in events:
+        state["t"] = e.get("t", state["t"])
+        state["half"] = e.get("half", state["half"])
+        if isinstance(e.get("score"), dict):
+            state["score"] = e["score"]
+        if e.get("event") in match.SHOWN_EVENTS:
+            state["events"].append(e)
+        if e.get("event") == "match_end":
+            state["ended"] = True
+    return state
+
+
+def rules_result(lines, robot=RULES_ROBOTS[0]):
+    """{ok, diameter, height, mass, problems} from the output of test_rules_robot."""
+    out = {"ok": False, "diameter": None, "height": None, "mass": None, "problems": []}
+    measured = re.compile(r"^INFO %s: .*diameter ([\d.]+) m, height ([\d.]+) m, mass ([\d.]+) kg" % robot)
+    for line in lines:
+        m = measured.match(line)
+        if m:
+            out["diameter"], out["height"], out["mass"] = (float(x) for x in m.groups())
+        elif line.startswith("FAIL %s:" % robot):
+            out["problems"].append(line[5:])
+        elif line.startswith("PASS test_rules_robot"):
+            out["ok"] = True
+    out["ok"] = out["ok"] and not out["problems"] and out["mass"] is not None
+    return out
+
+
+# ---- Jobs ---------------------------------------------------------------------------------
+
+class Job:
+    def __init__(self, number, kind, title):
+        self.id, self.kind, self.title = number, kind, title
+        self.state, self.error, self.result = "running", None, None
+        self.lines, self.dropped = [], 0
+        self.proc, self.stopping = None, False
+        self.events_path = None  # referee log of the match, for the live score
+        self.started = time.time()
+        self.lock = threading.Lock()
+
+    def log(self, text):
+        with self.lock:
+            self.lines.extend(str(text).splitlines() or [""])
+            extra = len(self.lines) - MAX_LINES
+            if extra > 0:
+                del self.lines[:extra]
+                self.dropped += extra
+
+    def all_lines(self):
+        with self.lock:
+            return list(self.lines)
+
+    def attach(self, proc):
+        self.proc = proc
+        if self.stopping:
+            run_trial.stop(proc)
+
+    def stop(self):
+        self.stopping = True
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            threading.Thread(target=run_trial.stop, args=(proc,), daemon=True).start()
+
+    def snapshot(self, since=0):
+        with self.lock:
+            start = max(int(since) - self.dropped, 0)
+            snap = {"id": self.id, "kind": self.kind, "title": self.title, "state": self.state,
+                    "error": self.error, "result": self.result, "lines": self.lines[start:],
+                    "next": self.dropped + len(self.lines), "elapsed": round(time.time() - self.started, 1)}
+        if self.events_path:
+            snap["live"] = live_state(match.read_events(self.events_path))
+        return snap
+
+
+class Jobs:
+    def __init__(self):
+        self.lock, self.current, self.count = threading.Lock(), None, 0
+
+    def start(self, kind, title, work, wait=False):
+        """Runs work(job) in a thread; UserError if another job is running."""
+        with self.lock:
+            if self.current is not None and self.current.state == "running":
+                raise UserError("aspetta: è in corso «%s»" % self.current.title)
+            self.count += 1
+            job = self.current = Job(self.count, kind, title)
+
+        def run():
+            try:
+                job.result = clean(work(job))
+                job.state = "stopped" if job.stopping else "done"
+            except UserError as e:
+                job.error = "fermato" if job.stopping else str(e)
+                job.state = "stopped" if job.stopping else "failed"
+            except Exception as e:  # shown on the page: the app must keep running
+                job.log(traceback.format_exc())
+                job.error, job.state = "errore interno: %s" % e, "failed"
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        if wait:
+            thread.join()
+        return job
+
+
+# ---- The app ------------------------------------------------------------------------------
+
+class App:
+    def __init__(self, root=ROOT, robots_folder=None, webots=None, windows=os.name == "nt"):
+        self.root, self.windows = root, windows
+        self.robots_folder = robots_folder or os.path.join(root, "robots")
+        self.webots_override = webots
+        self.token = secrets.token_urlsafe(24)
+        self.jobs, self.cache = Jobs(), ColumnCache()
+        self.build_errors = {}  # controller -> errors of its last failed build
+        self.fields = robots.proto_fields()
+        self.server = None
+
+    # -- state
+    def webots(self):
+        return match.find_webots(self.webots_override)
+
+    def require_webots(self):
+        path = self.webots()
+        if not path:
+            raise UserError("Webots non trovato: installa Webots %s" % WEBOTS_VERSION)
+        return path
+
+    def sketch_state(self, name):
+        if name in self.build_errors:
+            return "errori"
+        exe = os.path.join(self.root, "controllers", name, name + (".exe" if self.windows else ""))
+        if not os.path.isfile(exe):
+            return "da compilare"
+        newest = 0.0
+        for folder in (os.path.join(self.root, "sketches", name), os.path.join(self.root, "controllers", name)):
+            for n in os.listdir(folder) if os.path.isdir(folder) else []:
+                p = os.path.join(folder, n)
+                if os.path.isfile(p) and n.endswith((".ino", ".h", ".hpp", ".cpp", ".c", "Makefile")):
+                    newest = max(newest, os.path.getmtime(p))
+        return "da compilare" if newest > os.path.getmtime(exe) else "pronto"
+
+    def status(self, query=None, body=None):
+        webots = self.webots()
+        job = self.jobs.current
+        return {
+            "webots": webots, "webots_version": webots_version(webots), "webots_wanted": WEBOTS_VERSION,
+            "webots_download": WEBOTS_DOWNLOAD, "compiler": compiler_status(webots),
+            "python": sys.version.split()[0], "root": self.root,
+            "sketches": [{"name": n, "state": self.sketch_state(n),
+                          "path": os.path.join(self.root, "sketches", n, n + ".ino")}
+                         for n in sketches.list_sketches(self.root)],
+            "templates": sketches.template_names(self.root),
+            "robots": robots.list_configs(self.robots_folder),
+            "demos": DEMOS,
+            "matches": match.list_matches(self.root, limit=30),
+            "job": job.snapshot(since=10 ** 9) if job else None,
+        }
+
+    # -- building
+    def run_process(self, job, cmd):
+        """Runs `cmd` in the project folder with its output in the job; returns the exit status."""
+        proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+        job.attach(proc)
+        with proc.stdout:
+            for raw in proc.stdout:
+                job.log(raw.decode("utf-8", "replace").rstrip())
+        return proc.wait()
+
+    def build(self, job, controllers=None):
+        """Builds the controllers named (all if None); UserError with the compiler errors if one fails."""
+        for name in controllers or [None]:
+            if name is not None and not os.path.isfile(os.path.join(self.root, "controllers", name, "Makefile")):
+                raise UserError("nessun controller per '%s'" % name)
+            args = ["--no-print-directory", "build"] + (["CONTROLLERS=controllers/%s/" % name] if name else [])
+            job.log("== compilo %s" % (name or "tutti i controller"))
+            first = len(job.all_lines())
+            status = self.run_process(job, make_command(args, self.windows))
+            if job.stopping:
+                raise UserError("fermato")
+            if status != 0:
+                lines = job.all_lines()[first:]
+                errors = compiler_errors(lines, name or "")
+                self.build_errors[name or "*"] = errors
+                job.result = {"errors": errors}
+                raise UserError("la compilazione di %s non è riuscita: guarda gli errori" % (name or "tutto"))
+            self.build_errors.pop(name or "*", None)
+            if name is None:
+                self.build_errors.clear()
+
+    def check_sketch(self, name):
+        if name not in sketches.list_sketches(self.root):
+            raise UserError("sketch sconosciuto: %r" % (name,))
+        return name
+
+    # -- actions (one method per API call; `body` is the JSON of the request)
+    def build_job(self, query, body):
+        names = body.get("sketches")
+        if names is not None:
+            names = [self.check_sketch(n) for n in names]
+        title = "Compila " + (", ".join(names) if names else "tutto")
+        return self.jobs.start("build", title, lambda job: (self.build(job, names), {"built": names or "tutto"})[1])
+
+    def match_job(self, query, body):
+        yellow, blue = self.check_sketch(body.get("yellow")), self.check_sketch(body.get("blue"))
+        names = {"yellow": body.get("yellow_robot") or robots.STANDARD, "blue": body.get("blue_robot") or robots.STANDARD}
+        configs = {team: robots.load_config(n, self.fields, self.robots_folder) for team, n in names.items()}
+        try:
+            half = float(body.get("half", 120))
+        except (TypeError, ValueError):
+            raise UserError("durata non valida")
+        if not 5 <= half <= 1200:
+            raise UserError("la durata di un tempo va da 5 secondi a 20 minuti")
+        fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
+        webots = self.require_webots()
+
+        def work(job):
+            self.build(job, sorted({yellow, blue}))
+            stamp = match.new_stamp()
+            job.events_path = os.path.join(match.match_folder(stamp, self.root), "events.jsonl")
+            job.log("== partita: gialli %s, blu %s" % (yellow, blue))
+            info = match.play(yellow, blue, half, fast, record, telemetry, configs, names, webots,
+                              on_start=job.attach, on_line=job.log, root=self.root, stamp=stamp)
+            info["events"] = live_state(match.read_events(job.events_path))["events"]
+            return info
+
+        return self.jobs.start("match", "Partita %s contro %s" % (yellow, blue), work)
+
+    def match_detail(self, query, body):
+        mid = (query.get("id") or [""])[0]
+        if not MATCH_ID.match(mid):
+            raise UserError("partita sconosciuta")
+        folder = os.path.join(self.root, "logs", mid)
+        info = match.read_info(folder)
+        if info is None:
+            raise UserError("partita sconosciuta")
+        info["id"] = mid
+        info["files"] = sorted(n for n in os.listdir(folder) if n != "info.json")
+        info["live"] = live_state(match.read_events(os.path.join(folder, "events.jsonl")))
+        return info
+
+    def stop_job(self, query, body):
+        job = self.jobs.current
+        if job is None or job.state != "running":
+            raise UserError("nessun lavoro in corso")
+        job.stop()
+        return {"stopping": job.id}
+
+    def job_state(self, query, body):
+        job = self.jobs.current
+        return job.snapshot((query.get("since") or ["0"])[0]) if job else None
+
+    def open_world(self, path):
+        """Opens a world in Webots with its window, not as a job (Webots stays open by itself)."""
+        webots = self.require_webots()
+        subprocess.Popen(match.webots_command(webots, path, fast=False), cwd=self.root,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"opened": os.path.basename(path)}
+
+    def open_demo(self, query, body):
+        demo = next((d for d in DEMOS if d["id"] == body.get("id")), None)
+        if demo is None:
+            raise UserError("mondo sconosciuto")
+        return self.open_world(os.path.join(self.root, "worlds", demo["world"]))
+
+    def new_sketch(self, query, body):
+        path = sketches.create_sketch(body.get("name"), body.get("template") or sketches.BASE, self.root)
+        return {"name": body.get("name"), "path": path}
+
+    def open_sketch_folder(self, query, body):
+        name = self.check_sketch(body.get("name"))
+        open_folder(os.path.join(self.root, "sketches", name))
+        return {"opened": name}
+
+    def try_sketch(self, query, body):
+        """The sketch alone on the field (striker_demo) with a robot configuration, in Webots
+        with its window; the Serial prints come to the page."""
+        name = self.check_sketch(body.get("name"))
+        robot = body.get("robot") or robots.STANDARD
+        config = robots.load_config(robot, self.fields, self.robots_folder)
+        webots = self.require_webots()
+
+        def work(job):
+            self.build(job, [name])
+            with open(os.path.join(self.root, "worlds", os.path.basename(SOLO_WORLD)), encoding="utf-8") as f:
+                world = match.set_controller(f.read(), None, name)
+            if config:
+                world = robots.set_fields(world, config, self.fields)
+            path = match.temporary_world(world, "solo", self.root)
+            job.log("== %s da solo in campo (robot %s): chiudi Webots per finire" % (name, robot))
+            try:
+                status = self.run_process(job, match.webots_command(webots, path, fast=False))
+            finally:
+                os.remove(path)
+            return {"status": status}
+
+        return self.jobs.start("try", "Prova %s" % name, work)
+
+    def robot_fields(self, query, body):
+        return {"fields": list(robots.configurable(self.fields).values())}
+
+    def robot_get(self, query, body):
+        name = (query.get("name") or [robots.STANDARD])[0]
+        return {"name": name, "config": robots.load_config(name, self.fields, self.robots_folder)}
+
+    def robot_save(self, query, body):
+        name = body.get("name")
+        saved = robots.save_config(name, body.get("config", {}), self.fields, self.robots_folder)
+        return {"name": name, "config": saved}
+
+    def robot_delete(self, query, body):
+        robots.delete_config(body.get("name"), self.robots_folder)
+        return {"deleted": body.get("name")}
+
+    def robot_check(self, query, body):
+        """Rules check (diameter, height, mass, colour) of a configuration: test_rules_robot
+        on a copy of its world with the configuration on both robots."""
+        config = body.get("config")
+        if config is None:
+            config = robots.load_config(body.get("name") or robots.STANDARD, self.fields, self.robots_folder)
+        values = dict(robots.check_config(config, self.fields))
+        defaults = {f["name"]: f["default"] for f in self.fields}
+        values.setdefault("wheelAngles", defaults["wheelAngles"])  # ROBOT3 has 3 wheels of its own
+        webots = self.require_webots()
+
+        def work(job):
+            self.build(job, ["test_rules_robot"])
+            with open(os.path.join(self.root, "worlds", os.path.basename(RULES_WORLD)), encoding="utf-8") as f:
+                world = f.read()
+            for robot in RULES_ROBOTS:
+                world = robots.set_fields(world, values, self.fields, robot)
+            path = match.temporary_world(world, "rules", self.root)
+            first = len(job.all_lines())
+            try:
+                self.run_process(job, match.webots_command(webots, path, fast=True))
+            finally:
+                os.remove(path)
+            return rules_result(job.all_lines()[first:])
+
+        return self.jobs.start("rules", "Controllo regolamento", work)
+
+    def telemetry_files(self, query, body):
+        return {"files": csv_files(os.path.join(self.root, "logs"))}
+
+    def telemetry_columns(self, query, body):
+        path = safe_log_path((query.get("file") or [""])[0], os.path.join(self.root, "logs"))
+        if not os.path.isfile(path):
+            raise UserError("file non trovato")
+        header = csv_header(path)
+        return {"columns": header, "time": time_column(header)[0]}
+
+    def telemetry_data(self, query, body):
+        path = safe_log_path((query.get("file") or [""])[0], os.path.join(self.root, "logs"))
+        if not os.path.isfile(path):
+            raise UserError("file non trovato")
+        names = [c for c in (query.get("cols") or [""])[0].split(",") if c][:12]
+        if not names:
+            raise UserError("scegli almeno una colonna")
+
+        def number(key):
+            v = (query.get(key) or [""])[0]
+            return float(v) if v not in ("", None) else None
+
+        t, cols = self.cache.get(path, names)
+        out = downsample(t, cols, number("t0"), number("t1"), number("points") or 1500)
+        out["range"] = [t[0], t[-1]] if len(t) else [0, 0]
+        return out
+
+    def upload(self, query, data):
+        name = upload_name((query.get("name") or ["file.csv"])[0])
+        folder = os.path.join(self.root, "logs", "uploads")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return {"file": rel_log(path, os.path.join(self.root, "logs"))}
+
+    def trial_run(self, query, body):
+        robot = body.get("robot") or robots.STANDARD
+        config = robots.load_config(robot, self.fields, self.robots_folder)
+        webots = self.require_webots()
+
+        def work(job):
+            self.build(job, [TRIAL_SKETCH])
+            with open(os.path.join(self.root, "worlds", os.path.basename(run_trial.WORLD)), encoding="utf-8") as f:
+                world = f.read()
+            if config:
+                world = robots.set_fields(world, config, self.fields, "ROBOT")
+            path = match.temporary_world(world, "trial", self.root)
+            out = os.path.join(self.root, "logs", "prova_sim_%s.csv" % robot)
+            job.log("== prove di taratura in simulazione (robot %s)" % robot)
+            try:
+                rows = run_trial.run(webots, path, out, on_start=job.attach)
+            except RuntimeError as e:
+                raise UserError(str(e))
+            finally:
+                os.remove(path)
+            job.log("%d righe -> logs/%s" % (rows, os.path.basename(out)))
+            return {"file": rel_log(out, os.path.join(self.root, "logs")), "rows": rows}
+
+        return self.jobs.start("trial", "Prove di taratura (%s)" % robot, work)
+
+    def trial_compare(self, query, body):
+        logs = os.path.join(self.root, "logs")
+        files = {}
+        for key in ("sim", "real"):
+            path = safe_log_path(body.get(key), logs)
+            if not os.path.isfile(path):
+                raise UserError("file non trovato: %s" % body.get(key))
+            try:
+                header, rows = compare_runs.load(path)
+            except ValueError:
+                raise UserError("%s non contiene le prove (manca la riga t_ms,trial,...)" % body.get(key))
+            files[key] = compare_runs.by_trial(header, rows)
+        try:
+            tolerance = float(body.get("tolerance", 0.15))
+        except (TypeError, ValueError):
+            raise UserError("tolleranza non valida")
+        results = compare_runs.compare(files["sim"], files["real"])
+        if not results:
+            raise UserError("niente da confrontare: nessuna prova o colonna in comune")
+        table = [{"trial": trial, "column": name, "rmse": rmse, "max": worst, "nrmse": nrmse,
+                  "ok": nrmse <= tolerance} for trial, name, rmse, worst, nrmse, _ in results]
+        charts = {}
+        for trial, (st, cols) in compare_runs.aligned(files["sim"], files["real"]).items():
+            charts[str(trial)] = {"t": thin(st, 600),
+                                  "cols": {c: {"sim": thin(s, 600), "real": thin(r, 600)} for c, (s, r) in cols.items()}}
+        return {"table": table, "charts": charts, "tolerance": tolerance,
+                "ok": sum(1 for r in table if r["ok"]), "total": len(table)}
+
+    def quit(self, query, body):
+        job = self.jobs.current
+        if job is not None and job.state == "running":
+            job.stop()
+        if self.server is not None:
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        return {"bye": True}
+
+    ROUTES = {
+        ("GET", "/api/status"): "status",
+        ("GET", "/api/job"): "job_state",
+        ("POST", "/api/job/stop"): "stop_job",
+        ("POST", "/api/build"): "build_job",
+        ("POST", "/api/match"): "match_job",
+        ("GET", "/api/match"): "match_detail",
+        ("POST", "/api/demo"): "open_demo",
+        ("POST", "/api/sketch/new"): "new_sketch",
+        ("POST", "/api/sketch/folder"): "open_sketch_folder",
+        ("POST", "/api/sketch/try"): "try_sketch",
+        ("GET", "/api/robot/fields"): "robot_fields",
+        ("GET", "/api/robot"): "robot_get",
+        ("POST", "/api/robot/save"): "robot_save",
+        ("POST", "/api/robot/delete"): "robot_delete",
+        ("POST", "/api/robot/check"): "robot_check",
+        ("GET", "/api/telemetry/files"): "telemetry_files",
+        ("GET", "/api/telemetry/columns"): "telemetry_columns",
+        ("GET", "/api/telemetry/data"): "telemetry_data",
+        ("POST", "/api/upload"): "upload",
+        ("POST", "/api/trial/run"): "trial_run",
+        ("POST", "/api/trial/compare"): "trial_compare",
+        ("POST", "/api/quit"): "quit",
+    }
+
+
+# ---- HTTP ---------------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "IcaroSim"
+
+    def log_message(self, fmt, *args):  # quiet: the terminal shows only the address and errors
+        pass
+
+    def do_GET(self):
+        self.dispatch("GET")
+
+    def do_POST(self):
+        self.dispatch("POST")
+
+    @property
+    def app(self):
+        return self.server.app
+
+    def cookie_name(self):
+        return "icaro_%d" % self.server.server_address[1]
+
+    def has_cookie(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == self.cookie_name() and secrets.compare_digest(value, self.app.token):
+                return True
+        return False
+
+    def host_ok(self):
+        port = self.server.server_address[1]
+        return self.headers.get("Host") in ("127.0.0.1:%d" % port, "localhost:%d" % port)
+
+    def send(self, status, body, content_type, extra=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def send_json(self, status, obj):
+        self.send(status, json.dumps(clean(obj), allow_nan=False).encode("utf-8"), "application/json")
+
+    def send_file(self, path):
+        if not os.path.isfile(path):
+            return self.send(404, b"not found", "text/plain")
+        ext = os.path.splitext(path)[1].lower()
+        kind = MIME.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
+        with open(path, "rb") as f:
+            self.send(200, f.read(), kind)
+
+    def forbidden(self):
+        text = ("<!doctype html><meta charset=utf-8><title>ICARO Sim</title><p style='font:16px sans-serif'>"
+                "Apri ICARO Sim con il suo lanciatore (doppio clic su <b>ICARO Sim</b> nella cartella del "
+                "progetto): l'indirizzo giusto contiene una chiave.</p>")
+        self.send(403, text.encode("utf-8"), "text/html; charset=utf-8")
+
+    def index(self, query):
+        token = (query.get("t") or [""])[0]
+        if not (token and secrets.compare_digest(token, self.app.token)) and not self.has_cookie():
+            return self.forbidden()
+        with open(os.path.join(UI_DIR, "index.html"), encoding="utf-8") as f:
+            page = f.read().replace("__ICARO_TOKEN__", self.app.token)
+        cookie = "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (self.cookie_name(), self.app.token)
+        self.send(200, page.encode("utf-8"), "text/html; charset=utf-8", {"Set-Cookie": cookie})
+
+    def read_body(self, limit):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > limit:
+            raise UserError("file troppo grande (massimo %d MB)" % (limit >> 20))
+        return self.rfile.read(length) if length else b""
+
+    def dispatch(self, method):
+        if not self.host_ok():
+            return self.forbidden()
+        url = urllib.parse.urlsplit(self.path)
+        path, query = url.path, urllib.parse.parse_qs(url.query)
+        if method == "GET" and path in ("/", "/index.html"):
+            return self.index(query)
+        if not self.has_cookie():
+            return self.forbidden()
+        if method == "GET" and path.startswith("/ui/"):
+            target = os.path.realpath(os.path.join(UI_DIR, path[4:]))
+            if not target.startswith(os.path.realpath(UI_DIR) + os.sep):
+                return self.send(404, b"not found", "text/plain")
+            return self.send_file(target)
+        if method == "GET" and path.startswith("/logs/"):
+            try:
+                target = safe_log_path(urllib.parse.unquote(path[6:]), os.path.join(self.app.root, "logs"))
+            except UserError:
+                return self.send(404, b"not found", "text/plain")
+            return self.send_file(target)
+        if not path.startswith("/api/"):
+            return self.send(404, b"not found", "text/plain")
+        token = self.headers.get("X-Icaro-Token") or ""
+        if not secrets.compare_digest(token, self.app.token):
+            return self.send_json(403, {"error": "chiave mancante"})
+        handler = App.ROUTES.get((method, path))
+        if handler is None:
+            return self.send_json(404, {"error": "richiesta sconosciuta"})
+        try:
+            if path == "/api/upload":
+                body = self.read_body(MAX_UPLOAD)
+            else:
+                raw = self.read_body(MAX_JSON)
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+                if not isinstance(body, dict):
+                    raise UserError("richiesta non valida")
+            result = getattr(self.app, handler)(query, body)
+            if isinstance(result, Job):
+                result = result.snapshot()
+            self.send_json(200, result)
+        except UserError as e:
+            self.send_json(400, {"error": str(e)})
+        except ValueError as e:
+            self.send_json(400, {"error": "richiesta non valida: %s" % e})
+        except Exception as e:  # the app keeps running; the terminal shows what went wrong
+            traceback.print_exc()
+            self.send_json(500, {"error": "errore interno: %s" % e})
+
+
+def serve(app, port=PORT, tries=20):
+    """Starts the server on 127.0.0.1, on `port` or the next free one (0: any free port)."""
+    for p in [port] if port == 0 else range(port, port + tries):
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", p), Handler)
+            break
+        except OSError:
+            continue
+    else:
+        raise SystemExit("nessuna porta libera tra %d e %d" % (port, port + tries - 1))
+    server.daemon_threads = True
+    server.app, app.server = app, server
+    return server
+
+
+def url_of(server, app):
+    return "http://127.0.0.1:%d/?t=%s" % (server.server_address[1], app.token)
+
+
+# ---- Self test (make test) ----------------------------------------------------------------
+
+class Client:
+    """Talks to a running app like the page does (tests and --selftest)."""
+
+    def __init__(self, server, app):
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        self.headers = {"X-Icaro-Token": app.token,
+                        "Cookie": "icaro_%d=%s" % (server.server_address[1], app.token)}
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+
+    def call(self, method, path, body=None, raw=None, headers=None):
+        data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
+        req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers=dict(self.headers, **(headers or {})))
+        try:
+            with self.opener.open(req, timeout=60) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8") or "null")
+        except urllib.error.HTTPError as e:
+            text = e.read().decode("utf-8", "replace")
+            try:
+                return e.code, json.loads(text)
+            except ValueError:
+                return e.code, text
+
+    def wait(self, timeout=900, quiet=False):
+        """Polls the current job until it ends; returns its last state."""
+        since, end = 0, time.monotonic() + timeout
+        while time.monotonic() < end:
+            _, job = self.call("GET", "/api/job?since=%d" % since)
+            for line in job["lines"]:
+                if not quiet:
+                    print("   " + line, flush=True)
+            since = job["next"]
+            if job["state"] != "running":
+                return job
+            time.sleep(0.5)
+        raise RuntimeError("job still running after %d s" % timeout)
+
+
+def selftest():
+    """Plays a short fast match with a 3 wheel robot against the standard one through the
+    HTTP API, then checks score, telemetry (3 motors against 4) and the rules check."""
+    folder = tempfile.mkdtemp()
+    app = App(robots_folder=folder)
+    server = serve(app, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = Client(server, app)
+    problems = []
+
+    def expect(ok, what):
+        print(("ok    " if ok else "FAIL  ") + what, flush=True)
+        if not ok:
+            problems.append(what)
+
+    try:
+        status, st = client.call("GET", "/api/status")
+        expect(status == 200 and st["webots"] is not None, "status: Webots found (%s)" % st.get("webots"))
+        status, saved = client.call("POST", "/api/robot/save",
+                                    {"name": "tre_ruote", "config": {"wheelAngles": [60, 180, 300], "mass": 1.35}})
+        expect(status == 200 and saved["config"]["mass"] == 1.35, "robot configuration saved")
+        status, job = client.call("POST", "/api/match", {"yellow": "esempio_attaccante", "blue": "esempio_attaccante",
+                                                         "yellow_robot": "tre_ruote", "half": 15, "fast": True,
+                                                         "telemetry": True})
+        expect(status == 200, "match started")
+        job = client.wait()
+        info = job["result"] or {}
+        expect(job["state"] == "done" and info.get("state") == "finished",
+               "match finished: %s %s" % (job["state"], job.get("error") or ""))
+        expect(isinstance(info.get("score"), dict), "final score %s" % info.get("score"))
+        files = info.get("telemetry_files") or []
+        expect(len(files) == 4, "4 telemetry files: %s" % files)
+        status, cols = client.call("GET", "/api/telemetry/columns?file=%s/telemetry_yellow_1.csv" % info.get("id"))
+        yellow_cols = cols.get("columns", []) if status == 200 else []
+        expect("motor2_duty" in yellow_cols and "motor3_duty" not in yellow_cols,
+               "yellow robot has the 3 wheels of its configuration")
+        status, cols = client.call("GET", "/api/telemetry/columns?file=%s/telemetry_blue_1.csv" % info.get("id"))
+        expect(status == 200 and "motor3_duty" in cols.get("columns", []), "blue robot has 4 wheels")
+        status, data = client.call("GET", "/api/telemetry/data?file=%s/telemetry_yellow_1.csv&cols=heading,ir0&points=300"
+                                   % info.get("id"))
+        expect(status == 200 and 0 < len(data["t"]) <= 300 and len(data["max"]["ir0"]) == len(data["t"]),
+               "telemetry chart data (%s buckets of %s rows)" % (len(data.get("t", [])), data.get("rows")))
+        # The referee restarts the controllers at half time: the log must keep the first half.
+        span = data.get("range", [None, None])
+        expect(span[0] is not None and span[0] < 1 and span[1] > 29, "telemetry covers both halves: %s s" % span)
+        status, job = client.call("POST", "/api/robot/check", {"name": "tre_ruote"})
+        job = client.wait()
+        res = job["result"] or {}
+        expect(job["state"] == "done" and res.get("ok") and abs((res.get("mass") or 0) - 1.35) < 1e-6,
+               "rules check: ok, mass %s kg, diameter %s m" % (res.get("mass"), res.get("diameter")))
+    finally:
+        server.shutdown()
+        shutil.rmtree(folder)
+    if problems:
+        print("FAIL app selftest: %d problems" % len(problems))
+        return 1
+    print("PASS app selftest")
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="I.C.A.RO Sim app.")
+    p.add_argument("--port", type=int, default=PORT)
+    p.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    p.add_argument("--selftest", action="store_true", help="play a short match through the app and check it")
+    args = p.parse_args(argv)
+    if args.selftest:
+        return selftest()
+    app = App()
+    server = serve(app, args.port)
+    url = url_of(server, app)
+    print("ICARO Sim: %s" % url)
+    print("Lascia aperta questa finestra mentre usi l'app; chiudila (o premi Ctrl+C) per uscire.", flush=True)
+    if not args.no_browser:
+        threading.Timer(0.5, webbrowser.open, [url]).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        job = app.jobs.current
+        if job is not None and job.state == "running":
+            job.stop()
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,96 +1,39 @@
 # I.C.A.RO Soccer Sim
 
-Simulatore [Webots](https://cyberbotics.com) per RoboCupJunior **Soccer Infrared**
-(ex Lightweight, regolamento 2026) del team I.C.A.RO.
+Simulatore [Webots](https://cyberbotics.com) per RoboCupJunior **Soccer Infrared** (regolamento
+2026) del team I.C.A.RO: **lo stesso sketch Arduino del robot vero** gioca in un campo 3D
+regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro automatico.
 
-L'obiettivo è provare **lo stesso codice Arduino C++ del robot vero** in simulazione:
-campo regolamentare, palla IR da 42 mm, anello IR, sensori di linea, IMU, ultrasuoni,
-trazione omni, kicker e dribbler. Poi partite 2 v 2 con arbitro automatico.
+## Si comincia così
 
-Stato: fasi 1-8 completate e strumenti della fase 9 pronti: campo 3D, palla IR, robot omni
-parametrico con tutti i sensori, kicker e dribbler, sketch Arduino di esempio, partite 2 v 2 con
-arbitro automatico (`worlds/match_2v2.wbt`), strumenti (lanciatore, telemetria, replay, camera)
-e procedura di taratura. Manca solo la taratura sul robot vero.
+1. Installa **Webots R2025a** ([download](https://github.com/cyberbotics/webots/releases/tag/R2025a)).
+   - Mac: anche i Command Line Tools (nel Terminale: `xcode-select --install`).
+   - Windows: anche Python 3 da [python.org](https://www.python.org/downloads/windows/), con la
+     casella "Add python.exe to PATH" spuntata.
+2. Scarica questo progetto (Code → Download ZIP, oppure `git clone`).
+3. Doppio clic su **ICARO Sim** (`ICARO Sim.command` su Mac, `ICARO Sim.cmd` su Windows).
+   Si apre una pagina nel browser. La prima volta il Mac può rifiutarlo: tasto destro → Apri.
+4. Scegli gli sketch delle due squadre e premi **▶ Gioca**.
 
-## Partita 2 v 2
+La finestra del terminale che si apre insieme alla pagina è l'app: lasciala aperta, chiudila
+(o premi **Esci** nella pagina) per uscire. Su Linux: `python3 app/icaro_app.py`.
 
-Apri `worlds/match_2v2.wbt` e premi play: gialli (Y1, Y2) contro blu (B1, B2), due tempi da 10
-minuti. Punteggio e tempo in alto a sinistra, eventi nella console e in `logs/match_<data>.jsonl`.
-Per cambiare lo sketch di una squadra cambia il campo `controller` dei suoi due robot; per la
-durata, `--half` nei `controllerArgs` dell'arbitro.
+## Cosa si fa nella pagina
 
-Da riga di comando (dopo `make build`):
+| Scheda | A cosa serve |
+|---|---|
+| **Partita** | Sketch e robot di ogni squadra, durata, "Guarda in 3D" (Webots in tempo reale) o "Veloce" (solo il risultato). Punteggio in diretta, replay e telemetria a un clic, storico delle partite |
+| **Sketch** | Crea uno sketch nuovo con un clic, aprilo con il tuo editor (Arduino IDE, VS Code), poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
+| **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento |
+| **Telemetria** | Grafici di sensori e comandi di ogni robot, con zoom, dalle partite o da un CSV caricato |
+| **Taratura** | Le prove di `prova_taratura` in simulazione e sul robot vero, poi il confronto: verde ok, rosso da tarare |
 
-```sh
-python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante --half 120 --fast --record
-```
+Lo sketch che provi è il file `.ino` in `sketches/<nome>/`: è lo stesso che carichi sul robot.
+Usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`.
 
-`--fast` gioca senza grafica il più veloce possibile; `--record` salva il replay in
-`logs/match_<data>/replay.html` (aprilo con `python3 -m http.server` da quella cartella).
+## Per saperne di più
 
-## Telemetria e camera
-
-Nel mondo, sul robot: `telemetry TRUE` scrive `logs/telemetry_<nome>.csv` con tutti i sensori e i
-comandi a ogni passo (per i grafici, ad esempio in un foglio di calcolo); `camera TRUE` aggiunge
-una camera frontale leggibile dallo sketch con `cameraPixel(x, y)`. Piano completo in [`docs/ROADMAP.md`](docs/ROADMAP.md),
-misure e modelli in [`docs/SPEC.md`](docs/SPEC.md).
-
-## Requisiti
-
-- Webots **R2025a**
-- macOS: Command Line Tools (`xcode-select --install`). Linux: `make`, `g++`, `xvfb`
-- Windows 10/11: Python 3 da [python.org](https://www.python.org/downloads/windows/), con la
-  casella "Add python.exe to PATH" spuntata (serve anche a Webots per l'arbitro). `make` e il
-  compilatore sono già dentro Webots
-
-## Uso
-
-```sh
-make build   # compila i controller
-make test    # lancia i test di simulazione senza grafica (fallisce anche sui warning)
-make unit    # test senza Webots (C++ e Python)
-```
-
-Su Windows apri il Prompt dei comandi nella cartella del progetto e scrivi gli stessi comandi
-(`make build`, `make test`, `make unit`; in PowerShell `.\make build`). Li esegue `make.cmd`, che
-trova Webots da solo e usa il `make` e il `g++` che Webots installa. Negli script scrivi `python`
-al posto di `python3`, ad esempio `python scripts\match.py --fast`.
-
-La texture del campo è generata: dopo aver cambiato misure o colori in
-`scripts/gen_field_texture.py`, lancia `python3 scripts/gen_field_texture.py` e committa i PNG.
-
-Per vedere la simulazione: apri Webots, `File > Open World`, scegli un file in `worlds/`.
-
-## Uno sketch nuovo
-
-1. Copia `sketches/esempio_attaccante/` in `sketches/<nome>/` e rinomina il `.ino` in `<nome>.ino`.
-   Usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`: lo stesso file va sul robot vero.
-2. Crea `controllers/<nome>/Makefile` con `SKETCH = <nome>` e
-   `include ../../libraries/arduino_sim/sketch.mk`, e `controllers/<nome>/<nome>.cpp` con
-   `#include "Arduino.h"` e `#include "../../sketches/<nome>/<nome>.ino"`.
-3. In un mondo metti `IcaroRobot { controller "<nome>" }`, poi `make build`.
-
-## Taratura sul robot vero
-
-Tutti i parametri da tarare sono in [`docs/KNOBS.md`](docs/KNOBS.md); come misurarli è in
-[`docs/TARATURA.md`](docs/TARATURA.md). Le tre prove registrate usano lo stesso sketch sul robot e in
-simulazione (`sketches/prova_taratura`):
-
-```sh
-python3 scripts/run_trial.py                                   # prove in simulazione -> logs/prova_sim.csv
-python3 scripts/compare_runs.py logs/prova_sim.csv prova_vera.csv --aligned logs/confronto.csv
-```
-
-## Struttura
-
-```
-worlds/        mondi Webots (test_*.wbt = test automatici)
-protos/        campo, palla, robot (parametrici); RCJWorldInfo con passo e knob di contatto
-controllers/   un controller Webots per sketch, arbitro, test
-libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agli sketch),
-               sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test)
-sketches/      codice del robot, uguale a quello che va sul microcontrollore
-docs/          specifica, roadmap, regolamento ufficiale
-scripts/       generatori, setup, runner dei test, lanciatore partite, taratura
-tests/unit/    test senza Webots (make unit)
-```
+- [`docs/SVILUPPO.md`](docs/SVILUPPO.md): comandi da terminale, test, struttura del progetto.
+- [`docs/TARATURA.md`](docs/TARATURA.md) e [`docs/KNOBS.md`](docs/KNOBS.md): come rendere la
+  simulazione uguale al robot vero.
+- [`docs/SPEC.md`](docs/SPEC.md): misure e modelli. [`docs/ROADMAP.md`](docs/ROADMAP.md): le fasi del lavoro.

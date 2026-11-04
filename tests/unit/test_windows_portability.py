@@ -52,7 +52,7 @@ class WindowsPortabilityTest(unittest.TestCase):
                 self.assertEqual(m_pi_uses(f.read()), [], "%s uses M_PI" % os.path.relpath(path, ROOT))
 
     def test_text_files_opened_as_utf8(self):
-        sources = files(("scripts", "controllers", "tests"), (".py",))
+        sources = files(("app", "scripts", "controllers", "tests"), (".py",))
         self.assertTrue(sources)
         for path in sources:
             with open(path, encoding="utf-8") as f:

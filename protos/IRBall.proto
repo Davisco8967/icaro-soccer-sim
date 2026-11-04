@@ -14,6 +14,7 @@ PROTO IRBall [
   field SFString   controller         "ir_ball"
   field SFInt32    irChannel          0         # Emitter channel; robot IR receivers listen here.
   field SFFloat    centerOfMassOffset 0         # [knob] SPEC §3: 0.000386 m measured, default 0.
+  field SFColor    color              1 0.42 0.05  # Shell colour: the rules want the IR ball orange too (cameras see it).
 ]
 {
   %<
@@ -38,7 +39,7 @@ PROTO IRBall [
     children [
       DEF BALL_SHAPE Shape {
         appearance PBRAppearance {
-          baseColor 0.92 0.92 0.9
+          baseColor IS color
           roughness 0.35
           metalness 0
         }

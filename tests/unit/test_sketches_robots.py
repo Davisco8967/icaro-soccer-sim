@@ -1,0 +1,274 @@
+"""Unit tests for scripts/sketches.py (new sketch, its controller) and scripts/robots.py (robot
+configurations written into a world). No Webots needed."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+import robots  # noqa: E402
+import sketches  # noqa: E402
+from sketches import UserError  # noqa: E402
+
+
+class TempRoot(unittest.TestCase):
+    """A project root in a temporary folder with the example sketch in it."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.root, "sketches", "esempio"))
+        with open(os.path.join(self.root, "sketches", "esempio", "esempio.ino"), "w", encoding="utf-8") as f:
+            f.write('// esempio: test\nvoid setup() { Serial.println("esempio"); }\nvoid loop() {}\n')
+        with open(os.path.join(self.root, "sketches", "esempio", "helper.h"), "w", encoding="utf-8") as f:
+            f.write("// helper\n")
+        os.makedirs(os.path.join(self.root, "controllers", "referee"))
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def read(self, *parts):
+        with open(os.path.join(self.root, *parts), encoding="utf-8") as f:
+            return f.read()
+
+
+class NameTest(unittest.TestCase):
+    def test_valid_and_invalid(self):
+        for good in ("a", "mio_sketch", "attaccante2", "x" * 31):
+            self.assertEqual(sketches.check_name(good), good)
+        for bad in ("", "Mio", "2a", "a-b", "a b", "../x", "x" * 32, None, "à"):
+            with self.assertRaises(UserError):
+                sketches.check_name(bad)
+
+
+class CreateTest(TempRoot):
+    def test_from_base_template(self):
+        path = sketches.create_sketch("nuovo", root=self.root)
+        self.assertEqual(path, os.path.join(self.root, "sketches", "nuovo", "nuovo.ino"))
+        text = self.read("sketches", "nuovo", "nuovo.ino")
+        self.assertNotIn("SKETCH_NAME", text)
+        self.assertIn('Serial.println("nuovo: ready")', text)
+        self.assertEqual(self.read("controllers", "nuovo", "Makefile"),
+                         "SKETCH = nuovo\ninclude ../../libraries/arduino_sim/sketch.mk\n")
+        self.assertIn('#include "../../sketches/nuovo/nuovo.ino"', self.read("controllers", "nuovo", "nuovo.cpp"))
+        self.assertEqual(sketches.list_sketches(self.root), ["esempio", "nuovo"])
+
+    def test_copy_of_a_sketch(self):
+        sketches.create_sketch("copia", "esempio", root=self.root)
+        self.assertEqual(self.read("sketches", "copia", "copia.ino"),
+                         '// copia: test\nvoid setup() { Serial.println("copia"); }\nvoid loop() {}\n')
+        self.assertEqual(self.read("sketches", "copia", "helper.h"), "// helper\n")
+
+    def test_refused(self):
+        sketches.create_sketch("nuovo", root=self.root)
+        for name, template in (("nuovo", "base"), ("esempio", "base"), ("referee", "base"), ("altro", "nessuno"),
+                               ("Bad", "base")):
+            with self.assertRaises(UserError):
+                sketches.create_sketch(name, template, root=self.root)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "sketches", "altro")))
+
+    def test_sync_writes_only_missing_controllers(self):
+        self.assertEqual(sketches.sync(self.root), ["esempio"])
+        self.assertEqual(sketches.sync(self.root), [])
+        self.assertTrue(sketches.is_sketch_controller("esempio", self.root))
+        self.assertFalse(sketches.is_sketch_controller("referee", self.root))
+
+
+class RealProjectTest(unittest.TestCase):
+    def test_existing_controllers_match_the_generated_ones(self):
+        # The generator writes exactly what the hand-made controllers contain.
+        for name in sketches.list_sketches():
+            for file_name, text in sketches.controller_files(name).items():
+                with open(os.path.join(ROOT, "controllers", name, file_name), encoding="utf-8") as f:
+                    self.assertEqual(f.read(), text, "controllers/%s/%s" % (name, file_name))
+
+    def test_every_sketch_has_a_controller(self):
+        for name in sketches.list_sketches():
+            self.assertTrue(sketches.is_sketch_controller(name), name)
+
+    def test_base_template_builds_for_the_microcontroller(self):
+        # Same check as `make unit` does for the sketches: no Webots, warnings are errors.
+        cxx = shutil.which(os.environ.get("CXX", "g++")) or shutil.which("c++")
+        if not cxx:
+            self.skipTest("no C++ compiler")
+        folder = tempfile.mkdtemp()
+        try:
+            with open(sketches.TEMPLATE, encoding="utf-8") as f:
+                text = f.read().replace("SKETCH_NAME", "prova")
+            path = os.path.join(folder, "prova.ino")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            inc = ["-I" + os.path.join(ROOT, "libraries", d) for d in ("", "arduino_sim", "icaro_hal", "icaro_common")]
+            out = subprocess.run([cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only"] + inc +
+                                 ["-include", "Arduino.h", "-x", "c++", path], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+        finally:
+            shutil.rmtree(folder)
+
+
+WORLD = """#VRML_SIM R2025a utf8
+DEF Y1 IcaroRobot {
+  translation 0 0 0
+  mass 1.2
+  ledColors [
+    1 0 0
+  ]
+  controller "a"
+}
+DEF Y2 IcaroRobot {
+  controller "a"
+}
+IcaroRobot {
+  controller "b"
+}
+"""
+
+
+class ProtoTest(unittest.TestCase):
+    def test_real_proto(self):
+        fields = {f["name"]: f for f in robots.proto_fields()}
+        self.assertEqual(fields["mass"]["type"], "SFFloat")
+        self.assertTrue(fields["mass"]["knob"])
+        self.assertIsInstance(fields["mass"]["default"], float)
+        self.assertEqual(len(fields["wheelAngles"]["default"]), 4)
+        self.assertEqual(fields["ledColors"]["type"], "MFColor")
+        self.assertEqual(len(fields["ledColors"]["default"][0]), 3)
+        self.assertIs(fields["telemetry"]["default"], False)
+        self.assertNotIn("[knob]", fields["mass"]["comment"])
+        allowed = robots.configurable(robots.proto_fields())
+        for name in ("mass", "wheelAngles", "kickerForce", "irSensorAngles", "camera"):
+            self.assertIn(name, allowed)
+        for name in ("translation", "name", "controller", "teamColor", "telemetry", "extensionSlot", "supervisor"):
+            self.assertNotIn(name, allowed)
+
+
+class FormatTest(unittest.TestCase):
+    def test_types(self):
+        self.assertEqual(robots.format_value("SFFloat", 1.45), "1.45")
+        self.assertEqual(robots.format_value("SFFloat", 5e-5), "5e-05")
+        self.assertEqual(robots.format_value("SFInt32", 460), "460")
+        self.assertEqual(robots.format_value("SFBool", True), "TRUE")
+        self.assertEqual(robots.format_value("SFColor", [1, 0.5, 0]), "1 0.5 0")
+        self.assertEqual(robots.format_value("MFFloat", [60, 180, 300]), "[60 180 300]")
+        self.assertEqual(robots.format_value("MFColor", [[1, 0, 0], [0, 1, 0]]), "[1 0 0, 0 1 0]")
+
+    def test_bad_values(self):
+        for kind, value in (("SFFloat", "1"), ("SFFloat", float("nan")), ("SFFloat", True), ("SFInt32", 1.5),
+                            ("SFBool", 1), ("SFColor", [1, 2, 0]), ("SFColor", [1, 0]), ("MFFloat", 3),
+                            ("MFFloat", ['1" } Robot {']), ("MFColor", [[1, 0]]), ("SFString", 'a" } Robot {'),
+                            ("SFString", 3), ("SFString", "a\nb")):
+            with self.assertRaises(UserError, msg="%s %r" % (kind, value)):
+                robots.format_value(kind, value)
+
+    def test_choices(self):
+        self.assertEqual(robots.format_value("SFString", "cono", ["cono", "iperbole"]), '"cono"')
+        self.assertEqual(robots.format_value("SFString", "icaro_base"), '"icaro_base"')
+        with self.assertRaises(UserError):
+            robots.format_value("SFString", "piramide", ["cono", "iperbole"])
+
+
+class ChoiceFieldTest(unittest.TestCase):
+    PROTO = """#VRML_SIM R2025a utf8
+PROTO X [
+  field SFString{"cono", "iperbole", "profilo"} shape "cono"  # mirror shape
+  field SFString   name   "x"
+  field SFFloat    mass   1.5  # [knob] kg
+]
+{ Robot { } }
+"""
+
+    def test_parse_and_configurable(self):
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, "X.proto")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(self.PROTO)
+            fields = robots.proto_fields(path)
+        finally:
+            shutil.rmtree(folder)
+        by_name = {f["name"]: f for f in fields}
+        self.assertEqual(by_name["shape"]["choices"], ["cono", "iperbole", "profilo"])
+        self.assertEqual(by_name["shape"]["default"], "cono")
+        self.assertEqual(by_name["shape"]["comment"], "mirror shape")
+        allowed = robots.configurable(fields)
+        self.assertIn("shape", allowed)
+        self.assertNotIn("name", allowed)  # a free string is never configurable
+        robots.check_config({"shape": "profilo"}, fields)
+        with self.assertRaises(UserError):
+            robots.check_config({"shape": "piramide"}, fields)
+
+
+class SetFieldsTest(unittest.TestCase):
+    def setUp(self):
+        self.fields = robots.proto_fields()
+
+    def node(self, world, start):
+        block = world[world.index(start):]
+        return block[:block.index("\n}")]
+
+    def test_one_robot_and_replaced_lines(self):
+        world = robots.set_fields(WORLD, {"mass": 1.3, "ledColors": [[0, 0, 1]], "wheelAngles": [60, 180, 300]},
+                                  self.fields, "Y1")
+        y1 = self.node(world, "DEF Y1")
+        self.assertEqual(y1.count("mass"), 1)
+        self.assertIn("  mass 1.3", y1)
+        self.assertIn("  ledColors [0 0 1]", y1)
+        self.assertNotIn("1 0 0", y1)
+        self.assertIn("  wheelAngles [60 180 300]", y1)
+        self.assertIn('  controller "a"', y1)
+        self.assertIn("  translation 0 0 0", y1)
+        self.assertNotIn("wheelAngles", self.node(world, "DEF Y2"))
+
+    def test_every_robot(self):
+        world = robots.set_fields(WORLD, {"telemetry": True}, self.fields)
+        self.assertEqual(world.count("  telemetry TRUE"), 3)
+
+    def test_refused(self):
+        with self.assertRaises(UserError):
+            robots.set_fields(WORLD, {"mass": 1.0}, self.fields, "B9")
+        with self.assertRaises(UserError):
+            robots.set_fields(WORLD, {"name": "x"}, self.fields)
+        with self.assertRaises(UserError):
+            robots.set_fields(WORLD, {"nope": 1.0}, self.fields)
+
+
+class ConfigTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.fields = robots.proto_fields()
+
+    def tearDown(self):
+        shutil.rmtree(self.folder)
+
+    def test_save_keeps_only_changes(self):
+        defaults = {f["name"]: f["default"] for f in self.fields}
+        saved = robots.save_config("tre_ruote", {"wheelAngles": [60, 180, 300], "mass": defaults["mass"]},
+                                   self.fields, self.folder)
+        self.assertEqual(saved, {"wheelAngles": [60, 180, 300]})
+        self.assertEqual(robots.load_config("tre_ruote", self.fields, self.folder), saved)
+        self.assertEqual(robots.list_configs(self.folder), ["standard", "tre_ruote"])
+        robots.delete_config("tre_ruote", self.folder)
+        self.assertEqual(robots.list_configs(self.folder), ["standard"])
+
+    def test_standard_and_refused(self):
+        self.assertEqual(robots.load_config("standard", self.fields, self.folder), {})
+        for bad in ({"name": "x"}, {"mass": "heavy"}, ["mass"]):
+            with self.assertRaises(UserError):
+                robots.save_config("x", bad, self.fields, self.folder)
+        for name in ("../x", "Mio", "missing"):
+            with self.assertRaises(UserError):
+                robots.load_config(name, self.fields, self.folder)
+        with self.assertRaises(UserError):
+            robots.delete_config("standard", self.folder)
+        with open(os.path.join(self.folder, "rotto.json"), "w", encoding="utf-8") as f:
+            f.write("{")
+        with self.assertRaises(UserError):
+            robots.load_config("rotto", self.fields, self.folder)
+
+
+if __name__ == "__main__":
+    unittest.main()

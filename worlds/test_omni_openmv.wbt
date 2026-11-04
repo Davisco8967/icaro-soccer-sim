@@ -1,0 +1,47 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/RCJHall.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_omni_openmv: omni camera with the OpenMV script icaro_base, packets on the serial port (docs/SPEC.md 4.5)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+RCJHall {  # a small ripple of the lights: the camera must read it from the world file
+  flicker 0.02
+  mainsHz 60
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+  translation 0.25 0.35 0.02135
+}
+DEF CAM IcaroRobot {
+  translation -0.3 0.1 0
+  rotation 0 0 1 0.5236
+  name "camera robot"
+  controller "test_omni_openmv"
+  supervisor TRUE
+  omniCamera TRUE
+  omniScript "icaro_base"
+}
+DEF OTHER IcaroRobot {
+  translation 0.35 -0.45 0
+  rotation 0 0 1 2.4
+  name "other"
+  controller "<none>"
+  teamColor 0.1 0.3 0.9
+}

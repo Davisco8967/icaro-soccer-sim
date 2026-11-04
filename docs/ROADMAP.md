@@ -63,3 +63,39 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
 - [x] Tutti i **[knob]** raccolti e documentati in un solo posto (`docs/KNOBS.md`, generato da `scripts/knobs.py`, controllato da `make unit`)
 - [ ] Confronto sim/vero su 3 prove registrate. Pronti: `sketches/prova_taratura` (le 3 prove, stesso codice sul robot), `scripts/run_trial.py` (prove in simulazione), `scripts/compare_runs.py` (confronto), `test_taratura`. Da fare: registrare le prove sul robot vero e tarare finché il confronto è "ok"
+
+## Fase 10 — App ✅
+- [x] `app/icaro_app.py`: pagina nel browser, solo libreria standard di Python, niente internet;
+  si apre con un doppio clic su `ICARO Sim.command` (Mac) o `ICARO Sim.cmd` (Windows)
+- [x] Partita: sketch e robot per squadra, durata, 3D o veloce, punteggio in diretta, replay,
+  telemetria, storico (`scripts/match.py`, una cartella `logs/match_<data>/` per partita)
+- [x] Sketch: nuovo con un clic (`scripts/sketches.py`, `make build` crea i controller che
+  mancano), errori di compilazione con file e riga, prova in campo con le stampe `Serial`
+- [x] Robot: configurazioni in `robots/*.json` con solo i campi cambiati rispetto al PROTO,
+  modulo generato dal PROTO, controllo del regolamento (`scripts/robots.py`)
+- [x] Telemetria: grafici con zoom; la riduzione dei punti tiene i picchi
+- [x] Taratura: prove in simulazione, file del robot vero, confronto per colonna e prova
+- **Accettazione**: `tests/unit/test_app.py` (API con e senza codice, lavori, CSV, ogni chiamata
+  della pagina esiste nel server, nessun file da internet); `app/icaro_app.py --selftest` in
+  `make test`: partita veloce con un robot a 3 ruote contro quello standard, punteggio,
+  telemetria di entrambi i tempi, controllo del regolamento
+
+## Fase 11 — Camera omnidirezionale con specchio e OpenMV simulata (in corso)
+Stato dettagliato e lavoro rimasto: `docs/CAMERA_OMNI.md`.
+- [x] Palla arancione (regolamento), campi a scelta `SFString{...}` nelle configurazioni
+- [x] `Serial1..8` con i tempi del baud e buffer di ricezione (`sim_models/uart.h`, `test_uart`)
+- [x] Processo figlio POSIX e Windows (`icaro_hal/child_process.*`, `test_child_process`)
+- [x] Ottica dello specchio (iperbole, cono, sfera, parabola, profilo misurato), supporto
+  trasparente, disallineamenti, sporco, finiture; sensore con esposizione, rumore, rolling
+  shutter, sfarfallio, RGB565 (`test_omni_optics`, `test_omni_sensor`, `test_omni_env`)
+- [x] OpenMV simulata: libreria immagine, moduli, runner in lockstep con tempo virtuale, modo
+  offline sulle foto (`test_openmv_image`, `test_openmv_runner`)
+- [x] Esempi `openmv/` (icaro_base, polare, linee_posizione, minimo, taratura_distanze), sketch
+  `esempio_camera`, `omni_link.h` (`test_openmv_examples`, `test_omni_openmv`, `test_omni_striker`)
+- [x] Sala: luci (normale, scarsa, forte, finestra), sfarfallio, pubblico (`test_hall`)
+- [ ] App: anteprima nella scheda Robot, scheda Camera (su foto, in campo, soglie LAB, salva
+  foto, confronto con foto vera), script camera e ambiente nella Partita; selftest
+- [ ] `scripts/match.py`: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`, `--audience`
+- [ ] Documenti: SPEC §4.5 e §4.6, TARATURA (Camera), SVILUPPO, README
+- **Accettazione**: i test elencati sopra verdi in `make unit` e `make test`, più i test
+  dell'app e di `match.py` per le parti nuove

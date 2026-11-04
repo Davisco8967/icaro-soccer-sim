@@ -89,8 +89,37 @@ static void testArduinoHabits() {
   Serial.println();
 }
 
+// Serial1: the device on the port writes at 115200, the sketch reads after the bytes arrive.
+static void testSerialPort() {
+  simmodels::UartLine &in = simmodels::serialPort(1).toSketch;
+  simmodels::UartLine &out = simmodels::serialPort(1).fromSketch;
+  in.setTxBaud(115200);  // the camera side
+  out.setRxBaud(115200);
+  const uint8_t msg[] = {'h', 'i', '\n'};
+  in.write(micros() * 1e-6, msg, 3);
+  delay(1);
+  Serial1.begin(115200);  // opened after they arrived: lost
+  in.write(micros() * 1e-6, msg, 3);
+  assert(Serial1.available() == 0);  // still on the wire (87 us per byte)
+  delay(1);                           // one 4 ms step
+  assert(Serial1.available() == 3 && Serial1.peek() == 'h');
+  char buf[8] = {0};
+  assert(Serial1.readBytesUntil('\n', buf, sizeof buf) == 2 && strcmp(buf, "hi") == 0);
+  assert(in.dropped() == 3);
+  // Sketch to camera: 100 bytes do not fit the 64-byte queue, so write() waits.
+  const unsigned long before = micros();
+  for (int i = 0; i < 100; i++) Serial1.write(static_cast<uint8_t>(i));
+  assert(micros() - before > 2500);  // about 36 byte times waited
+  delay(20);
+  assert(out.available(micros() * 1e-6) == 64 && out.dropped() == 36);  // the camera never read
+  Serial1.setTimeout(10);
+  assert(Serial1.read() == -1 && Serial1.readBytes(buf, 2) == 0);  // gives up after 10 ms
+  assert(Serial2.available() == 0 && Serial2.write('x') == 0);    // nothing wired, not opened
+}
+
 int main() {
   testTime();
+  testSerialPort();
   testArduinoHabits();
   testMath();
   testRandom();

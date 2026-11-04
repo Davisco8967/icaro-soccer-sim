@@ -1,0 +1,34 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# The light of the hall around the field (docs/SPEC.md §4.6). A PROTO of one DirectionalLight,
+# at the root of the world like every DirectionalLight. The audience is RCJAudience.proto.
+# - light: "normale" is the light of every world before this PROTO; "scarsa" a dim hall;
+#   "forte" a bright one; "finestra" low sunlight from a window on the side of the blue goal,
+#   with long shadows.
+# - flicker, mainsHz: lamps on AC ripple at twice the mains frequency. Webots does not
+#   render it: only the omni camera sees it (bands, libraries/sim_models/omni_sensor.h),
+#   reading these two fields from the world file (libraries/sim_models/hall.h).
+# The Background stays in the world.
+
+PROTO RCJHall [
+  field SFString{"normale", "scarsa", "forte", "finestra"} light "normale"  # Lights of the hall.
+  field SFFloat  flicker      0      # [knob] Ripple of the light, 0 steady .. 1 (LED drivers and fluorescent tubes 0.05-0.3).
+  field SFFloat  mainsHz      50     # Mains frequency: 50 in Europe, 60 in the Americas.
+]
+{
+  %<
+    const LIGHTS = {
+      normale: { dir: '0.25 0.35 -1', intensity: 2, ambient: 1, shadows: false },
+      scarsa: { dir: '0.25 0.35 -1', intensity: 0.6, ambient: 0.3, shadows: false },
+      forte: { dir: '0.25 0.35 -1', intensity: 3.2, ambient: 1, shadows: false },
+      finestra: { dir: '-1 -0.2 -0.45', intensity: 2.4, ambient: 0.6, shadows: true },
+    };
+    const l = LIGHTS[fields.light.value] || LIGHTS.normale;
+  >%
+  DirectionalLight {
+    ambientIntensity %<= l.ambient >%
+    direction %<= l.dir >%
+    intensity %<= l.intensity >%
+    castShadows %<= l.shadows ? 'TRUE' : 'FALSE' >%
+  }
+}

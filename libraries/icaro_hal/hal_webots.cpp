@@ -19,6 +19,7 @@
 #include <webots/PositionSensor.hpp>
 #include <webots/Receiver.hpp>
 #include <webots/Robot.hpp>
+#include <webots/Supervisor.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -31,6 +32,7 @@
 #include <vector>
 
 #include "icaro_hal/hal_webots.h"
+#include "icaro_hal/omni_camera.h"
 #include "sim_models/battery.h"
 #include "sim_models/csv.h"
 #include "sim_models/dc_motor.h"
@@ -205,12 +207,16 @@ void openTelemetry() {
   for (size_t i = 0; i < irValues.size(); i++) cols.push_back("ir" + std::to_string(i));
   for (size_t i = 0; i < lineValues.size(); i++) cols.push_back("line" + std::to_string(i));
   for (size_t i = 0; i < ultrasonicValues.size(); i++) cols.push_back("us" + std::to_string(i));
+  if (icarohal::omniPresent())
+    for (const char *c : {"omni_fps", "omni_latency_ms", "uart_rx", "uart_dropped"}) cols.push_back(c);
   // Controllers run in controllers/<name>/: the log goes to logs/ at the top of the project.
   const std::string dir = "../../logs";
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   const std::string path = dir + "/telemetry_" + fileSafe(robot->getName()) + ".csv";
-  if (!telemetryLog.open(path, cols)) std::fprintf(stderr, "icaro_hal: cannot write %s\n", path.c_str());
+  // Time > 0 at start: the referee restarted this controller (half time), keep the first half.
+  if (!telemetryLog.open(path, cols, robot->getTime() > 0))
+    std::fprintf(stderr, "icaro_hal: cannot write %s\n", path.c_str());
 }
 
 void writeTelemetry() {
@@ -227,6 +233,13 @@ void writeTelemetry() {
   for (uint16_t x : irValues) v.push_back(x);
   for (uint16_t x : lineValues) v.push_back(x);
   for (double x : ultrasonicValues) v.push_back(x);
+  if (icarohal::omniPresent()) {
+    const icarohal::OmniStats s = icarohal::omniStats();
+    v.push_back(s.fps);
+    v.push_back(s.latencyMs);
+    v.push_back(static_cast<double>(s.uartRx));
+    v.push_back(static_cast<double>(s.uartDropped));
+  }
   telemetryLog.row(v);
 }
 
@@ -240,7 +253,9 @@ T *device(T *d, const std::string &name) {
 
 void halBegin() {
   if (robot) return;
-  robot = new webots::Robot();
+  // A Supervisor object works in any robot; tools (worlds/omni_preview.wbt) use its functions
+  // when the robot node has supervisor TRUE.
+  robot = new webots::Supervisor();
   stepMs = static_cast<int>(robot->getBasicTimeStep());
   params = simmodels::Params(robot->getCustomData());
   if (!params.has("wheels")) fatal("Robot.customData has no robot parameters: use protos/IcaroRobot.proto");
@@ -338,6 +353,7 @@ void halBegin() {
 
   camera = dynamic_cast<webots::Camera *>(findDevice("camera"));
   if (camera) camera->enable(stepMs);
+  icarohal::omniBegin(robot, params, stepMs);
   if (params.number("telemetry", 0) != 0) openTelemetry();
 
   // Sensors give their first values after one step.
@@ -352,6 +368,8 @@ void halStep() {
     std::exit(0);
   }
   readSensors();
+  // The camera script runs over the same step; its bytes reach SerialN before the sketch reads.
+  icarohal::omniAfterStep(robot->getTime(), gyro->getValues()[2]);
   if (telemetryLog.isOpen()) writeTelemetry();
 }
 

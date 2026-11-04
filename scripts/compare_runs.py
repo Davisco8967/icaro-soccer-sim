@@ -115,21 +115,30 @@ def compare(sim, real, columns=None):
     return results
 
 
+def aligned(sim, real, columns=None):
+    """{trial: (sim times, {column: (sim values, real values at the sim times or None)})} for
+    every trial and column in both runs: the two runs side by side."""
+    out = {}
+    for trial in sorted(set(sim) & set(real)):
+        st, scols = sim[trial]
+        rt, rcols = real[trial]
+        cols = [c for c in scols if c in rcols and (columns is None or c in columns)]
+        out[trial] = (st, {c: (scols[c], [interpolate(rt, rcols[c], t) for t in st]) for c in cols})
+    return out
+
+
 def write_aligned(path, sim, real, columns):
     with open(path, "w", encoding="utf-8") as f:
         names = None
-        for trial in sorted(set(sim) & set(real)):
-            st, scols = sim[trial]
-            rt, rcols = real[trial]
-            cols = [c for c in scols if c in rcols and (columns is None or c in columns)]
+        for trial, (st, cols) in aligned(sim, real, columns).items():
             if names is None:
-                names = cols
+                names = list(cols)
                 f.write("trial,t_s," + ",".join("%s_sim,%s_real" % (c, c) for c in names) + "\n")
             for i, t in enumerate(st):
                 cells = [str(trial), "%.3f" % t]
                 for c in names:
-                    r = interpolate(rt, rcols[c], t)
-                    cells += ["%g" % scols[c][i], "" if r is None else "%g" % r]
+                    r = cols[c][1][i]
+                    cells += ["%g" % cols[c][0][i], "" if r is None else "%g" % r]
                 f.write(",".join(cells) + "\n")
 
 

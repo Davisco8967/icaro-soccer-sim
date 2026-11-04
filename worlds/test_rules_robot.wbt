@@ -26,6 +26,11 @@ DEF ROBOT3 IcaroRobot {
     60 180 300
   ]
 }
+DEF ROBOT_OMNI IcaroRobot {
+  translation 0 0.5 0
+  name "robot omni camera"
+  omniCamera TRUE
+}
 Robot {
   name "test_rules_robot"
   controller "test_rules_robot"

@@ -1,10 +1,13 @@
 """Unit tests for scripts/match.py (no Webots needed): the temporary world gets the chosen
-sketches and referee options, and the log summary reads the final score."""
+sketches, robot configurations and referee options, the log summary reads the final score,
+and every match keeps its files in logs/match_<date>/."""
 
 import json
 import os
+import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -32,6 +35,24 @@ class MakeWorldTest(unittest.TestCase):
     def test_missing_robot(self):
         with self.assertRaises(ValueError):
             match.set_controller("Robot {\n}\n", "Y1", "x")
+
+    def test_first_robot_without_def(self):
+        world = 'IcaroRobot {\n  name "a"\n  controller "old"\n}\nIcaroRobot {\n  controller "old"\n}\n'
+        self.assertEqual(match.set_controller(world, None, "new").count('controller "new"'), 1)
+
+    def test_prepare_match(self):
+        folder = os.path.join("x", "logs", "match_1")
+        world = match.prepare_match(self.base, "a", "b", 60, folder, record=True, telemetry=True,
+                                    robots={"yellow": {"mass": 1.2}, "blue": {}})
+        for robot in ("Y1", "Y2"):
+            block = world[world.index("DEF %s IcaroRobot" % robot):]
+            self.assertIn("  mass 1.2", block[:block.index("\n}")])
+        for robot in ("B1", "B2"):
+            block = world[world.index("DEF %s IcaroRobot" % robot):]
+            self.assertNotIn("mass", block[:block.index("\n}")])
+        self.assertEqual(world.count("  telemetry TRUE"), 4)
+        self.assertIn('"%s"' % match.world_path(os.path.join(folder, "events.jsonl")), world)
+        self.assertIn('"%s"' % match.world_path(os.path.join(folder, "replay.html")), world)
 
 
 class CommandTest(unittest.TestCase):
@@ -95,6 +116,55 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(sim_end, 40.0)
         self.assertEqual(len(lines), 1)
         self.assertIn("goal", lines[0])
+
+
+class EventsTest(unittest.TestCase):
+    def test_half_written_line_is_skipped(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
+            f.write('{"t": 1, "event": "kickoff"}\n{"t": 2, "ev')
+        try:
+            self.assertEqual(match.read_events(f.name), [{"t": 1, "event": "kickoff"}])
+        finally:
+            os.remove(f.name)
+        self.assertEqual(match.read_events(f.name), [])
+
+
+class FolderTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.root, "logs"))
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def test_list_matches_newest_first(self):
+        for stamp in ("20260101_100000", "20260102_100000"):
+            folder = match.match_folder(stamp, self.root)
+            os.makedirs(folder)
+            match.write_info(folder, {"stamp": stamp, "score": {"yellow": 1, "blue": 0}})
+            open(os.path.join(folder, "events.jsonl"), "w", encoding="utf-8").close()
+        os.makedirs(match.match_folder("20260103_100000", self.root))  # no info.json: not a match
+        found = match.list_matches(self.root)
+        self.assertEqual([m["id"] for m in found], ["match_20260102_100000", "match_20260101_100000"])
+        self.assertEqual(found[0]["files"], ["events.jsonl"])
+
+    def test_gather_telemetry(self):
+        old = os.path.join(self.root, "logs", "telemetry_old.csv")
+        open(old, "w", encoding="utf-8").close()
+        os.utime(old, (1, 1))
+        since = time.time()
+        open(os.path.join(self.root, "logs", "telemetry_yellow_1.csv"), "w", encoding="utf-8").close()
+        folder = match.match_folder("1", self.root)
+        os.makedirs(folder)
+        self.assertEqual(match.gather_telemetry(folder, since, self.root), ["telemetry_yellow_1.csv"])
+        self.assertTrue(os.path.isfile(os.path.join(folder, "telemetry_yellow_1.csv")))
+        self.assertTrue(os.path.isfile(old))
+
+    def test_temporary_world(self):
+        os.makedirs(os.path.join(self.root, "worlds"))
+        path = match.temporary_world("text", "match", self.root)
+        self.assertEqual(os.path.dirname(path), os.path.join(self.root, "worlds"))
+        self.assertTrue(os.path.basename(path).startswith(".match_"))
 
 
 class SpeedTest(unittest.TestCase):

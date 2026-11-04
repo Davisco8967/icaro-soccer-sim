@@ -1,0 +1,41 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/RCJHall.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_omni_striker: sketches/esempio_camera with the omni camera (openmv/icaro_base) scores from 4 starts"
+    "within 20 s each, without touching a wall or entering a penalty area completely (ROADMAP fase 11)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+RCJHall {  # lights of the hall: without lights the camera sees black
+}
+RCJInfraredField {
+}
+DEF STRIKER IcaroRobot {
+  translation -0.5 0 0
+  name "striker"
+  controller "esempio_camera"
+  omniCamera TRUE
+  omniScript "icaro_base"
+}
+DEF BALL IRBall {
+}
+Robot {
+  name "test_omni_striker"
+  controller "test_omni_striker"
+  supervisor TRUE
+}

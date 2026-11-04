@@ -9,7 +9,8 @@ WEBOTS_HOME_PATH?=$(subst $(space),\ ,$(strip $(subst \,/,$(WEBOTS_HOME))))
 ROOT = ../..
 SKETCH_DIR = $(ROOT)/sketches/$(SKETCH)
 CXX_SOURCES = $(SKETCH).cpp $(ROOT)/libraries/arduino_sim/arduino_sim.cpp $(ROOT)/libraries/arduino_sim/arduino_main.cpp \
-  $(ROOT)/libraries/icaro_hal/hal_webots.cpp \
+  $(ROOT)/libraries/icaro_hal/hal_webots.cpp $(ROOT)/libraries/icaro_hal/omni_camera.cpp \
+  $(ROOT)/libraries/icaro_hal/child_process.cpp \
   $(wildcard $(SKETCH_DIR)/*.cpp)
 CXXFLAGS = -std=c++17
 INCLUDE = -I$(ROOT)/libraries -I$(ROOT)/libraries/arduino_sim -I$(ROOT)/libraries/icaro_hal \
