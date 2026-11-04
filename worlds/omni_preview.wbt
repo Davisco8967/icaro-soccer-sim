@@ -1,0 +1,46 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "omni_preview: what the omni camera sees (app, Robot tab). The app writes its own copy with the robot chosen in the page."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+DirectionalLight {
+  ambientIntensity 1
+  direction 0.25 0.35 -1
+  intensity 2
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+  translation 0.45 0.25 0.02135
+}
+DEF PREVIEW IcaroRobot {
+  translation -0.2 0 0
+  name "preview"
+  controller "omni_preview"
+  supervisor TRUE
+  omniCamera TRUE
+  omniScript "libraries/openmv_sim/scripts/anteprima.py"
+}
+DEF OTHER IcaroRobot {
+  translation 0.3 -0.45 0
+  rotation 0 0 1 2.4
+  name "other"
+  controller "<none>"
+  teamColor 0.1 0.3 0.9
+}
