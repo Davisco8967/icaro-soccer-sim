@@ -7,9 +7,10 @@ L'obiettivo è provare **lo stesso codice Arduino C++ del robot vero** in simula
 campo regolamentare, palla IR da 42 mm, anello IR, sensori di linea, IMU, ultrasuoni,
 trazione omni, kicker e dribbler. Poi partite 2 v 2 con arbitro automatico.
 
-Stato: fase 8 completata: campo 3D, palla IR, robot omni parametrico con tutti i sensori, kicker e
-dribbler, sketch Arduino di esempio, partite 2 v 2 con arbitro automatico (`worlds/match_2v2.wbt`)
-e strumenti (lanciatore, telemetria, replay, camera).
+Stato: fasi 1-8 completate e strumenti della fase 9 pronti: campo 3D, palla IR, robot omni
+parametrico con tutti i sensori, kicker e dribbler, sketch Arduino di esempio, partite 2 v 2 con
+arbitro automatico (`worlds/match_2v2.wbt`), strumenti (lanciatore, telemetria, replay, camera)
+e procedura di taratura. Manca solo la taratura sul robot vero.
 
 ## Partita 2 v 2
 
@@ -61,6 +62,17 @@ Per vedere la simulazione: apri Webots, `File > Open World`, scegli un file in `
    `#include "Arduino.h"` e `#include "../../sketches/<nome>/<nome>.ino"`.
 3. In un mondo metti `IcaroRobot { controller "<nome>" }`, poi `make build`.
 
+## Taratura sul robot vero
+
+Tutti i parametri da tarare sono in [`docs/KNOBS.md`](docs/KNOBS.md); come misurarli è in
+[`docs/TARATURA.md`](docs/TARATURA.md). Le tre prove registrate usano lo stesso sketch sul robot e in
+simulazione (`sketches/prova_taratura`):
+
+```sh
+python3 scripts/run_trial.py                                   # prove in simulazione -> logs/prova_sim.csv
+python3 scripts/compare_runs.py logs/prova_sim.csv prova_vera.csv --aligned logs/confronto.csv
+```
+
 ## Struttura
 
 ```
@@ -71,6 +83,6 @@ libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agl
                sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test)
 sketches/      codice del robot, uguale a quello che va sul microcontrollore
 docs/          specifica, roadmap, regolamento ufficiale
-scripts/       generatori, setup, runner dei test di mondo
+scripts/       generatori, setup, runner dei test, lanciatore partite, taratura
 tests/unit/    test senza Webots (make unit)
 ```

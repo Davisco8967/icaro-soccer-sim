@@ -5,7 +5,9 @@ Fonte di verità per misure e comportamenti. Regolamento ufficiale 2026 copiato 
 Quando implementi una regola, cita la sezione di questo file nel codice o nel PR.
 
 Valori marcati **[knob]** sono parametri di calibrazione: vanno esposti come campi PROTO
-(o costanti in un solo file) perché verranno tarati sul robot vero.
+(o costanti in un solo file) perché verranno tarati sul robot vero. Elenco completo con i
+valori attuali: `docs/KNOBS.md` (generato da `scripts/knobs.py`); come misurarli:
+`docs/TARATURA.md`.
 
 ## 1. Convenzioni
 
