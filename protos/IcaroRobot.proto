@@ -369,7 +369,7 @@ PROTO IcaroRobot [
               metalness 0
             }
             geometry Sphere {
-              radius 0.004
+              radius 0.006
               subdivision 2
             }
           }
