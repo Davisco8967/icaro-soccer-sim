@@ -9,7 +9,8 @@
 - a world that prints "DIGEST <name> <value>" (a fingerprint of the whole run) is run a
   second time and must print the same value: same seed, same simulation (SPEC §7).
 
-Usage: run_worlds.py --webots "<command>" --flags "<flags>" WORLD...
+Usage: run_worlds.py [--webots "<command>"] --flags "<flags>" WORLD...
+Without --webots (make test on Windows) Webots is found as in scripts/match.py.
 """
 
 import argparse
@@ -17,6 +18,8 @@ import os
 import shlex
 import subprocess
 import sys
+
+import match  # same folder: find_webots, headless_prefix
 
 OPEN_CHECK = "world_open_check"
 TIMEOUT_S = 600
@@ -77,7 +80,8 @@ def digest(output):
 def launch(webots, flags, path):
     """(output, exit status) of one Webots run."""
     try:
-        proc = subprocess.run(webots + flags + [path], stdout=subprocess.PIPE,
+        # Absolute: the Webots launcher of Windows may not start Webots in this folder.
+        proc = subprocess.run(webots + flags + [os.path.abspath(path)], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, timeout=TIMEOUT_S)
         output, status = proc.stdout.decode("utf-8", "replace"), proc.returncode
     except subprocess.TimeoutExpired as e:
@@ -102,7 +106,7 @@ def run(webots, flags, world):
     path = world
     if name == OPEN_CHECK:
         path = open_check_copy(world)
-        with open(world) as src, open(path, "w") as dst:
+        with open(world, encoding="utf-8") as src, open(path, "w", encoding="utf-8") as dst:
             dst.write(src.read().rstrip("\n") + "\n" + OPEN_CHECK_NODE)
     try:
         output, status = launch(webots, flags, path)
@@ -123,11 +127,22 @@ def run(webots, flags, world):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--webots", required=True, help="command that starts Webots")
+    parser.add_argument("--webots", default=None, help="command that starts Webots")
     parser.add_argument("--flags", default="", help="Webots command-line flags")
     parser.add_argument("worlds", nargs="+")
     args = parser.parse_args(argv)
-    webots, flags = shlex.split(args.webots), shlex.split(args.flags)
+    # Windows writes to a pipe in cp1252: a character outside it must not stop the run.
+    if hasattr(sys.stdout, "reconfigure"):  # not on a test's StringIO
+        sys.stdout.reconfigure(errors="replace")
+    if args.webots:
+        webots = shlex.split(args.webots)
+    else:
+        found = match.find_webots()
+        if not found:
+            print("Webots not found: install Webots R2025a, set WEBOTS_HOME or pass --webots")
+            return 1
+        webots = match.headless_prefix() + [found]
+    flags = shlex.split(args.flags)
     # Test worlds first, in a stable order.
     worlds = sorted(args.worlds, key=lambda w: (expected_pass(w) == OPEN_CHECK, w))
     failed = []

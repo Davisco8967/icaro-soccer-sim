@@ -54,5 +54,16 @@ class DigestTest(unittest.TestCase):
         self.assertIsNone(run_worlds.digest("INFO DIGEST is not at the start\n"))
 
 
+class FindWebotsTest(unittest.TestCase):
+    def test_without_webots_option_and_without_webots(self):
+        # make test on Windows passes no --webots: run_worlds looks for Webots itself.
+        saved = run_worlds.match.find_webots
+        run_worlds.match.find_webots = lambda: None
+        try:
+            self.assertEqual(run_worlds.main(["--flags=--batch", os.path.join("worlds", "field.wbt")]), 1)
+        finally:
+            run_worlds.match.find_webots = saved
+
+
 if __name__ == "__main__":
     unittest.main()
