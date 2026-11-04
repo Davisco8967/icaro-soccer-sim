@@ -70,6 +70,14 @@ float ultrasonicCm(int i);
 // ---- Ball in the mouth (SPEC §4.2) -----------------------------------------
 bool ballInMouth();
 
+// ---- Kicker and dribbler (SPEC §4.3) ---------------------------------------
+// True when the kicker is charged and can kick.
+bool kickerReady();
+// Kicks with power 0..1 (clamped) if the kicker is ready; returns whether it kicked.
+bool kick(float power);
+// Dribbler duty -1..1 (clamped): positive spins the ball backwards, towards the robot.
+void setDribbler(float duty);
+
 // ---- Power -----------------------------------------------------------------
 float batteryVolts();
 

@@ -68,8 +68,23 @@ PROTO IcaroRobot [
   field SFFloat    ultrasonicAperture   0.52               # [knob] rad, cone of the 5 rays.
   field SFFloat    ultrasonicMaxRange   4                  # [knob] m.
   field SFFloat    ultrasonicNoise      0.01               # [knob] Relative standard deviation.
-  # Ball in the mouth (SPEC §4.2): short light barrier at the front.
-  field SFFloat    mouthThreshold       0.01               # [knob] m: ball closer than this = in the mouth.
+  # Mouth, kicker and dribbler (SPEC §4, §4.3). The body is a 12-sided prism; the mouth
+  # is cut in its front face, from the floor to mouthHeight.
+  field SFFloat    mouthDepth           0.014              # [knob] Rules: the ball may enter the hull by 0.015 m at most.
+  field SFFloat    mouthHeight          0.05               # [knob] Top of the mouth above the floor.
+  field SFFloat    kickerForce          110                # [knob] SPEC §4.3: N on the plate at full power (tune on ball speed).
+  field SFFloat    kickerStroke         0.035              # [knob] m, effective: see SPEC §4.3 (4 ms steps).
+  field SFFloat    kickerMass           0.12               # [knob] kg, plate and plunger (heavy enough not to cross the ball in one step).
+  field SFFloat    kickerPulse          0.02               # [knob] s of push per kick.
+  field SFFloat    kickerReturnForce    2                  # [knob] N, return spring.
+  field SFFloat    kickerRecharge       2                  # [knob] s, capacitor recharge.
+  field SFFloat    dribblerRadius       0.007              # [knob] SPEC §4.3: roller of 12-15 mm.
+  field SFFloat    dribblerMass         0.01               # [knob]
+  field SFFloat    dribblerStallTorque  0.02               # [knob] N m at nominal voltage.
+  field SFFloat    dribblerNoLoadSpeed  150                # [knob] rad/s at nominal voltage.
+  field SFFloat    dribblerMaxTorque    0.04               # [knob] N m, driver limit.
+  field SFFloat    dribblerRotorInertia 5e-6               # [knob] kg m^2 seen at the roller.
+  field SFFloat    dribblerSqueeze      0.0015             # [knob] m the roller presses into a ball against the plate.
   field SFInt32    noiseSeed            1                  # SPEC §7: same seed, same noise.
 ]
 {
@@ -95,11 +110,14 @@ PROTO IcaroRobot [
       angles = fields.wheelAngles.defaultValue;
     }
     let total = checked(fields.mass, 'mass', 0.1, 5);
-    if (total <= angles.length * wm) {
-      console.error('mass must be larger than the wheels. Using ' + fields.mass.defaultValue + '.');
+    if (total <= angles.length * fields.wheelMass.value + fields.kickerMass.value + fields.dribblerMass.value + 0.1) {
+      console.error('mass must be larger than the wheels, kicker and dribbler. Using ' + fields.mass.defaultValue + '.');
       total = fields.mass.defaultValue;
     }
-    const bodyMass = total - angles.length * wm;
+    // Body mass: whatever the wheels, the kicker plate and the dribbler roller leave.
+    const kickerMass = checked(fields.kickerMass, 'kickerMass', 0.005, 0.5);
+    const dm = checked(fields.dribblerMass, 'dribblerMass', 0.001, 0.2);
+    const bodyMass = total - angles.length * wm - kickerMass - dm;
     const comH = checked(fields.centerOfMassHeight, 'centerOfMassHeight', 0, H);
     const stall = checked(fields.motorStallTorque, 'motorStallTorque', 0.001, 10);
     const noLoad = checked(fields.motorNoLoadSpeed, 'motorNoLoadSpeed', 0.1, 1000);
@@ -137,8 +155,44 @@ PROTO IcaroRobot [
     const usAperture = checked(fields.ultrasonicAperture, 'ultrasonicAperture', 0, 1.5);
     const usRange = checked(fields.ultrasonicMaxRange, 'ultrasonicMaxRange', 0.1, 10);
     const usNoise = checked(fields.ultrasonicNoise, 'ultrasonicNoise', 0, 1);
-    const mouthThreshold = checked(fields.mouthThreshold, 'mouthThreshold', 0, 0.05);
-    const BALL_R = 0.0427 / 2;  // SPEC §3: the mouth barrier sits at the ball centre height
+    const BALL_R = 0.0427 / 2;  // SPEC §3
+    // Body: regular 12-sided prism, vertices on the circle of radius R (rules: Ø 22 cm),
+    // built from 6 boxes that each cover two opposite faces.
+    const a12 = R * Math.cos(Math.PI / 12), b12 = R * Math.sin(Math.PI / 12);
+    const mouthDepth = checked(fields.mouthDepth, 'mouthDepth', 0.002, 0.015);
+    const mouthTop = checked(fields.mouthHeight, 'mouthHeight', 2 * BALL_R + 0.004, H - 0.02);
+    // The convex hull closes the mouth at x = a12 (the tips of the two front corners).
+    const plateX = a12 - mouthDepth;
+    // Mouth: a straight slot 1.5 mm wider than the ball on each side.
+    const mouthHalfW = BALL_R + 0.0015;
+    const mouthHalf = (x) => mouthHalfW;
+    const kickerForce = checked(fields.kickerForce, 'kickerForce', 0, 1000);
+    const kickerReturn = checked(fields.kickerReturnForce, 'kickerReturnForce', 0, 100);
+    const stroke = checked(fields.kickerStroke, 'kickerStroke', 0.002, 0.04);
+    const plateT = 0.004, plateZ0 = clearance + 0.001;
+    // Near the plate the slanted faces of the boxes at +-30 deg narrow the slot.
+    const slantHalf = (x) => (x * Math.sin(Math.PI / 6) - b12) / Math.cos(Math.PI / 6);
+    const plate = {x: plateX - plateT / 2, w: 2 * Math.min(mouthHalfW, slantHalf(plateX)) - 0.002};
+    const rd = checked(fields.dribblerRadius, 'dribblerRadius', 0.003, 0.012);
+    // Roller on the ball 55 deg above its centre (ball against the plate, on the floor),
+    // pressing into it by dribblerSqueeze like a compressed silicone roller. At 55 deg the
+    // backspin friction pulls the ball in once the friction coefficient exceeds cot 55 = 0.7.
+    const squeeze = checked(fields.dribblerSqueeze, 'dribblerSqueeze', 0, 0.006);
+    const rollerReach = BALL_R + rd - squeeze, rollerAngle = 55 * Math.PI / 180;
+    const roller = {x: plateX + BALL_R - rollerReach * Math.cos(rollerAngle),
+                    z: BALL_R + rollerReach * Math.sin(rollerAngle)};
+    roller.len = 2 * Math.min(mouthHalfW, slantHalf(roller.x)) - 0.002;
+    const plateTop = Math.min(roller.z - rd - 0.001, mouthTop - 0.002);
+    plate.h = plateTop - plateZ0;
+    plate.z = plateZ0 + plate.h / 2;
+    const dStall = checked(fields.dribblerStallTorque, 'dribblerStallTorque', 0, 1);
+    const dNoLoad = checked(fields.dribblerNoLoadSpeed, 'dribblerNoLoadSpeed', 1, 2000);
+    const dMaxTorque = checked(fields.dribblerMaxTorque, 'dribblerMaxTorque', 0.0001, 2);
+    const dRotor = checked(fields.dribblerRotorInertia, 'dribblerRotorInertia', 0, 0.001);
+    // Light barrier across the mouth, at the ball centre height just in front of the plate.
+    const barrier = {x: plateX + 0.004};
+    barrier.half = Math.min(mouthHalfW, slantHalf(barrier.x)) - 0.0005;
+    const mouthThreshold = 2 * barrier.half - 0.004;  // shorter reading = something in the mouth
 
     const customData = [
       'wheels=' + angles.map(f).join(','),
@@ -166,6 +220,13 @@ PROTO IcaroRobot [
       'gyro_noise=' + f(checked(fields.gyroNoise, 'gyroNoise', 0, 100)),
       'ultrasonic_angles=' + usAngles.map(f).join(','),
       'mouth_threshold=' + f(mouthThreshold),
+      'kicker_force=' + f(kickerForce),
+      'kicker_return_force=' + f(kickerReturn),
+      'kicker_pulse=' + f(checked(fields.kickerPulse, 'kickerPulse', 0.001, 0.2)),
+      'kicker_recharge=' + f(checked(fields.kickerRecharge, 'kickerRecharge', 0, 60)),
+      'dribbler_stall_torque=' + f(dStall),
+      'dribbler_no_load_speed=' + f(dNoLoad),
+      'dribbler_max_torque=' + f(dMaxTorque),
       'noise_seed=' + fields.noiseSeed.value
     ].join(';');
     const ringPos = (deg, radius, z) => {
@@ -173,10 +234,25 @@ PROTO IcaroRobot [
       return {a: f(a), p: v3(radius * Math.cos(a), radius * Math.sin(a), z)};
     };
 
-    // Body: uniform cylinder for the inertia.
+    // Body boxes, split at the top of the mouth: the lower part is see-through in the
+    // visual (to watch the wheels) and the front box is cut back to the kicker plate.
     const bodyH = H - clearance;
-    const bodyZ = clearance + bodyH / 2;
-    const lowH = Math.min(bodyH * 0.6, Math.max(0, 2 * wr + 0.01 - clearance));  // see-through band
+    // The mouth is a straight slot through the lower front face: |y| < mouthHalfW, from the
+    // kicker plate to the hull line, so that its walls push the ball sideways, not out.
+    const boxes = [];
+    const lowZ = f((clearance + mouthTop) / 2), lowH = mouthTop - clearance;
+    for (let k = 0; k < 6; k++) {
+      const rot = f(k * Math.PI / 6);
+      if (k === 0) {
+        boxes.push({rot: 0, cx: f((plateX - a12) / 2), cy: 0, z: lowZ, size: v3(plateX + a12, 2 * mouthHalfW, lowH), low: true});
+        for (const sy of [1, -1])
+          boxes.push({rot: 0, cx: 0, cy: f(sy * (mouthHalfW + b12) / 2), z: lowZ, size: v3(2 * a12, b12 - mouthHalfW, lowH), low: true});
+      } else {
+        boxes.push({rot: rot, cx: 0, cy: 0, z: lowZ, size: v3(2 * a12, 2 * b12, lowH), low: true});
+      }
+      boxes.push({rot: rot, cx: 0, cy: 0, z: f((mouthTop + H) / 2), size: v3(2 * a12, 2 * b12, H - mouthTop), low: false});
+    }
+    // Inertia: uniform cylinder.
     const izz = 0.5 * bodyMass * R * R;
     const ixx = bodyMass * (3 * R * R + bodyH * bodyH) / 12;
     // Wheel: disc about the axle plus the motor rotor seen through the gearbox.
@@ -205,42 +281,28 @@ PROTO IcaroRobot [
     customData "%<= customData >%"
     contactMaterial "robot"
     children [
-      # Body: the same cylinder as the bounding object. The lower part, around the wheels,
-      # is see-through so that the wheels can be watched turning.
+      # Body: the same boxes as the bounding object; the lower part is see-through.
+      %< for (const b of boxes) { >%
       Pose {
-        translation 0 0 %<= f(clearance + lowH / 2) >%
+        translation %<= f(b.cx * Math.cos(b.rot) - b.cy * Math.sin(b.rot)) >% %<= f(b.cx * Math.sin(b.rot) + b.cy * Math.cos(b.rot)) >% %<= b.z >%
+        rotation 0 0 1 %<= b.rot >%
         children [
           Shape {
             appearance PBRAppearance {
               baseColor IS bodyColor
+              %< if (b.low) { >%
               transparency 0.6
+              %< } >%
               roughness 0.6
               metalness 0
             }
-            geometry Cylinder {
-              radius %<= f(R) >%
-              height %<= f(lowH) >%
-              top FALSE
+            geometry Box {
+              size %<= b.size >%
             }
           }
         ]
       }
-      Pose {
-        translation 0 0 %<= f(clearance + lowH + (bodyH - lowH) / 2) >%
-        children [
-          Shape {
-            appearance PBRAppearance {
-              baseColor IS bodyColor
-              roughness 0.6
-              metalness 0
-            }
-            geometry Cylinder {
-              radius %<= f(R) >%
-              height %<= f(bodyH - lowH) >%
-            }
-          }
-        ]
-      }
+      %< } >%
       # Front marker on the top plate: points along +X.
       Pose {
         translation %<= f(R * 0.55) >% 0 %<= f(H + 0.001) >%
@@ -293,13 +355,121 @@ PROTO IcaroRobot [
         ]
       }
       %< } >%
+      # Ball-in-mouth light barrier across the mouth, looking from the left side to the right.
       DistanceSensor {
-        translation %<= f(R + 0.001) >% 0 %<= f(BALL_R) >%
+        translation %<= f(barrier.x) >% %<= f(barrier.half) >% %<= f(BALL_R) >%
+        rotation 0 0 1 -1.5707963
         name "mouth"
         lookupTable [
           0 0 0
-          0.05 0.05 0
+          %<= f(2 * barrier.half) >% %<= f(2 * barrier.half) >% 0
         ]
+      }
+      # Kicker (SPEC §4.3): plate on a slider, pushed by a solenoid (LinearMotor in force mode).
+      SliderJoint {
+        jointParameters JointParameters {
+          axis 1 0 0
+          minStop 0
+          maxStop %<= f(stroke) >%
+        }
+        device [
+          LinearMotor {
+            name "kicker"
+            maxVelocity 50
+            maxForce %<= f(Math.max(kickerForce, kickerReturn)) >%
+            sound ""
+          }
+          PositionSensor {
+            name "kicker sensor"
+          }
+        ]
+        endPoint Solid {
+          translation %<= f(plate.x) >% 0 %<= f(plate.z) >%
+          children [
+            DEF KICKER_PLATE Shape {
+              appearance PBRAppearance {
+                baseColor 0.75 0.75 0.78
+                roughness 0.3
+                metalness 0.8
+              }
+              geometry Box {
+                size %<= f(plateT) >% %<= f(plate.w) >% %<= f(plate.h) >%
+              }
+            }
+          ]
+          name "kicker plate"
+          contactMaterial "kicker"
+          boundingObject USE KICKER_PLATE
+          physics Physics {
+            density -1
+            mass %<= f(kickerMass) >%
+          }
+        }
+      }
+      # Dribbler (SPEC §4.3): silicone roller above the ball; positive turn = backspin.
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 1 0
+          anchor %<= f(roller.x) >% 0 %<= f(roller.z) >%
+        }
+        device [
+          RotationalMotor {
+            name "dribbler"
+            maxVelocity %<= f(2 * dNoLoad * battery / nominal) >%
+            maxTorque %<= f(dMaxTorque) >%
+            sound ""
+          }
+          PositionSensor {
+            name "dribbler sensor"
+          }
+        ]
+        endPoint Solid {
+          translation %<= f(roller.x) >% 0 %<= f(roller.z) >%
+          rotation 1 0 0 1.5707963
+          children [
+            DEF DRIBBLER_ROLLER Shape {
+              appearance PBRAppearance {
+                baseColor 0.12 0.12 0.12
+                roughness 0.9
+                metalness 0
+              }
+              geometry Cylinder {
+                radius %<= f(rd) >%
+                height %<= f(roller.len) >%
+              }
+            }
+            # Light stripe, to see the roller turn.
+            Pose {
+              translation %<= f(rd) >% 0 0
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.8 0.8 0.8
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Box {
+                    size 0.001 0.002 %<= f(roller.len * 0.9) >%
+                  }
+                }
+              ]
+            }
+          ]
+          name "dribbler roller"
+          contactMaterial "dribbler"
+          boundingObject USE DRIBBLER_ROLLER
+          physics Physics {
+            density -1
+            mass %<= f(dm) >%
+            centerOfMass [
+              0 0 0
+            ]
+            inertiaMatrix [
+              %<= f(dm * (3 * rd * rd + roller.len * roller.len) / 12) >% %<= f(dm * (3 * rd * rd + roller.len * roller.len) / 12) >% %<= f(0.5 * dm * rd * rd + dRotor) >%
+              0 0 0
+            ]
+          }
+        }
       }
       InertialUnit {
         name "imu"
@@ -388,13 +558,19 @@ PROTO IcaroRobot [
       }
       %< } >%
     ]
-    boundingObject Pose {
-      translation 0 0 %<= f(bodyZ) >%
+    boundingObject Group {
       children [
-        Cylinder {
-          radius %<= f(R) >%
-          height %<= f(bodyH) >%
+        %< for (const b of boxes) { >%
+        Pose {
+          translation %<= f(b.cx * Math.cos(b.rot) - b.cy * Math.sin(b.rot)) >% %<= f(b.cx * Math.sin(b.rot) + b.cy * Math.cos(b.rot)) >% %<= b.z >%
+          rotation 0 0 1 %<= b.rot >%
+          children [
+            Box {
+              size %<= b.size >%
+            }
+          ]
         }
+        %< } >%
       ]
     }
     physics Physics {

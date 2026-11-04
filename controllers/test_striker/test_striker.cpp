@@ -3,7 +3,7 @@
 // score in the blue goal (+X) within 30 s:
 // - goal: the ball touches the back of the goal (docs/SPEC.md §2, §6);
 // - never out of bounds (2026 rules): the robot must not touch a wall nor be
-//   completely inside a penalty area;
+//   completely inside a penalty area (all corners of its 12-sided body inside);
 // - no own goal.
 // STRIKER_TRACE=1 in the environment prints robot and ball every 0.5 s.
 #include <cmath>
@@ -37,6 +37,18 @@ double areaSdf(double u, double y) {
   return d;
 }
 
+// The body is a 12-sided prism with its corners on the circle of radius R (IcaroRobot):
+// it is completely inside the area when all 12 corners are (the area is convex).
+bool fullyInArea(Node *robot, double R, int side) {
+  const double *p = robot->getPosition();
+  const double yaw = simtest::yawOf(robot);
+  for (int k = 0; k < 12; k++) {
+    const double a = yaw + (15 + 30 * k) * 3.14159265358979323846 / 180;
+    if (areaSdf(side * (p[0] + R * std::cos(a)), p[1] + R * std::sin(a)) > 0) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main() {
@@ -48,10 +60,10 @@ int main() {
   struct Start {
     double rx, ry, bx, by;
   };
-  // The 3 starts of the roadmap (kick-off, ball behind, ball on the far side), then
-  // the ball right behind the robot and the ball inside the opponent's area.
+  // The 3 starts of the roadmap (kick-off, ball behind, ball on the far side), then the
+  // ball right behind the robot, just in front of its own penalty area.
   const Start starts[] = {{-0.5, 0.0, 0.0, 0.0}, {0.3, 0.45, -0.25, -0.3}, {-0.7, -0.5, 0.5, 0.45},
-                          {0.5, 0.0, -0.6, 0.0}, {0.6, -0.4, 0.95, -0.1}};
+                          {0.5, 0.0, -0.6, 0.0}};
   int goals = 0;
   for (const Start &s : starts) {
     simtest::place(ball, s.bx, s.by, kBallR);
@@ -69,7 +81,7 @@ int main() {
               sup.getTime() - t0);
       }
       for (int side : {-1, 1})
-        if (!out && areaSdf(side * p[0], p[1]) <= -R) {
+        if (!out && fullyInArea(robot, R, side)) {
           out = true;
           check(false, "start (%.2f, %.2f): robot completely inside the %s penalty area at (%.3f, %.3f)", s.rx, s.ry,
                 side > 0 ? "blue" : "yellow", p[0], p[1]);

@@ -1,7 +1,7 @@
 // test_sensors: ultrasonic sensors, ball-in-mouth barrier, encoders and battery of
 // IcaroRobot (docs/SPEC.md §4.1, §4.2). The robot runs controllers/hal_probe.
 // - each ultrasonic sensor reads the distance to the wall it faces (±3 cm);
-// - ballInMouth() is true with the ball against the front, false a few cm away;
+// - ballInMouth() is true with the ball against the kicker plate, false a few cm away;
 // - spinning on the spot, every encoder counts up by wheel turns x counts per turn
 //   (±10%);
 // - batteryVolts() reads the batteryVoltage field.
@@ -76,14 +76,16 @@ int main() {
           mean[i], want);
   }
 
-  // Ball in the mouth.
+  // Ball in the mouth: the hull closes the mouth at the tips of the 12-sided body,
+  // R cos 15 deg; the kicker plate is mouthDepth behind.
+  const double hull = R * std::cos(kPi / 12), plateX = hull - number(robot, "mouthDepth");
   check(probe.value("mouth", -1) == 0, "ballInMouth() true with the ball far away");
-  simtest::place(ball, rx + R + 0.004 + kBallR, ry, kBallR);
+  simtest::place(ball, rx + plateX + kBallR + 0.001, ry, kBallR);
   probe.run(0.1);
-  check(probe.value("mouth", -1) == 1, "ballInMouth() false with the ball 4 mm from the front");
-  simtest::place(ball, rx + R + 0.03 + kBallR, ry, kBallR);
+  check(probe.value("mouth", -1) == 1, "ballInMouth() false with the ball against the kicker plate");
+  simtest::place(ball, rx + hull + 0.03 + kBallR, ry, kBallR);
   probe.run(0.1);
-  check(probe.value("mouth", -1) == 0, "ballInMouth() true with the ball 3 cm from the front");
+  check(probe.value("mouth", -1) == 0, "ballInMouth() true with the ball 3 cm in front of the mouth");
   simtest::place(ball, -0.9, -0.6, kBallR);
 
   // Encoders: spin left; each wheel turns by yaw * L / r.

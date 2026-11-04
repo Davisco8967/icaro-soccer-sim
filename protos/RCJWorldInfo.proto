@@ -2,7 +2,7 @@
 # template language: javascript
 # WorldInfo for every I.C.A.RO world: time step and contact knobs (docs/SPEC.md).
 # Contact materials: "carpet" (floor and wedges), "wall", "goal" (RCJInfraredField),
-# "ball" (IRBall), "robot" (robot body) and "omni wheel" (IcaroRobot).
+# "ball" (IRBall), "robot" (robot body), "omni wheel", "kicker" and "dribbler" (IcaroRobot).
 # Omni wheels use asymmetric friction: wheelCarpetFriction along the rolling direction,
 # wheelLateralFriction along the axle, where the rollers turn freely.
 # Rolling friction is ODE's rho: a torque rho * N against rolling, so rho is a length
@@ -24,7 +24,9 @@ PROTO RCJWorldInfo [
   field SFFloat  wheelLateralFriction 0      # [knob] SPEC §4.1: omni wheel along the axle (rollers).
   field SFFloat  robotFriction       0.3     # [knob] Robot body against walls, goals, robots, ball, carpet.
   field SFFloat  robotBounce         0.1     # [knob] Restitution of the robot body against walls and robots.
-  field SFFloat  ballRobotBounce     0.3     # [knob] Restitution of the ball on the robot body.
+  field SFFloat  ballRobotBounce     0.1     # [knob] Restitution of the ball on the robot body (bumper).
+  field SFFloat  ballKickerBounce    0.5     # [knob] SPEC §4.3: restitution of the ball on the kicker plate.
+  field SFFloat  ballDribblerFriction 1.5    # [knob] SPEC §4.3: Coulomb friction ball-dribbler roller (silicone).
 ]
 {
   %<
@@ -48,6 +50,11 @@ PROTO RCJWorldInfo [
       {m1: 'ball', m2: 'goal', mu: [wallMu], rolling: none, bounce: wallBounce},
       {m1: 'ball', m2: 'robot', mu: [robotMu], rolling: none,
        bounce: checked(fields.ballRobotBounce, 'ballRobotBounce', 0, 1)},
+      {m1: 'ball', m2: 'kicker', mu: [robotMu], rolling: none,
+       bounce: checked(fields.ballKickerBounce, 'ballKickerBounce', 0, 1)},
+      // Silicone roller: a soft contact (spring of about 5000 N/m at 4 ms) that keeps its grip.
+      {m1: 'ball', m2: 'dribbler', mu: [checked(fields.ballDribblerFriction, 'ballDribblerFriction', 0, 10)],
+       rolling: none, bounce: 0, softCFM: 0.01},
       // Asymmetric (Webots WbSimulationCluster.cpp, R2025a): on a Cylinder side the first
       // friction direction is the cylinder axis, i.e. the wheel axle. With three values the
       // last one belongs to the carpet and is added to both, so it stays 0.
@@ -77,6 +84,7 @@ PROTO RCJWorldInfo [
         rollingFriction %<= c.rolling >%
         bounce %<= f(c.bounce) >%
         bounceVelocity 0.01
+        softCFM %<= c.softCFM ? c.softCFM : 0.001 >%
         bumpSound ""
         rollSound ""
         slideSound ""

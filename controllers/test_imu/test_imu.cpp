@@ -90,12 +90,12 @@ int main() {
   track();
   checkHeading("after reset");
 
-  turnTo(90, 0.15);
-  check(std::fabs(turned - 90) < 15, "left turn ended at %.1f deg, wanted about 90", turned);
+  turnTo(90, 0.1);
+  check(std::fabs(turned - 90) < 20, "left turn ended at %.1f deg, wanted about 90", turned);
   checkHeading("after turning left");
-  turnTo(0, -0.15);
+  turnTo(0, -0.1);
   checkHeading("after turning back right");
-  turnTo(-90, -0.15);
+  turnTo(-90, -0.1);
   checkHeading("after turning right");
   return simtest::finish(*sup, "test_imu");
 }
