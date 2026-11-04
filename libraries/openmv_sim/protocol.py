@@ -14,6 +14,9 @@ Controller -> runner:
   STEP  run until time t; records: bytes arrived on the camera's UART (kind RX)
   FRAM  the frame asked by SNAP (pixels), then run until t
   QUIT  stop now
+Record kinds: UART_TX (4 bytes of baud rate, big endian, then the data: with no data the
+script has just opened the port), PRINT (one line, without its "\n"), ERROR, UART_RX (bytes from
+the robot), LED (n, on).
 All little endian. Times are simulation seconds.
 """
 import struct

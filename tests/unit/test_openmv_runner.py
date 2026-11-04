@@ -127,12 +127,17 @@ class FakeController:
     def run(self, steps, rx_at=None):
         """Returns all records the runner sent, and the times of the frames it asked for."""
         records, snaps, waits = [], [], []
+        self.ahead = []  # output stamped later than the time the runner had been given
         t, pending, last_ready = 0.0, None, -1.0
-        protocol.write_message(self.p.stdin, "STEP", {"t": t + self.dt, "start": t})
+        budget = t + self.dt
+        protocol.write_message(self.p.stdin, "STEP", {"t": budget, "start": t})
         for step in range(steps):
             if pending is None:
                 tag, ctl, data = protocol.read_message(self.p.stdout)
-                records += protocol.decode_records(data)
+                assert tag in ("WAIT", "SNAP", "DONE"), tag
+                got = protocol.decode_records(data)
+                self.ahead += [r for r in got if r[1] > budget + 1e-6]
+                records += got
                 if tag == "DONE":
                     break
                 if tag == "WAIT":
@@ -151,13 +156,15 @@ class FakeController:
                 ctl, ready = pending
                 w, h = int(ctl["w"]), int(ctl["h"])
                 img = scene(w, h, 20 + int(ready * 1000) % 100, 60)
+                budget = max(t + self.dt, ready)
                 protocol.write_message(self.p.stdin, "STEP", {"t": t + self.dt}, protocol.encode_records(rx))
                 protocol.write_message(self.p.stdin, "FRAM", {"t": t + self.dt, "ready": ready, "w": w, "h": h,
                                                               "gray": 0, "exposure": 8000, "gain": 3, "rgb": "0,0,0",
                                                               "start": ready - 0.01}, img._px.tobytes())
                 last_ready, pending = ready, None
             elif pending is None:
-                protocol.write_message(self.p.stdin, "STEP", {"t": t + self.dt}, protocol.encode_records(rx))
+                budget = t + self.dt
+                protocol.write_message(self.p.stdin, "STEP", {"t": budget}, protocol.encode_records(rx))
         protocol.write_message(self.p.stdin, "QUIT")
         self.p.stdin.close()
         self.p.wait(timeout=20)
@@ -181,7 +188,7 @@ class LockstepTest(unittest.TestCase):
         self.assertEqual(fc.hello["sensor"], "OV7725")
         self.assertEqual(fc.hello["native"], "640,480")
         records, snaps, waits = fc.run(150)
-        uart = [(t, d) for k, t, d in records if k == protocol.UART_TX]
+        uart = [(t, d) for k, t, d in records if k == protocol.UART_TX and len(d) > 4]
         self.assertGreater(len(uart), 10)
         # After reset (0.2 s) and two skipped frames, packets come at the frame rate.
         self.assertGreater(uart[0][0], 0.2)
@@ -193,6 +200,24 @@ class LockstepTest(unittest.TestCase):
         # Same run, same bytes.
         again, _, _ = FakeController(path).run(150)
         self.assertEqual(records, again)
+
+    def test_never_ahead_of_the_simulation(self):
+        # After sensor.reset() (0.2 s) the next lines run only once the robot is at 0.2 s.
+        path = self.script("import sensor, time\nsensor.reset()\nprint('t', time.ticks_ms())\n")
+        fc = FakeController(path)
+        records, _, _ = fc.run(80)
+        printed = [(t, d) for k, t, d in records if k == protocol.PRINT]
+        self.assertTrue(printed and printed[0][0] >= 0.2, printed)
+        self.assertEqual(fc.ahead, [])
+
+    def test_script_inside_the_library_folder(self):
+        # The preview script lives in libraries/openmv_sim/scripts/: the runner's own files are
+        # never charged as script lines (that nested the waits and broke the protocol).
+        fc = FakeController(os.path.join(LIB, "scripts", "anteprima.py"))
+        _, snaps, waits = fc.run(250)
+        self.assertGreater(len(snaps), 10)
+        self.assertEqual(waits, sorted(waits))
+        self.assertEqual(fc.ahead, [])
 
     def test_uart_from_the_robot(self):
         path = self.script("""
@@ -206,9 +231,40 @@ print('got', data, t)
 """)
         records, _, _ = FakeController(path).run(40, rx_at=0.02)
         uart = [d for k, t, d in records if k == protocol.UART_TX]
-        self.assertEqual(uart[0][4:], b"\x06\x07")  # 4 bytes of baud rate, then the data
+        self.assertEqual(uart[0], (115200).to_bytes(4, "big"))  # opened: baud rate, no data
+        self.assertEqual(uart[1][4:], b"\x06\x07")  # 4 bytes of baud rate, then the data
         printed = [d.decode() for k, t, d in records if k == protocol.PRINT]
         self.assertTrue(printed and re.match(r"got b'\\x05\\x06' (19|2\d)", printed[0]), printed)
+
+
+class TracerTest(unittest.TestCase):
+    """The per-line clock of runner.py, with a stub runtime."""
+
+    class Rt:
+        def __init__(self):
+            self.now, self.t_end, self.line_s, self.waits = 1.0, 0.5, 1e-6, 0
+            self.link = self
+
+        def wait(self, rt):
+            self.waits += 1
+            self.t_end += 0.1
+
+    def test_a_line_waits_until_the_simulation_gets_there(self):
+        import runner
+        rt = self.Rt()
+        local = runner._tracer(rt, os.path.dirname(os.path.abspath(__file__)) + os.sep)(
+            sys._getframe(), "call", None)
+        local(sys._getframe(), "line", None)
+        self.assertGreaterEqual(rt.t_end, rt.now)
+        self.assertGreater(rt.waits, 1)  # one STEP was not enough
+
+    def test_the_library_is_never_charged(self):
+        import types
+        import runner
+        glob = runner._tracer(self.Rt(), LIB + os.sep)  # a script right in the library folder
+        frame = lambda path: types.SimpleNamespace(f_code=types.SimpleNamespace(co_filename=path))  # noqa: E731
+        self.assertIsNone(glob(frame(os.path.join(LIB, "runner.py")), "call", None))
+        self.assertIsNotNone(glob(frame(os.path.join(LIB, "scripts", "main.py")), "call", None))
 
 
 class ModelsTest(unittest.TestCase):

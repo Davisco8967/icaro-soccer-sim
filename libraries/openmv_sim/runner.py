@@ -229,7 +229,7 @@ class OfflineLink:
         for kind, t, data in rt.take_output():
             if kind == protocol.PRINT:
                 self.emit_line({"kind": "print", "t": round(t, 6), "text": data.decode("utf-8", "replace")})
-            elif kind == protocol.UART_TX:
+            elif kind == protocol.UART_TX and len(data) > 4:  # 4 bytes only: the port was opened
                 self.emit_line({"kind": "uart", "t": round(t, 6), "hex": data[4:].hex(),
                                 "baud": int.from_bytes(data[:4], "big")})
             elif kind == protocol.ERROR:
@@ -308,13 +308,17 @@ def _user_traceback(exc, user_dir):
     return "\n".join(lines)
 
 
+_LIB_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
 def _tracer(rt, user_dir):
+    """Charges the time of every line of the script's own files (never this library's)."""
     cache = {}
 
     def local(frame, event, arg):
         if event == "line":
             rt.now += rt.line_s
-            if rt.now > rt.t_end:
+            while rt.now > rt.t_end:  # the line runs only once the simulation has got there
                 rt.link.wait(rt)
         return local
 
@@ -322,7 +326,8 @@ def _tracer(rt, user_dir):
         fn = frame.f_code.co_filename
         mine = cache.get(fn)
         if mine is None:
-            mine = cache[fn] = os.path.abspath(fn).startswith(user_dir)
+            path = os.path.abspath(fn)
+            mine = cache[fn] = path.startswith(user_dir) and os.path.dirname(path) != _LIB_DIR
         return local if mine else None
 
     return glob
@@ -462,9 +467,7 @@ def main(argv=None):
         error = run(args.script, rt)
     except (EOFError, ScriptStopped, BrokenPipeError):
         return 0
-    if error:
-        sys.stderr.write(error + "\n")
-    rt.publish_framebuffer(force=True)
+    rt.publish_framebuffer(force=True)  # the robot controller prints the error (ERROR record)
     link.done(rt, error)
     return 0
 

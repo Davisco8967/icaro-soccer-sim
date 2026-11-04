@@ -308,6 +308,7 @@ class UART:
                 self._bus, self._rt.m["wired_uart"]))
         if self._wired:
             self._rt.uart_baud = self._baud
+            self._rt.emit_uart(b"")  # tells the robot side the baud rate (no data)
 
     def deinit(self):
         pass

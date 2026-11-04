@@ -1079,12 +1079,24 @@ class Image:
 
     # Masks.
     def _mask_keep(self, inside):
+        """Zeroes the pixels where `inside` (one byte per pixel, 0 or 1) is 0."""
         n = self._w * self._h
         _cost("mask", n)
+        # AND with a mask of whole bytes, on big integers: as fast as C.
         if self._fmt == GRAYSCALE:
-            self._px = bytearray(v if k else 0 for v, k in zip(self._px, inside))
+            keep = inside.translate(bytes([0, 255]) + bytes(254))
+            self._px = bytearray((int.from_bytes(self._px, "little") & int.from_bytes(keep, "little"))
+                                 .to_bytes(n, "little"))
         else:
-            self._px = array("H", (v if k else 0 for v, k in zip(self._px, inside)))
+            keep = Image._maps.get(("keep16", inside))
+            if keep is None:
+                keep = Image._maps[("keep16", inside)] = int.from_bytes(
+                    bytes(inside).translate(bytes([0, 255]) + bytes(254)).replace(b"\xff", b"\xff\xff")
+                    .replace(b"\x00", b"\x00\x00"), "little")
+            raw = self._px.tobytes()
+            px = array("H")
+            px.frombytes((int.from_bytes(raw, "little") & keep).to_bytes(len(raw), "little"))
+            self._px = px
         return self
 
     def mask_circle(self, x=None, y=None, radius=None):
