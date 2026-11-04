@@ -63,3 +63,19 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
 - [x] Tutti i **[knob]** raccolti e documentati in un solo posto (`docs/KNOBS.md`, generato da `scripts/knobs.py`, controllato da `make unit`)
 - [ ] Confronto sim/vero su 3 prove registrate. Pronti: `sketches/prova_taratura` (le 3 prove, stesso codice sul robot), `scripts/run_trial.py` (prove in simulazione), `scripts/compare_runs.py` (confronto), `test_taratura`. Da fare: registrare le prove sul robot vero e tarare finché il confronto è "ok"
+
+## Fase 10 — App ✅
+- [x] `app/icaro_app.py`: pagina nel browser, solo libreria standard di Python, niente internet;
+  si apre con un doppio clic su `ICARO Sim.command` (Mac) o `ICARO Sim.cmd` (Windows)
+- [x] Partita: sketch e robot per squadra, durata, 3D o veloce, punteggio in diretta, replay,
+  telemetria, storico (`scripts/match.py`, una cartella `logs/match_<data>/` per partita)
+- [x] Sketch: nuovo con un clic (`scripts/sketches.py`, `make build` crea i controller che
+  mancano), errori di compilazione con file e riga, prova in campo con le stampe `Serial`
+- [x] Robot: configurazioni in `robots/*.json` con solo i campi cambiati rispetto al PROTO,
+  modulo generato dal PROTO, controllo del regolamento (`scripts/robots.py`)
+- [x] Telemetria: grafici con zoom; la riduzione dei punti tiene i picchi
+- [x] Taratura: prove in simulazione, file del robot vero, confronto per colonna e prova
+- **Accettazione**: `tests/unit/test_app.py` (API con e senza codice, lavori, CSV, ogni chiamata
+  della pagina esiste nel server, nessun file da internet); `app/icaro_app.py --selftest` in
+  `make test`: partita veloce con un robot a 3 ruote contro quello standard, punteggio,
+  telemetria di entrambi i tempi, controllo del regolamento

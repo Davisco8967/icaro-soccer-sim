@@ -341,7 +341,8 @@ Implementazione (fase 7):
   robot (99), ripetute a ogni passo. HAL: `startSignal()` (vero se non c'è arbitro).
 - Radio di squadra: `teamSend` / `teamReceive`, al massimo 32 byte per messaggio, sul canale
   `teamChannel` (1 gialli, 2 blu nei mondi). Un robot non riceve i propri messaggi.
-- Log: `logs/match_<data>.jsonl`, una riga JSON per evento con `t` e `half`.
+- Log: una riga JSON per evento con `t` e `half`, in `logs/match_<data>/events.jsonl` per le
+  partite lanciate dall'app o da `match.py`, in `logs/match_<data>.jsonl` se il mondo si apre a mano.
 
 ## 6bis. Strumenti (fase 8)
 
@@ -349,14 +350,18 @@ Implementazione (fase 7):
   `logs/telemetry_<nome robot>.csv`, una riga per passo: tempo, start/stop, batteria, heading,
   gyro, palla in bocca, kicker pronto, per ogni motore duty/velocità/coppia/encoder, dribbler,
   impulsi IR, sensori di linea, ultrasuoni (`libraries/sim_models/csv.h`). Serve per i grafici
-  e per il confronto col robot vero (fase 9).
+  e per il confronto col robot vero (fase 9). A fine partita l'app e `match.py` lo spostano in
+  `logs/match_<data>/`. Se il controller riparte a tempo > 0 (l'arbitro lo riavvia all'intervallo)
+  il file continua invece di ripartire da zero.
 - **Overlay**: punteggio, tempo del tempo di gioco (con STOP durante i posizionamenti) e
   l'ultimo evento per 3 s (`rcj_rules.describe`).
 - **Lanciatore**: `python3 scripts/match.py --yellow <sketch> --blue <sketch> [--half 600]
-  [--fast] [--record]`: copia `worlds/match_2v2.wbt` con gli sketch scelti, avvia Webots
-  (`--fast` senza grafica) e alla fine stampa eventi e punteggio dal log.
+  [--fast] [--record] [--telemetry] [--yellow-robot <conf>] [--blue-robot <conf>]`: copia
+  `worlds/match_2v2.wbt` con gli sketch e le configurazioni del robot (`robots/*.json`) scelti,
+  avvia Webots (`--fast` senza grafica) e alla fine stampa eventi e punteggio dal log. La
+  scheda Partita dell'app fa lo stesso.
 - **Replay**: arbitro con `--record percorso.html` (o `match.py --record`): animazione HTML di
-  Webots di tutta la partita; si apre da un server web locale
+  Webots di tutta la partita; si apre dall'app con un clic, oppure da un server web locale
   (`python3 -m http.server` nella cartella, poi il browser).
 - **Camera** opzionale: `IcaroRobot { camera TRUE }` (+ `cameraWidth`, `cameraHeight`,
   `cameraFov`, `cameraTilt`), davanti in alto, inclinata verso il basso; HAL `cameraWidth()`,

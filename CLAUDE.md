@@ -29,10 +29,14 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
   `tests/unit/test_windows_portability.py`, il resto la CI.
 
 ## Comandi
+- `make app` (o doppio clic su `ICARO Sim.command` / `ICARO Sim.cmd`) — l'app nel browser
+  (`app/`): partite, sketch, robot, telemetria, taratura. È il modo d'uso del team: ogni
+  funzione nuova va resa usabile anche da lì. Guida tecnica in `docs/SVILUPPO.md`.
 - `make build` — compila tutti i controller (trova Webots da solo su macOS e Linux; su
   Windows `make.cmd` fa lo stesso con il `make` e il `g++` di Webots).
 - `make test` — compila e lancia ogni `worlds/test_*.wbt` headless. Un test passa solo se
   Webots esce con 0 **e** stampa `PASS test_<nome>`. Schema: `controllers/test_smoke/`.
+  Alla fine lancia `app/icaro_app.py --selftest` (partita breve attraverso l'app).
 - In una sessione cloud Webots non è installato: `bash scripts/cloud-setup.sh` (circa
   250 MB, una volta per sessione). Se fallisce, usa i test senza Webots e la CI
   (`.github/workflows/ci.yml`), che gira a ogni push.
