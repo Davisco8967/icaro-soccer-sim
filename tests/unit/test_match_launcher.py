@@ -50,12 +50,21 @@ class SummaryTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
             f.write("".join(json.dumps(e) + "\n" for e in events))
         try:
-            lines, score = match.summary(f.name)
+            lines, score, sim_end = match.summary(f.name)
         finally:
             os.remove(f.name)
         self.assertEqual(score, {"yellow": 1, "blue": 0})
+        self.assertEqual(sim_end, 40.0)
         self.assertEqual(len(lines), 1)
         self.assertIn("goal", lines[0])
+
+
+class SpeedTest(unittest.TestCase):
+    def test_factor_and_warning(self):
+        self.assertIn("2.00x real time", match.speed_text(120, 60))
+        self.assertNotIn("slower", match.speed_text(120, 60))
+        self.assertIn("slower than real time", match.speed_text(120, 150))
+        self.assertIn("unknown", match.speed_text(120, 0))
 
 
 if __name__ == "__main__":

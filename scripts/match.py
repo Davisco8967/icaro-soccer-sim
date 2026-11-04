@@ -6,8 +6,9 @@
 
 Builds a temporary copy of worlds/match_2v2.wbt with the chosen sketch for each team (the
 controller of its two robots), starts Webots, and at the end prints the events and the score
-from the referee log. --fast: no graphics, as fast as possible; otherwise Webots opens and
-plays in real time. Run `make build` first: every sketch needs its controller.
+from the referee log, and how fast it ran compared with real time (SPEC §7). --fast: no
+graphics, as fast as possible; otherwise Webots opens and plays in real time. Run
+`make build` first: every sketch needs its controller.
 Python 3 standard library only.
 """
 
@@ -19,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_WORLD = os.path.join(ROOT, "worlds", "match_2v2.wbt")
@@ -79,18 +81,29 @@ def webots_command(webots, world, fast):
 
 
 def summary(log_path):
-    """Lines to print from the referee log (JSON lines), and the final score."""
-    lines, score = [], None
+    """Lines to print from the referee log (JSON lines), the final score and the simulated
+    time of the last event."""
+    lines, score, last_t = [], None, 0.0
     with open(log_path) as f:
         for raw in f:
             e = json.loads(raw)
+            last_t = e.get("t", last_t)
             if e["event"] in ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
                               "lack_of_progress", "ball_out", "half_time"):
                 details = {k: v for k, v in e.items() if k not in ("t", "half", "event")}
                 lines.append("%7.1f s  %-17s %s" % (e["t"], e["event"], json.dumps(details)))
             if e["event"] == "match_end":
                 score = e["score"]
-    return lines, score
+    return lines, score, last_t
+
+
+def speed_text(sim_seconds, wall_seconds):
+    """How many times real time the match ran (docs/SPEC.md §7: at least 1x on the team Macs)."""
+    if wall_seconds <= 0:
+        return "speed: unknown"
+    factor = sim_seconds / wall_seconds
+    note = "" if factor >= 0.98 else "  (slower than real time: SPEC §7 asks for at least 1x)"
+    return "speed: %.0f s of match in %.0f s, %.2fx real time%s" % (sim_seconds, wall_seconds, factor, note)
 
 
 def main(argv=None):
@@ -121,19 +134,23 @@ def main(argv=None):
     with open(path, "w") as f:
         f.write(world)
     print("yellow: %s   blue: %s   %g s per half" % (args.yellow, args.blue, args.half), flush=True)
+    started = time.monotonic()
     try:
         status = subprocess.call(webots_command(webots, path, args.fast),
                                  stdout=subprocess.DEVNULL if args.fast else None, stderr=subprocess.STDOUT)
     finally:
         os.remove(path)
+    wall = time.monotonic() - started
     if not os.path.isfile(log):
         sys.exit("no referee log: did the match start? (Webots exit status %s)" % status)
-    lines, score = summary(log)
+    lines, score, sim_end = summary(log)
     print("\n".join(lines))
     if score is None:
         print("match not finished; log in %s" % os.path.relpath(log, ROOT))
         return 1
     print("final score: yellow %d - %d blue   (log: %s)" % (score["yellow"], score["blue"], os.path.relpath(log, ROOT)))
+    # Wall time includes starting Webots (a few seconds): the factor is a little pessimistic.
+    print(speed_text(sim_end, wall))
     if args.record:
         print("replay: logs/match_%s/replay.html (open it through a web server, e.g. python3 -m http.server)" % stamp)
     return 0
