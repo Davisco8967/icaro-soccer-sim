@@ -22,9 +22,10 @@ La finestra del terminale che si apre insieme alla pagina è l'app: lasciala ape
 
 | Scheda | A cosa serve |
 |---|---|
-| **Partita** | Sketch e robot di ogni squadra, durata, "Guarda in 3D" (Webots in tempo reale) o "Veloce" (solo il risultato). Punteggio in diretta, replay e telemetria a un clic, storico delle partite |
+| **Partita** | Sketch e robot di ogni squadra (con lo script della camera, se il robot ce l'ha), durata, "Guarda in 3D" (Webots in tempo reale) o "Veloce" (solo il risultato), luce della sala e pubblico. Punteggio in diretta, replay e telemetria a un clic, storico delle partite |
 | **Sketch** | Crea uno sketch nuovo con un clic, aprilo con il tuo editor (Arduino IDE, VS Code), poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
-| **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento |
+| **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento. Con la camera omnidirezionale, l'anteprima di cosa vede |
+| **Camera** | Gli script della OpenMV (in `openmv/`): provali su una foto, anche della camera vera, e guarda i pacchetti che mandano; trova le soglie LAB trascinando un riquadro sulla palla; guarda la camera in campo e salva le sue foto |
 | **Telemetria** | Grafici di sensori e comandi di ogni robot, con zoom, dalle partite o da un CSV caricato |
 | **Taratura** | Le prove di `prova_taratura` in simulazione e sul robot vero, poi il confronto: verde ok, rosso da tarare |
 

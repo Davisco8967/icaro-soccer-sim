@@ -107,6 +107,53 @@ Robot con la palla: gira sul posto sempre più veloce finché la perde, e annota
 meglio aumenta `ballDribblerFriction` o `dribblerSqueeze`; motore: `dribblerStallTorque`,
 `dribblerNoLoadSpeed` dalla scheda. Verifica: `test_dribbler`.
 
+## Camera omnidirezionale
+
+I campi `omni*` di `IcaroRobot` (scheda Robot, gruppo "Camera omnidirezionale"), le costanti
+di `libraries/openmv_sim/models.py` e i campi di `RCJHall`. Modello in SPEC §4.5 e §4.6.
+Strumenti in più: calibro, la OpenMV IDE sul computer, la scheda **Camera** dell'app.
+
+- **Misure meccaniche** (calibro o CAD): distanza obiettivo-punta dello specchio
+  (`omniMirrorDistance`), diametro dello specchio, altezza e spostamento della camera dal
+  centro del robot (`omniCameraHeight`, `omniCameraOffsetX/Y`), diametri e spessore del
+  supporto, materiale (`omniSupportIndex`: PMMA 1,49, policarbonato 1,58, PETG 1,57), massa di
+  camera + specchio + supporto (`omniMass`). Per uno specchio tornito conviene il **profilo**:
+  `omniMirrorShape "profilo"` e `omniMirrorProfile` con coppie r z in mm dalla punta (dal
+  disegno del tornio, o misurate col calibro ogni 5 mm di raggio).
+- **Obiettivo**: `omniLensFov` dalla scheda dell'obiettivo (2,8 mm sulla OV7725: 70,8°);
+  distorsione (`omniLensK1`) da una foto di una griglia, se le righe dritte vengono curve.
+- **Foto di riferimento**: robot vero in un punto noto del campo (per esempio x −0,35, y 0,2,
+  30°, palla in 0,2, 0,45), foto dalla OpenMV IDE (salva come BMP o PNG). Nella scheda Robot
+  fai l'**Anteprima** nella stessa posa, poi nella scheda Camera carica la foto vera e usa
+  **Confronta con la foto vera** (cursore o affiancate). Se l'anello dello specchio è più
+  grande o più piccolo, correggi `omniMirrorDistance` o la forma; se è spostato,
+  `omniMirrorOffsetX/Y` o `omniCameraTilt`; se l'immagine è più slavata o più nitida,
+  `omniMirrorDirt`, `omniMirrorRoughness`, `omniSupportDirt`; colori diversi:
+  `omniMirrorColor` e `omniSupportColor`.
+- **Soglie LAB**: nella scheda Camera trascina un riquadro sulla palla della foto vera: la
+  tupla `(L_min, L_max, A_min, A_max, B_min, B_max)` è quella da scrivere nello script. Le
+  soglie della simulazione (SPEC §4.5) sono solo un punto di partenza.
+- **Tabella delle distanze**: script `taratura_distanze` sulla camera vera, palla a 30, 40,
+  50, 75, 100, 150, 200 cm nella stessa direzione; le coppie (raggio, cm) vanno in `TABLE` di
+  `icaro_base`. In simulazione la stessa tabella è nella card Anteprima ("Raggio
+  nell'immagine → distanza"): se le due tabelle sono diverse, la geometria dello specchio non
+  è ancora giusta.
+- **Velocità dello script**: sulla camera vera stampa `clock.fps()` (lo fa già `icaro_base`)
+  e confrontalo con quello della simulazione (console o scheda Camera, "In campo"). Se il
+  vero è più lento, aumenta i costi in `OP_COST_US` di `models.py` (per uno script che fa
+  una cosa sola, per esempio solo `find_blobs`, si tara una voce alla volta) o `speed` del
+  modello. Rumore del sensore: `full_well` e `read_noise` in `SENSORS`, da una foto del campo
+  con poca luce.
+- **Seriale**: `omniUartBuffer` è il buffer della porta dello sketch (64 byte sul core
+  Arduino); se lo sketch legge di rado, i byte persi compaiono nella telemetria
+  (`uart_dropped`).
+- **Luce della sala** (`RCJHall`): `light` come la sala della gara; se nelle foto vere ci
+  sono bande orizzontali che si muovono, è lo sfarfallio delle lampade: aumenta `flicker`
+  finché le bande dell'anteprima somigliano (0,05–0,3), `mainsHz` 50 in Europa.
+- Verifica: `test_omni_openmv` (la catena intera vede la palla dove è) e `test_omni_striker`
+  (`esempio_camera` segna); con una geometria nuova rifai la tabella e controlla che i test
+  passino ancora.
+
 ## Urti e campo
 
 `robotBounce`, `ballRobotBounce`, `robotFriction`: solo se gli urti sembrano diversi dal

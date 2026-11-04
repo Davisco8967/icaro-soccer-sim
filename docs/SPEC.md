@@ -158,7 +158,8 @@ Implementazione (fase 3):
 | IMU | BNO055 o simile | `InertialUnit` + `Gyro`, rumore e deriva di yaw **[knob]** | heading in gradi, velocità angolare |
 | Ultrasuoni | 4 × sonar (dietro/lati/avanti) **[knob]** | `DistanceSensor` `type "sonar"`, apertura e rumore **[knob]** | distanza in cm |
 | Palla in bocca | barriera a luce visibile o micro-switch | `DistanceSensor` corto nella bocca | bool o analogico |
-| Camera (opzionale, dopo) | camera omni o frontale | `Camera` | immagine |
+| Camera frontale (opzionale) | camera qualsiasi | `Camera` | immagine (`cameraPixel`, §6bis) |
+| Camera omnidirezionale (opzionale) | OpenMV che guarda in alto uno specchio (§4.5) | 6 `Camera` + 6 `RangeFinder` intorno allo specchio, ottica e sensore simulati, script OpenMV vero | byte su `Serial1` (§4.4) |
 | Pulsante start / LED | | segnale dell'arbitro / `LED` | bool |
 | Batteria | LiPo 3S/4S | costante o curva di scarica **[knob]** | tensione |
 
@@ -228,6 +229,134 @@ Implementazione (fase 6), knob come campi di `IcaroRobot` e `RCJWorldInfo`:
   il robot gira di 180° con la palla a circa 1 rad/s; più veloce la perde (il regolamento
   vieta di avvolgerla: entra al massimo 15 mm, quindi la tiene solo il rullo).
 - `ballRobotBounce` 0,1 (paraurti) e `ballKickerBounce` 0,5.
+
+### 4.4 Porte seriali (UART)
+
+- Lo sketch ha `Serial` (la console) e `Serial1`…`Serial8` come le schede con più seriali:
+  `begin(baud)`, `available`, `read`, `peek`, `readBytes`, `readBytesUntil`,
+  `readStringUntil`, `write`, `print` (`libraries/arduino_sim/Arduino.h`).
+- Modello della linea in `libraries/sim_models/uart.h` (puro C++, deterministico): 8N1, cioè
+  10 bit per byte sul filo; i byte di una scrittura partono uno dopo l'altro al baud; chi
+  riceve li tiene in un buffer piccolo (64 byte come il core Arduino, per la camera
+  `omniUartBuffer` **[knob]**) e perde quelli che lo trovano pieno; con baud diversi ai due
+  capi (oltre circa il 4% di differenza) i byte arrivano storpiati.
+- Oggi sulle porte c'è un solo dispositivo: la camera omnidirezionale, sulla porta
+  `omniUartPort` (1 = `Serial1`). Telemetria: `uart_rx` (byte ricevuti) e `uart_dropped`
+  (persi perché il buffer era pieno).
+
+### 4.5 Camera omnidirezionale
+
+Il robot vero ha una **OpenMV** sulla piastra in alto che guarda in su verso uno **specchio**
+(tornito, conico, iperbolico...) tenuto da un tubo o cono di plastica trasparente; lo script
+MicroPython della camera manda allo sketch, su una seriale, cosa vede. In simulazione gira
+**lo stesso script** della camera vera e lo stesso sketch. Si accende con
+`IcaroRobot { omniCamera TRUE }`; tutti i numeri sono campi `omni*` del PROTO **[knob]**
+(elenco con i default in `docs/KNOBS.md`, gruppo "Camera omnidirezionale"). Stato e storia
+del lavoro in `docs/CAMERA_OMNI.md`.
+
+Catena:
+```
+IcaroRobot { omniCamera TRUE ... }      customData "omni_*=..." (lo scrive il PROTO)
+hal_webots.cpp → omni_camera.cpp        (libraries/icaro_hal/)
+  ├─ 6 Camera + 6 RangeFinder a 90° al centro dello specchio ("omni env/depth 0..5")
+  ├─ ottica: un raggio (o più) per pixel   (libraries/sim_models/omni_optics.h, cube_env.h)
+  ├─ sensore: luce → immagine RGB565      (libraries/sim_models/omni_sensor.h)
+  ├─ script: python runner.py --script openmv/<nome>/main.py   (libraries/openmv_sim/)
+  │   processo figlio in lockstep con il controller (protocol.py)
+  └─ UART(3) dello script → Serial<omniUartPort> dello sketch, coi tempi del baud (§4.4)
+```
+
+- **Fisica** (campi del PROTO): modello OpenMV (`omniCameraModel`: H7 con OV7725 di
+  default, H7 Plus, RT1062, Cam M7; sensori, fps e velocità del processore in
+  `libraries/openmv_sim/models.py`); obiettivo (campo visivo, rettilineo o fisheye,
+  distorsione k1 k2, messa a fuoco e apertura, vignettatura); posizione e inclinazione della
+  camera; specchio (`omniMirrorShape`: iperbole, cono, sfera, parabola o profilo misurato
+  `omniMirrorProfile` in coppie r z; diametro, distanza, disallineamento, riflettanza per
+  colore, finitura tornito/lucido/spazzolato/stampato/pellicola con rugosità e righe, sporco,
+  graffi); supporto (`omniSupport`: tubo, cono, colonnine o nessuno; diametri, spessore,
+  indice di rifrazione, colore, sporco). Massa di camera, specchio e supporto `omniMass`
+  (parte di `mass`).
+- **Ottica** (`omni_optics.h`): per ogni pixel i raggi dell'obiettivo vanno allo specchio e
+  attraverso il supporto (rifrazione, perdite di Fresnel, riflessi fantasma delle lampade,
+  tinta, sporco). `cube_env.h` colora i raggi dalle 6 viste (`omniEnvResolution` px per lato,
+  0 = 192) correggendo la parallasse con la profondità (`omniParallax`).
+- **Sensore** (`omni_sensor.h`): esposizione, guadagno e bilanciamento del bianco automatici
+  o fissi, rolling shutter e mosso dalla rotazione, sfarfallio delle lampade (§4.6), rumore
+  (shot, lettura, pattern fisso), pixel caldi, bloom, gamma, RGB565 o grigi. Le impostazioni
+  arrivano dallo script (`sensor.set_auto_gain`, `set_framesize`...).
+- **Script** (`libraries/openmv_sim/`): CPython esegue il `main.py` della OpenMV con i moduli
+  `sensor`, `image`, `time`, `pyb`/`machine` (UART, LED) simulati. Ciò che non è simulato dà
+  un errore che lo dice (`NotSimulatedError`), mai un risultato diverso in silenzio. Il tempo
+  dello script è virtuale e deterministico: un costo per funzione immagine e per riga di
+  Python, costanti in `models.py` (unico posto) **[knob]**. Stesso seme e stessa scena,
+  stessi byte. `omniScript` vuoto = `icaro_base`; un nome = `openmv/<nome>/main.py`. Nelle
+  configurazioni `robots/*.json` lo script non si salva: lo scelgono la partita o la prova.
+- **Esempi** in `openmv/`: `icaro_base` (palla, porte e un ostacolo; pacchetto di 21 byte su
+  UART(3) a 115200: `A5 5A | seq | flag (bit 0 palla, 1 porta gialla, 2 porta blu,
+  3 ostacolo) | 4 × (i16 angolo in 0,1°, u16 distanza in mm) | checksum = somma dei byte
+  2…19 & 255`), `polare` (stesso pacchetto con `linpolar`), `linee_posizione` (posizione
+  dalle porte e linea più vicina, testo `"P x y heading line_angle line_cm\n"`, 999 =
+  sconosciuto), `minimo` (una soglia sola, per imparare), `taratura_distanze` (raggio in
+  pixel della palla, per la tabella delle distanze). Lo sketch `esempio_camera` legge il
+  pacchetto con `icaro::OmniLink` (`libraries/icaro_common/omni_link.h`, compila anche per il
+  robot vero).
+- **Geometria dell'immagine** (robot di default, QVGA 320 × 240): centro (160, 120), anello
+  dello specchio da 0,7 a 105,6 px di raggio; vede il pavimento fino all'orizzonte. Il corpo
+  del robot copre r < ~58 px, cioè il pavimento entro ~35 cm: lì palla e porte spariscono
+  (**zona cieca**). Angolo nell'immagine = atan2(x − cx, cy − y), antiorario positivo, 0 =
+  davanti al robot. La tabella raggio → distanza di `icaro_base` vale per la palla; per porte
+  e robot, più alti, le distanze vengono lunghe.
+- **File in `logs/`** (`<robot>` = nome del robot con i caratteri diversi da lettere, cifre,
+  `-` e `_` cambiati in `_`): `omni_<robot>.bmp` (framebuffer con i disegni dello script,
+  riscritto ogni 0,2 s di tempo reale), `omni_<robot>.json` (4 volte per secondo simulato:
+  fps, ritardo, fotogrammi, byte mandati e persi, print, ultimi 96 byte), `omni_<robot>.snap`
+  (se compare, la camera salva `omni_<robot>_raw.bmp`, l'ultimo fotogramma senza disegni, e
+  lo cancella). Ogni `print` dello script esce in console come `[camera <robot>] testo`; un
+  errore esce con riga e messaggio e la camera smette di mandare dati, come quella vera.
+  Telemetria: `omni_fps`, `omni_latency_ms`, `uart_rx`, `uart_dropped`.
+- **Senza Webots**: `runner.py --offline FOTO... --script ... --frames N [--out CARTELLA]
+  [--last-frame]` fa girare lo script su foto BMP/PPM/PGM (anche della camera vera) e stampa
+  una riga JSON per evento (`print`, `uart`, `frame`, `error`, `done`).
+- **Anteprima**: `worlds/omni_preview.wbt` con `controllers/omni_preview` (`controllerArgs`:
+  uscita, secondi, posa del robot e della palla) scrive l'immagine e un `.json` con centro,
+  anello, decentramento, px per cm a 1 m, fin dove vede, cerchi del pavimento a 25, 50, 100 e
+  150 cm e tabella raggio → distanza.
+- **App** (`make app`): scheda **Camera** (script, foto, script su una foto con i pacchetti
+  decodificati, editor delle soglie LAB con i blob, camera in campo con foto), card
+  **Anteprima camera** nella scheda Robot, script della camera per squadra nella Partita.
+  Riga di comando: `scripts/match.py --yellow-camera NOME --blue-camera NOME`.
+- **Valori LAB in simulazione** (L, A, B), come punto di partenza: palla 51–69 / 20–47 /
+  33–54; linea bianca 75–80 / ~0 / 4–6; verde 53 / −35 / 25; robot 24–35 / 0–9 / −6…3; muri
+  L 14–21. Sulla camera vera vanno rimisurati (`docs/TARATURA.md`).
+- **Limiti**: senza luci la camera vede nero (ogni mondo con la camera ha `Background` e
+  `RCJHall`). È lenta: con l'OpenGL software di CI e cloud circa 1/20 del tempo reale
+  (`test_omni_striker`, 12,8 s simulati: 4-10 minuti), quindi nelle partite veloci rallenta
+  tutto.
+- **Test**: C++ `test_omni_optics`, `test_omni_sensor`, `test_omni_setup`, `test_omni`,
+  `test_omni_link`, `test_uart`, `test_child_process`; Python `test_openmv_image`,
+  `test_openmv_runner`, `test_openmv_examples`, `test_openmv_scripts`, `test_app`; mondi
+  `test_omni_env` (viste e ottica), `test_omni_openmv` (catena intera, digest ripetuto),
+  `test_omni_striker` (`esempio_camera` segna dalle 4 partenze di `test_striker`); il
+  selftest dell'app fa un'anteprima e ci fa girare `icaro_base`.
+
+### 4.6 Sala: luci e pubblico
+
+- `protos/RCJHall.proto`: la luce della sala, una sola `DirectionalLight` (Webots le vuole
+  alla radice del mondo). `light`: `"normale"` (la luce di sempre), `"scarsa"`, `"forte"`,
+  `"finestra"` (sole basso dal lato della porta blu, con ombre lunghe). `flicker` **[knob]**
+  (0 luce ferma … 1; driver LED e neon 0,05–0,3) e `mainsHz` (50 in Europa): le lampade
+  pulsano a 2 × `mainsHz`. Webots non disegna lo sfarfallio: lo vede solo la camera
+  omnidirezionale (bande, per il rolling shutter), che legge i due campi **dal file del
+  mondo** (`libraries/sim_models/hall.h`): un robot non supervisor non può leggere altri
+  nodi, quindi un cambio fatto nell'albero della scena vale dopo aver salvato il mondo.
+  Tutti i mondi con la luce hanno `RCJHall {}`.
+- `protos/RCJAudience.proto`: persone intorno al campo con magliette di 12 colori (anche
+  giallo, blu e arancione: il regolamento chiede ai robot di non confondersi). Solo visivo,
+  niente fisica; `seed` sceglie chi sta dove. Nel mondo = pubblico presente.
+- Dove si scelgono: app (Partita, Anteprima camera, Camera in campo: Luce, Sfarfallio,
+  Pubblico) e `scripts/match.py --light {normale,scarsa,forte,finestra} --flicker 0..1
+  --audience`. Test: `test_hall` (luci e pubblico), `tests/unit/test_hall.cpp` (lettura dal
+  file), `test_knobs.py` (default di `hall.h` = default del PROTO).
 
 ## 5. Firmware: stesso codice sul robot e in simulazione
 

@@ -26,7 +26,14 @@ PowerShell `.\make build`). Negli script scrivi `python` al posto di `python3`.
 Un test di mondo passa solo se Webots esce con 0 **e** stampa `PASS test_<nome>`; anche un
 warning di Webots lo fa fallire. Lo schema da copiare è `controllers/test_smoke/`.
 `python3 app/icaro_app.py --selftest` gioca una partita breve attraverso l'app (robot a 3 ruote
-contro quello standard, con telemetria) e controlla punteggio, CSV e regolamento.
+contro quello standard, con telemetria) e controlla punteggio, CSV e regolamento; poi fa
+un'anteprima della camera omnidirezionale e ci fa girare `icaro_base`, che deve vedere la palla
+dove è.
+
+Un mondo ha al massimo 10 minuti (`TIMEOUT_S` di `scripts/run_worlds.py`; quelli più lenti, come
+`test_omni_striker`, sono in `TIMEOUTS`). Se non finisce, il runner chiude Webots con tutto
+quello che ha lanciato, così il mondo dopo parte pulito. Un mondo solo:
+`make test WORLDS="worlds/test_hall.wbt"`.
 
 ## Partita
 
@@ -36,6 +43,10 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
 
 - `--fast`: senza grafica, il più veloce possibile. Senza: Webots in tempo reale.
 - `--yellow-robot` / `--blue-robot`: una configurazione di `robots/` (vedi sotto).
+- `--yellow-camera` / `--blue-camera`: lo script di `openmv/` della camera omnidirezionale di
+  quella squadra (accende la camera sui suoi robot).
+- `--light {normale,scarsa,forte,finestra}`, `--flicker 0..1`, `--audience`: luce, sfarfallio
+  e pubblico della sala (SPEC §4.6).
 - Ogni partita ha la sua cartella `logs/match_<data>/`: `info.json` (squadre, impostazioni,
   risultato), `events.jsonl` (log dell'arbitro), `replay.html` (`--record`) e
   `telemetry_<robot>.csv` (`--telemetry`). L'app apre il replay con un clic; da terminale
@@ -80,6 +91,41 @@ nei nodi `IcaroRobot` da `scripts/robots.py`.
 - `IcaroRobot { camera TRUE }` aggiunge una camera frontale, letta dallo sketch con
   `cameraPixel(x, y)`.
 
+## Camera omnidirezionale
+
+Specifica in SPEC §4.5, taratura in [`TARATURA.md`](TARATURA.md), storia del lavoro in
+[`CAMERA_OMNI.md`](CAMERA_OMNI.md).
+
+```sh
+python3 scripts/openmv_scripts.py                          # script della camera in openmv/
+python3 scripts/openmv_scripts.py --new mio --from icaro_base
+python3 libraries/openmv_sim/runner.py --offline foto.bmp --script openmv/icaro_base/main.py --frames 150
+```
+
+- `IcaroRobot { omniCamera TRUE omniScript "icaro_base" }`: la camera e il suo script
+  (`openmv/<nome>/main.py`). Lo sketch legge i byte da `Serial1` (`omniUartPort`).
+- Architettura: `libraries/icaro_hal/omni_camera.cpp` (dentro il controller) prende le 6 viste
+  di Webots intorno allo specchio, calcola l'immagine con `sim_models/omni_optics.h`,
+  `cube_env.h` e `omni_sensor.h`, e la passa a `libraries/openmv_sim/runner.py`, processo
+  figlio che esegue lo script con CPython un fotogramma alla volta (lockstep, `protocol.py`).
+  I byte che lo script scrive sulla UART tornano al controller e arrivano allo sketch con i
+  tempi del baud (`sim_models/uart.h`).
+- Un **modello OpenMV** nuovo: una voce in `MODELS` (e il sensore in `SENSORS`) di
+  `libraries/openmv_sim/models.py`, e il nome nella scelta di `omniCameraModel` in
+  `protos/IcaroRobot.proto`.
+- Una **funzione della libreria immagine** nuova: in `libraries/openmv_sim/image.py` (o un
+  modulo in `openmv_modules.py`), con un costo in `OP_COST_US` se lavora sui pixel e un test in
+  `tests/unit/test_openmv_image.py` (confronto con un calcolo a forza bruta). Una funzione che
+  manca dà `NotSimulatedError`: meglio un errore chiaro di un risultato diverso dalla camera vera.
+- Test: gli esempi girano sulla foto `tests/unit/data/omni_fixture.bmp.gz`
+  (`test_openmv_examples.py`, posa e oggetti scritti nel test); la catena intera in
+  `test_omni_openmv`; lo sketch `esempio_camera` in `test_omni_striker`. Le geometrie e le
+  soglie dipendono dallo specchio: se cambi apposta l'ottica o il sensore, rifai la foto di
+  prova come scritto in cima a `test_openmv_examples.py` (è l'Anteprima della scheda Robot
+  con il robot standard e la posa proposta: `logs/omni_preview/<data>.bmp`, poi gzip).
+- La camera è lenta (circa 1/20 del tempo reale con OpenGL software): `test_omni_striker` è il
+  mondo più lungo di `make test`.
+
 ## Taratura da terminale
 
 ```sh
@@ -100,6 +146,10 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
   `app.js` esista nel server.
+- Le funzioni della camera omnidirezionale stanno in `app/omni_app.py` (classe `OmniMixin`, che
+  `App` eredita, e le sue `ROUTES`): script, foto, soglie LAB e blob (con la stessa libreria
+  immagine degli script), script su foto senza Webots, anteprima e camera in campo (lavori).
+  Le foto stanno in `logs/omni_photos/`, le anteprime in `logs/omni_preview/`.
 - Per il pacchetto unico futuro: Webots viene cercato da `match.find_webots()`, basterà
   aggiungere lì la cartella del pacchetto.
 
@@ -117,8 +167,10 @@ worlds/        mondi Webots (test_*.wbt = test automatici)
 protos/        campo, palla, robot (parametrici); RCJWorldInfo con passo e knob di contatto
 controllers/   un controller Webots per sketch, arbitro, test
 libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agli sketch),
-               sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test)
+               sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test),
+               openmv_sim (la OpenMV simulata: libreria immagine, moduli, runner)
 sketches/      codice del robot, uguale a quello che va sul microcontrollore
+openmv/        script della camera omnidirezionale (main.py della OpenMV)
 robots/        configurazioni del robot salvate dall'app
 scripts/       partite, sketch, robot, taratura, generatori, runner dei test
 docs/          specifica, roadmap, regolamento ufficiale
