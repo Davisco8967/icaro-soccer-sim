@@ -1,0 +1,39 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "Calibration trials of docs/TARATURA.md (sketches/prova_taratura): the robot goes forward and back,"
+    "turns left and right, then drives slowly to the ball 1.5 m ahead. CSV lines in the console;"
+    "scripts/run_trial.py saves them to logs/."
+  ]
+  title "I.C.A.RO Soccer Sim - calibration trials"
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+DirectionalLight {
+  ambientIntensity 1
+  direction 0.25 0.35 -1
+  intensity 2
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+  translation 0.6 0 0.02135
+}
+DEF ROBOT IcaroRobot {
+  translation -0.9 0 0
+  name "trial robot"
+  controller "prova_taratura"
+}

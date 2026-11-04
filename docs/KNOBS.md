@@ -1,0 +1,123 @@
+# Knob della simulazione
+
+Generato da `scripts/knobs.py`: non modificare a mano. I valori stanno nei file indicati
+(campi PROTO o costanti), qui sono solo raccolti. Come misurarli sul robot vero:
+[`TARATURA.md`](TARATURA.md), sezione indicata nell'ultima colonna.
+
+## Mondo: passo di simulazione e contatti (in ogni mondo, `RCJWorldInfo { ... }`)
+
+File: `protos/RCJWorldInfo.proto`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `basicTimeStep` | `4` | SPEC §5: ms, 250 Hz. | Simulazione |
+| `randomSeed` | `0` | SPEC §7: same seed, same run. | Simulazione |
+| `ballCarpetFriction` | `0.5` | SPEC §3: Coulomb friction ball-carpet. | Palla |
+| `ballRollingFriction` | `0.0011` | SPEC §3: rho in m, c_rr 0.05 x r 21.35 mm. | Palla |
+| `ballCarpetBounce` | `0.2` | SPEC §3: restitution on the carpet. | Palla |
+| `ballWallFriction` | `0.3` | SPEC §3: Coulomb friction ball-wall/goal. | Palla |
+| `ballWallBounce` | `0.6` | SPEC §3: restitution on walls and goals. | Palla |
+| `wheelCarpetFriction` | `1.0` | SPEC §4.1: omni wheel grip along the rolling direction. | Trazione |
+| `wheelLateralFriction` | `0` | SPEC §4.1: omni wheel along the axle (rollers). | Trazione |
+| `robotFriction` | `0.3` | Robot body against walls, goals, robots, ball, carpet. | Urti e campo |
+| `robotBounce` | `0.1` | Restitution of the robot body against walls and robots. | Urti e campo |
+| `ballRobotBounce` | `0.1` | Restitution of the ball on the robot body (bumper). | Palla |
+| `ballKickerBounce` | `0.5` | SPEC §4.3: restitution of the ball on the kicker plate. | Kicker |
+| `ballDribblerFriction` | `1.5` | SPEC §4.3: Coulomb friction ball-dribbler roller (silicone). | Dribbler |
+
+## Robot (in ogni robot, `IcaroRobot { ... }`)
+
+File: `protos/IcaroRobot.proto`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `bodyRadius` | `0.1085` | SPEC §4: Ø 21.7 cm. | Misure del robot |
+| `bodyHeight` | `0.15` | SPEC §4. | Misure del robot |
+| `groundClearance` | `0.008` | Body bottom above the floor. | Misure del robot |
+| `mass` | `1.45` | SPEC §4: total, wheels included. | Misure del robot |
+| `centerOfMassHeight` | `0.035` | SPEC §4: low centre of mass. | Palla |
+| `wheelAngles` | `[45 135 225 315]` | SPEC §4.1: degrees CCW from forward, 3 or more. | Misure del robot |
+| `wheelRadius` | `0.025` | SPEC §4.1. | Misure del robot |
+| `wheelDistance` | `0.085` | SPEC §4.1: centre to the wheel mid plane. | Misure del robot |
+| `wheelWidth` | `0.02` |  | Misure del robot |
+| `wheelMass` | `0.035` |  | Misure del robot |
+| `motorStallTorque` | `0.196` | SPEC §4.1: N m at the wheel, nominal voltage. | Trazione |
+| `motorNoLoadSpeed` | `76.4` | SPEC §4.1: rad/s at the wheel (730 rpm). | Trazione |
+| `motorNominalVoltage` | `12` | SPEC §4.1. | Trazione |
+| `motorMaxTorque` | `0.4` | SPEC §4.1: driver current limit, N m. | Trazione |
+| `motorFrictionTorque` | `0` | SPEC §4.1: gearbox Coulomb friction, N m. | Trazione |
+| `motorRotorInertia` | `5e-5` | Rotor inertia seen at the wheel (x ratio^2), kg m^2. | Trazione |
+| `encoderCountsPerTurn` | `460` | SPEC §4.1: counts per wheel turn. | Trazione |
+| `batteryVoltage` | `12` | SPEC §4.2: at the start of the match. | Batteria |
+| `batteryDropPerMinute` | `0` | SPEC §4.2: linear discharge, V per minute. | Batteria |
+| `irSensorAngles` | `[0 22.5 45 67.5 90 112.5 135 157.5 180 202.5 225 247.5 270 292.5 315 337.5]` | degrees CCW from forward. | Anello IR |
+| `irRingRadius` | `0.09` | SPEC §4.2. | Anello IR |
+| `irRingHeight` | `0.03` | Above the floor. | Anello IR |
+| `irResponseAngles` | `[0 10 20 30 40 50 60 70 80 90]` | TSSP angular response: angle (deg)... | Anello IR |
+| `irResponseGains` | `[1 0.98 0.95 0.88 0.78 0.65 0.5 0.35 0.18 0]` | ...and relative gain. | Anello IR |
+| `irRange` | `3.0` | m: full-power pulses seen straight ahead up to here. | Anello IR |
+| `irSoftness` | `1.0` | Width of each step, octaves of intensity. | Anello IR |
+| `irNoise` | `5` | us, standard deviation. | Anello IR |
+| `lineSensorAngles` | `[0 22.5 45 67.5 90 112.5 135 157.5 180 202.5 225 247.5 270 292.5 315 337.5]` |  | Sensori di linea |
+| `lineSensorRadius` | `0.065` |  | Sensori di linea |
+| `lineSensorHeight` | `0.005` | Above the floor. | Sensori di linea |
+| `lineSensorRange` | `0.03` | Reading = 1023 * (1 - d_ir / range), see SPEC §4.2. | Sensori di linea |
+| `lineSensorNoise` | `0.02` | Relative standard deviation. | Sensori di linea |
+| `imuHeadingNoise` | `0.2` | deg, standard deviation. | IMU |
+| `imuDrift` | `0.5` | deg per minute. | IMU |
+| `gyroNoise` | `0.5` | deg/s, standard deviation. | IMU |
+| `ultrasonicAngles` | `[0 90 180 270]` | degrees CCW from forward. | Ultrasuoni |
+| `ultrasonicHeight` | `0.1` |  | Ultrasuoni |
+| `ultrasonicAperture` | `0.52` | rad, cone of the 5 rays. | Ultrasuoni |
+| `ultrasonicMaxRange` | `4` | m. | Ultrasuoni |
+| `ultrasonicNoise` | `0.01` | Relative standard deviation. | Ultrasuoni |
+| `mouthDepth` | `0.014` | Rules: the ball may enter the hull by 0.015 m at most. | Misure del robot |
+| `mouthHeight` | `0.05` | Top of the mouth above the floor. | Misure del robot |
+| `kickerForce` | `110` | SPEC §4.3: N on the plate at full power (tune on ball speed). | Kicker |
+| `kickerStroke` | `0.035` | m, effective: see SPEC §4.3 (4 ms steps). | Kicker |
+| `kickerMass` | `0.12` | kg, plate and plunger (heavy enough not to cross the ball in one step). | Kicker |
+| `kickerPulse` | `0.02` | s of push per kick. | Kicker |
+| `kickerReturnForce` | `2` | N, return spring. | Kicker |
+| `kickerRecharge` | `2` | s, capacitor recharge. | Kicker |
+| `dribblerRadius` | `0.007` | SPEC §4.3: roller of 12-15 mm. | Dribbler |
+| `dribblerMass` | `0.01` |  | Dribbler |
+| `dribblerStallTorque` | `0.02` | N m at nominal voltage. | Dribbler |
+| `dribblerNoLoadSpeed` | `150` | rad/s at nominal voltage. | Dribbler |
+| `dribblerMaxTorque` | `0.04` | N m, driver limit. | Dribbler |
+| `dribblerRotorInertia` | `5e-6` | kg m^2 seen at the roller. | Dribbler |
+| `dribblerSqueeze` | `0.0015` | m the roller presses into a ball against the plate. | Dribbler |
+
+## Palla IR (`IRBall { ... }`)
+
+File: `protos/IRBall.proto`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `centerOfMassOffset` | `0` | SPEC §3: 0.000386 m measured, default 0. | Palla |
+
+## Campo (`RCJInfraredField { ... }`)
+
+File: `protos/RCJInfraredField.proto`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `wedgeRise` | `0.02` | SPEC §2: wedge rise at the wall, 0.01 to 0.03 m. | Urti e campo |
+
+## Texture del campo (poi `python3 scripts/gen_field_texture.py`)
+
+File: `scripts/gen_field_texture.py`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `CARPET` | `(34, 120, 52)` | SPEC §2: carpet colour | Sensori di linea |
+
+## Arbitro (`controllerArgs` dell'arbitro o `rcj_rules.DEFAULTS`)
+
+File: `controllers/referee/rcj_rules.py`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `half_length` | `600.0` | s | Arbitro |
+| `lop_time` | `10.0` | s without progress before lack of progress | Arbitro |
+
+Totale: 74 knob.

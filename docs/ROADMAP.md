@@ -59,7 +59,7 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] Registrazione replay (animazione HTML di Webots) (`test_match_short`)
 - [x] Camera opzionale sul robot (`test_tools`)
 
-## Fase 9 — Taratura sim-to-real
-- [ ] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
-- [ ] Tutti i **[knob]** raccolti e documentati in un solo posto
-- [ ] Confronto sim/vero su 3 prove registrate
+## Fase 9 — Taratura sim-to-real (strumenti pronti, mancano le misure sul robot vero)
+- [x] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
+- [x] Tutti i **[knob]** raccolti e documentati in un solo posto (`docs/KNOBS.md`, generato da `scripts/knobs.py`, controllato da `make unit`)
+- [ ] Confronto sim/vero su 3 prove registrate. Pronti: `sketches/prova_taratura` (le 3 prove, stesso codice sul robot), `scripts/run_trial.py` (prove in simulazione), `scripts/compare_runs.py` (confronto), `test_taratura`. Da fare: registrare le prove sul robot vero e tarare finché il confronto è "ok"
