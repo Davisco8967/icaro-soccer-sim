@@ -4,7 +4,21 @@
 #               the other worlds must open and run a few steps. Any Webots warning fails.
 # make unit   - tests without Webots: tests/unit/*.cpp (assert), every sketch built
 #               without Webots (as for the microcontroller) and tests/unit/test_*.py
-ifeq ($(shell uname),Darwin)
+# On Windows run make.cmd instead (same targets): it uses the make, sh and g++ that ship
+# with Webots, so nothing else is needed but Python.
+null :=
+space := $(null) $(null)
+PYTHON ?= python3
+ifeq ($(OS),Windows_NT)
+  # The Webots installer sets WEBOTS_HOME (C:\Program Files\Webots for all users).
+  WEBOTS_HOME ?= C:/Program Files/Webots
+  # Same escaped form as the controller Makefiles compute.
+  WEBOTS_HOME_PATH ?= $(subst $(space),\ ,$(strip $(subst \,/,$(WEBOTS_HOME))))
+  # Empty: scripts/run_worlds.py finds webots.exe from WEBOTS_HOME (no quoting of spaces).
+  WEBOTS ?=
+  # python.org installs python.exe; "python3" is only the Microsoft Store shortcut.
+  PYTHON := python
+else ifeq ($(shell uname),Darwin)
   # On macOS headers live in Webots.app/Contents, so the two variables differ.
   WEBOTS_HOME ?= /Applications/Webots.app
   WEBOTS_HOME_PATH ?= $(WEBOTS_HOME)/Contents
@@ -33,10 +47,10 @@ FIRMWARE_FLAGS := -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Ilibraries -Il
 .PHONY: build test unit clean
 
 build:
-	@for d in $(CONTROLLERS); do $(MAKE) --no-print-directory -C $$d || exit 1; done
+	@for d in $(CONTROLLERS); do "$(MAKE)" --no-print-directory -C $$d || exit 1; done
 
 test: build
-	@python3 scripts/run_worlds.py --webots '$(WEBOTS)' --flags '$(WEBOTS_FLAGS)' $(WORLDS)
+	@$(PYTHON) scripts/run_worlds.py $(if $(WEBOTS),--webots '$(WEBOTS)') --flags '$(WEBOTS_FLAGS)' $(WORLDS)
 
 unit:
 	@mkdir -p build/unit
@@ -49,8 +63,8 @@ unit:
 	  $(CXX) $(FIRMWARE_FLAGS) -include Arduino.h -x c++ $$s || exit 1; \
 	done
 	@$(CXX) $(FIRMWARE_FLAGS) libraries/arduino_sim/arduino_sim.cpp libraries/arduino_sim/arduino_main.cpp
-	@python3 -m unittest discover -s tests/unit -p 'test_*.py'
+	@$(PYTHON) -m unittest discover -s tests/unit -p 'test_*.py'
 
 clean:
-	@for d in $(CONTROLLERS); do $(MAKE) --no-print-directory -C $$d clean; done
+	@for d in $(CONTROLLERS); do "$(MAKE)" --no-print-directory -C $$d clean; done
 	@rm -rf build/unit
