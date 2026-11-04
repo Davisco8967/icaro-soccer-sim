@@ -1,7 +1,12 @@
 """Unit tests for scripts/run_worlds.py (no Webots needed)."""
 
+import contextlib
+import io
 import os
+import shutil
 import sys
+import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -52,6 +57,53 @@ class DigestTest(unittest.TestCase):
                          "0123abcd")
         self.assertIsNone(run_worlds.digest("PASS test_field\n"))
         self.assertIsNone(run_worlds.digest("INFO DIGEST is not at the start\n"))
+
+
+class TimeoutTest(unittest.TestCase):
+    # A "Webots" that starts a child which keeps writing to the file it gets (like the
+    # controllers and xvfb-run that Webots starts), then waits: it never ends by itself.
+    CHILD = ("import sys, time\n"
+             "while True:\n"
+             "    with open(sys.argv[1], 'a', encoding='utf-8') as f:\n"
+             "        f.write('x')\n"
+             "    time.sleep(0.05)\n")
+    PARENT = ("import subprocess, sys, time\n"
+              "subprocess.Popen([sys.executable, '-c', %r, sys.argv[1]])\n"
+              "print('started', flush=True)\n"
+              "time.sleep(120)\n" % CHILD)
+
+    def test_timeout_of(self):
+        self.assertEqual(run_worlds.timeout_of(os.path.join("worlds", "test_omni_striker.wbt")),
+                         run_worlds.TIMEOUTS["test_omni_striker"])
+        self.assertGreater(run_worlds.TIMEOUTS["test_omni_striker"], run_worlds.TIMEOUT_S)
+        self.assertEqual(run_worlds.timeout_of(os.path.join("worlds", "test_field.wbt")), run_worlds.TIMEOUT_S)
+        self.assertEqual(run_worlds.timeout_of(os.path.join("worlds", ".open_field.wbt")), run_worlds.TIMEOUT_S)
+
+    def test_timeout_stops_everything_it_started(self):
+        folder = tempfile.mkdtemp()
+        beat = os.path.join(folder, "beat.txt")
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                output, status = run_worlds.launch([sys.executable, "-c", self.PARENT], [], beat, timeout=3)
+            self.assertEqual(status, "timeout")
+            self.assertIn("started", output)  # the output before the timeout is kept
+            self.assertIn("did not finish in time", " ".join(run_worlds.problems_in(output, status, "test_x")))
+            time.sleep(0.5)
+            size = os.path.getsize(beat)
+            self.assertGreater(size, 0)  # the child did run
+            time.sleep(1.0)
+            self.assertEqual(os.path.getsize(beat), size, "the child of the stopped process still runs")
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_normal_exit(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            output, status = run_worlds.launch([sys.executable, "-c", "import sys; print('PASS test_x'); sys.exit(3)"],
+                                               [], "unused.wbt", timeout=60)
+        self.assertEqual((status, output.strip()), (3, "PASS test_x"))
+        self.assertEqual(run_worlds.problems_in(output, status, "test_x"), ["Webots exit status 3"])
 
 
 class FindWebotsTest(unittest.TestCase):

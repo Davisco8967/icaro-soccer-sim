@@ -8,6 +8,8 @@
   the known messages about the machine (software OpenGL in CI and cloud).
 - a world that prints "DIGEST <name> <value>" (a fingerprint of the whole run) is run a
   second time and must print the same value: same seed, same simulation (SPEC §7).
+- a world that does not finish in its time (TIMEOUT_S, or TIMEOUTS for the slow ones) fails,
+  and Webots is stopped with everything it started, so the next world finds no Webots left.
 
 Usage: run_worlds.py [--webots "<command>"] --flags "<flags>" WORLD...
 Without --webots (make test on Windows) Webots is found as in scripts/match.py.
@@ -20,9 +22,14 @@ import subprocess
 import sys
 
 import match  # same folder: find_webots, headless_prefix
+import run_trial  # same folder: stop() ends Webots and what it started
 
 OPEN_CHECK = "world_open_check"
 TIMEOUT_S = 600
+# Worlds that need more. test_omni_striker simulates 13 s with the omni camera at 150 fps:
+# about 270 s on a Linux CI runner and 520 s on Windows, more than twice that on a slow one.
+TIMEOUTS = {"test_omni_striker": 1800}
+STOP_WAIT_S = 60  # after stopping a world that ran out of time, for the rest of its output
 
 # Messages about the host, not about the world (CI and cloud run Webots as root,
 # without USER and with software OpenGL).
@@ -77,22 +84,42 @@ def digest(output):
     return None
 
 
-def launch(webots, flags, path):
-    """(output, exit status) of one Webots run."""
+def timeout_of(world):
+    """Seconds `world` may run before it fails."""
+    return TIMEOUTS.get(os.path.splitext(os.path.basename(world))[0], TIMEOUT_S)
+
+
+def launch(webots, flags, path, timeout=TIMEOUT_S):
+    """(output, exit status) of one Webots run; status "timeout" if it did not end in `timeout` s.
+    Then Webots is stopped with all it started (xvfb-run, the launcher, the controllers): a
+    Webots left running would keep port 1234 and its warning would fail every next world."""
+    # Absolute: the Webots launcher of Windows may not start Webots in this folder.
+    # Own process group (macOS, Linux; ignored on Windows) for run_trial.stop().
+    proc = subprocess.Popen(webots + flags + [os.path.abspath(path)], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, start_new_session=True)
     try:
-        # Absolute: the Webots launcher of Windows may not start Webots in this folder.
-        proc = subprocess.run(webots + flags + [os.path.abspath(path)], stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, timeout=TIMEOUT_S)
-        output, status = proc.stdout.decode("utf-8", "replace"), proc.returncode
-    except subprocess.TimeoutExpired as e:
-        output, status = (e.stdout or b"").decode("utf-8", "replace"), "timeout"
+        out, _ = proc.communicate(timeout=timeout)
+        status = proc.returncode
+    except subprocess.TimeoutExpired:
+        run_trial.stop(proc)
+        try:
+            out, _ = proc.communicate(timeout=STOP_WAIT_S)
+        except subprocess.TimeoutExpired as e:  # something still holds the output open
+            out = e.output
+        status = "timeout"
+    except KeyboardInterrupt:  # Ctrl+C does not reach a process in another group
+        run_trial.stop(proc)
+        raise
+    output = (out or b"").decode("utf-8", "replace")
     print(output, end="" if output.endswith("\n") else "\n")
     return output, status
 
 
 def problems_in(output, status, name):
     problems = []
-    if status != 0:
+    if status == "timeout":
+        problems.append("Webots did not finish in time (stopped)")
+    elif status != 0:
         problems.append("Webots exit status %s" % status)
     if not passed(output, name):
         problems.append('missing "PASS %s"' % name)
@@ -108,13 +135,14 @@ def run(webots, flags, world):
         path = open_check_copy(world)
         with open(world, encoding="utf-8") as src, open(path, "w", encoding="utf-8") as dst:
             dst.write(src.read().rstrip("\n") + "\n" + OPEN_CHECK_NODE)
+    timeout = timeout_of(world)
     try:
-        output, status = launch(webots, flags, path)
+        output, status = launch(webots, flags, path, timeout)
         problems = problems_in(output, status, name)
         first = digest(output)
         if first is not None and not problems:
             print("== %s again: the same seed must give the same run (SPEC 7)" % world, flush=True)
-            output, status = launch(webots, flags, path)
+            output, status = launch(webots, flags, path, timeout)
             problems = problems_in(output, status, name)
             second = digest(output)
             if second != first:
