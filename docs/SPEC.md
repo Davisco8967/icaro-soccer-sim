@@ -223,6 +223,26 @@ Il codice del robot è Arduino C++ (Teensy / ESP32 / STM32, da decidere).
 - Libreria comune opzionale per tutti gli sketch (angolo palla dall'anello IR, vettore di
   fuga dalla linea, cinematica omni): testabile senza Webots.
 
+Implementazione (fase 5):
+- `libraries/arduino_sim/`: `Arduino.h` (tempo, `Serial` su console, `constrain`, `map`,
+  `min`/`max`, `random` deterministico, `String` ridotta; niente pin), `arduino_sim.cpp` e
+  `arduino_main.cpp` (`main`: `halBegin`, `setup`, poi `loop` a ogni passo). `delay(ms)`
+  avanza la simulazione di passi interi; `delayMicroseconds` si accumula e avanza di un
+  passo quando arriva a 4 ms.
+- Uno sketch = `sketches/<nome>/<nome>.ino` (più eventuali `.cpp`/`.h`), include
+  `<icaro_hal.h>` e `<icaro_common.h>` come nell'IDE Arduino. Controller: due file,
+  `controllers/<nome>/Makefile` (`SKETCH = <nome>` e `include ../../libraries/arduino_sim/sketch.mk`)
+  e `controllers/<nome>/<nome>.cpp` (include `Arduino.h` e il `.ino`).
+- `make unit` compila ogni sketch senza Webots (solo sintassi, con `-Wall -Wextra
+  -Werror`) e `tests/unit/test_firmware_portability.py` vieta gli header Webots in
+  `sketches/`, `icaro_hal.h`, `icaro_common` e `Arduino.h`.
+- `sketches/esempio_attaccante`: posizione stimata dagli ultrasuoni (tiene conto del
+  cono del sonar e preferisce la stima più vicina al muro), rotazione verso la porta,
+  avvicinamento girando intorno alla palla, spinta. Regole 2026: si tiene lontano dai muri
+  e non entra mai del tutto in un'area (rallenta verso questi limiti); la linea bianca si
+  può attraversare e i sensori di linea fanno da rete di sicurezza vicino ai muri. Limite
+  noto: una palla ferma contro un muro lungo o in un angolo spesso non la recupera.
+
 Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 (`halMicros`, `halMillis`, `halDelayMs`), motori (`motorCount`, `motorAngleDeg`, `setMotor`,
 `encoderCount`), anello IR (`irCount`, `irAngleDeg`, `irPulseUs`), linea (`lineCount`,
