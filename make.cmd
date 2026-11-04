@@ -17,6 +17,8 @@ if errorlevel 1 (
   echo Python 3.8 or newer not found: install it from python.org with "Add python.exe to PATH".
   exit /b 1
 )
-set "PATH=%WEBOTS_HOME%\msys64\mingw64\bin;%WEBOTS_HOME%\msys64\usr\bin;%PATH%"
+rem The installer puts the runtime DLLs of g++ (libwinpthread-1, libgcc_s_seh-1, libstdc++-6)
+rem in mingw64\bin\cpp, not next to g++.exe: without that folder g++ fails with exit code 127.
+set "PATH=%WEBOTS_HOME%\msys64\mingw64\bin\cpp;%WEBOTS_HOME%\msys64\mingw64\bin;%WEBOTS_HOME%\msys64\usr\bin;%PATH%"
 make.exe %*
 exit /b %ERRORLEVEL%
