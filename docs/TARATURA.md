@@ -1,0 +1,160 @@
+# Taratura sim-to-real
+
+Come rendere la simulazione uguale al **nostro** robot e al **nostro** campo. Ogni numero da
+tarare è un *knob*: l'elenco completo, con i valori attuali e il file dove stanno, è in
+[`KNOBS.md`](KNOBS.md) (generato da `scripts/knobs.py`). Qui c'è come misurarli.
+
+## Come si lavora
+
+1. **Misura** sul robot vero (sezioni sotto).
+2. **Cambia il knob** dove indicato in `KNOBS.md`: un campo del PROTO nel mondo (es.
+   `IcaroRobot { wheelRadius 0.024 }`) per una prova, oppure il default nel file `.proto` per
+   tutti i mondi. Poi `python3 scripts/knobs.py` per aggiornare `KNOBS.md`.
+3. **Verifica** con il test indicato (`make test`) o con il mondo di prova.
+4. Alla fine, **le tre prove registrate** (ultima sezione) sul robot e in simulazione, e
+   `scripts/compare_runs.py` per vedere cosa resta da sistemare.
+
+Strumenti: metro, bilancia da cucina (1 g), cronometro o video a 60 fps (meglio 240 fps col
+telefono), una rampa (righello o profilato a U), il monitor seriale.
+
+## Misure del robot
+
+Si misurano una volta e basta: `bodyRadius` (metà del diametro massimo), `bodyHeight`,
+`mass` (tutto il robot), `centerOfMassHeight` (appoggia il robot su una matita e trova il
+punto d'equilibrio di lato), `wheelAngles` (posizione delle ruote, gradi antiorari dal
+davanti), `wheelRadius`, `wheelDistance` (centro robot → centro ruota), `wheelWidth`,
+`wheelMass`, posizione e numero dei sensori (`irSensorAngles`, `irRingRadius`,
+`irRingHeight`, `lineSensorAngles`, `lineSensorRadius`, `lineSensorHeight`,
+`ultrasonicAngles`, `ultrasonicHeight`), bocca (`mouthDepth`: quanto entra la palla oltre la
+linea che unisce le due punte davanti, massimo 15 mm; `mouthHeight`), `encoderCountsPerTurn`
+(conta gli impulsi in 10 giri di ruota a mano). Verifica: `test_rules_robot`, `test_sensors`.
+
+## Palla
+
+- **`ballRollingFriction`** (ρ, metri). Rampa di altezza h (2–3 cm) che finisce in piano sulla
+  moquette; lascia la palla da ferma, misura la distanza d percorsa in piano. Allora
+  c_rr ≈ h / d e ρ = c_rr × 0,02135. Ripeti 5 volte, usa la media. Verifica:
+  `test_ball_roll` (calcola da solo la distanza attesa dal knob).
+- **`ballWallBounce`**: fai rotolare la palla contro il muro a velocità nota (video) e misura
+  quella di ritorno: rapporto = rimbalzo. **`ballCarpetBounce`**: lasciala cadere da 30 cm,
+  altezza del rimbalzo h₂ → √(h₂/0,30).
+- `centerOfMassOffset`: solo se la palla "sbanda" rotolando dritta (0,386 mm misurati).
+
+## Trazione
+
+- Motore: `motorStallTorque`, `motorNoLoadSpeed`, `motorNominalVoltage` dalla scheda del
+  motore (default ServoCity 638260). `batteryVoltage`: tensione della batteria carica.
+- **Velocità massima** (prova 1): con duty fisso, velocità a regime dagli encoder o da un
+  video. Se il vero è più lento a parità di duty: `motorNoLoadSpeed` reale sotto carico, o
+  `motorFrictionTorque` (vedi sotto).
+- **`motorFrictionTorque`**: il duty minimo che fa partire una ruota sollevata, d₀:
+  attrito ≈ d₀ × `motorStallTorque`.
+- **Accelerazione**: tempo per arrivare al 90% della velocità (prova 1). In simulazione è
+  circa 0,2 s; se il vero è più lento aumenta `motorRotorInertia` o `mass`.
+- **`wheelCarpetFriction`**: con duty 1 da fermo le ruote slittano? Se nel vero no e in
+  simulazione sì, aumentalo; se il robot vero sgomma, abbassalo. **`wheelLateralFriction`**:
+  spingi il robot di lato con un dinamometro a ruote ferme: forza / peso.
+- Verifica: `test_drive` (confronta con la cinematica ideale dai knob).
+
+## Batteria
+
+`batteryDropPerMinute`: tensione a inizio e fine di 10 minuti di gioco, diviso 10.
+
+## Anello IR
+
+- **Curva distanza** (prova 3 o a mano): palla davanti a 0,2 / 0,3 / 0,5 / 0,75 / 1 / 1,5 /
+  2 / 2,5 / 3 m, leggi `irPulseUs` del sensore davanti (media di 1 s). `irRange` è la distanza
+  dove l'impulso scende sotto ~100 µs; `irSoftness` rende i gradini più dolci (vero più
+  "liscio" → aumentalo); `irNoise` = deviazione standard a palla ferma.
+- **Risposta angolare**: palla a 50 cm, ruota il robot di 10° alla volta e annota l'impulso
+  di un sensore: `irResponseAngles` / `irResponseGains` (guadagno = intensità relativa; con
+  i gradini conviene ricavarla dalla distanza a cui l'impulso cambia gradino).
+- Verifica: `test_ir`.
+
+## Sensori di linea
+
+Robot fermo: valori `lineRead` su verde, su bianco, sul nero del cerchio. In simulazione
+(5 mm d'altezza, moquette opaca) sono ~350 verde e ~700 bianco. Se il vero è diverso:
+`lineSensorRange` sposta tutta la scala, `CARPET` (colore della moquette nella texture)
+cambia il verde, `lineSensorHeight` l'altezza vera, `lineSensorNoise` il rumore. Verifica:
+`test_line`; nello sketch usa la soglia che separa i tuoi valori veri.
+
+## IMU
+
+Robot fermo 5 minuti: deriva dell'heading in gradi al minuto → `imuDrift`; deviazione
+standard di heading e gyro a robot fermo → `imuHeadingNoise`, `gyroNoise`. Verifica: `test_imu`.
+
+## Ultrasuoni
+
+Muro a 20 / 50 / 100 / 150 cm, robot dritto e poi girato di 15° e 30°: oltre l'angolo in cui
+l'eco sparisce il cono è più stretto (`ultrasonicAperture`, apertura totale in radianti).
+Deviazione standard / distanza → `ultrasonicNoise`. Verifica: `test_sensors`.
+
+## Kicker
+
+- **Velocità della palla** a potenza 0,3 / 0,6 / 1: video a 240 fps su un tratto di 30 cm.
+  Regola `kickerForce` finché la simulazione dà le stesse velocità (`test_kicker` le stampa).
+  `kickerStroke` e `kickerMass` sono valori "efficaci" (SPEC §4.3): non metterci quelli veri.
+- **Test di potenza 2026** sul campo vero: trova la potenza massima che lo passa; in
+  simulazione `test_kicker` deve dare lo stesso risultato (altrimenti rivedi
+  `ballRollingFriction` e `ballWallBounce`). Usa quella potenza nello sketch.
+- `kickerRecharge`: tempo tra due tiri a piena potenza.
+
+## Dribbler
+
+Robot con la palla: gira sul posto sempre più veloce finché la perde, e annota la velocità
+(gyro). In simulazione con i default la tiene fino a circa 1 rad/s. Se il vero la tiene
+meglio aumenta `ballDribblerFriction` o `dribblerSqueeze`; motore: `dribblerStallTorque`,
+`dribblerNoLoadSpeed` dalla scheda. Verifica: `test_dribbler`.
+
+## Urti e campo
+
+`robotBounce`, `ballRobotBounce`, `robotFriction`: solo se gli urti sembrano diversi dal
+vero. `wedgeRise`: altezza del cuneo del campo della gara (1–3 cm).
+
+## Simulazione e arbitro
+
+`basicTimeStep` (4 ms) non va cambiato se non serve: kicker e dribbler sono tarati a 4 ms.
+`randomSeed` e `noiseSeed`: stesso seme, stessa partita. Arbitro: `--half`, `--lop-time`.
+
+## Le tre prove registrate
+
+Stesso codice sul robot e in simulazione: `sketches/prova_taratura`.
+
+**Preparazione**: moquette piana, niente intorno; robot fermo, palla **1,5 m davanti**.
+Dopo 2 s lo sketch fa da solo:
+
+| Prova | Cosa fa | Cosa misura |
+|---|---|---|
+| 1 rettilineo | avanti a duty 0,4 per 0,8 s, stop 0,7 s, indietro, stop | velocità, accelerazione, frenata (encoder, gyro) |
+| 2 rotazione | sinistra a duty 0,15 per 1 s, stop, destra, stop | velocità di rotazione, heading e gyro |
+| 3 palla | avanti a duty 0,12 verso la palla finché è in bocca | curva IR per distanza, barriera della bocca |
+
+Stampa una riga `CSV,...` ogni 10 ms sul seriale.
+
+1. **Robot vero**: carica lo sketch, apri il monitor seriale a 115200, salva tutto in un
+   file (es. `prova_vera.csv`; le righe che non iniziano con `CSV,` vengono ignorate).
+2. **Simulazione**: `make build`, poi `python3 scripts/run_trial.py` → `logs/prova_sim.csv`.
+3. **Confronto**:
+   ```sh
+   python3 scripts/compare_runs.py logs/prova_sim.csv prova_vera.csv --aligned logs/confronto.csv
+   ```
+   Per ogni prova e colonna: RMSE, errore massimo, RMSE diviso l'escursione del vero; sopra
+   0,15 → "da tarare". `logs/confronto.csv` mette i due andamenti affiancati: aprilo in un
+   foglio di calcolo e fai il grafico di `enc0_sim` e `enc0_real`, ecc.
+
+Cosa toccare se una colonna non torna:
+
+| Colonna | Prova | Knob da guardare |
+|---|---|---|
+| `enc*` | 1, 2 | `motorNoLoadSpeed`, `motorFrictionTorque`, `motorRotorInertia`, `mass`, `wheelRadius`, `encoderCountsPerTurn` |
+| `heading`, `gyro` | 2 | `wheelDistance`, `wheelCarpetFriction`, `imuDrift` |
+| `ir_max` | 3 | `irRange`, `irSoftness`, `irResponseGains` |
+| `ir_angle` | 3 | `irSensorAngles`, `irResponseGains` |
+| `line_max` | tutte | `lineSensorRange`, `CARPET`, `lineSensorHeight` |
+| `us*` | tutte | `ultrasonicAperture`, `ultrasonicHeight` |
+| `mouth` | 3 | `mouthDepth` |
+| `battery` | tutte | `batteryVoltage`, `batteryDropPerMinute` |
+
+Ripeti finché le colonne importanti sono "ok". Conviene tenere i file delle prove vere nel
+repo (es. `docs/prove/`) per rifare il confronto dopo ogni cambio.

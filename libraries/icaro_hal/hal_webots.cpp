@@ -1,0 +1,482 @@
+// icaro_hal for Webots (docs/SPEC.md §5): the only file of the robot code that
+// talks to Webots. Robot parameters come from Robot.customData, written by
+// protos/IcaroRobot.proto from its fields (no number is copied here).
+//
+// Motors: torque control with the DC motor model of SPEC §4.1, evaluated every
+// step from the duty and the wheel speed measured by the PositionSensor.
+// Sensors are read after every step; noise comes from one seeded generator
+// (noiseSeed), so a run is repeatable (SPEC §7). IR ring: libraries/sim_models/ir_ring.h
+// on the direction and strength (1/r^2) of the infra-red Receiver at the centre.
+#include "icaro_hal/icaro_hal.h"
+
+#include <webots/Camera.hpp>
+#include <webots/DistanceSensor.hpp>
+#include <webots/Emitter.hpp>
+#include <webots/Gyro.hpp>
+#include <webots/InertialUnit.hpp>
+#include <webots/LED.hpp>
+#include <webots/Motor.hpp>
+#include <webots/PositionSensor.hpp>
+#include <webots/Receiver.hpp>
+#include <webots/Robot.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "icaro_hal/hal_webots.h"
+#include "sim_models/battery.h"
+#include "sim_models/csv.h"
+#include "sim_models/dc_motor.h"
+#include "sim_models/imu.h"
+#include "sim_models/ir_ring.h"
+#include "sim_models/noise.h"
+#include "sim_models/params.h"
+
+namespace {
+
+constexpr double kTwoPi = 6.283185307179586;
+
+struct Wheel {
+  webots::Motor *motor = nullptr;
+  webots::PositionSensor *encoder = nullptr;
+  double angleDeg = 0;
+  double duty = 0;
+  double position = 0;
+  double lastPosition = NAN;
+  double speed = 0;
+  double torque = 0;
+};
+
+webots::Robot *robot = nullptr;
+simmodels::Params params;
+simmodels::DcMotorParams motor;
+std::vector<Wheel> wheels;
+int stepMs = 4;
+double battery = 12;
+double batteryDrop = 0;  // V per minute
+double encoderCountsPerTurn = 0;
+simmodels::Rng rng;
+
+// Sensors and their last values.
+webots::Receiver *irReceiver = nullptr;
+simmodels::IrRingParams irParams;
+std::vector<uint16_t> irValues;
+std::vector<webots::DistanceSensor *> lineSensors;
+std::vector<double> lineAngles;
+double lineRadiusM = 0;
+std::vector<uint16_t> lineValues;
+webots::InertialUnit *imu = nullptr;
+webots::Gyro *gyro = nullptr;
+simmodels::ImuParams imuParams;
+bool headingReferenceSet = false;
+double yawReference = 0, headingTimeReference = 0;
+double headingValue = 0, gyroValue = 0;
+std::vector<webots::DistanceSensor *> ultrasonics;
+std::vector<double> ultrasonicAngles;
+std::vector<double> ultrasonicValues;
+webots::DistanceSensor *mouth = nullptr;
+double mouthThreshold = 0.01;
+bool mouthValue = false;
+
+// Kicker: force pulse, then return spring; recharge time before the next kick.
+webots::Motor *kicker = nullptr;
+double kickerForce = 0, kickerReturn = 0, kickerPulse = 0.02, kickerRecharge = 2;
+double kickStart = -1e9, kickPower = 0;
+// Dribbler: DC motor model on the roller.
+Wheel dribbler;
+simmodels::DcMotorParams dribblerMotor;
+
+// LEDs "led 0", "led 1"... and their last state (sent to Webots only when it changes).
+std::vector<webots::LED *> leds;
+std::vector<int> ledStates;
+
+// Optional camera and telemetry (CSV of every reading and command, ROADMAP fase 8).
+webots::Camera *camera = nullptr;
+simmodels::CsvWriter telemetryLog;
+
+// Referee start/stop and team radio.
+webots::Receiver *refereeReceiver = nullptr;
+bool playing = true;  // no referee: play
+webots::Emitter *teamEmitter = nullptr;
+webots::Receiver *teamReceiver = nullptr;
+
+void fatal(const char *message) {
+  std::fprintf(stderr, "icaro_hal: %s\n", message);
+  std::exit(1);
+}
+
+void ensureBegun() {
+  if (!robot) fatal("call halBegin() first");
+}
+
+void applyMotors() {
+  const double volts = batteryVolts();
+  for (Wheel &w : wheels) {
+    w.torque = simmodels::dcMotorTorque(motor, w.duty, w.speed, volts);
+    w.motor->setTorque(w.torque);
+  }
+  dribbler.torque = simmodels::dcMotorTorque(dribblerMotor, dribbler.duty, dribbler.speed, volts);
+  dribbler.motor->setTorque(dribbler.torque);
+  const bool pushing = robot->getTime() - kickStart < kickerPulse - 1e-9;
+  kicker->setForce(pushing ? kickPower * kickerForce : -kickerReturn);
+}
+
+void readEncoder(Wheel &w) {
+  const double dt = stepMs / 1000.0;
+  w.position = w.encoder->getValue();
+  w.speed = std::isnan(w.lastPosition) ? 0 : (w.position - w.lastPosition) / dt;
+  w.lastPosition = w.position;
+}
+
+void readEncoders() {
+  for (Wheel &w : wheels) readEncoder(w);
+  readEncoder(dribbler);
+}
+
+void readIr() {
+  bool visible = false;
+  double ball[3] = {0, 0, 0};
+  while (irReceiver->getQueueLength() > 0) {
+    const double strength = irReceiver->getSignalStrength();
+    const double *dir = irReceiver->getEmitterDirection();
+    if (strength > 0) {
+      const double d = 1 / std::sqrt(strength);
+      for (int k = 0; k < 3; k++) ball[k] = dir[k] * d;
+      visible = true;
+    }
+    irReceiver->nextPacket();
+  }
+  irValues = simmodels::irPulses(irParams, visible, ball, &rng);
+}
+
+void readSensors() {
+  readEncoders();
+  readIr();
+  for (size_t i = 0; i < lineSensors.size(); i++) {
+    const double v = lineSensors[i]->getValue();
+    lineValues[i] = static_cast<uint16_t>(std::lround(v < 0 ? 0 : (v > 1023 ? 1023 : v)));
+  }
+  const double yaw = imu->getRollPitchYaw()[2];
+  if (!headingReferenceSet) {
+    yawReference = yaw;
+    headingTimeReference = robot->getTime();
+    headingReferenceSet = true;
+  }
+  headingValue = simmodels::imuHeading(imuParams, yaw, yawReference, robot->getTime() - headingTimeReference, &rng);
+  gyroValue = simmodels::gyroZDps(imuParams, gyro->getValues()[2], &rng);
+  for (size_t i = 0; i < ultrasonics.size(); i++) ultrasonicValues[i] = ultrasonics[i]->getValue();
+  mouthValue = mouth->getValue() < mouthThreshold;
+  while (refereeReceiver->getQueueLength() > 0) {
+    const char *data = static_cast<const char *>(refereeReceiver->getData());
+    const std::string cmd(data, strnlen(data, refereeReceiver->getDataSize()));
+    if (cmd == "start") playing = true;
+    if (cmd == "stop") playing = false;
+    refereeReceiver->nextPacket();
+  }
+}
+
+// Optional device by name, without the warning of Robot::getDevice when missing.
+webots::Device *findDevice(const std::string &name) {
+  for (int i = 0; i < robot->getNumberOfDevices(); i++)
+    if (robot->getDeviceByIndex(i)->getName() == name) return robot->getDeviceByIndex(i);
+  return nullptr;
+}
+
+std::string fileSafe(std::string s) {
+  for (char &c : s)
+    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') c = '_';
+  return s;
+}
+
+void openTelemetry() {
+  std::vector<std::string> cols = {"t", "playing", "battery", "heading", "gyro", "mouth", "kicker_ready"};
+  for (size_t i = 0; i < wheels.size(); i++)
+    for (const char *what : {"duty", "speed", "torque", "encoder"})
+      cols.push_back("motor" + std::to_string(i) + "_" + what);
+  cols.push_back("dribbler_duty");
+  cols.push_back("dribbler_speed");
+  for (size_t i = 0; i < irValues.size(); i++) cols.push_back("ir" + std::to_string(i));
+  for (size_t i = 0; i < lineValues.size(); i++) cols.push_back("line" + std::to_string(i));
+  for (size_t i = 0; i < ultrasonicValues.size(); i++) cols.push_back("us" + std::to_string(i));
+  // Controllers run in controllers/<name>/: the log goes to logs/ at the top of the project.
+  const std::string dir = "../../logs";
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  const std::string path = dir + "/telemetry_" + fileSafe(robot->getName()) + ".csv";
+  if (!telemetryLog.open(path, cols)) std::fprintf(stderr, "icaro_hal: cannot write %s\n", path.c_str());
+}
+
+void writeTelemetry() {
+  std::vector<double> v = {robot->getTime(), playing ? 1.0 : 0.0, batteryVolts(), headingValue, gyroValue,
+                           mouthValue ? 1.0 : 0.0, kickerReady() ? 1.0 : 0.0};
+  for (size_t i = 0; i < wheels.size(); i++) {
+    v.push_back(wheels[i].duty);
+    v.push_back(wheels[i].speed);
+    v.push_back(wheels[i].torque);
+    v.push_back(encoderCount(static_cast<int>(i)));
+  }
+  v.push_back(dribbler.duty);
+  v.push_back(dribbler.speed);
+  for (uint16_t x : irValues) v.push_back(x);
+  for (uint16_t x : lineValues) v.push_back(x);
+  for (double x : ultrasonicValues) v.push_back(x);
+  telemetryLog.row(v);
+}
+
+template <typename T>
+T *device(T *d, const std::string &name) {
+  if (!d) fatal(("missing device \"" + name + "\"").c_str());
+  return d;
+}
+
+}  // namespace
+
+void halBegin() {
+  if (robot) return;
+  robot = new webots::Robot();
+  stepMs = static_cast<int>(robot->getBasicTimeStep());
+  params = simmodels::Params(robot->getCustomData());
+  if (!params.has("wheels")) fatal("Robot.customData has no robot parameters: use protos/IcaroRobot.proto");
+  motor.stallTorque = params.number("motor_stall_torque", motor.stallTorque);
+  motor.noLoadSpeed = params.number("motor_no_load_speed", motor.noLoadSpeed);
+  motor.nominalVoltage = params.number("motor_nominal_voltage", motor.nominalVoltage);
+  motor.maxTorque = params.number("motor_max_torque", motor.maxTorque);
+  motor.frictionTorque = params.number("motor_friction_torque", motor.frictionTorque);
+  battery = params.number("battery_voltage", battery);
+  batteryDrop = params.number("battery_drop_per_minute", 0);
+  encoderCountsPerTurn = params.number("encoder_counts_per_turn", 0);
+  rng = simmodels::Rng(static_cast<uint64_t>(params.number("noise_seed", 1)));
+  const std::vector<double> angles = params.numbers("wheels");
+  for (size_t i = 0; i < angles.size(); i++) {
+    Wheel w;
+    const std::string n = std::to_string(i);
+    w.motor = robot->getMotor("motor " + n);
+    w.encoder = robot->getPositionSensor("encoder " + n);
+    if (!w.motor || !w.encoder) fatal("missing motor or encoder device");
+    w.angleDeg = angles[i];
+    w.encoder->enable(stepMs);
+    w.motor->setTorque(0);
+    wheels.push_back(w);
+  }
+
+  irReceiver = device(robot->getReceiver("ir receiver"), "ir receiver");
+  irReceiver->enable(stepMs);
+  irParams.angleDeg = params.numbers("ir_angles");
+  irParams.radius = params.number("ir_radius", irParams.radius);
+  if (params.has("ir_response_angles")) {
+    irParams.responseDeg = params.numbers("ir_response_angles");
+    irParams.responseGain = params.numbers("ir_response_gains");
+  }
+  irParams.range = params.number("ir_range", irParams.range);
+  irParams.softness = params.number("ir_softness", irParams.softness);
+  irParams.noiseUs = params.number("ir_noise", irParams.noiseUs);
+  irValues.assign(irParams.angleDeg.size(), 0);
+
+  lineAngles = params.numbers("line_angles");
+  lineRadiusM = params.number("line_radius", 0);
+  for (size_t i = 0; i < lineAngles.size(); i++) {
+    const std::string n = "line " + std::to_string(i);
+    lineSensors.push_back(device(robot->getDistanceSensor(n), n));
+    lineSensors.back()->enable(stepMs);
+  }
+  lineValues.assign(lineSensors.size(), 0);
+
+  imu = device(robot->getInertialUnit("imu"), "imu");
+  imu->enable(stepMs);
+  gyro = device(robot->getGyro("gyro"), "gyro");
+  gyro->enable(stepMs);
+  imuParams.headingNoiseDeg = params.number("imu_heading_noise", imuParams.headingNoiseDeg);
+  imuParams.driftDegPerMin = params.number("imu_drift", imuParams.driftDegPerMin);
+  imuParams.gyroNoiseDps = params.number("gyro_noise", imuParams.gyroNoiseDps);
+
+  ultrasonicAngles = params.numbers("ultrasonic_angles");
+  for (size_t i = 0; i < ultrasonicAngles.size(); i++) {
+    const std::string n = "ultrasonic " + std::to_string(i);
+    ultrasonics.push_back(device(robot->getDistanceSensor(n), n));
+    ultrasonics.back()->enable(stepMs);
+  }
+  ultrasonicValues.assign(ultrasonics.size(), 0);
+
+  mouth = device(robot->getDistanceSensor("mouth"), "mouth");
+  mouth->enable(stepMs);
+  mouthThreshold = params.number("mouth_threshold", mouthThreshold);
+
+  kicker = device(robot->getMotor("kicker"), "kicker");
+  kickerForce = params.number("kicker_force", 0);
+  kickerReturn = params.number("kicker_return_force", 0);
+  kickerPulse = params.number("kicker_pulse", kickerPulse);
+  kickerRecharge = params.number("kicker_recharge", kickerRecharge);
+  dribbler.motor = device(robot->getMotor("dribbler"), "dribbler");
+  dribbler.encoder = device(robot->getPositionSensor("dribbler sensor"), "dribbler sensor");
+  dribbler.encoder->enable(stepMs);
+  dribblerMotor.stallTorque = params.number("dribbler_stall_torque", 0);
+  dribblerMotor.noLoadSpeed = params.number("dribbler_no_load_speed", 1);
+  dribblerMotor.nominalVoltage = motor.nominalVoltage;
+  dribblerMotor.maxTorque = params.number("dribbler_max_torque", 0);
+  dribblerMotor.frictionTorque = 0;
+
+  refereeReceiver = device(robot->getReceiver("referee receiver"), "referee receiver");
+  refereeReceiver->enable(stepMs);
+  teamEmitter = device(robot->getEmitter("team emitter"), "team emitter");
+  teamReceiver = device(robot->getReceiver("team receiver"), "team receiver");
+  teamReceiver->enable(stepMs);
+
+  for (int i = 0;; i++) {
+    auto *led = dynamic_cast<webots::LED *>(findDevice("led " + std::to_string(i)));
+    if (!led) break;
+    led->set(0);
+    leds.push_back(led);
+  }
+  ledStates.assign(leds.size(), 0);
+
+  camera = dynamic_cast<webots::Camera *>(findDevice("camera"));
+  if (camera) camera->enable(stepMs);
+  if (params.number("telemetry", 0) != 0) openTelemetry();
+
+  // Sensors give their first values after one step.
+  halStep();
+}
+
+void halStep() {
+  ensureBegun();
+  applyMotors();
+  if (robot->step(stepMs) == -1) {
+    delete robot;
+    std::exit(0);
+  }
+  readSensors();
+  if (telemetryLog.isOpen()) writeTelemetry();
+}
+
+uint32_t halMicros() {
+  ensureBegun();
+  return static_cast<uint32_t>(static_cast<uint64_t>(std::llround(robot->getTime() * 1e6)));
+}
+
+uint32_t halMillis() { return halMicros() / 1000; }
+
+void halDelayMs(uint32_t ms) {
+  ensureBegun();
+  const uint32_t steps = (ms + stepMs - 1) / stepMs;
+  for (uint32_t i = 0; i < steps; i++) halStep();
+}
+
+int motorCount() { return static_cast<int>(wheels.size()); }
+
+float motorAngleDeg(int i) { return i >= 0 && i < motorCount() ? static_cast<float>(wheels[i].angleDeg) : 0.0f; }
+
+void setMotor(int i, float duty) {
+  if (i >= 0 && i < motorCount()) wheels[i].duty = simmodels::clampUnit(duty);
+}
+
+int32_t encoderCount(int i) {
+  if (i < 0 || i >= motorCount() || encoderCountsPerTurn <= 0) return 0;
+  return static_cast<int32_t>(std::floor(wheels[i].position / kTwoPi * encoderCountsPerTurn));
+}
+
+float batteryVolts() {
+  return static_cast<float>(simmodels::batteryVoltage(battery, batteryDrop, robot ? robot->getTime() : 0));
+}
+
+int irCount() { return static_cast<int>(irValues.size()); }
+
+float irAngleDeg(int i) { return i >= 0 && i < irCount() ? static_cast<float>(irParams.angleDeg[i]) : 0.0f; }
+
+uint16_t irPulseUs(int i) { return i >= 0 && i < irCount() ? irValues[i] : 0; }
+
+int lineCount() { return static_cast<int>(lineValues.size()); }
+
+float lineAngleDeg(int i) { return i >= 0 && i < lineCount() ? static_cast<float>(lineAngles[i]) : 0.0f; }
+
+float lineRadius() { return static_cast<float>(lineRadiusM); }
+
+uint16_t lineRead(int i) { return i >= 0 && i < lineCount() ? lineValues[i] : 0; }
+
+float headingDeg() { return static_cast<float>(headingValue); }
+
+void resetHeading() {
+  ensureBegun();
+  yawReference = imu->getRollPitchYaw()[2];
+  headingTimeReference = robot->getTime();
+  headingValue = 0;
+}
+
+float gyroZ() { return static_cast<float>(gyroValue); }
+
+int ultrasonicCount() { return static_cast<int>(ultrasonicValues.size()); }
+
+float ultrasonicAngleDeg(int i) {
+  return i >= 0 && i < ultrasonicCount() ? static_cast<float>(ultrasonicAngles[i]) : 0.0f;
+}
+
+float ultrasonicCm(int i) { return i >= 0 && i < ultrasonicCount() ? static_cast<float>(ultrasonicValues[i]) : 0.0f; }
+
+bool ballInMouth() { return mouthValue; }
+
+bool kickerReady() { return robot && robot->getTime() - kickStart >= kickerRecharge - 1e-9; }
+
+bool kick(float power) {
+  if (!kickerReady()) return false;
+  kickStart = robot->getTime();
+  kickPower = power < 0 ? 0 : (power > 1 ? 1 : power);
+  return true;
+}
+
+void setDribbler(float duty) { dribbler.duty = simmodels::clampUnit(duty); }
+
+bool startSignal() { return playing; }
+
+int ledCount() { return static_cast<int>(leds.size()); }
+
+void setLed(int i, bool on) {
+  if (i < 0 || i >= ledCount() || ledStates[i] == (on ? 1 : 0)) return;
+  ledStates[i] = on ? 1 : 0;
+  leds[i]->set(ledStates[i]);
+}
+
+int cameraWidth() { return camera ? camera->getWidth() : 0; }
+
+int cameraHeight() { return camera ? camera->getHeight() : 0; }
+
+uint32_t cameraPixel(int x, int y) {
+  if (!camera || x < 0 || y < 0 || x >= camera->getWidth() || y >= camera->getHeight()) return 0;
+  const unsigned char *img = camera->getImage();
+  if (!img) return 0;
+  const int w = camera->getWidth();
+  const uint32_t r = webots::Camera::imageGetRed(img, w, x, y), g = webots::Camera::imageGetGreen(img, w, x, y),
+                 b = webots::Camera::imageGetBlue(img, w, x, y);
+  return (r << 16) | (g << 8) | b;
+}
+
+bool teamSend(const void *data, int length) {
+  if (!teamEmitter || length <= 0 || length > kTeamMessageMax) return false;
+  return teamEmitter->send(data, length) == 1;
+}
+
+int teamReceive(void *buf, int maxLength) {
+  if (!teamReceiver || teamReceiver->getQueueLength() == 0) return 0;
+  const int n = std::min(teamReceiver->getDataSize(), maxLength);
+  std::memcpy(buf, teamReceiver->getData(), static_cast<size_t>(n > 0 ? n : 0));
+  teamReceiver->nextPacket();
+  return n > 0 ? n : 0;
+}
+
+double halDribblerSpeed() { return dribbler.speed; }
+
+webots::Robot &halRobot() {
+  ensureBegun();
+  return *robot;
+}
+
+const simmodels::Params &halParams() { return params; }
+
+double halMotorTorque(int i) { return i >= 0 && i < motorCount() ? wheels[i].torque : 0; }
+
+double halWheelSpeed(int i) { return i >= 0 && i < motorCount() ? wheels[i].speed : 0; }

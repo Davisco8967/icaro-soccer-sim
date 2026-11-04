@@ -25,6 +25,12 @@ class RunWorldsTest(unittest.TestCase):
                "ERROR: field.wbt:12: unknown node\n")
         self.assertEqual(len(run_worlds.warnings_in(out)), 2)
 
+    def test_controller_library_warnings_are_reported(self):
+        out = ('Warning: "telemetry emitter" device not found.\n'
+               "Error: wb_motor_set_torque() called with a NaN value.\n"
+               "INFO hal: a Warning: in the middle is not one\n")
+        self.assertEqual(len(run_worlds.warnings_in(out)), 2)
+
     def test_expected_pass_name(self):
         self.assertEqual(run_worlds.expected_pass("worlds/test_field.wbt"), "test_field")
         self.assertEqual(run_worlds.expected_pass("worlds/field.wbt"), run_worlds.OPEN_CHECK)
@@ -38,6 +44,25 @@ class RunWorldsTest(unittest.TestCase):
         # The copy must sit next to the world so relative EXTERNPROTO paths still work.
         self.assertEqual(run_worlds.open_check_copy(os.path.join("worlds", "field.wbt")),
                          os.path.join("worlds", ".open_field.wbt"))
+
+
+class DigestTest(unittest.TestCase):
+    def test_digest_line(self):
+        self.assertEqual(run_worlds.digest("INFO x\nDIGEST test_match_short 0123abcd\nPASS test_match_short\n"),
+                         "0123abcd")
+        self.assertIsNone(run_worlds.digest("PASS test_field\n"))
+        self.assertIsNone(run_worlds.digest("INFO DIGEST is not at the start\n"))
+
+
+class FindWebotsTest(unittest.TestCase):
+    def test_without_webots_option_and_without_webots(self):
+        # make test on Windows passes no --webots: run_worlds looks for Webots itself.
+        saved = run_worlds.match.find_webots
+        run_worlds.match.find_webots = lambda: None
+        try:
+            self.assertEqual(run_worlds.main(["--flags=--batch", os.path.join("worlds", "field.wbt")]), 1)
+        finally:
+            run_worlds.match.find_webots = saved
 
 
 if __name__ == "__main__":

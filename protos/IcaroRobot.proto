@@ -1,0 +1,688 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# I.C.A.RO robot for RoboCupJunior Soccer Infrared 2026 (docs/SPEC.md §4), parametric.
+# Origin on the floor under the centre, +X forward (kicker side), +Y left, +Z up.
+#
+# Drive (SPEC §4.1): one omni wheel per entry of wheelAngles. Wheel i is the endPoint of
+# HingeJoint with RotationalMotor "motor i" and PositionSensor "encoder i"; positive
+# rotation pushes the robot counter-clockwise. Omni rollers are modelled with asymmetric
+# friction (contact material "omni wheel", see RCJWorldInfo): grip along the rolling
+# direction, free along the axle.
+#
+# The controller reads every knob from Robot.customData, written here from the fields
+# (libraries/icaro_hal/hal_webots.cpp): never edit customData by hand.
+# Contact material of the body: "robot".
+
+PROTO IcaroRobot [
+  field SFVec3f    translation          0 0 0
+  field SFRotation rotation             0 0 1 0
+  field SFString   name                 "icaro"
+  field SFString   controller           "<none>"
+  field MFString   controllerArgs       []
+  field SFBool     supervisor           FALSE
+  field SFBool     synchronization      TRUE
+  field MFNode     extensionSlot        []                 # Extra devices (tests, custom sensors), on the body.
+  field SFColor    bodyColor            0.22 0.22 0.24     # Rules: not orange, yellow or blue.
+  field SFFloat    bodyRadius           0.1085             # [knob] SPEC §4: Ø 21.7 cm.
+  field SFFloat    bodyHeight           0.15               # [knob] SPEC §4.
+  field SFFloat    groundClearance      0.008              # [knob] Body bottom above the floor.
+  field SFFloat    mass                 1.45               # [knob] SPEC §4: total, wheels included.
+  field SFFloat    centerOfMassHeight   0.035              # [knob] SPEC §4: low centre of mass.
+  field MFFloat    wheelAngles          [45 135 225 315]   # [knob] SPEC §4.1: degrees CCW from forward, 3 or more.
+  field SFFloat    wheelRadius          0.025              # [knob] SPEC §4.1.
+  field SFFloat    wheelDistance        0.085              # [knob] SPEC §4.1: centre to the wheel mid plane.
+  field SFFloat    wheelWidth           0.02               # [knob]
+  field SFFloat    wheelMass            0.035              # [knob]
+  field SFFloat    motorStallTorque     0.196              # [knob] SPEC §4.1: N m at the wheel, nominal voltage.
+  field SFFloat    motorNoLoadSpeed     76.4               # [knob] SPEC §4.1: rad/s at the wheel (730 rpm).
+  field SFFloat    motorNominalVoltage  12                 # [knob] SPEC §4.1.
+  field SFFloat    motorMaxTorque       0.4                # [knob] SPEC §4.1: driver current limit, N m.
+  field SFFloat    motorFrictionTorque  0                  # [knob] SPEC §4.1: gearbox Coulomb friction, N m.
+  field SFFloat    motorRotorInertia    5e-5               # [knob] Rotor inertia seen at the wheel (x ratio^2), kg m^2.
+  field SFFloat    encoderCountsPerTurn 460                # [knob] SPEC §4.1: counts per wheel turn.
+  field SFFloat    batteryVoltage       12                 # [knob] SPEC §4.2: at the start of the match.
+  field SFFloat    batteryDropPerMinute 0                  # [knob] SPEC §4.2: linear discharge, V per minute.
+  # IR ring (SPEC §3, §4.2): TSSP58038 receivers, one Webots infra-red Receiver at the centre.
+  field MFFloat    irSensorAngles       [0 22.5 45 67.5 90 112.5 135 157.5 180 202.5 225 247.5 270 292.5 315 337.5]  # [knob] degrees CCW from forward.
+  field SFFloat    irRingRadius         0.09               # [knob] SPEC §4.2.
+  field SFFloat    irRingHeight         0.03               # [knob] Above the floor.
+  field MFFloat    irResponseAngles     [0 10 20 30 40 50 60 70 80 90]               # [knob] TSSP angular response: angle (deg)...
+  field MFFloat    irResponseGains      [1 0.98 0.95 0.88 0.78 0.65 0.5 0.35 0.18 0]  # [knob] ...and relative gain.
+  field SFFloat    irRange              3.0                # [knob] m: full-power pulses seen straight ahead up to here.
+  field SFFloat    irSoftness           1.0                # [knob] Width of each step, octaves of intensity.
+  field SFFloat    irNoise              5                  # [knob] us, standard deviation.
+  field SFInt32    irChannel            0                  # Channel of the IR ball.
+  # Line sensors (SPEC §4.2): infra-red DistanceSensors looking down at the texture.
+  field MFFloat    lineSensorAngles     [0 22.5 45 67.5 90 112.5 135 157.5 180 202.5 225 247.5 270 292.5 315 337.5]  # [knob]
+  field SFFloat    lineSensorRadius     0.065              # [knob]
+  field SFFloat    lineSensorHeight     0.005              # [knob] Above the floor.
+  field SFFloat    lineSensorRange      0.03               # [knob] Reading = 1023 * (1 - d_ir / range), see SPEC §4.2.
+  field SFFloat    lineSensorNoise      0.02               # [knob] Relative standard deviation.
+  # IMU (SPEC §4.2).
+  field SFFloat    imuHeadingNoise      0.2                # [knob] deg, standard deviation.
+  field SFFloat    imuDrift             0.5                # [knob] deg per minute.
+  field SFFloat    gyroNoise            0.5                # [knob] deg/s, standard deviation.
+  # Ultrasonic sensors (SPEC §4.2): sonar DistanceSensors on the body.
+  field MFFloat    ultrasonicAngles     [0 90 180 270]     # [knob] degrees CCW from forward.
+  field SFFloat    ultrasonicHeight     0.1                # [knob]
+  field SFFloat    ultrasonicAperture   0.52               # [knob] rad, cone of the 5 rays.
+  field SFFloat    ultrasonicMaxRange   4                  # [knob] m.
+  field SFFloat    ultrasonicNoise      0.01               # [knob] Relative standard deviation.
+  # Mouth, kicker and dribbler (SPEC §4, §4.3). The body is a 12-sided prism; the mouth
+  # is cut in its front face, from the floor to mouthHeight.
+  field SFFloat    mouthDepth           0.014              # [knob] Rules: the ball may enter the hull by 0.015 m at most.
+  field SFFloat    mouthHeight          0.05               # [knob] Top of the mouth above the floor.
+  field SFFloat    kickerForce          110                # [knob] SPEC §4.3: N on the plate at full power (tune on ball speed).
+  field SFFloat    kickerStroke         0.035              # [knob] m, effective: see SPEC §4.3 (4 ms steps).
+  field SFFloat    kickerMass           0.12               # [knob] kg, plate and plunger (heavy enough not to cross the ball in one step).
+  field SFFloat    kickerPulse          0.02               # [knob] s of push per kick.
+  field SFFloat    kickerReturnForce    2                  # [knob] N, return spring.
+  field SFFloat    kickerRecharge       2                  # [knob] s, capacitor recharge.
+  field SFFloat    dribblerRadius       0.007              # [knob] SPEC §4.3: roller of 12-15 mm.
+  field SFFloat    dribblerMass         0.01               # [knob]
+  field SFFloat    dribblerStallTorque  0.02               # [knob] N m at nominal voltage.
+  field SFFloat    dribblerNoLoadSpeed  150                # [knob] rad/s at nominal voltage.
+  field SFFloat    dribblerMaxTorque    0.04               # [knob] N m, driver limit.
+  field SFFloat    dribblerRotorInertia 5e-6               # [knob] kg m^2 seen at the roller.
+  field SFFloat    dribblerSqueeze      0.0015             # [knob] m the roller presses into a ball against the plate.
+  field SFInt32    noiseSeed            1                  # SPEC §7: same seed, same noise.
+  # Match (SPEC §6): referee start/stop and radio between the two robots of a team.
+  field SFInt32    teamChannel          1                  # Radio channel shared with the team mate.
+  field SFInt32    refereeChannel       99                 # Channel of the referee start/stop signal.
+  field SFColor    teamColor            0.85 0.85 0.85     # Disc on the top plate, only to tell teams apart.
+  field MFColor    ledColors            [1 0.1 0.1, 0.1 1 0.1]  # LEDs "led 0", "led 1"... at the back of the top plate (HAL setLed), one colour each.
+  # Tools (ROADMAP fase 8).
+  field SFBool     telemetry            FALSE              # CSV of every HAL reading and command each step: logs/telemetry_<name>.csv
+  field SFBool     camera               FALSE              # Optional front camera "camera" (HAL cameraPixel).
+  field SFInt32    cameraWidth          160                # pixels
+  field SFInt32    cameraHeight         120                # pixels
+  field SFFloat    cameraFov            1.2                # rad, horizontal
+  field SFFloat    cameraTilt           0.35               # rad down from horizontal
+]
+{
+  %<
+    const f = (v) => Number(v.toFixed(7));
+    const v3 = (x, y, z) => f(x) + ' ' + f(y) + ' ' + f(z);
+    // Webots only exposes fields written literally as fields.<name>.
+    const checked = (field, name, lo, hi) => {
+      if (field.value >= lo && field.value <= hi) return field.value;
+      console.error(name + ' must be between ' + lo + ' and ' + hi + '. Using ' + field.defaultValue + '.');
+      return field.defaultValue;
+    };
+    const R = checked(fields.bodyRadius, 'bodyRadius', 0.03, 0.2);
+    const H = checked(fields.bodyHeight, 'bodyHeight', 0.03, 0.3);
+    const clearance = checked(fields.groundClearance, 'groundClearance', 0, 0.03);
+    const wr = checked(fields.wheelRadius, 'wheelRadius', 0.005, 0.06);
+    const wd = checked(fields.wheelDistance, 'wheelDistance', 0.02, 0.2);
+    const ww = checked(fields.wheelWidth, 'wheelWidth', 0.002, 0.05);
+    const wm = checked(fields.wheelMass, 'wheelMass', 0.001, 0.3);
+    let angles = fields.wheelAngles.value;
+    if (angles.length < 3) {
+      console.error('wheelAngles needs at least 3 wheels. Using ' + fields.wheelAngles.defaultValue + '.');
+      angles = fields.wheelAngles.defaultValue;
+    }
+    let total = checked(fields.mass, 'mass', 0.1, 5);
+    if (total <= angles.length * fields.wheelMass.value + fields.kickerMass.value + fields.dribblerMass.value + 0.1) {
+      console.error('mass must be larger than the wheels, kicker and dribbler. Using ' + fields.mass.defaultValue + '.');
+      total = fields.mass.defaultValue;
+    }
+    // Body mass: whatever the wheels, the kicker plate and the dribbler roller leave.
+    const kickerMass = checked(fields.kickerMass, 'kickerMass', 0.005, 0.5);
+    const dm = checked(fields.dribblerMass, 'dribblerMass', 0.001, 0.2);
+    const bodyMass = total - angles.length * wm - kickerMass - dm;
+    const comH = checked(fields.centerOfMassHeight, 'centerOfMassHeight', 0, H);
+    const stall = checked(fields.motorStallTorque, 'motorStallTorque', 0.001, 10);
+    const noLoad = checked(fields.motorNoLoadSpeed, 'motorNoLoadSpeed', 0.1, 1000);
+    const nominal = checked(fields.motorNominalVoltage, 'motorNominalVoltage', 1, 60);
+    const maxTorque = checked(fields.motorMaxTorque, 'motorMaxTorque', 0.001, 20);
+    const friction = checked(fields.motorFrictionTorque, 'motorFrictionTorque', 0, 10);
+    const rotor = checked(fields.motorRotorInertia, 'motorRotorInertia', 0, 0.01);
+    const counts = checked(fields.encoderCountsPerTurn, 'encoderCountsPerTurn', 0, 1e6);
+    const battery = checked(fields.batteryVoltage, 'batteryVoltage', 1, 60);
+    const batteryDrop = checked(fields.batteryDropPerMinute, 'batteryDropPerMinute', 0, 10);
+    const angleList = (field, name) => {
+      const v = field.value.filter((a) => a >= -360 && a <= 360);
+      if (v.length !== field.value.length) console.error(name + ': angles must be between -360 and 360 degrees.');
+      return v;
+    };
+    const irAngles = angleList(fields.irSensorAngles, 'irSensorAngles');
+    const irRadius = checked(fields.irRingRadius, 'irRingRadius', 0, 0.2);
+    const irHeight = checked(fields.irRingHeight, 'irRingHeight', 0, 0.3);
+    let irRespAngles = fields.irResponseAngles.value, irRespGains = fields.irResponseGains.value;
+    if (irRespAngles.length < 2 || irRespAngles.length !== irRespGains.length) {
+      console.error('irResponseAngles and irResponseGains need the same length (2 or more). Using the defaults.');
+      irRespAngles = fields.irResponseAngles.defaultValue;
+      irRespGains = fields.irResponseGains.defaultValue;
+    }
+    const irRange = checked(fields.irRange, 'irRange', 0.1, 20);
+    const irSoftness = checked(fields.irSoftness, 'irSoftness', 0, 4);
+    const irNoise = checked(fields.irNoise, 'irNoise', 0, 100);
+    const lineAngles = angleList(fields.lineSensorAngles, 'lineSensorAngles');
+    const lineRadius = checked(fields.lineSensorRadius, 'lineSensorRadius', 0, 0.2);
+    const lineHeight = checked(fields.lineSensorHeight, 'lineSensorHeight', 0.001, 0.05);
+    const lineRange = checked(fields.lineSensorRange, 'lineSensorRange', 0.005, 0.5);
+    const lineNoise = checked(fields.lineSensorNoise, 'lineSensorNoise', 0, 1);
+    const usAngles = angleList(fields.ultrasonicAngles, 'ultrasonicAngles');
+    const usHeight = checked(fields.ultrasonicHeight, 'ultrasonicHeight', 0, 0.3);
+    const usAperture = checked(fields.ultrasonicAperture, 'ultrasonicAperture', 0, 1.5);
+    const usRange = checked(fields.ultrasonicMaxRange, 'ultrasonicMaxRange', 0.1, 10);
+    const usNoise = checked(fields.ultrasonicNoise, 'ultrasonicNoise', 0, 1);
+    const BALL_R = 0.0427 / 2;  // SPEC §3
+    // Body: regular 12-sided prism, vertices on the circle of radius R (rules: Ø 22 cm),
+    // built from 6 boxes that each cover two opposite faces.
+    const a12 = R * Math.cos(Math.PI / 12), b12 = R * Math.sin(Math.PI / 12);
+    const mouthDepth = checked(fields.mouthDepth, 'mouthDepth', 0.002, 0.015);
+    const mouthTop = checked(fields.mouthHeight, 'mouthHeight', 2 * BALL_R + 0.004, H - 0.02);
+    // The convex hull closes the mouth at x = a12 (the tips of the two front corners).
+    const plateX = a12 - mouthDepth;
+    // Mouth: a straight slot 1.5 mm wider than the ball on each side.
+    const mouthHalfW = BALL_R + 0.0015;
+    const mouthHalf = (x) => mouthHalfW;
+    const kickerForce = checked(fields.kickerForce, 'kickerForce', 0, 1000);
+    const kickerReturn = checked(fields.kickerReturnForce, 'kickerReturnForce', 0, 100);
+    const stroke = checked(fields.kickerStroke, 'kickerStroke', 0.002, 0.04);
+    const plateT = 0.004, plateZ0 = clearance + 0.001;
+    // Near the plate the slanted faces of the boxes at +-30 deg narrow the slot.
+    const slantHalf = (x) => (x * Math.sin(Math.PI / 6) - b12) / Math.cos(Math.PI / 6);
+    const plate = {x: plateX - plateT / 2, w: 2 * Math.min(mouthHalfW, slantHalf(plateX)) - 0.002};
+    const rd = checked(fields.dribblerRadius, 'dribblerRadius', 0.003, 0.012);
+    // Roller on the ball 55 deg above its centre (ball against the plate, on the floor),
+    // pressing into it by dribblerSqueeze like a compressed silicone roller. At 55 deg the
+    // backspin friction pulls the ball in once the friction coefficient exceeds cot 55 = 0.7.
+    const squeeze = checked(fields.dribblerSqueeze, 'dribblerSqueeze', 0, 0.006);
+    const rollerReach = BALL_R + rd - squeeze, rollerAngle = 55 * Math.PI / 180;
+    const roller = {x: plateX + BALL_R - rollerReach * Math.cos(rollerAngle),
+                    z: BALL_R + rollerReach * Math.sin(rollerAngle)};
+    roller.len = 2 * Math.min(mouthHalfW, slantHalf(roller.x)) - 0.002;
+    const plateTop = Math.min(roller.z - rd - 0.001, mouthTop - 0.002);
+    plate.h = plateTop - plateZ0;
+    plate.z = plateZ0 + plate.h / 2;
+    const dStall = checked(fields.dribblerStallTorque, 'dribblerStallTorque', 0, 1);
+    const dNoLoad = checked(fields.dribblerNoLoadSpeed, 'dribblerNoLoadSpeed', 1, 2000);
+    const dMaxTorque = checked(fields.dribblerMaxTorque, 'dribblerMaxTorque', 0.0001, 2);
+    const dRotor = checked(fields.dribblerRotorInertia, 'dribblerRotorInertia', 0, 0.001);
+    // Light barrier across the mouth, at the ball centre height just in front of the plate.
+    const barrier = {x: plateX + 0.004};
+    barrier.half = Math.min(mouthHalfW, slantHalf(barrier.x)) - 0.0005;
+    const mouthThreshold = 2 * barrier.half - 0.004;  // shorter reading = something in the mouth
+
+    const customData = [
+      'wheels=' + angles.map(f).join(','),
+      'wheel_radius=' + f(wr),
+      'wheel_distance=' + f(wd),
+      'motor_stall_torque=' + f(stall),
+      'motor_no_load_speed=' + f(noLoad),
+      'motor_nominal_voltage=' + f(nominal),
+      'motor_max_torque=' + f(maxTorque),
+      'motor_friction_torque=' + f(friction),
+      'encoder_counts_per_turn=' + f(counts),
+      'battery_voltage=' + f(battery),
+      'battery_drop_per_minute=' + f(batteryDrop),
+      'ir_angles=' + irAngles.map(f).join(','),
+      'ir_radius=' + f(irRadius),
+      'ir_response_angles=' + irRespAngles.map(f).join(','),
+      'ir_response_gains=' + irRespGains.map(f).join(','),
+      'ir_range=' + f(irRange),
+      'ir_softness=' + f(irSoftness),
+      'ir_noise=' + f(irNoise),
+      'line_angles=' + lineAngles.map(f).join(','),
+      'line_radius=' + f(lineRadius),
+      'imu_heading_noise=' + f(checked(fields.imuHeadingNoise, 'imuHeadingNoise', 0, 10)),
+      'imu_drift=' + f(checked(fields.imuDrift, 'imuDrift', -60, 60)),
+      'gyro_noise=' + f(checked(fields.gyroNoise, 'gyroNoise', 0, 100)),
+      'ultrasonic_angles=' + usAngles.map(f).join(','),
+      'mouth_threshold=' + f(mouthThreshold),
+      'kicker_force=' + f(kickerForce),
+      'kicker_return_force=' + f(kickerReturn),
+      'kicker_pulse=' + f(checked(fields.kickerPulse, 'kickerPulse', 0.001, 0.2)),
+      'kicker_recharge=' + f(checked(fields.kickerRecharge, 'kickerRecharge', 0, 60)),
+      'dribbler_stall_torque=' + f(dStall),
+      'dribbler_no_load_speed=' + f(dNoLoad),
+      'dribbler_max_torque=' + f(dMaxTorque),
+      'noise_seed=' + fields.noiseSeed.value,
+      'telemetry=' + (fields.telemetry.value ? 1 : 0)
+    ].join(';');
+    const ringPos = (deg, radius, z) => {
+      const a = deg * Math.PI / 180;
+      return {a: f(a), p: v3(radius * Math.cos(a), radius * Math.sin(a), z)};
+    };
+
+    // Body boxes, split at the top of the mouth: the lower part is see-through in the
+    // visual (to watch the wheels) and the front box is cut back to the kicker plate.
+    const bodyH = H - clearance;
+    // The mouth is a straight slot through the lower front face: |y| < mouthHalfW, from the
+    // kicker plate to the hull line, so that its walls push the ball sideways, not out.
+    const boxes = [];
+    const lowZ = f((clearance + mouthTop) / 2), lowH = mouthTop - clearance;
+    for (let k = 0; k < 6; k++) {
+      const rot = f(k * Math.PI / 6);
+      if (k === 0) {
+        boxes.push({rot: 0, cx: f((plateX - a12) / 2), cy: 0, z: lowZ, size: v3(plateX + a12, 2 * mouthHalfW, lowH), low: true});
+        for (const sy of [1, -1])
+          boxes.push({rot: 0, cx: 0, cy: f(sy * (mouthHalfW + b12) / 2), z: lowZ, size: v3(2 * a12, b12 - mouthHalfW, lowH), low: true});
+      } else {
+        boxes.push({rot: rot, cx: 0, cy: 0, z: lowZ, size: v3(2 * a12, 2 * b12, lowH), low: true});
+      }
+      boxes.push({rot: rot, cx: 0, cy: 0, z: f((mouthTop + H) / 2), size: v3(2 * a12, 2 * b12, H - mouthTop), low: false});
+    }
+    // Inertia: uniform cylinder.
+    const izz = 0.5 * bodyMass * R * R;
+    const ixx = bodyMass * (3 * R * R + bodyH * bodyH) / 12;
+    // Wheel: disc about the axle plus the motor rotor seen through the gearbox.
+    const wheelAxle = 0.5 * wm * wr * wr + rotor;
+    const wheelOther = wm * (3 * wr * wr + ww * ww) / 12;
+    const maxSpeed = 2 * noLoad * battery / nominal;
+    // A real omni wheel touches the carpet with one roller. A wide cylinder would touch
+    // with both rims, which slip against each other when the robot spins (brakes it by
+    // about 10% with 2 cm). The bounding cylinder is therefore 4 mm wide.
+    const contactWidth = Math.min(ww, 0.004);
+    const wheels = angles.map((deg, i) => {
+      const a = deg * Math.PI / 180;
+      return {i: i, a: f(a), axis: v3(-Math.cos(a), -Math.sin(a), 0),
+              p: v3(wd * Math.cos(a), wd * Math.sin(a), wr)};
+    });
+  >%
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    model "I.C.A.RO soccer robot"
+    controller IS controller
+    controllerArgs IS controllerArgs
+    supervisor IS supervisor
+    synchronization IS synchronization
+    customData "%<= customData >%"
+    contactMaterial "robot"
+    children [
+      # Body: the same boxes as the bounding object; the lower part is see-through.
+      %< for (const b of boxes) { >%
+      Pose {
+        translation %<= f(b.cx * Math.cos(b.rot) - b.cy * Math.sin(b.rot)) >% %<= f(b.cx * Math.sin(b.rot) + b.cy * Math.cos(b.rot)) >% %<= b.z >%
+        rotation 0 0 1 %<= b.rot >%
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor IS bodyColor
+              %< if (b.low) { >%
+              transparency 0.6
+              %< } >%
+              roughness 0.6
+              metalness 0
+            }
+            geometry Box {
+              size %<= b.size >%
+            }
+          }
+        ]
+      }
+      %< } >%
+      # Front marker on the top plate: points along +X.
+      Pose {
+        translation %<= f(R * 0.55) >% 0 %<= f(H + 0.001) >%
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.95 0.95 0.95
+              roughness 0.5
+              metalness 0
+            }
+            geometry Box {
+              size %<= f(R * 0.7) >% %<= f(R * 0.12) >% 0.002
+            }
+          }
+        ]
+      }
+      # Team disc on the top plate (seen by people, not by the sensors).
+      Pose {
+        translation %<= f(-R * 0.3) >% 0 %<= f(H + 0.001) >%
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor IS teamColor
+              roughness 0.5
+              metalness 0
+            }
+            geometry Cylinder {
+              radius %<= f(R * 0.35) >%
+              height 0.002
+            }
+          }
+        ]
+      }
+      # LEDs (SPEC §5 setLed): small domes along the back of the top plate, lit in their colour.
+      %< const leds = fields.ledColors.value.slice(0, 8);
+         if (fields.ledColors.value.length > 8) console.error('ledColors: at most 8 LEDs. Using the first 8.');
+         for (let i = 0; i < leds.length; i++) {
+           const a = Math.PI + (i - (leds.length - 1) / 2) * 0.22;
+           const c = leds[i]; >%
+      LED {
+        translation %<= v3(0.8 * R * Math.cos(a), 0.8 * R * Math.sin(a), H + 0.001) >%
+        name "led %<= i >%"
+        color [
+          %<= v3(c.r, c.g, c.b) >%
+        ]
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor %<= v3(0.25 * c.r, 0.25 * c.g, 0.25 * c.b) >%
+              roughness 0.3
+              metalness 0
+            }
+            geometry Sphere {
+              radius 0.006
+              subdivision 2
+            }
+          }
+        ]
+      }
+      %< } >%
+      Group {
+        children IS extensionSlot
+      }
+      # Referee signal and team radio (SPEC §6).
+      Receiver {
+        name "referee receiver"
+        channel IS refereeChannel
+      }
+      Emitter {
+        name "team emitter"
+        channel IS teamChannel
+      }
+      Receiver {
+        name "team receiver"
+        channel IS teamChannel
+      }
+      # IR ring: one infra-red Receiver; the TSSP model is in hal_webots.cpp.
+      Receiver {
+        translation 0 0 %<= f(irHeight) >%
+        name "ir receiver"
+        type "infra-red"
+        channel IS irChannel
+      }
+      %< for (let i = 0; i < lineAngles.length; i++) { const q = ringPos(lineAngles[i], lineRadius, lineHeight); >%
+      DistanceSensor {
+        translation %<= q.p >%
+        rotation 0 1 0 1.5707963
+        name "line %<= i >%"
+        type "infra-red"
+        lookupTable [
+          0 1023 %<= f(lineNoise) >%
+          %<= f(lineRange) >% 0 %<= f(lineNoise) >%
+        ]
+      }
+      %< } >%
+      %< for (let i = 0; i < usAngles.length; i++) { const q = ringPos(usAngles[i], R + 0.002, usHeight); >%
+      DistanceSensor {
+        translation %<= q.p >%
+        rotation 0 0 1 %<= q.a >%
+        name "ultrasonic %<= i >%"
+        type "sonar"
+        numberOfRays 5
+        aperture %<= f(usAperture) >%
+        lookupTable [
+          0 0 %<= f(usNoise) >%
+          %<= f(usRange) >% %<= f(usRange * 100) >% %<= f(usNoise) >%
+        ]
+      }
+      %< } >%
+      # Ball-in-mouth light barrier across the mouth, looking from the left side to the right.
+      DistanceSensor {
+        translation %<= f(barrier.x) >% %<= f(barrier.half) >% %<= f(BALL_R) >%
+        rotation 0 0 1 -1.5707963
+        name "mouth"
+        lookupTable [
+          0 0 0
+          %<= f(2 * barrier.half) >% %<= f(2 * barrier.half) >% 0
+        ]
+      }
+      # Kicker (SPEC §4.3): plate on a slider, pushed by a solenoid (LinearMotor in force mode).
+      SliderJoint {
+        jointParameters JointParameters {
+          axis 1 0 0
+          minStop 0
+          maxStop %<= f(stroke) >%
+        }
+        device [
+          LinearMotor {
+            name "kicker"
+            maxVelocity 50
+            maxForce %<= f(Math.max(kickerForce, kickerReturn)) >%
+            sound ""
+          }
+          PositionSensor {
+            name "kicker sensor"
+          }
+        ]
+        endPoint Solid {
+          translation %<= f(plate.x) >% 0 %<= f(plate.z) >%
+          children [
+            DEF KICKER_PLATE Shape {
+              appearance PBRAppearance {
+                baseColor 0.75 0.75 0.78
+                roughness 0.3
+                metalness 0.8
+              }
+              geometry Box {
+                size %<= f(plateT) >% %<= f(plate.w) >% %<= f(plate.h) >%
+              }
+            }
+          ]
+          name "kicker plate"
+          contactMaterial "kicker"
+          boundingObject USE KICKER_PLATE
+          physics Physics {
+            density -1
+            mass %<= f(kickerMass) >%
+          }
+        }
+      }
+      # Dribbler (SPEC §4.3): silicone roller above the ball; positive turn = backspin.
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 1 0
+          anchor %<= f(roller.x) >% 0 %<= f(roller.z) >%
+        }
+        device [
+          RotationalMotor {
+            name "dribbler"
+            maxVelocity %<= f(2 * dNoLoad * battery / nominal) >%
+            maxTorque %<= f(dMaxTorque) >%
+            sound ""
+          }
+          PositionSensor {
+            name "dribbler sensor"
+          }
+        ]
+        endPoint Solid {
+          translation %<= f(roller.x) >% 0 %<= f(roller.z) >%
+          rotation 1 0 0 1.5707963
+          children [
+            DEF DRIBBLER_ROLLER Shape {
+              appearance PBRAppearance {
+                baseColor 0.12 0.12 0.12
+                roughness 0.9
+                metalness 0
+              }
+              geometry Cylinder {
+                radius %<= f(rd) >%
+                height %<= f(roller.len) >%
+              }
+            }
+            # Light stripe, to see the roller turn.
+            Pose {
+              translation %<= f(rd) >% 0 0
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.8 0.8 0.8
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Box {
+                    size 0.001 0.002 %<= f(roller.len * 0.9) >%
+                  }
+                }
+              ]
+            }
+          ]
+          name "dribbler roller"
+          contactMaterial "dribbler"
+          boundingObject USE DRIBBLER_ROLLER
+          physics Physics {
+            density -1
+            mass %<= f(dm) >%
+            centerOfMass [
+              0 0 0
+            ]
+            inertiaMatrix [
+              %<= f(dm * (3 * rd * rd + roller.len * roller.len) / 12) >% %<= f(dm * (3 * rd * rd + roller.len * roller.len) / 12) >% %<= f(0.5 * dm * rd * rd + dRotor) >%
+              0 0 0
+            ]
+          }
+        }
+      }
+      %< if (fields.camera.value) { >%
+      Camera {
+        translation %<= f(R * 0.6) >% 0 %<= f(H + 0.012) >%
+        rotation 0 1 0 %<= f(checked(fields.cameraTilt, 'cameraTilt', -1.5, 1.5)) >%
+        name "camera"
+        fieldOfView %<= f(checked(fields.cameraFov, 'cameraFov', 0.1, 3)) >%
+        width %<= Math.round(checked(fields.cameraWidth, 'cameraWidth', 8, 1280)) >%
+        height %<= Math.round(checked(fields.cameraHeight, 'cameraHeight', 8, 960)) >%
+        children [
+          # Camera body, behind the lens (a camera sees its own children).
+          Pose {
+            translation -0.0075 0 0
+            rotation 0 1 0 1.5707963
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor 0.1 0.1 0.1
+                  roughness 0.5
+                  metalness 0
+                }
+                geometry Cylinder {
+                  radius 0.008
+                  height 0.012
+                }
+              }
+            ]
+          }
+        ]
+      }
+      %< } >%
+      InertialUnit {
+        name "imu"
+      }
+      Gyro {
+        name "gyro"
+      }
+      %< for (const w of wheels) { >%
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis %<= w.axis >%
+          anchor %<= w.p >%
+        }
+        device [
+          RotationalMotor {
+            name "motor %<= w.i >%"
+            maxVelocity %<= f(maxSpeed) >%
+            maxTorque %<= f(maxTorque) >%
+            sound ""
+          }
+          PositionSensor {
+            name "encoder %<= w.i >%"
+          }
+        ]
+        endPoint Solid {
+          translation %<= w.p >%
+          rotation 0 0 1 %<= w.a >%
+          children [
+            # Local x is the axle; the cylinder axis (z) is turned onto it.
+            Pose {
+              rotation 0 1 0 1.5707963
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.1 0.1 0.1
+                    roughness 0.9
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    radius %<= f(wr) >%
+                    height %<= f(ww) >%
+                  }
+                }
+              ]
+            }
+            # Light spoke on the outer face, to see the wheel turn.
+            Pose {
+              translation %<= f(ww / 2 + 0.0005) >% 0 %<= f(wr / 2) >%
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.8 0.8 0.8
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Box {
+                    size 0.001 %<= f(wr / 4) >% %<= f(wr * 0.8) >%
+                  }
+                }
+              ]
+            }
+          ]
+          name "wheel %<= w.i >%"
+          contactMaterial "omni wheel"
+          boundingObject Pose {
+            rotation 0 1 0 1.5707963
+            children [
+              Cylinder {
+                radius %<= f(wr) >%
+                height %<= f(contactWidth) >%
+              }
+            ]
+          }
+          physics Physics {
+            density -1
+            mass %<= f(wm) >%
+            centerOfMass [
+              0 0 0
+            ]
+            inertiaMatrix [
+              %<= f(wheelAxle) >% %<= f(wheelOther) >% %<= f(wheelOther) >%
+              0 0 0
+            ]
+          }
+        }
+      }
+      %< } >%
+    ]
+    boundingObject Group {
+      children [
+        %< for (const b of boxes) { >%
+        Pose {
+          translation %<= f(b.cx * Math.cos(b.rot) - b.cy * Math.sin(b.rot)) >% %<= f(b.cx * Math.sin(b.rot) + b.cy * Math.cos(b.rot)) >% %<= b.z >%
+          rotation 0 0 1 %<= b.rot >%
+          children [
+            Box {
+              size %<= b.size >%
+            }
+          ]
+        }
+        %< } >%
+      ]
+    }
+    physics Physics {
+      density -1
+      mass %<= f(bodyMass) >%
+      centerOfMass [
+        0 0 %<= f(comH) >%
+      ]
+      inertiaMatrix [
+        %<= f(ixx) >% %<= f(ixx) >% %<= f(izz) >%
+        0 0 0
+      ]
+    }
+  }
+}

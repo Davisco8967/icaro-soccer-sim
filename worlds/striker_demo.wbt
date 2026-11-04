@@ -1,0 +1,38 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "Example striker (sketches/esempio_attaccante) alone on the field: it attacks the blue goal (+X)."
+    "Move the ball with Alt + drag and watch it go after it."
+  ]
+  title "I.C.A.RO Soccer Sim - striker demo"
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+DirectionalLight {
+  ambientIntensity 1
+  direction 0.25 0.35 -1
+  intensity 2
+}
+RCJInfraredField {
+}
+IRBall {
+  translation 0.2 0.3 0.02135
+}
+IcaroRobot {
+  translation -0.6 0 0
+  name "striker"
+  controller "esempio_attaccante"
+}

@@ -1,0 +1,4 @@
+# Windows batch files need CRLF, shell scripts LF, whatever core.autocrlf says.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sh text eol=lf

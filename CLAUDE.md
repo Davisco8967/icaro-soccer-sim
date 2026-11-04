@@ -23,9 +23,14 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
   costanti. Mai lo stesso numero copiato in più punti.
 - I mondi stanno direttamente in `worlds/` (Webots cerca i controller in `../controllers`).
 - Codice e commenti in inglese; documenti per il team in italiano.
+- Deve girare anche su Windows (CI `windows`): niente `M_PI` in C++ (MinGW con
+  `-std=c++17` non lo definisce), `encoding="utf-8"` in ogni `open()` di testo in Python,
+  niente chiamate solo Unix negli script senza un ramo per Windows. I primi due li controlla
+  `tests/unit/test_windows_portability.py`, il resto la CI.
 
 ## Comandi
-- `make build` — compila tutti i controller (trova Webots da solo su macOS e Linux).
+- `make build` — compila tutti i controller (trova Webots da solo su macOS e Linux; su
+  Windows `make.cmd` fa lo stesso con il `make` e il `g++` di Webots).
 - `make test` — compila e lancia ogni `worlds/test_*.wbt` headless. Un test passa solo se
   Webots esce con 0 **e** stampa `PASS test_<nome>`. Schema: `controllers/test_smoke/`.
 - In una sessione cloud Webots non è installato: `bash scripts/cloud-setup.sh` (circa

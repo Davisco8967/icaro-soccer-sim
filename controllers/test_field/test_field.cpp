@@ -55,7 +55,8 @@ bool near(double a, double b) { return std::fabs(a - b) <= TOL; }
 // Fields of nodes inside a PROTO body are only reachable as base node fields.
 Field *fieldOf(Node *node, const char *name) {
   Field *f = node->getField(name);
-  return f ? f : node->getBaseNodeField(name);
+  // getBaseNodeField prints an error on nodes that are not PROTO instances.
+  return f || !node->isProto() ? f : node->getBaseNodeField(name);
 }
 
 Node *protoNode(Node *field, const std::string &def) {
@@ -266,6 +267,9 @@ int main() {
     std::printf("PASS test_field (%d checks)\n", checks);
   else
     std::printf("test_field: %d of %d checks failed\n", failures, checks);
+  // stdout is a pipe that Webots reads while stepping: flush and step before quitting.
+  std::fflush(stdout);
+  for (int i = 0; i < 5; i++) sup.step(step);
   sup.simulationQuit(failures == 0 ? 0 : 1);
   sup.step(step);
   return 0;

@@ -1,0 +1,66 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_drive: omni drive with 4 and 3 wheels against ideal kinematics (docs/ROADMAP.md fase 3)."
+  ]
+}
+Viewpoint {
+  orientation -0.5 0.5 0.7 1.9
+  position 0 -6 6
+}
+DEF FLOOR Solid {
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.13 0.47 0.2
+        roughness 1
+        metalness 0
+      }
+      geometry DEF FLOOR_PLANE Plane {
+        size 20 20
+      }
+    }
+  ]
+  name "carpet floor"
+  contactMaterial "carpet"
+  boundingObject USE FLOOR_PLANE
+}
+DEF ROBOT4 IcaroRobot {
+  translation 0 -2 0
+  name "robot 4 wheels"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 4
+    }
+  ]
+}
+DEF ROBOT3 IcaroRobot {
+  translation 0 2 0
+  name "robot 3 wheels"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 3
+    }
+  ]
+  wheelAngles [
+    60 180 300
+  ]
+}
+Robot {
+  children [
+    Emitter {
+      name "command emitter"
+    }
+  ]
+  name "test_drive"
+  controller "test_drive"
+  supervisor TRUE
+}
