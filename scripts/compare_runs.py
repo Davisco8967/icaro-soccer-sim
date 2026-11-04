@@ -116,7 +116,7 @@ def compare(sim, real, columns=None):
 
 
 def write_aligned(path, sim, real, columns):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         names = None
         for trial in sorted(set(sim) & set(real)):
             st, scols = sim[trial]

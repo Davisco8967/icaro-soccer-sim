@@ -67,7 +67,7 @@ class Referee:
         self.parked = {}
         path = args.log or default_log_path()
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        self.log = open(path, "w")
+        self.log = open(path, "w", encoding="utf-8")
         self.log_path = path
         self.banner, self.banner_until = "", 0.0  # last event shown on screen
         self.labels = {}  # overlay text last sent to Webots, by label id
