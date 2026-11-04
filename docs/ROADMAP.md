@@ -4,6 +4,9 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
+**Stato**: fasi 0-8, 10 e 11 complete. Resta la fase 9, che si chiude solo con le misure sul
+robot vero (prove registrate e camera).
+
 ## Fase 0 — Infrastruttura ✅
 - [x] Repo, `Makefile` (`build`, `test`), smoke test `worlds/test_smoke.wbt`
 - [x] CI GitHub Actions con immagine `cyberbotics/webots:R2025a-ubuntu22.04`
@@ -63,6 +66,7 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
 - [x] Tutti i **[knob]** raccolti e documentati in un solo posto (`docs/KNOBS.md`, generato da `scripts/knobs.py`, controllato da `make unit`)
 - [ ] Confronto sim/vero su 3 prove registrate. Pronti: `sketches/prova_taratura` (le 3 prove, stesso codice sul robot), `scripts/run_trial.py` (prove in simulazione), `scripts/compare_runs.py` (confronto), `test_taratura`. Da fare: registrare le prove sul robot vero e tarare finché il confronto è "ok"
+- [ ] Camera omnidirezionale (dopo la fase 11). Pronti: anteprima nella scheda Robot, script su foto e confronto con la foto vera nella scheda Camera, `openmv/taratura_distanze`, sezione "Camera omnidirezionale" di `docs/TARATURA.md`. Da fare con la OpenMV vera: misure dello specchio e del supporto, foto di riferimento nella stessa posa dell'anteprima, tabella delle distanze, soglie LAB e `clock.fps()` confrontati con la simulazione
 
 ## Fase 10 — App ✅
 - [x] `app/icaro_app.py`: pagina nel browser, solo libreria standard di Python, niente internet;
