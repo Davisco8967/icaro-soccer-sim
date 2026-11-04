@@ -39,6 +39,9 @@ misure e modelli in [`docs/SPEC.md`](docs/SPEC.md).
 
 - Webots **R2025a**
 - macOS: Command Line Tools (`xcode-select --install`). Linux: `make`, `g++`, `xvfb`
+- Windows 10/11: Python 3 da [python.org](https://www.python.org/downloads/windows/), con la
+  casella "Add python.exe to PATH" spuntata (serve anche a Webots per l'arbitro). `make` e il
+  compilatore sono già dentro Webots
 
 ## Uso
 
@@ -47,6 +50,11 @@ make build   # compila i controller
 make test    # lancia i test di simulazione senza grafica (fallisce anche sui warning)
 make unit    # test senza Webots (C++ e Python)
 ```
+
+Su Windows apri il Prompt dei comandi nella cartella del progetto e scrivi gli stessi comandi
+(`make build`, `make test`, `make unit`; in PowerShell `.\make build`). Li esegue `make.cmd`, che
+trova Webots da solo e usa il `make` e il `g++` che Webots installa. Negli script scrivi `python`
+al posto di `python3`, ad esempio `python scripts\match.py --fast`.
 
 La texture del campo è generata: dopo aver cambiato misure o colori in
 `scripts/gen_field_texture.py`, lancia `python3 scripts/gen_field_texture.py` e committa i PNG.

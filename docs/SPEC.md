@@ -190,7 +190,8 @@ Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
 - **Batteria**: `batteryVoltage` meno `batteryDropPerMinute` × minuti; la vedono anche i
   motori.
 - Rumore deterministico (`libraries/sim_models/noise.h`, seme `noiseSeed`): stesso seme,
-  stessa partita anche tra macOS e Linux.
+  stessa partita anche tra macOS e Linux; la sequenza di rumore è la stessa anche su Windows
+  (`tests/unit/test_noise.cpp` ne fissa il primo valore e gira anche nella CI Windows).
 
 ### 4.3 Attuatori della palla
 
