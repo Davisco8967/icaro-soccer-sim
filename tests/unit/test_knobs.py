@@ -1,6 +1,7 @@
 """docs/KNOBS.md must list every [knob] of the sources (scripts/knobs.py) and be up to date."""
 
 import os
+import re
 import sys
 import unittest
 
@@ -20,6 +21,16 @@ class KnobsTest(unittest.TestCase):
             with open(os.path.join(ROOT, path), encoding="utf-8") as f:
                 marked = [line for line in f if "[knob]" in line]
             self.assertEqual(len(knobs.read_knobs(path)), len(marked), path)
+
+    def test_hall_defaults_match_the_camera(self):
+        """The omni camera reads RCJHall from the world file: its defaults (sim_models/hall.h)
+        are those of the PROTO."""
+        with open(os.path.join(ROOT, "protos", "RCJHall.proto"), encoding="utf-8") as f:
+            proto = dict(re.findall(r"^\s*field\s+SFFloat\s+(\w+)\s+([-\d.]+)", f.read(), re.M))
+        with open(os.path.join(ROOT, "libraries", "sim_models", "hall.h"), encoding="utf-8") as f:
+            header = dict(re.findall(r"constexpr double kHall(\w+) = ([-\d.]+);", f.read()))
+        self.assertEqual(float(proto["flicker"]), float(header["Flicker"]))
+        self.assertEqual(float(proto["mainsHz"]), float(header["MainsHz"]))
 
     def test_parsers(self):
         self.assertEqual(knobs.PROTO_FIELD.match('  field SFFloat  irRange  3.0  # [knob] m: range.').groups(),

@@ -1,0 +1,95 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# People around the field in shirts of many colours, yellow, blue and orange too: the omni
+# camera sees them above the walls, and the rules ask robots to cope with it (docs/SPEC.md
+# §4.6). Visual only: no physics, the distance sensors do not see them. Present in a world
+# when the audience is on (app, scripts/match.py --audience).
+
+PROTO RCJAudience [
+  field SFInt32  seed  1   # Who stands where and their shirts.
+]
+{
+  %<
+    // The audience: deterministic from the seed.
+    let state = (fields.seed.value >>> 0) * 2654435761 % 4294967296 || 1;
+    function rand() {
+      state = (state * 1664525 + 1013904223) % 4294967296;
+      return state / 4294967296;
+    }
+    const SHIRTS = [[1, 0.82, 0.1], [0.12, 0.3, 0.9], [1, 0.45, 0.05], [0.85, 0.1, 0.1], [0.1, 0.55, 0.2],
+                    [0.95, 0.95, 0.95], [0.08, 0.08, 0.08], [0.5, 0.5, 0.52], [0.45, 0.15, 0.6], [1, 0.5, 0.7],
+                    [0.3, 0.75, 0.95], [0.55, 0.35, 0.15]];
+    const SKIN = [[0.95, 0.78, 0.65], [0.8, 0.6, 0.45], [0.55, 0.38, 0.26], [0.36, 0.24, 0.17]];
+    const TROUSERS = [[0.12, 0.14, 0.22], [0.2, 0.2, 0.2], [0.35, 0.3, 0.25], [0.15, 0.2, 0.35]];
+    // Shirts dealt from shuffled decks of all the colours: the first 12 people wear every colour.
+    const deck = [];
+    function shirt() {
+      if (!deck.length) {
+        const d = SHIRTS.slice();
+        for (let i = d.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [d[i], d[j]] = [d[j], d[i]];
+        }
+        deck.push(...d);
+      }
+      return deck.shift();
+    }
+    const people = [];
+    // Outside faces of the walls (RCJInfraredField: 243 x 182 cm inside, 2 cm walls), plus room.
+    const XW = 2.43 / 2 + 0.02, YW = 1.82 / 2 + 0.02;
+    function add(x, y) {
+      people.push({ x: x + (rand() - 0.5) * 0.12, y: y + (rand() - 0.5) * 0.12,
+                    yaw: Math.atan2(-y, -x) + (rand() - 0.5) * 0.6, h: 1.55 + rand() * 0.35,
+                    shirt: shirt(), skin: SKIN[Math.floor(rand() * SKIN.length)],
+                    trousers: TROUSERS[Math.floor(rand() * TROUSERS.length)] });
+    }
+    for (let x = -1.45; x <= 1.46; x += 0.58) {
+      if (rand() < 0.85) add(x, YW + 0.35 + rand() * 0.3);
+      if (rand() < 0.85) add(x, -YW - 0.35 - rand() * 0.3);
+    }
+    for (let y = -0.75; y <= 0.76; y += 0.5) {
+      if (rand() < 0.8) add(XW + 0.45 + rand() * 0.3, y);
+      if (rand() < 0.8) add(-XW - 0.45 - rand() * 0.3, y);
+    }
+    const c = (v) => v.map((x) => x.toFixed(3)).join(' ');
+  >%
+  Group {
+    children [
+      %< for (const p of people) { const legs = p.h * 0.47, torso = p.h * 0.34, head = p.h * 0.065; >%
+      Pose {
+        translation %<= p.x.toFixed(3) >% %<= p.y.toFixed(3) >% 0
+        rotation 0 0 1 %<= p.yaw.toFixed(3) >%
+        children [
+          Pose {
+            translation 0 0 %<= (legs / 2).toFixed(3) >%
+            children [
+              Shape {
+                appearance PBRAppearance { baseColor %<= c(p.trousers) >% roughness 1 metalness 0 }
+                geometry Box { size 0.2 0.3 %<= legs.toFixed(3) >% }
+              }
+            ]
+          }
+          Pose {
+            translation 0 0 %<= (legs + torso / 2).toFixed(3) >%
+            children [
+              Shape {
+                appearance PBRAppearance { baseColor %<= c(p.shirt) >% roughness 0.9 metalness 0 }
+                geometry Box { size 0.24 0.44 %<= torso.toFixed(3) >% }
+              }
+            ]
+          }
+          Pose {
+            translation 0 0 %<= (legs + torso + head * 1.2).toFixed(3) >%
+            children [
+              Shape {
+                appearance PBRAppearance { baseColor %<= c(p.skin) >% roughness 0.8 metalness 0 }
+                geometry Sphere { radius %<= head.toFixed(3) >% subdivision 2 }
+              }
+            ]
+          }
+        ]
+      }
+      %< } >%
+    ]
+  }
+}

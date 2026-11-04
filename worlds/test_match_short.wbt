@@ -2,6 +2,7 @@
 
 EXTERNPROTO "../protos/RCJWorldInfo.proto"
 EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/RCJHall.proto"
 EXTERNPROTO "../protos/IRBall.proto"
 EXTERNPROTO "../protos/IcaroRobot.proto"
 
@@ -21,10 +22,7 @@ Background {
     0.42 0.46 0.5
   ]
 }
-DirectionalLight {
-  ambientIntensity 1
-  direction 0.25 0.35 -1
-  intensity 2
+RCJHall {
 }
 RCJInfraredField {
 }

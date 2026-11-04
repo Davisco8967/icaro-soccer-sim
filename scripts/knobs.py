@@ -20,6 +20,7 @@ SOURCES = [
     ("protos/IcaroRobot.proto", "Robot (in ogni robot, `IcaroRobot { ... }`)"),
     ("protos/IRBall.proto", "Palla IR (`IRBall { ... }`)"),
     ("protos/RCJInfraredField.proto", "Campo (`RCJInfraredField { ... }`)"),
+    ("protos/RCJHall.proto", "Sala: luci e pubblico (`RCJHall { ... }`)", "Camera omnidirezionale"),
     ("scripts/gen_field_texture.py", "Texture del campo (poi `python3 scripts/gen_field_texture.py`)"),
     ("controllers/referee/rcj_rules.py", "Arbitro (`controllerArgs` dell'arbitro o `rcj_rules.DEFAULTS`)"),
     ("libraries/openmv_sim/models.py", "Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)",

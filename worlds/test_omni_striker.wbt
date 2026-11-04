@@ -2,6 +2,7 @@
 
 EXTERNPROTO "../protos/RCJWorldInfo.proto"
 EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/RCJHall.proto"
 EXTERNPROTO "../protos/IRBall.proto"
 EXTERNPROTO "../protos/IcaroRobot.proto"
 
@@ -20,10 +21,7 @@ Background {
     0.42 0.46 0.5
   ]
 }
-DirectionalLight {  # as worlds/match_2v2.wbt: without lights the camera sees black
-  ambientIntensity 1
-  direction 0.25 0.35 -1
-  intensity 2
+RCJHall {  # lights of the hall: without lights the camera sees black
 }
 RCJInfraredField {
 }

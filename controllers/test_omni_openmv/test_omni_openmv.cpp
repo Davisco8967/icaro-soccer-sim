@@ -121,6 +121,9 @@ int main() {
        st.latencyMs, static_cast<unsigned long long>(st.frames), reader.link.packets(), reader.link.errors(),
        static_cast<unsigned long long>(st.uartDropped));
   check(st.running, "the script is still running");
+  check(std::fabs(st.flicker - 0.02) < 1e-9 && std::fabs(st.flickerHz - 120) < 1e-9,
+        "flicker of the hall from the world file: %.3f at %.0f Hz (RCJHall: 0.02, mains 60 Hz)", st.flicker,
+        st.flickerHz);
   check(st.printed >= 1, "the script's print() reaches the console (%llu lines)",
         static_cast<unsigned long long>(st.printed));
   check(st.fps > 20 && st.fps <= 151, "fps %.1f in 20..150 (OV7725 at QVGA: 150 at most)", st.fps);

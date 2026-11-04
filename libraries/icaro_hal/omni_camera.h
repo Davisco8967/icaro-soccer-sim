@@ -99,6 +99,8 @@ struct OmniStats {
   uint64_t uartRx = 0;      // bytes the sketch received from the camera
   uint64_t uartDropped = 0; // bytes lost because the sketch's receive buffer was full
   uint64_t printed = 0;     // lines the script printed (shown in the console as "[camera <robot>] ...")
+  double flicker = 0;       // ripple of the hall lights the camera sees (protos/RCJHall.proto)
+  double flickerHz = 100;   // and its frequency, twice the mains
 };
 
 // Called by hal_webots.cpp. omniBegin: false if the robot has no omni camera (or it could not

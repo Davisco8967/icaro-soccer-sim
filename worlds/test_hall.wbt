@@ -1,0 +1,32 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/RCJHall.proto"
+EXTERNPROTO "../protos/RCJAudience.proto"
+
+RCJWorldInfo {
+  info [
+    "test_hall: the light presets of RCJHall and the audience of RCJAudience (docs/SPEC.md 4.6)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -3.6 3.2
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+RCJHall {
+}
+RCJAudience {
+}
+RCJInfraredField {
+}
+Robot {
+  name "test_hall"
+  controller "test_hall"
+  supervisor TRUE
+}

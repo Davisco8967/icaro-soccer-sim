@@ -16,12 +16,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <string>
 #include <vector>
 
 #include "icaro_hal/child_process.h"
+#include "sim_models/hall.h"
 #include "sim_models/uart.h"
 
 namespace icarohal {
@@ -296,8 +300,15 @@ class ScriptCamera {
     port_ = &simmodels::serialPort(config_.uartPort);
     port_->toSketch.setRxBuffer(static_cast<size_t>(std::max(1, config_.uartBuffer)));
     port_->fromSketch.setRxBuffer(1u << 20);  // the camera's own buffer is the runner's
-    flicker_ = params.number("omni_flicker", 0);
-    flickerHz_ = params.number("omni_flicker_hz", 100);
+    // The flicker of the hall lights (protos/RCJHall.proto), from the world file.
+    {
+      std::ifstream world(robot->getWorldPath(), std::ios::binary);
+      std::stringstream text;
+      text << world.rdbuf();
+      const simmodels::Hall hall = simmodels::hallFromWorld(text.str());
+      flicker_ = std::max(0.0, std::min(1.0, hall.flicker));
+      flickerHz_ = 2 * hall.mainsHz;
+    }
 
     // Controllers run in controllers/<name>/: the project is two folders up.
     std::error_code ec;
@@ -315,6 +326,7 @@ class ScriptCamera {
     framebuffer_ = (logs / (base + ".bmp")).string();
     snapTrigger_ = (logs / (base + ".snap")).string();
     rawPath_ = (logs / (base + "_raw.bmp")).string();
+    statusPath_ = (logs / (base + ".json")).string();
     std::string model = config_.model;
     std::replace(model.begin(), model.end(), ' ', '_');
     // Same hashing in every run: the script's sets and dicts iterate in the same order.
@@ -346,6 +358,10 @@ class ScriptCamera {
   }
 
   void afterStep(double t, double yawRate) {
+    if (!statusPath_.empty() && t >= nextStatus_) {  // also once the script has stopped
+      nextStatus_ = t + 0.25;
+      writeStatus(t);
+    }
     if (!running_) return;
     const auto t0 = std::chrono::steady_clock::now();
     pipe_.capture(t, yawRate);
@@ -398,6 +414,8 @@ class ScriptCamera {
       s.uartRx = port_->toSketch.received();
       s.uartDropped = port_->toSketch.dropped();
     }
+    s.flicker = flicker_;
+    s.flickerHz = flickerHz_;
     return s;
   }
 
@@ -540,6 +558,8 @@ class ScriptCamera {
         if (baud != port_->fromSketch.rxBaud()) port_->fromSketch.setRxBaud(baud, t);
         if (n > 4) {
           port_->toSketch.write(t, reinterpret_cast<const uint8_t *>(payload.data()) + 4, n - 4);
+          for (size_t k = 4; k < n; k++) uartTail_.push_back(static_cast<uint8_t>(payload[k]));
+          while (uartTail_.size() > 96) uartTail_.pop_front();
           if (latencyFrom_ >= 0) {
             const double ms = (t - latencyFrom_) * 1000;
             stats_.latencyMs = stats_.latencyMs > 0 ? 0.8 * stats_.latencyMs + 0.2 * ms : ms;
@@ -674,6 +694,32 @@ class ScriptCamera {
     pipe_.forget(t - request_.period - request_.readout - 3 * dt_);
   }
 
+  // logs/omni_<robot>.json, 4 times per simulated second: what the app shows while the camera
+  // runs ("In campo"): the numbers of OmniStats and the last bytes sent to the sketch.
+  void writeStatus(double t) {
+    const OmniStats s = stats();
+    std::string tail;
+    char hex[3];
+    for (uint8_t b : uartTail_) {
+      std::snprintf(hex, sizeof hex, "%02x", b);
+      tail += hex;
+    }
+    const std::string tmp = statusPath_ + ".tmp";
+    FILE *f = std::fopen(tmp.c_str(), "w");
+    if (!f) return;
+    std::fprintf(f,
+                 "{\"t\": %.3f, \"running\": %s, \"fps\": %.2f, \"latency_ms\": %.2f, \"frames\": %llu, "
+                 "\"uart_rx\": %llu, \"uart_dropped\": %llu, \"printed\": %llu, \"baud\": %.0f, "
+                 "\"model\": \"%s\", \"flicker\": %.3f, \"tail\": \"%s\"}\n",
+                 t, s.running ? "true" : "false", s.fps, s.latencyMs, static_cast<unsigned long long>(s.frames),
+                 static_cast<unsigned long long>(s.uartRx), static_cast<unsigned long long>(s.uartDropped),
+                 static_cast<unsigned long long>(s.printed), port_ ? port_->toSketch.txBaud() : 0.0,
+                 config_.model.c_str(), flicker_, tail.c_str());
+    std::fclose(f);
+    std::error_code ec;
+    std::filesystem::rename(tmp, statusPath_, ec);
+  }
+
   // The app asks for a photo of what the camera sees by creating logs/omni_<robot>.snap.
   void checkSnapTrigger() {
     if (++triggerCheck_ % 32 != 0) return;
@@ -691,7 +737,9 @@ class ScriptCamera {
   ChildProcess child_;
   simmodels::SerialPort *port_ = nullptr;
   std::filesystem::path root_;
-  std::string framebuffer_, snapTrigger_, rawPath_;
+  std::string framebuffer_, snapTrigger_, rawPath_, statusPath_;
+  std::deque<uint8_t> uartTail_;
+  double nextStatus_ = 0;
   bool present_ = false, running_ = false, first_ = true, pending_ = false;
   std::vector<Record> rx_;
   FrameRequest request_;

@@ -145,6 +145,14 @@ File: `protos/RCJInfraredField.proto`
 |---|---|---|---|
 | `wedgeRise` | `0.02` | SPEC §2: wedge rise at the wall, 0.01 to 0.03 m. | Urti e campo |
 
+## Sala: luci e pubblico (`RCJHall { ... }`)
+
+File: `protos/RCJHall.proto`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `flicker` | `0` | Ripple of the light, 0 steady .. 1 (LED drivers and fluorescent tubes 0.05-0.3). | Camera omnidirezionale |
+
 ## Texture del campo (poi `python3 scripts/gen_field_texture.py`)
 
 File: `scripts/gen_field_texture.py`
@@ -194,4 +202,4 @@ File: `libraries/openmv_sim/models.py`
 | `speed` | `2.2` | M7: 216 MHz | Camera omnidirezionale |
 | `reset_s` | `0.2` | M7: sensor.reset() time, s | Camera omnidirezionale |
 
-Totale: 141 knob.
+Totale: 142 knob.
