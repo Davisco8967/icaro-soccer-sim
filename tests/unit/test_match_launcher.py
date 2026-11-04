@@ -15,7 +15,7 @@ import match  # noqa: E402
 
 class MakeWorldTest(unittest.TestCase):
     def setUp(self):
-        with open(match.BASE_WORLD) as f:
+        with open(match.BASE_WORLD, encoding="utf-8") as f:
             self.base = f.read()
 
     def test_sketches_and_referee_args(self):
@@ -40,6 +40,41 @@ class CommandTest(unittest.TestCase):
         self.assertIn("--no-rendering", cmd)
         self.assertEqual(cmd[-1], "w.wbt")
         self.assertIn("--mode=realtime", match.webots_command("/opt/webots", "w.wbt", fast=False))
+
+
+class FindWebotsTest(unittest.TestCase):
+    WIN_ALL = os.path.join(r"C:\Program Files", "Webots", "msys64", "mingw64", "bin", "webots.exe")
+    WIN_USER = os.path.join(r"C:\Users\team\AppData\Local", "Programs", "Webots", "msys64", "mingw64", "bin",
+                            "webots.exe")
+
+    def find(self, env, existing):
+        return match.find_webots(env=env, isfile=lambda p: p in existing)
+
+    def test_windows_install_folders(self):
+        env = {"ProgramFiles": r"C:\Program Files", "LOCALAPPDATA": r"C:\Users\team\AppData\Local"}
+        self.assertEqual(self.find(env, {self.WIN_ALL}), self.WIN_ALL)  # installed for all users
+        self.assertEqual(self.find(env, {self.WIN_USER}), self.WIN_USER)  # only for the current user
+
+    def test_webots_home_first(self):
+        env = {"WEBOTS_HOME": r"D:\Webots", "ProgramFiles": r"C:\Program Files"}
+        mine = os.path.join(r"D:\Webots", "msys64", "mingw64", "bin", "webots.exe")
+        self.assertEqual(self.find(env, {self.WIN_ALL, mine}), mine)
+
+    def test_macos_and_linux_defaults(self):
+        self.assertEqual(self.find({}, {"/usr/local/webots/webots"}), "/usr/local/webots/webots")
+        mac = os.path.join("/Applications/Webots.app", "Contents", "MacOS", "webots")
+        self.assertEqual(self.find({}, {mac}), mac)
+
+    def test_explicit_path_wins(self):
+        self.assertEqual(match.find_webots("/opt/w/webots", env={}, isfile=lambda p: True), "/opt/w/webots")
+
+
+class WorldPathTest(unittest.TestCase):
+    def test_windows_path_has_no_backslash(self):
+        # A backslash starts an escape in a Webots string: the referee would get a wrong path.
+        self.assertEqual(match.world_path(r"C:\Users\team\icaro\logs\match_1.jsonl"),
+                         "C:/Users/team/icaro/logs/match_1.jsonl")
+        self.assertEqual(match.world_path("/home/team/logs/m.jsonl"), "/home/team/logs/m.jsonl")
 
 
 class SummaryTest(unittest.TestCase):
