@@ -287,6 +287,15 @@ class BallOutTest(unittest.TestCase):
         self.assertTrue(any(a["do"] == "place_ball" for a in res[1]))
 
 
+class ParkedRobotTest(unittest.TestCase):
+    def test_drifted(self):
+        self.assertFalse(rules.drifted(0.5, 1.31, 0.0, 0.5, 1.31, 0.0))
+        self.assertFalse(rules.drifted(0.505, 1.315, 0.1, 0.5, 1.31, 0.0))
+        self.assertTrue(rules.drifted(0.52, 1.31, 0.0, 0.5, 1.31, 0.0))   # moved 2 cm
+        self.assertTrue(rules.drifted(0.5, 1.31, 0.3, 0.5, 1.31, 0.0))    # turned 17 degrees
+        self.assertFalse(rules.drifted(0.5, 1.31, 2 * math.pi - 0.05, 0.5, 1.31, 0.0))  # angles wrap
+
+
 class DescribeTest(unittest.TestCase):
     def test_overlay_texts(self):
         self.assertEqual(rules.describe({"event": "goal", "team": "yellow"}), "GOAL YELLOW")

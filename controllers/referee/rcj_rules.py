@@ -59,6 +59,14 @@ def describe(event):
     return texts.get(kind)
 
 
+def drifted(x, y, yaw, to_x, to_y, to_yaw, max_shift=0.01, max_turn=0.17):
+    """True when the pose (x, y, yaw) is more than max_shift (m) or max_turn (rad) away from
+    the target pose. The referee puts a robot out of play back on its waiting spot only then:
+    moving it every step costs more than all the rest of the referee."""
+    turn = abs((yaw - to_yaw + math.pi) % (2 * math.pi) - math.pi)
+    return math.hypot(x - to_x, y - to_y) > max_shift or turn > max_turn
+
+
 def other(team):
     return "blue" if team == "yellow" else "yellow"
 

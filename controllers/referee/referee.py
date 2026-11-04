@@ -70,6 +70,7 @@ class Referee:
         self.log = open(path, "w")
         self.log_path = path
         self.banner, self.banner_until = "", 0.0  # last event shown on screen
+        self.labels = {}  # overlay text last sent to Webots, by label id
         self.recording = False
         if args.record:
             os.makedirs(os.path.dirname(os.path.abspath(args.record)), exist_ok=True)
@@ -95,12 +96,16 @@ class Referee:
         for name, node in self.nodes.items():
             if name in self.parked:
                 continue
-            x, y, _ = node.getPosition()
-            m = node.getOrientation()
             r = self.match.robots[name]
-            r.x, r.y, r.yaw = x, y, math.atan2(m[3], m[0])
+            r.x, r.y, r.yaw = self._pose(node)
         bx, by, bz = self.ball.getPosition()
         return rules.Ball(bx, by, bz)
+
+    @staticmethod
+    def _pose(node):
+        """(x, y, yaw) of a node, with one request to Webots."""
+        m = node.getPose()  # 4 x 4, row by row
+        return m[3], m[7], math.atan2(m[4], m[0])
 
     # ---- Acting on the world --------------------------------------------------
     @staticmethod
@@ -129,8 +134,12 @@ class Referee:
             self.log.flush()
 
     def hold_parked(self):
+        """Robots out of play wait beside the field (the floor goes on outside the walls) with
+        their controllers running: put one back only when its wheels moved it away."""
         for name, (x, y) in self.parked.items():
-            self._place(self.nodes[name], x, y, 0, 0)
+            node = self.nodes[name]
+            if rules.drifted(*self._pose(node), x, y, 0.0):
+                self._place(node, x, y, 0, 0)
 
     def send_signal(self):
         for channel in sorted(self.channels):
@@ -140,12 +149,16 @@ class Referee:
     def show(self, t):
         m = self.match
         half_time = max(0.0, m.cfg["half_length"] - (t - m.half_start)) if m.phase != "start" else m.cfg["half_length"]
-        self.sup.setLabel(0, "Yellow %d - %d Blue" % (m.score["yellow"], m.score["blue"]),
-                          0.02, 0.02, 0.09, 0xFFFFFF, 0, "Arial")
-        self.sup.setLabel(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60,
-                                                       "" if self.signal == "start" else "STOP"),
-                          0.02, 0.08, 0.07, 0xFFFFFF, 0, "Arial")
-        self.sup.setLabel(2, self.banner if t < self.banner_until else "", 0.02, 0.14, 0.08, 0xFFDD33, 0, "Arial")
+        self._label(0, "Yellow %d - %d Blue" % (m.score["yellow"], m.score["blue"]), 0.02, 0.09, 0xFFFFFF)
+        self._label(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60,
+                                                 "" if self.signal == "start" else "STOP"), 0.08, 0.07, 0xFFFFFF)
+        self._label(2, self.banner if t < self.banner_until else "", 0.14, 0.08, 0xFFDD33)
+
+    def _label(self, i, text, y, size, color):
+        """Overlay label i, sent to Webots only when its text changes (once a second at most)."""
+        if self.labels.get(i) != text:
+            self.labels[i] = text
+            self.sup.setLabel(i, text, 0.02, y, size, color, 0, "Arial")
 
     def write(self, t, event):
         record = {"t": round(t, 3), "half": self.match.half}
