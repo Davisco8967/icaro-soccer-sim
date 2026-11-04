@@ -11,8 +11,10 @@
 // - 2026 rules: never touch a wall, never be completely inside a penalty area. The
 //   position keeps the robot away from both (the white line can be crossed); the
 //   line sensors are the safety net near the walls or when the position is unknown.
-//   Pushing the ball at the opponent's area is the shot: the robot stops at the
-//   area and the ball rolls on into the goal.
+// - dribbler on when the ball is close in front; with the ball in the mouth, facing the
+//   goal and not too far, kick (KICK_POWER passes the 2026 kicker test with the
+//   default robot, see test_kicker). Pushing the ball at the opponent's area also
+//   works: the robot stops at the area and the ball rolls on.
 #include <icaro_common.h>
 #include <icaro_hal.h>
 
@@ -28,6 +30,10 @@ const float TURN_MAX = 0.35f;
 const float FRONT_DEG = 12.0f;       // ball this close to straight ahead = in front
 const float NEAR_PULSE = 300.0f;     // IR pulse (us) where circling starts to widen
 const float CLOSE_PULSE = 470.0f;    // IR pulse (us) of a ball touching the front
+const float KICK_POWER = 0.3f;       // legal power: passes the 2026 kicker test
+const float KICK_MAX_X = -0.4f;      // m: kick only from beyond this line (own half too far)
+const float KICK_AIM_DEG = 8.0f;     // largest heading error for a shot
+const float DRIBBLE_CLOSENESS = 0.7f;
 const float MAX_AIM_DEG = 35.0f;     // largest turn towards the goal (sonar echoes up to ~37)
 // Field (rules 2026) and robot geometry.
 const float HALF_LENGTH = 1.215f;    // m, centre to the inside of the short walls
@@ -35,12 +41,13 @@ const float HALF_WIDTH = 0.91f;      // m, centre to the inside of the long wall
 const float GOAL_X = 1.10f;          // m, middle of the opponent goal
 const float US_OFFSET = 0.11f;       // m, robot centre to the ultrasonic sensors
 const float US_HALF_APERTURE = 0.26f;  // rad, half the sonar cone
+const float US_NO_ECHO = 2.8f;       // m: a longer reading is no echo (field diagonal ~3 m)
 const float ROBOT_RADIUS = 0.11f;    // m
 const float WALL_MARGIN = 0.05f;     // m kept between the robot and the walls
 const float AREA_FRONT = 0.825f;     // m, front of the penalty areas (line included)
 const float AREA_HALF_W = 0.40f;     // m
-const float AREA_MARGIN = 0.03f;     // m: never closer than this to being fully inside
-const float BRAKING = 0.15f;         // m: motion towards a limit fades out over this
+const float AREA_MARGIN = 0.05f;     // m: never closer than this to being fully inside
+const float BRAKING = 0.2f;          // m: motion towards a limit fades out over this
 const float PUSH_BACK_GAIN = 10.0f;  // push back per metre past a limit
 const float NEAR_WALL = 0.25f;       // m, centre to wall: the line sensors may act
 
@@ -77,9 +84,17 @@ bool axisFromPair(int plus, int minus, float half, float heading, float *out) {
   const float h = fabsf(heading) * icaro::kDegToRad;
   const float echo = cosf(max(0.0f, h - US_HALF_APERTURE)), body = US_OFFSET * cosf(h);
   const float dp = ultrasonicCm(plus) / 100.0f, dm = ultrasonicCm(minus) / 100.0f;
+  // No echo (maximum range) or farther than the field allows: not a wall.
+  const bool okPlus = dp < US_NO_ECHO, okMinus = dm < US_NO_ECHO;
   const float fromPlus = half - dp * echo - body, fromMinus = -half + dm * echo + body;
-  *out = fabsf(fromPlus - fromMinus) < 0.08f ? (fromPlus + fromMinus) / 2
-                                              : (fabsf(fromPlus) > fabsf(fromMinus) ? fromPlus : fromMinus);
+  if (okPlus && okMinus)
+    *out = fabsf(fromPlus - fromMinus) < 0.08f ? (fromPlus + fromMinus) / 2
+                                                : (fabsf(fromPlus) > fabsf(fromMinus) ? fromPlus : fromMinus);
+  else if (okPlus || okMinus)
+    *out = okPlus ? fromPlus : fromMinus;
+  else
+    return false;
+  *out = constrain(*out, -half, half);
   return true;
 }
 
@@ -139,14 +154,22 @@ bool nearWall(float x, float y) {
 
 float aimDeg = 0;  // heading that faces the opponent goal
 
-// Direction to move (robot frame, deg) for the ball, and the duty.
-bool chaseBall(float *dirDeg, float *duty) {
+// Ball seen by the IR ring.
+icaro::BallReading readBall() {
   uint16_t ir[MAX_SENSORS];
   const int nIr = min(irCount(), MAX_SENSORS);
   for (int i = 0; i < nIr; i++) ir[i] = irPulseUs(i);
-  const icaro::BallReading ball = icaro::ballFromPulses(ir, irAngles, nIr);
+  return icaro::ballFromPulses(ir, irAngles, nIr);
+}
+
+float closenessOf(const icaro::BallReading &ball) {
+  return constrain((ball.pulseUs - NEAR_PULSE) / (CLOSE_PULSE - NEAR_PULSE), 0.0f, 1.0f);
+}
+
+// Direction to move (robot frame, deg) for the ball, and the duty.
+bool chaseBall(const icaro::BallReading &ball, float *dirDeg, float *duty) {
   if (!ball.seen) return false;
-  const float closeness = constrain((ball.pulseUs - NEAR_PULSE) / (CLOSE_PULSE - NEAR_PULSE), 0.0f, 1.0f);
+  const float closeness = closenessOf(ball);
   if (fabsf(ball.angleDeg) <= FRONT_DEG) {
     // In front, so in line with the goal: push it.
     *dirDeg = ball.angleDeg;
@@ -191,8 +214,17 @@ void loop() {
     return;
   }
 
+  const icaro::BallReading seen = readBall();
+  const bool inFront = seen.seen && fabsf(seen.angleDeg) <= FRONT_DEG;
+  setDribbler(inFront && closenessOf(seen) > DRIBBLE_CLOSENESS ? 1.0f : 0.0f);
+  if (ballInMouth() && located && x > KICK_MAX_X && fabsf(icaro::wrap180(heading - aimDeg)) < KICK_AIM_DEG &&
+      kickerReady()) {
+    kick(KICK_POWER);
+    if (DEBUG) Serial.printf("t=%lu kick from x=%.2f y=%.2f\n", millis(), x, y);
+  }
+
   float dirDeg = 0, duty = 0;
-  const bool ball = chaseBall(&dirDeg, &duty);
+  const bool ball = chaseBall(seen, &dirDeg, &duty);
   float vx = ball ? cosf(dirDeg * icaro::kDegToRad) : 0, vy = ball ? sinf(dirDeg * icaro::kDegToRad) : 0;
   if (located) {
     // Robot frame -> field frame, limits, and back.
