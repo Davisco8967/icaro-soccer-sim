@@ -368,3 +368,8 @@ Implementazione (fase 7):
 - Logica pura (modelli sensori, cinematica, arbitro) con test senza Webots:
   C++ con `assert` compilato da `make unit`, Python con `python3 -m unittest`.
 - Simulazione deterministica a parità di seed (rumore sensori con seed **[knob]**).
+  Controllato da `make test`: `test_match_short` stampa un'impronta (`DIGEST`, hash di
+  tutte le posizioni di palla e robot a ogni passo, `libraries/sim_test/digest.h`) e
+  `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
+- Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
+  partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.

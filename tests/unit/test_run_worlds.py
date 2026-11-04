@@ -46,5 +46,13 @@ class RunWorldsTest(unittest.TestCase):
                          os.path.join("worlds", ".open_field.wbt"))
 
 
+class DigestTest(unittest.TestCase):
+    def test_digest_line(self):
+        self.assertEqual(run_worlds.digest("INFO x\nDIGEST test_match_short 0123abcd\nPASS test_match_short\n"),
+                         "0123abcd")
+        self.assertIsNone(run_worlds.digest("PASS test_field\n"))
+        self.assertIsNone(run_worlds.digest("INFO DIGEST is not at the start\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

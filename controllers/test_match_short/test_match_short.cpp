@@ -4,6 +4,9 @@
 // - the match went through start, kick-off, play, half time and end;
 // - times never go backwards;
 // - the replay (Webots HTML animation, referee --record) was written.
+// It also prints a digest of the positions of the ball and the robots at every step:
+// scripts/run_worlds.py runs this world twice and the digests must match (same seed, same
+// match: docs/SPEC.md §7).
 // A crashed robot controller makes Webots print a warning, which fails the world anyway.
 #include <webots/Supervisor.hpp>
 
@@ -12,7 +15,9 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <vector>
 
+#include "sim_test/digest.h"
 #include "sim_test/json_check.h"
 #include "sim_test/sim_test.h"
 
@@ -48,7 +53,17 @@ std::string field(const std::string &line, const std::string &key) {
 int main() {
   webots::Supervisor sup;
   // Two halves of 30 s, plus the kick-off pauses.
-  simtest::stepFor(sup, 62);
+  simtest::Digest digest;
+  std::vector<webots::Node *> nodes;
+  for (const char *def : {"BALL", "Y1", "Y2", "B1", "B2"})
+    if (webots::Node *n = sup.getFromDef(def)) nodes.push_back(n);
+  check(nodes.size() == 5, "the world needs BALL, Y1, Y2, B1 and B2");
+  while (sup.getTime() < 62 - 1e-9) {
+    if (sup.step(static_cast<int>(sup.getBasicTimeStep())) == -1) return 0;
+    for (webots::Node *n : nodes) digest.add(n->getPosition(), 3);
+  }
+  std::printf("DIGEST test_match_short %s\n", digest.hex().c_str());
+  std::fflush(stdout);
   std::ifstream in(kLog);
   if (!check(in.good(), "no referee log at %s", kLog)) return simtest::finish(sup, "test_match_short");
   std::map<std::string, int> count;

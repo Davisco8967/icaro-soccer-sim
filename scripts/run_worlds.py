@@ -6,6 +6,8 @@
   appended must open, run a few steps and quit cleanly.
 - in both cases any Webots warning or error in the output fails the world, except
   the known messages about the machine (software OpenGL in CI and cloud).
+- a world that prints "DIGEST <name> <value>" (a fingerprint of the whole run) is run a
+  second time and must print the same value: same seed, same simulation (SPEC §7).
 
 Usage: run_worlds.py --webots "<command>" --flags "<flags>" WORLD...
 """
@@ -63,8 +65,39 @@ def passed(output, name):
     return any(line.startswith("PASS " + name) for line in output.splitlines())
 
 
+def digest(output):
+    """Value of the "DIGEST <name> <value>" line of a world's output, or None."""
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "DIGEST":
+            return parts[2]
+    return None
+
+
+def launch(webots, flags, path):
+    """(output, exit status) of one Webots run."""
+    try:
+        proc = subprocess.run(webots + flags + [path], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=TIMEOUT_S)
+        output, status = proc.stdout.decode("utf-8", "replace"), proc.returncode
+    except subprocess.TimeoutExpired as e:
+        output, status = (e.stdout or b"").decode("utf-8", "replace"), "timeout"
+    print(output, end="" if output.endswith("\n") else "\n")
+    return output, status
+
+
+def problems_in(output, status, name):
+    problems = []
+    if status != 0:
+        problems.append("Webots exit status %s" % status)
+    if not passed(output, name):
+        problems.append('missing "PASS %s"' % name)
+    problems += ["warning: " + w for w in warnings_in(output)]
+    return problems
+
+
 def run(webots, flags, world):
-    """Run one world; return a list of problems (empty if it passed)."""
+    """Run one world (twice if it prints a digest); return a list of problems (empty if it passed)."""
     name = expected_pass(world)
     path = world
     if name == OPEN_CHECK:
@@ -72,21 +105,19 @@ def run(webots, flags, world):
         with open(world) as src, open(path, "w") as dst:
             dst.write(src.read().rstrip("\n") + "\n" + OPEN_CHECK_NODE)
     try:
-        proc = subprocess.run(webots + flags + [path], stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, timeout=TIMEOUT_S)
-        output, status = proc.stdout.decode("utf-8", "replace"), proc.returncode
-    except subprocess.TimeoutExpired as e:
-        output, status = (e.stdout or b"").decode("utf-8", "replace"), "timeout"
+        output, status = launch(webots, flags, path)
+        problems = problems_in(output, status, name)
+        first = digest(output)
+        if first is not None and not problems:
+            print("== %s again: the same seed must give the same run (SPEC 7)" % world, flush=True)
+            output, status = launch(webots, flags, path)
+            problems = problems_in(output, status, name)
+            second = digest(output)
+            if second != first:
+                problems.append("not deterministic: digest %s the first time, %s the second" % (first, second))
     finally:
         if path != world:
             os.remove(path)
-    print(output, end="" if output.endswith("\n") else "\n")
-    problems = []
-    if status != 0:
-        problems.append("Webots exit status %s" % status)
-    if not passed(output, name):
-        problems.append('missing "PASS %s"' % name)
-    problems += ["warning: " + w for w in warnings_in(output)]
     return problems
 
 
