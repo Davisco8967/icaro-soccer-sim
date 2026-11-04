@@ -1,0 +1,986 @@
+// I.C.A.RO Sim app page: talks to app/icaro_app.py. Plain JavaScript, no libraries, works offline.
+"use strict";
+
+const TOKEN = document.querySelector('meta[name="icaro-token"]').content;
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- Small helpers -------------------------------------------------------------------------
+
+// el("div", {class: "x", onclick: f}, "text", child...): children are text or nodes, never HTML.
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "class") node.className = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+function svgEl(tag, attrs) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  return node;
+}
+
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem("icaro." + key); return v === null ? fallback : JSON.parse(v); }
+    catch (e) { return fallback; }
+  },
+  set(key, value) { try { localStorage.setItem("icaro." + key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
+};
+
+async function api(method, path, body, raw) {
+  const opts = { method, headers: { "X-Icaro-Token": TOKEN } };
+  if (raw !== undefined) {
+    opts.body = raw;
+    opts.headers["Content-Type"] = "application/octet-stream";
+  } else if (body !== undefined) {
+    opts.body = JSON.stringify(body);
+    opts.headers["Content-Type"] = "application/json";
+  }
+  let r;
+  try { r = await fetch(path, opts); }
+  catch (e) { throw new Error("L'app non risponde: è stata chiusa? Riaprila con il lanciatore."); }
+  let data = null;
+  try { data = await r.json(); } catch (e) { /* empty body */ }
+  if (!r.ok) throw new Error((data && data.error) || "errore " + r.status);
+  return data;
+}
+
+function toast(text, kind) {
+  const t = el("div", { class: "toast " + (kind || "") }, text);
+  $("toasts").append(t);
+  setTimeout(() => t.remove(), kind === "bad" ? 9000 : 4500);
+}
+
+async function act(fn) {
+  try { return await fn(); } catch (e) { toast(e.message, "bad"); return null; }
+}
+
+function fill(select, options, keep) {
+  const before = keep === undefined ? select.value : keep;
+  select.replaceChildren(...options.map((o) => el("option", { value: o.value }, o.label)));
+  if (options.some((o) => o.value === before)) select.value = before;
+}
+
+const num = (v, digits) => (v === null || v === undefined || !isFinite(v)) ? "—"
+  : Number(v).toLocaleString("it-IT", { maximumFractionDigits: digits === undefined ? 3 : digits });
+
+function stampText(stamp) {
+  const m = /^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)/.exec(stamp || "");
+  return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : stamp;
+}
+
+// ---- State ---------------------------------------------------------------------------------
+
+let STATUS = null;
+let job = { id: null, since: 0, polling: false };
+
+// ---- Tabs ----------------------------------------------------------------------------------
+
+function showTab(name) {
+  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("active", b.dataset.tab === name);
+  for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hidden", s.id !== "tab-" + name);
+  store.set("tab", name);
+  if (name === "robot") robotTab.show();
+  if (name === "telemetria") telemetryTab.show();
+  if (name === "taratura") trialTab.show();
+}
+
+// ---- Status and header ---------------------------------------------------------------------
+
+async function refresh() {
+  const st = await act(() => api("GET", "/api/status"));
+  if (!st) return;
+  STATUS = st;
+  renderChips(st);
+  matchTab.render(st);
+  sketchTab.render(st);
+  robotTab.renderList(st);
+  const robotOptions = st.robots.map((r) => ({ value: r, label: r }));
+  for (const s of document.querySelectorAll(".robot-select")) fill(s, robotOptions, s.value || store.get(s.id, "standard"));
+  if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
+}
+
+function renderChips(st) {
+  const chips = [];
+  if (!st.webots) {
+    const a = el("a", { target: "_blank", rel: "noopener" }, "Scarica Webots " + st.webots_wanted);
+    a.href = st.webots_download;
+    chips.push(el("span", { class: "chip bad" }, el("i", { class: "dot" }), "Webots non trovato · ", a));
+  } else if (st.webots_version && st.webots_version !== st.webots_wanted) {
+    chips.push(el("span", { class: "chip bad", title: st.webots },
+      el("i", { class: "dot" }), `Webots ${st.webots_version}: serve ${st.webots_wanted}`));
+  } else {
+    chips.push(el("span", { class: "chip ok", title: st.webots }, el("i", { class: "dot" }), "Webots " + (st.webots_version || "")));
+  }
+  chips.push(st.compiler.ok
+    ? el("span", { class: "chip ok" }, el("i", { class: "dot" }), "Compilatore pronto")
+    : el("span", { class: "chip bad", title: st.compiler.hint }, el("i", { class: "dot" }), st.compiler.hint));
+  $("chips").replaceChildren(...chips);
+}
+
+// ---- Jobs and console ----------------------------------------------------------------------
+
+const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", try: "Prova finita",
+  rules: "Controllo finito", trial: "Prove finite" };
+
+function setBusy(busy, title) {
+  $("job").classList.toggle("hidden", !busy);
+  $("job-title").textContent = title || "";
+  for (const b of document.querySelectorAll("[data-act]")) b.disabled = busy;
+}
+
+// Starts following job `snap` (just started, or found running when the page opened).
+function follow(snap, resumed) {
+  job.id = snap.id;
+  job.since = 0;
+  consoleLine("== " + snap.title + (resumed ? " (in corso)" : ""), "sec");
+  if (snap.kind === "build" || snap.kind === "try") openConsole(true);
+  if (snap.kind === "match") matchTab.started();
+  update(snap);
+  poll();
+}
+
+async function poll() {
+  if (job.polling) return;
+  job.polling = true;
+  try {
+    for (;;) {
+      const s = await api("GET", "/api/job?since=" + job.since);
+      if (!s) break;
+      if (s.id !== job.id) { job.id = s.id; job.since = 0; continue; }
+      for (const line of s.lines) consoleLine(line);
+      job.since = s.next;
+      update(s);
+      if (s.state !== "running") { finished(s); break; }
+      await sleep(500);
+    }
+  } catch (e) {
+    toast(e.message, "bad");
+    setBusy(false);
+  } finally {
+    job.polling = false;
+  }
+}
+
+function update(s) {
+  setBusy(s.state === "running", s.title);
+  if (s.kind === "match" && s.live) matchTab.live(s.live, s.state === "running");
+}
+
+function finished(s) {
+  setBusy(false);
+  if (s.state === "done") toast(JOB_DONE[s.kind] || "Fatto", "ok");
+  else if (s.state === "stopped") toast("Fermato");
+  else toast(s.error || "Non riuscito", "bad");
+  const errors = s.result && s.result.errors;
+  sketchTab.errors(s.state === "failed" ? errors : []);
+  if (errors && errors.length) openConsole(true);
+  if (s.kind === "match") matchTab.finished(s);
+  if (s.kind === "rules") robotTab.rules(s);
+  if (s.kind === "trial") trialTab.finished(s);
+  refresh();
+}
+
+const MAX_CONSOLE = 3000;
+function consoleLine(text, kind) {
+  const pre = $("console-text");
+  const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  if (!kind) {
+    if (/: (fatal )?error:|^FAIL|Error|ERROR|Traceback/.test(text)) kind = "err";
+    else if (/warning:|WARNING/i.test(text)) kind = "warn";
+    else if (text.startsWith("== ")) kind = "sec";
+  }
+  pre.append(el("span", { class: kind || null }, text + "\n"));
+  while (pre.childNodes.length > MAX_CONSOLE) pre.firstChild.remove();
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+
+function openConsole(open) {
+  document.body.classList.toggle("console-open", open);
+  $("console-toggle").textContent = open ? "▾ chiudi" : "▴ apri";
+  store.set("console", open);
+  if (open) { const pre = $("console-text"); pre.scrollTop = pre.scrollHeight; }
+}
+
+// ---- Partita -------------------------------------------------------------------------------
+
+const ROBOT_NAMES = { Y1: "Giallo 1", Y2: "Giallo 2", B1: "Blu 1", B2: "Blu 2" };
+const TEAM_NAMES = { yellow: "gialli", blue: "blu" };
+const robotName = (r) => ROBOT_NAMES[r] || r || "?";
+
+function eventText(e) {
+  switch (e.event) {
+    case "goal": return "GOL dei " + (TEAM_NAMES[e.team] || e.team);
+    case "half_time": return "Fine del primo tempo";
+    case "match_end": return "Fine della partita";
+    case "out_of_bounds": return "Fuori campo: " + robotName(e.robot);
+    case "pushed_out": return "Spinto fuori: " + robotName(e.robot) + (e.by ? " (da " + robotName(e.by) + ")" : "");
+    case "damaged": return "Robot danneggiato: " + robotName(e.robot);
+    case "multiple_defense": return "Difesa multipla: " + robotName(e.robot);
+    case "pushing": return "Spinta tra " + (e.robots || []).map(robotName).join(" e ");
+    case "lack_of_progress": return "Mancanza di progresso: palla al punto neutro";
+    case "ball_out": return "Palla fuori (ultimo tocco " + robotName(e.robot) + ")";
+    default: return e.event;
+  }
+}
+
+const matchTab = {
+  init() {
+    for (const id of ["half", "mode"]) {
+      const seg = $(id);
+      const saved = store.get(id, null);
+      for (const b of seg.querySelectorAll("button")) {
+        if (saved !== null) b.classList.toggle("on", b.dataset.v === String(saved));
+        b.addEventListener("click", () => {
+          for (const o of seg.querySelectorAll("button")) o.classList.toggle("on", o === b);
+          store.set(id, b.dataset.v);
+        });
+      }
+    }
+    for (const id of ["record", "telemetry"]) {
+      $(id).checked = store.get(id, false);
+      $(id).addEventListener("change", () => store.set(id, $(id).checked));
+    }
+    for (const id of ["yellow-sketch", "blue-sketch", "yellow-robot", "blue-robot", "try-robot", "trial-robot"]) {
+      $(id).addEventListener("change", () => store.set(id, $(id).value));
+    }
+    $("play").dataset.act = "1";
+    $("play").addEventListener("click", () => this.play());
+  },
+
+  seg(id) { return $(id).querySelector("button.on").dataset.v; },
+
+  render(st) {
+    const options = st.sketches.map((s) => ({ value: s.name, label: s.name }));
+    const fallback = st.sketches.some((s) => s.name === "esempio_attaccante") ? "esempio_attaccante" : (options[0] || {}).value;
+    for (const id of ["yellow-sketch", "blue-sketch"]) fill($(id), options, $(id).value || store.get(id, fallback));
+    this.history(st.matches);
+    $("demos").replaceChildren(...st.demos.map((d) => el("button", { class: "btn", onclick: () => act(async () => {
+      await api("POST", "/api/demo", { id: d.id });
+      toast("Webots si sta aprendo: " + d.title);
+    }) }, d.title)));
+  },
+
+  async play() {
+    const body = {
+      yellow: $("yellow-sketch").value, blue: $("blue-sketch").value,
+      yellow_robot: $("yellow-robot").value, blue_robot: $("blue-robot").value,
+      half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
+      record: $("record").checked, telemetry: $("telemetry").checked,
+    };
+    const snap = await act(() => api("POST", "/api/match", body));
+    if (snap) {
+      this.teams = body;
+      follow(snap);
+      if (!body.fast) toast("Webots si apre con la partita: il punteggio arriva anche qui.");
+    }
+  },
+
+  started() {
+    const t = this.teams || {};
+    $("sb-yellow").textContent = "Gialli · " + (t.yellow || "");
+    $("sb-blue").textContent = "Blu · " + (t.blue || "");
+    $("sb-links").classList.add("hidden");
+    this.live({ score: { yellow: 0, blue: 0 }, half: 1, t: 0, events: [] }, true);
+  },
+
+  live(live, running) {
+    $("sb-y").textContent = live.score.yellow;
+    $("sb-b").textContent = live.score.blue;
+    $("sb-mid").textContent = live.ended ? "Finale" : running
+      ? (live.t > 0 ? `${live.half}° tempo · ${Math.floor(live.t)} s` : "Si comincia…") : "Partita interrotta";
+    $("sb-events").replaceChildren(...live.events.slice().reverse().map((e) =>
+      el("li", { class: e.event === "goal" ? "goal" : null }, el("span", { class: "t" }, num(e.t, 1) + " s"), eventText(e))));
+  },
+
+  finished(s) {
+    const info = s.result;
+    if (!info) return;
+    this.show(info, info.events || []);
+  },
+
+  // A finished match: score, events and links to its replay and telemetry.
+  show(info, events) {
+    $("sb-yellow").textContent = `Gialli · ${info.yellow.sketch} (${info.yellow.robot})`;
+    $("sb-blue").textContent = `Blu · ${info.blue.sketch} (${info.blue.robot})`;
+    const score = info.score || { yellow: "–", blue: "–" };
+    this.live({ score, half: 2, t: info.sim_s || 0, events, ended: !!info.score }, false);
+    const links = [];
+    const files = info.files || [];
+    if (files.includes("replay.html") || info.record) {
+      links.push(el("a", { class: "btn small", href: `/logs/${info.id}/replay.html`, target: "_blank" }, "Apri il replay"));
+    }
+    const tel = (info.telemetry_files || files.filter((f) => f.startsWith("telemetry_")));
+    for (const f of tel) {
+      links.push(el("button", { class: "btn small", onclick: () => telemetryTab.open(`${info.id}/${f}`) },
+        "Telemetria " + f.slice(10, -4).replace("_", " ")));
+    }
+    $("sb-links").replaceChildren(...links);
+    $("sb-links").classList.toggle("hidden", !links.length);
+  },
+
+  history(matches) {
+    const rows = matches.map((m) => el("tr", { class: "click", onclick: () => act(async () => {
+      const info = await api("GET", "/api/match?id=" + encodeURIComponent(m.id));
+      this.show(info, info.live.events);
+      $("scoreboard").scrollIntoView({ behavior: "smooth", block: "start" });
+    }) },
+    el("td", { class: "small" }, stampText(m.stamp)),
+    el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot)),
+    el("td", null, el("b", null, m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
+    el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot)),
+    el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
+      (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
+    $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita"))]));
+  },
+};
+
+// ---- Sketch --------------------------------------------------------------------------------
+
+const STATE_BADGE = { pronto: "ok", "da compilare": "warn", errori: "bad" };
+
+const sketchTab = {
+  init() {
+    $("new-create").addEventListener("click", () => this.create());
+    $("new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+  },
+
+  render(st) {
+    fill($("new-template"), st.templates.map((t) => ({ value: t, label: t === "base" ? "Modello base" : "Copia di " + t })));
+    $("sketch-list").replaceChildren(...st.sketches.map((s) => el("div", { class: "sketch" },
+      el("div", null,
+        el("div", { class: "row" }, el("span", { class: "name" }, s.name), el("span", { class: "badge " + STATE_BADGE[s.state] }, s.state)),
+        el("div", { class: "mono muted", style: "margin-top:4px" }, s.path)),
+      el("div", { class: "row" },
+        el("button", { class: "btn small", "data-act": "1", disabled: job.polling, onclick: () => this.build(s.name) }, "Compila"),
+        el("button", { class: "btn small primary", "data-act": "1", disabled: job.polling, onclick: () => this.tryIt(s.name) }, "Prova in campo"),
+        el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")))));
+  },
+
+  async create() {
+    const name = $("new-name").value.trim();
+    const res = await act(() => api("POST", "/api/sketch/new", { name, template: $("new-template").value }));
+    if (!res) return;
+    $("new-name").value = "";
+    toast("Creato " + name + ": modificalo con il tuo editor", "ok");
+    await refresh();
+  },
+
+  async build(name) {
+    const snap = await act(() => api("POST", "/api/build", { sketches: [name] }));
+    if (snap) follow(snap);
+  },
+
+  async tryIt(name) {
+    const snap = await act(() => api("POST", "/api/sketch/try", { name, robot: $("try-robot").value }));
+    if (snap) { follow(snap); toast("Webots si apre con " + name + " in campo: chiudilo per finire la prova."); }
+  },
+
+  errors(list) {
+    $("build-errors").replaceChildren(...(list || []).map((e) =>
+      el("li", { class: e.kind }, `${e.file}:${e.line}${e.col ? ":" + e.col : ""}  ${e.kind === "error" ? "errore" : "attenzione"}: ${e.message}`)));
+  },
+};
+
+// ---- Robot ---------------------------------------------------------------------------------
+
+// Label, unit shown, factor from the PROTO unit to the unit shown, presets.
+const LABELS = {
+  bodyRadius: ["Raggio del corpo", "cm", 100], bodyHeight: ["Altezza del corpo", "cm", 100],
+  groundClearance: ["Distanza da terra", "cm", 100], mass: ["Massa totale", "kg"],
+  centerOfMassHeight: ["Altezza del baricentro", "cm", 100], bodyColor: ["Colore del corpo", ""],
+  wheelAngles: ["Angoli delle ruote", "°", 1, { "3 ruote": [60, 180, 300], "4 ruote": [45, 135, 225, 315] }],
+  wheelRadius: ["Raggio della ruota", "cm", 100], wheelDistance: ["Distanza ruota–centro", "cm", 100],
+  wheelWidth: ["Larghezza della ruota", "cm", 100], wheelMass: ["Massa di una ruota", "kg"],
+  motorNoLoadSpeed: ["Velocità a vuoto (alla ruota)", "giri/min", 60 / (2 * Math.PI)],
+  motorStallTorque: ["Coppia di stallo", "N·m"], motorMaxTorque: ["Limite di coppia del driver", "N·m"],
+  motorNominalVoltage: ["Tensione nominale motori", "V"], motorFrictionTorque: ["Attrito del riduttore", "N·m"],
+  motorRotorInertia: ["Inerzia del rotore", "kg·m²"], encoderCountsPerTurn: ["Impulsi encoder per giro", ""],
+  batteryVoltage: ["Tensione a inizio partita", "V"], batteryDropPerMinute: ["Calo della batteria", "V/min"],
+  irSensorAngles: ["Angoli dei sensori IR", "°", 1, "even:8,12,16,24"], irRingRadius: ["Raggio dell'anello IR", "cm", 100],
+  irRingHeight: ["Altezza da terra", "cm", 100], irRange: ["Portata", "m"], irSoftness: ["Morbidezza dei gradini", ""],
+  irNoise: ["Rumore", "µs"], irChannel: ["Canale della palla", ""], irResponseAngles: ["Risposta: angoli", "°"],
+  irResponseGains: ["Risposta: guadagni", ""],
+  lineSensorAngles: ["Angoli dei sensori di linea", "°", 1, "even:8,12,16,24"], lineSensorRadius: ["Distanza dal centro", "cm", 100],
+  lineSensorHeight: ["Altezza da terra", "cm", 100], lineSensorRange: ["Portata", "cm", 100], lineSensorNoise: ["Rumore relativo", ""],
+  ultrasonicAngles: ["Angoli degli ultrasuoni", "°", 1, "even:4"], ultrasonicHeight: ["Altezza da terra", "cm", 100],
+  ultrasonicAperture: ["Apertura del cono", "°", 180 / Math.PI], ultrasonicMaxRange: ["Portata massima", "m"],
+  ultrasonicNoise: ["Rumore relativo", ""],
+  imuHeadingNoise: ["Rumore della bussola", "°"], imuDrift: ["Deriva", "°/min"], gyroNoise: ["Rumore del giroscopio", "°/s"],
+  mouthDepth: ["Profondità della bocca", "cm", 100], mouthHeight: ["Altezza della bocca", "cm", 100],
+  kickerForce: ["Forza del kicker", "N"], kickerStroke: ["Corsa del kicker", "cm", 100], kickerMass: ["Massa del pistone", "kg"],
+  kickerPulse: ["Durata della spinta", "s"], kickerReturnForce: ["Molla di ritorno", "N"], kickerRecharge: ["Ricarica", "s"],
+  dribblerRadius: ["Raggio del rullo", "cm", 100], dribblerMass: ["Massa del rullo", "kg"],
+  dribblerStallTorque: ["Coppia di stallo", "N·m"], dribblerNoLoadSpeed: ["Velocità a vuoto", "giri/min", 60 / (2 * Math.PI)],
+  dribblerMaxTorque: ["Limite di coppia", "N·m"], dribblerRotorInertia: ["Inerzia del rullo", "kg·m²"],
+  dribblerSqueeze: ["Schiacciamento della palla", "mm", 1000],
+  camera: ["Camera frontale", ""], cameraWidth: ["Larghezza immagine", "px"], cameraHeight: ["Altezza immagine", "px"],
+  cameraFov: ["Campo visivo", "°", 180 / Math.PI], cameraTilt: ["Inclinazione verso il basso", "°", 180 / Math.PI],
+  ledColors: ["Colori dei LED", ""],
+};
+const GROUPS = [
+  ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "bodyColor"]],
+  ["Ruote e motori", ["wheelAngles", "wheelRadius", "wheelDistance", "motorNoLoadSpeed", "motorStallTorque", "motorMaxTorque",
+    "motorNominalVoltage", "encoderCountsPerTurn", "wheelWidth", "wheelMass", "motorFrictionTorque", "motorRotorInertia"]],
+  ["Batteria", ["batteryVoltage", "batteryDropPerMinute"]],
+  ["Sensori IR (palla)", ["irSensorAngles", "irRingRadius", "irRingHeight", "irRange", "irSoftness", "irNoise", "irChannel",
+    "irResponseAngles", "irResponseGains"]],
+  ["Sensori di linea", ["lineSensorAngles", "lineSensorRadius", "lineSensorHeight", "lineSensorRange", "lineSensorNoise"]],
+  ["Ultrasuoni", ["ultrasonicAngles", "ultrasonicHeight", "ultrasonicAperture", "ultrasonicMaxRange", "ultrasonicNoise"]],
+  ["Bussola e giroscopio", ["imuHeadingNoise", "imuDrift", "gyroNoise"]],
+  ["Kicker e bocca", ["kickerForce", "kickerRecharge", "kickerStroke", "kickerPulse", "kickerMass", "kickerReturnForce",
+    "mouthDepth", "mouthHeight"]],
+  ["Dribbler", ["dribblerNoLoadSpeed", "dribblerStallTorque", "dribblerMaxTorque", "dribblerRadius", "dribblerMass",
+    "dribblerRotorInertia", "dribblerSqueeze"]],
+  ["Camera e LED", ["camera", "cameraWidth", "cameraHeight", "cameraFov", "cameraTilt", "ledColors"]],
+];
+
+const round = (v, digits) => Number(Number(v).toPrecision(digits));
+function sameValue(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
+  }
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  return a === b;
+}
+const toHex = (c) => "#" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
+const fromHex = (h) => [1, 3, 5].map((i) => round(parseInt(h.slice(i, i + 2), 16) / 255, 3));
+
+const robotTab = {
+  fields: null,
+  selected: "standard",
+  saved: {},   // configuration as saved
+  edit: {},    // configuration being edited (only values different from the defaults)
+
+  init() {
+    $("robot-save").addEventListener("click", () => this.save());
+    $("robot-delete").addEventListener("click", () => this.remove());
+    $("robot-check").dataset.act = "1";
+    $("robot-check").addEventListener("click", () => this.check());
+  },
+
+  async show() {
+    if (!this.fields) {
+      const res = await act(() => api("GET", "/api/robot/fields"));
+      if (!res) return;
+      this.fields = res.fields;
+      await this.select(store.get("robot", "standard"));
+    }
+  },
+
+  renderList(st) {
+    if (!st.robots.includes(this.selected)) this.selected = "standard";
+    $("robot-list").replaceChildren(...st.robots.map((r) => el("li", { class: r === this.selected ? "sel" : null,
+      onclick: () => this.confirmLeave() && this.select(r) }, r, r === "standard" ? el("span", { class: "muted small" }, "default") : null)));
+  },
+
+  confirmLeave() {
+    return !this.dirty() || confirm("Ci sono modifiche non salvate a questo robot. Le perdi?");
+  },
+
+  async select(name) {
+    const res = await act(() => api("GET", "/api/robot?name=" + encodeURIComponent(name)));
+    if (!res) return;
+    this.selected = name;
+    store.set("robot", name);
+    this.saved = res.config;
+    this.edit = JSON.parse(JSON.stringify(res.config));
+    $("robot-title").textContent = name;
+    $("robot-name").value = name === "standard" ? "" : name;
+    $("robot-delete").classList.toggle("hidden", name === "standard");
+    $("rules").classList.add("hidden");
+    $("rules-problems").replaceChildren();
+    if (STATUS) this.renderList(STATUS);
+    this.renderForm();
+  },
+
+  dirty() {
+    const a = this.saved, b = this.edit;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].some((k) => !sameValue(a[k], b[k]));
+  },
+
+  value(f) { return f.name in this.edit ? this.edit[f.name] : f.default; },
+
+  setValue(f, v) {
+    if (sameValue(v, f.default)) delete this.edit[f.name]; else this.edit[f.name] = v;
+    $("robot-dirty").classList.toggle("hidden", !this.dirty());
+  },
+
+  renderForm() {
+    const byName = Object.fromEntries(this.fields.map((f) => [f.name, f]));
+    const used = new Set(GROUPS.flatMap((g) => g[1]));
+    const groups = GROUPS.map(([title, names]) => [title, names.filter((n) => byName[n])]);
+    const other = this.fields.filter((f) => !used.has(f.name)).map((f) => f.name);
+    if (other.length) groups.push(["Altro", other]);
+    const open = store.get("robot-open", ["Corpo", "Ruote e motori"]);
+    $("robot-form").replaceChildren(...groups.map(([title, names]) => {
+      const changed = names.filter((n) => n in this.edit).length;
+      const d = el("details", { class: "group", open: open.includes(title) },
+        el("summary", null, title, changed ? el("span", { class: "badge warn" }, changed + " cambiati") : null),
+        el("div", { class: "fields" }, names.map((n) => this.fieldInput(byName[n]))));
+      d.addEventListener("toggle", () => {
+        const now = new Set(store.get("robot-open", open));
+        if (d.open) now.add(title); else now.delete(title);
+        store.set("robot-open", [...now]);
+      });
+      return d;
+    }));
+    $("robot-dirty").classList.toggle("hidden", !this.dirty());
+  },
+
+  fieldInput(f) {
+    const [label, unit, scale, presets] = LABELS[f.name] || [f.name, ""];
+    const k = scale || 1;
+    const box = el("div", { class: "f" + (f.name in this.edit ? " changed" : ""), title: f.comment || f.name });
+    const rerender = () => { const n = this.fieldInput(f); box.replaceWith(n); };
+    const show = (v) => (typeof v === "number" ? round(v * k, 6) : v);
+    const change = (v) => { this.setValue(f, v); rerender(); };
+    let input;
+    const v = this.value(f);
+    if (f.type === "SFBool") {
+      input = el("label", { class: "check" }, el("input", { type: "checkbox", checked: v, onchange: (e) => change(e.target.checked) }), "attiva");
+    } else if (f.type === "SFColor") {
+      input = el("input", { type: "color", value: toHex(v), onchange: (e) => change(fromHex(e.target.value)) });
+    } else if (f.type === "MFColor") {
+      input = el("div", { class: "colors" },
+        v.map((c, i) => el("input", { type: "color", value: toHex(c), onchange: (e) => {
+          const list = v.map((x) => x.slice()); list[i] = fromHex(e.target.value); change(list);
+        } })),
+        el("button", { class: "btn small", onclick: () => change(v.concat([[1, 1, 1]])) }, "+"),
+        v.length > 1 ? el("button", { class: "btn small", onclick: () => change(v.slice(0, -1)) }, "−") : null);
+    } else if (f.type === "MFFloat") {
+      input = el("input", { type: "text", value: v.map((x) => show(x)).join(", "), onchange: (e) => {
+        const parts = e.target.value.split(/[,;\s]+/).filter((x) => x !== "").map((x) => Number(x.replace(",", ".")));
+        if (parts.some((x) => !isFinite(x))) { toast(label + ": scrivi numeri separati da virgole", "bad"); rerender(); return; }
+        change(parts.map((x) => round(x / k, 9)));
+      } });
+    } else {
+      input = el("input", { type: "number", step: f.type === "SFInt32" ? "1" : "any", value: show(v), onchange: (e) => {
+        const x = Number(e.target.value);
+        if (e.target.value === "" || !isFinite(x)) { rerender(); return; }
+        change(f.type === "SFInt32" ? Math.round(x) : round(x / k, 9));
+      } });
+    }
+    const presetButtons = [];
+    if (presets && typeof presets === "object") {
+      for (const [name, value] of Object.entries(presets)) {
+        presetButtons.push(el("button", { class: "btn small", onclick: () => change(value) }, name));
+      }
+    } else if (typeof presets === "string" && presets.startsWith("even:")) {
+      for (const n of presets.slice(5).split(",").map(Number)) {
+        presetButtons.push(el("button", { class: "btn small", title: n + " sensori a distanza uguale",
+          onclick: () => change(Array.from({ length: n }, (_, i) => round(i * 360 / n, 6))) }, String(n)));
+      }
+    }
+    const def = f.type === "SFColor" || f.type === "MFColor" ? "" : Array.isArray(f.default)
+      ? f.default.map((x) => show(x)).join(", ") : String(show(f.default));
+    box.append(...[
+      el("div", { class: "lab" }, label, unit ? el("span", { class: "unit" }, unit) : null),
+      input,
+      presetButtons.length ? el("div", { class: "presets" }, presetButtons) : null,
+      el("div", { class: "def" }, def !== "" ? "default: " + (f.type === "SFBool" ? (f.default ? "sì" : "no") : def) : "",
+        f.name in this.edit ? el("button", { class: "reset", onclick: () => change(f.default) }, "ripristina") : null),
+    ].filter(Boolean));
+    return box;
+  },
+
+  async save() {
+    const name = $("robot-name").value.trim();
+    if (!name) { toast("Scrivi un nome per salvare (es. robot_2026)", "bad"); return; }
+    if (name === "standard") { toast("«standard» è il robot di default: salva con un altro nome", "bad"); return; }
+    const res = await act(() => api("POST", "/api/robot/save", { name, config: this.edit }));
+    if (!res) return;
+    toast("Salvato " + name, "ok");
+    this.saved = res.config;
+    await refresh();
+    await this.select(name);
+  },
+
+  async remove() {
+    if (this.selected === "standard" || !confirm("Eliminare la configurazione " + this.selected + "?")) return;
+    const res = await act(() => api("POST", "/api/robot/delete", { name: this.selected }));
+    if (!res) return;
+    toast("Eliminata " + this.selected);
+    this.edit = this.saved;  // nothing left to lose
+    await refresh();
+    await this.select("standard");
+  },
+
+  async check() {
+    const snap = await act(() => api("POST", "/api/robot/check", { config: this.edit }));
+    if (snap) { follow(snap); $("rules").classList.add("hidden"); }
+  },
+
+  rules(s) {
+    const r = s.result;
+    if (!r) return;
+    const bad = (word) => r.problems.some((p) => p.includes(word));
+    const tile = (title, value, word) => el("div", { class: "m " + (value === null ? "" : bad(word) ? "bad" : "ok") },
+      el("span", { class: "small muted" }, title), el("b", null, value === null ? "—" : value), bad(word) ? "fuori regola" : "ok");
+    $("rules").replaceChildren(
+      tile("Diametro", r.diameter === null ? null : num(r.diameter * 100, 1) + " cm", "diameter"),
+      tile("Altezza", r.height === null ? null : num(r.height * 100, 1) + " cm", "height"),
+      tile("Massa", r.mass === null ? null : num(r.mass, 3) + " kg", "mass"));
+    $("rules").classList.remove("hidden");
+    $("rules-problems").replaceChildren(...r.problems.map((p) => el("li", null, p)));
+    toast(r.ok ? "Il robot rispetta il regolamento" : "Il robot non rispetta il regolamento", r.ok ? "ok" : "bad");
+  },
+};
+
+// ---- Charts --------------------------------------------------------------------------------
+
+const COLORS = ["#1f6feb", "#e0a800", "#1a7f37", "#cf222e", "#8250df", "#0a9396", "#bc4c00", "#d63384", "#6e7781", "#2da44e",
+  "#9a6700", "#3e8ed0"];
+
+function niceTicks(lo, hi, count) {
+  const span = hi - lo || 1;
+  const raw = span / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) || mag * 10;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(round(v, 10));
+  return out;
+}
+
+// series: [{name, color, t: [...], lo: [...], hi: [...]}] (lo = hi for a plain line; null = gap).
+function drawChart(svg, series, opts) {
+  const W = svg.clientWidth || 800, H = svg.clientHeight || 380;
+  const m = { l: 56, r: 14, t: 10, b: 30 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.replaceChildren();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of series) {
+    s.t.forEach((t, i) => {
+      if (s.lo[i] === null || s.lo[i] === undefined) return;
+      x0 = Math.min(x0, t); x1 = Math.max(x1, t);
+      y0 = Math.min(y0, s.lo[i]); y1 = Math.max(y1, s.hi[i]);
+    });
+  }
+  if (!isFinite(x0)) {
+    const t = svgEl("text", { x: W / 2, y: H / 2, "text-anchor": "middle" });
+    t.textContent = opts.empty || "Nessun dato";
+    svg.append(t);
+    return;
+  }
+  if (x1 === x0) x1 = x0 + 1;
+  if (y1 === y0) { y0 -= 1; y1 += 1; }
+  const pad = (y1 - y0) * 0.06; y0 -= pad; y1 += pad;
+  const X = (t) => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
+  const Y = (v) => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const grid = svgEl("g", { class: "grid" });
+  for (const v of niceTicks(y0, y1, 6)) {
+    grid.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
+    const t = svgEl("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = num(v, 3); grid.append(t);
+  }
+  for (const v of niceTicks(x0, x1, Math.max(2, Math.floor(W / 110)))) {
+    grid.append(svgEl("line", { x1: X(v), x2: X(v), y1: m.t, y2: H - m.b }));
+    const t = svgEl("text", { x: X(v), y: H - m.b + 16, "text-anchor": "middle" }); t.textContent = num(v, 2) + " s"; grid.append(t);
+  }
+  svg.append(grid);
+  for (const s of series) {
+    let d = "", prev = null;
+    s.t.forEach((t, i) => {
+      const lo = s.lo[i], hi = s.hi[i];
+      if (lo === null || lo === undefined) { prev = null; return; }
+      const cmd = prev === null ? "M" : "L";
+      if (lo === hi) { d += `${cmd}${X(t).toFixed(1)},${Y(lo).toFixed(1)}`; prev = lo; return; }
+      const [a, b] = prev !== null && Math.abs(prev - hi) < Math.abs(prev - lo) ? [hi, lo] : [lo, hi];
+      d += `${cmd}${X(t).toFixed(1)},${Y(a).toFixed(1)}L${X(t).toFixed(1)},${Y(b).toFixed(1)}`;
+      prev = b;
+    });
+    svg.append(svgEl("path", { d, fill: "none", stroke: s.color, "stroke-width": 1.6, "stroke-linejoin": "round",
+      "stroke-dasharray": s.dash || "none" }));
+  }
+  const cursor = svgEl("line", { class: "cursor", y1: m.t, y2: H - m.b, visibility: "hidden" });
+  const sel = svgEl("rect", { class: "sel", y: m.t, height: H - m.t - m.b, width: 0, visibility: "hidden" });
+  svg.append(cursor, sel);
+  const tip = $("tip");
+  const tAt = (px) => x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+  const local = (e) => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) * W / r.width; };
+  let dragFrom = null;
+  svg.onmousemove = (e) => {
+    const px = local(e);
+    if (px < m.l || px > W - m.r) { cursor.setAttribute("visibility", "hidden"); tip.classList.add("hidden"); return; }
+    cursor.setAttribute("x1", px); cursor.setAttribute("x2", px); cursor.setAttribute("visibility", "visible");
+    const t = tAt(px);
+    const rows = [el("div", null, el("b", null, num(t, 3) + " s"))];
+    for (const s of series) {
+      let lo = 0, hi = s.t.length - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (s.t[mid] <= t) lo = mid; else hi = mid; }
+      const i = Math.abs(s.t[hi] - t) < Math.abs(s.t[lo] - t) ? hi : lo;
+      const a = s.lo[i], b = s.hi[i];
+      const text = a === null || a === undefined ? "—" : a === b ? num(a, 3) : `${num(a, 3)} … ${num(b, 3)}`;
+      rows.push(el("div", null, el("span", { style: `color:${s.color}` }, "■ "), s.name + ": " + text));
+    }
+    tip.replaceChildren(...rows);
+    tip.style.left = (e.clientX + 14) + "px";
+    tip.style.top = (e.clientY + 14) + "px";
+    tip.classList.remove("hidden");
+    if (dragFrom !== null) {
+      sel.setAttribute("x", Math.min(dragFrom, px)); sel.setAttribute("width", Math.abs(px - dragFrom));
+      sel.setAttribute("visibility", "visible");
+    }
+  };
+  svg.onmouseleave = () => { cursor.setAttribute("visibility", "hidden"); tip.classList.add("hidden"); };
+  svg.onmousedown = (e) => { if (opts.onZoom) { dragFrom = local(e); e.preventDefault(); } };
+  svg.onmouseup = (e) => {
+    if (dragFrom === null) return;
+    const px = local(e), from = dragFrom;
+    dragFrom = null;
+    sel.setAttribute("visibility", "hidden");
+    if (Math.abs(px - from) > 6) opts.onZoom(tAt(Math.min(px, from)), tAt(Math.max(px, from)));
+  };
+}
+
+function legend(box, series) {
+  box.replaceChildren(...series.map((s) => el("span", null, el("i", { style: `background:${s.color}` }), s.name)));
+}
+
+// ---- Telemetria ----------------------------------------------------------------------------
+
+const COLUMN_GROUPS = [
+  ["Stato", /^(heading|gyro|battery|mouth|kicker_ready|playing)$/],
+  ["Motori", /^motor\d+_/], ["Dribbler", /^dribbler_/], ["IR", /^ir\d+$/], ["Linea", /^line\d+$/],
+  ["Ultrasuoni", /^us\d+$/], ["Encoder", /^enc\d+$/],
+];
+
+const telemetryTab = {
+  files: [],
+  file: null,
+  columns: [],
+  timeName: "t",
+  chosen: new Set(),
+  zoom: null,
+
+  init() {
+    $("tel-file").addEventListener("change", () => this.load($("tel-file").value));
+    $("tel-zoomout").addEventListener("click", () => { this.zoom = null; this.draw(); });
+    $("tel-upload").addEventListener("change", (e) => this.upload(e.target));
+    window.addEventListener("resize", () => { if (this.file) this.draw(); });
+  },
+
+  async show(select) {
+    const res = await act(() => api("GET", "/api/telemetry/files"));
+    if (!res) return;
+    this.files = res.files;
+    const sel = $("tel-file");
+    const groups = [["Partite", (f) => f.file.startsWith("match_")], ["Caricati", (f) => f.file.startsWith("uploads/")],
+      ["Altri", () => true]];
+    const used = new Set();
+    sel.replaceChildren(el("option", { value: "" }, this.files.length ? "— scegli un file —" : "Nessun CSV in logs/"));
+    for (const [title, test] of groups) {
+      const items = this.files.filter((f) => !used.has(f.file) && test(f));
+      items.forEach((f) => used.add(f.file));
+      if (items.length) {
+        sel.append(el("optgroup", { label: title }, items.map((f) =>
+          el("option", { value: f.file }, `${f.label} (${num(f.size / 1e6, 1)} MB)`))));
+      }
+    }
+    const want = select || this.file;
+    if (want && this.files.some((f) => f.file === want)) { sel.value = want; if (want !== this.file || select) await this.load(want); }
+  },
+
+  async open(file) {
+    showTab("telemetria");
+    await this.show(file);
+  },
+
+  async load(file) {
+    this.file = file || null;
+    this.zoom = null;
+    $("tel-download").classList.toggle("hidden", !file);
+    if (!file) { $("tel-cols").replaceChildren(); $("tel-chart").replaceChildren(); return; }
+    $("tel-download").href = "/logs/" + file;
+    const res = await act(() => api("GET", "/api/telemetry/columns?file=" + encodeURIComponent(file)));
+    if (!res) return;
+    this.timeName = res.time;
+    this.columns = res.columns.filter((c) => c !== res.time);
+    const keep = [...this.chosen].filter((c) => this.columns.includes(c));
+    this.chosen = new Set(keep.length ? keep : [this.columns.includes("heading") ? "heading" : this.columns[0]]);
+    this.renderColumns();
+    this.draw();
+  },
+
+  renderColumns() {
+    const groups = COLUMN_GROUPS.map(([title, re]) => [title, this.columns.filter((c) => re.test(c))]);
+    const taken = new Set(groups.flatMap((g) => g[1]));
+    groups.push(["Altre", this.columns.filter((c) => !taken.has(c))]);
+    $("tel-cols").replaceChildren(...groups.filter((g) => g[1].length).map(([title, cols]) => el("div", { class: "colgroup" },
+      el("b", null, title),
+      cols.length > 2 ? el("button", { class: "btn small", onclick: () => {
+        const all = cols.every((c) => this.chosen.has(c));
+        cols.forEach((c) => (all ? this.chosen.delete(c) : this.chosen.add(c)));
+        this.renderColumns(); this.draw();
+      } }, "tutti") : null,
+      cols.map((c) => el("label", null, el("input", { type: "checkbox", checked: this.chosen.has(c), onchange: (e) => {
+        if (e.target.checked) this.chosen.add(c); else this.chosen.delete(c);
+        this.draw();
+      } }), c)))));
+  },
+
+  async draw() {
+    const cols = [...this.chosen].slice(0, 12);
+    const svg = $("tel-chart");
+    if (!this.file || !cols.length) {
+      drawChart(svg, [], { empty: "Scegli almeno una colonna" });
+      legend($("tel-legend"), []);
+      return;
+    }
+    const points = Math.max(200, Math.floor((svg.clientWidth || 800) * 0.9));
+    let q = `/api/telemetry/data?file=${encodeURIComponent(this.file)}&cols=${encodeURIComponent(cols.join(","))}&points=${points}`;
+    if (this.zoom) q += `&t0=${this.zoom[0]}&t1=${this.zoom[1]}`;
+    $("tel-info").textContent = "Carico…";
+    const data = await act(() => api("GET", q));
+    if (!data) return;
+    const series = cols.map((c, i) => ({ name: c, color: COLORS[i % COLORS.length], t: data.t, lo: data.min[c], hi: data.max[c] }));
+    drawChart(svg, series, { onZoom: (a, b) => { this.zoom = [a, b]; this.draw(); } });
+    legend($("tel-legend"), series);
+    const span = this.zoom ? `da ${num(this.zoom[0], 2)} a ${num(this.zoom[1], 2)} s` : `${num(data.range[0], 2)}–${num(data.range[1], 2)} s`;
+    $("tel-info").textContent = `${num(data.rows, 0)} righe · ${span}` + (this.chosen.size > 12 ? " · al massimo 12 colonne alla volta" : "");
+  },
+
+  async upload(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    const res = await act(async () => api("POST", "/api/upload?name=" + encodeURIComponent(file.name), undefined, await file.arrayBuffer()));
+    if (!res) return;
+    toast("Caricato " + res.file, "ok");
+    await this.show(res.file);
+    return res.file;
+  },
+};
+
+// ---- Taratura ------------------------------------------------------------------------------
+
+const trialTab = {
+  result: null,
+
+  init() {
+    $("trial-run").dataset.act = "1";
+    $("trial-run").addEventListener("click", () => this.run());
+    $("trial-upload").addEventListener("change", (e) => this.upload(e.target));
+    $("cmp-run").addEventListener("click", () => this.compare());
+  },
+
+  async show(selectSim, selectReal) {
+    const res = await act(() => api("GET", "/api/telemetry/files"));
+    if (!res) return;
+    const trials = res.files.filter((f) => f.kind === "trial" || f.file.startsWith("uploads/"));
+    const options = trials.map((f) => ({ value: f.file, label: f.label }));
+    const sims = options.filter((o) => /(^|\/)prova_sim/.test(o.value));
+    const reals = options.filter((o) => o.value.startsWith("uploads/"));
+    fill($("cmp-sim"), options, selectSim || $("cmp-sim").value || (sims[0] || {}).value);
+    fill($("cmp-real"), options, selectReal || $("cmp-real").value || (reals[0] || {}).value);
+  },
+
+  async run() {
+    const snap = await act(() => api("POST", "/api/trial/run", { robot: $("trial-robot").value }));
+    if (snap) { follow(snap); $("trial-out").textContent = "in corso…"; }
+  },
+
+  finished(s) {
+    if (s.state === "done" && s.result) {
+      $("trial-out").textContent = `${s.result.rows} righe → logs/${s.result.file}`;
+      this.show(s.result.file);
+    } else {
+      $("trial-out").textContent = "";
+    }
+  },
+
+  async upload(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    const res = await act(async () => api("POST", "/api/upload?name=" + encodeURIComponent(file.name), undefined, await file.arrayBuffer()));
+    if (!res) return;
+    toast("Caricato " + res.file, "ok");
+    await this.show(undefined, res.file);
+  },
+
+  async compare() {
+    const body = { sim: $("cmp-sim").value, real: $("cmp-real").value, tolerance: Number($("cmp-tol").value) };
+    if (!body.sim || !body.real) { toast("Scegli il file della simulazione e quello del robot vero", "bad"); return; }
+    const res = await act(() => api("POST", "/api/trial/compare", body));
+    if (!res) return;
+    this.result = res;
+    $("cmp-result").classList.remove("hidden");
+    const bad = res.total - res.ok;
+    $("cmp-summary").textContent = bad ? `${bad} valori da tarare su ${res.total}` : `Tutti i ${res.total} valori entro la tolleranza`;
+    // One row per column, one cell per trial; columns with something to calibrate first.
+    const trials = [...new Set(res.table.map((r) => r.trial))].sort((a, b) => a - b);
+    const byColumn = new Map();
+    res.table.forEach((r, i) => {
+      if (!byColumn.has(r.column)) byColumn.set(r.column, {});
+      byColumn.get(r.column)[r.trial] = i;
+    });
+    const hasBad = (cells) => Object.values(cells).some((i) => !res.table[i].ok);
+    const columns = [...byColumn.entries()].sort((a, b) => hasBad(b[1]) - hasBad(a[1]));
+    $("cmp-head").replaceChildren(el("tr", null, el("th", null, "Colonna"), ...trials.map((t) => el("th", null, "Prova " + t))));
+    $("cmp-table").replaceChildren(...columns.map(([name, cells]) => el("tr", null, el("td", { class: "mono" }, name),
+      ...trials.map((t) => {
+        const i = cells[t];
+        if (i === undefined) return el("td", { class: "muted" }, "—");
+        const r = res.table[i];
+        return el("td", { class: "cell", "data-i": i, title: `RMSE ${num(r.rmse)} · max ${num(r.max)}`, onclick: () => this.chart(i) },
+          el("span", { class: "badge " + (r.ok ? "ok" : "bad") }, r.nrmse === null ? "∞" : num(r.nrmse, 2)));
+      }))));
+    const firstBad = res.table.findIndex((r) => !r.ok);
+    this.chart(firstBad >= 0 ? firstBad : 0);
+  },
+
+  chart(i) {
+    const r = this.result.table[i];
+    for (const td of $("cmp-table").querySelectorAll("td.cell")) td.classList.toggle("sel", Number(td.dataset.i) === i);
+    $("cmp-detail").textContent = `Prova ${r.trial} · ${r.column}: RMSE ${num(r.rmse)}, scarto massimo ${num(r.max)} → ` +
+      (r.ok ? "ok" : "da tarare");
+    const c = this.result.charts[String(r.trial)];
+    const col = c.cols[r.column];
+    const series = [
+      { name: "simulazione", color: COLORS[0], t: c.t, lo: col.sim, hi: col.sim },
+      { name: "robot vero", color: COLORS[3], t: c.t, lo: col.real, hi: col.real, dash: "5 3" },
+    ];
+    drawChart($("cmp-chart"), series, {});
+    legend($("cmp-legend"), series);
+  },
+};
+
+// ---- Start ---------------------------------------------------------------------------------
+
+function init() {
+  if (location.search) history.replaceState(null, "", "/");  // the key stays out of the address bar
+  for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
+  $("console-head").addEventListener("click", () => openConsole(!document.body.classList.contains("console-open")));
+  $("job-stop").addEventListener("click", () => act(() => api("POST", "/api/job/stop")));
+  $("build-all").dataset.act = "1";
+  $("build-all").addEventListener("click", async () => {
+    const snap = await act(() => api("POST", "/api/build", {}));
+    if (snap) follow(snap);
+  });
+  $("quit").addEventListener("click", async () => {
+    if (!confirm("Chiudere ICARO Sim? Un lavoro in corso viene fermato.")) return;
+    await act(() => api("POST", "/api/quit"));
+    document.body.replaceChildren(el("main", null, el("div", { class: "card" },
+      el("h2", null, "ICARO Sim è chiuso"), el("p", { class: "muted" }, "Puoi chiudere questa scheda. Per riaprirlo, doppio clic su ICARO Sim."))));
+  });
+  matchTab.init();
+  sketchTab.init();
+  robotTab.init();
+  telemetryTab.init();
+  trialTab.init();
+  openConsole(store.get("console", false));
+  refresh().then(() => showTab(store.get("tab", "partita")));
+  window.addEventListener("focus", () => { if (!job.polling) refresh(); });
+}
+
+init();

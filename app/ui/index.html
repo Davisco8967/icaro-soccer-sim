@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="icaro-token" content="__ICARO_TOKEN__">
+<title>ICARO Sim</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">I.C.A.RO <span>Sim</span></div>
+    <div class="chips" id="chips"></div>
+    <div class="job hidden" id="job">
+      <div class="spinner"></div><span id="job-title"></span>
+      <button class="btn small danger" id="job-stop">Ferma</button>
+    </div>
+    <button class="btn small" id="build-all" title="Compila tutti gli sketch e i controller">Compila tutto</button>
+    <button class="btn small" id="quit" title="Chiude l'app">Esci</button>
+  </div>
+  <nav id="tabs">
+    <button data-tab="partita" class="active">Partita</button>
+    <button data-tab="sketch">Sketch</button>
+    <button data-tab="robot">Robot</button>
+    <button data-tab="telemetria">Telemetria</button>
+    <button data-tab="taratura">Taratura</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ======================= Partita ======================= -->
+  <section id="tab-partita">
+    <div class="grid two">
+      <div class="card team yellow">
+        <h3><i class="swatch yellow"></i>Gialli</h3>
+        <div class="row">
+          <label class="field"><span>Sketch</span><select id="yellow-sketch"></select></label>
+          <label class="field"><span>Robot</span><select id="yellow-robot" class="robot-select"></select></label>
+        </div>
+      </div>
+      <div class="card team blue">
+        <h3><i class="swatch blue"></i>Blu</h3>
+        <div class="row">
+          <label class="field"><span>Sketch</span><select id="blue-sketch"></select></label>
+          <label class="field"><span>Robot</span><select id="blue-robot" class="robot-select"></select></label>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <span class="muted small">Durata di un tempo</span>
+        <div class="seg" id="half">
+          <button data-v="60">1 min</button><button data-v="120" class="on">2 min</button>
+          <button data-v="300">5 min</button><button data-v="600">10 min</button>
+        </div>
+        <span class="muted small" style="margin-left:12px">Modo</span>
+        <div class="seg" id="mode">
+          <button data-v="watch" class="on" title="Webots apre la partita in 3D in tempo reale">Guarda in 3D</button>
+          <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
+        </div>
+        <label class="check small"><input type="checkbox" id="record"> Replay</label>
+        <label class="check small"><input type="checkbox" id="telemetry"> Telemetria</label>
+        <span class="spacer"></span>
+        <button class="btn primary big" id="play">▶ Gioca</button>
+      </div>
+    </div>
+    <div class="card" id="scoreboard">
+      <div class="score">
+        <div class="y"><div class="name" id="sb-yellow">Gialli</div><div class="goals" id="sb-y">0</div></div>
+        <div class="mid" id="sb-mid">Nessuna partita in corso</div>
+        <div class="b"><div class="name" id="sb-blue">Blu</div><div class="goals" id="sb-b">0</div></div>
+      </div>
+      <ul class="events" id="sb-events"></ul>
+      <div class="row hidden" id="sb-links" style="margin-top:10px"></div>
+    </div>
+    <div class="grid two">
+      <div class="card">
+        <h2>Partite giocate</h2>
+        <table><thead><tr><th>Quando</th><th>Gialli</th><th>Risultato</th><th>Blu</th><th></th></tr></thead>
+          <tbody id="history"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Apri un mondo in Webots</h2>
+        <p class="muted small">Si apre Webots con il mondo così com'è: premi play in Webots.</p>
+        <div class="row" id="demos"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Sketch ======================= -->
+  <section id="tab-sketch" class="hidden">
+    <div class="grid side">
+      <div class="card">
+        <h2>Nuovo sketch</h2>
+        <label class="field"><span>Nome</span><input type="text" id="new-name" placeholder="es. attaccante_2026" maxlength="31"></label>
+        <label class="field" style="margin-top:10px"><span>Parti da</span><select id="new-template"></select></label>
+        <div class="row"><button class="btn primary" id="new-create">Crea</button></div>
+        <p class="note small" style="margin-top:14px">Il nome: lettere minuscole, cifre e <b>_</b>. L'app crea il file
+          <b>.ino</b> e tutto quello che serve a Webots.</p>
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0">I vostri sketch</h2><span class="spacer"></span>
+          <label class="field" style="grid-auto-flow:column;align-items:center">Robot per le prove
+            <select id="try-robot" class="robot-select"></select></label></div>
+        <p class="note small" style="margin:10px 0">Modifica il file <b>.ino</b> con l'editor che preferisci (Arduino IDE,
+          VS Code): è lo stesso file che va sul robot. Poi qui premi <b>Prova in campo</b>: l'app compila e apre Webots;
+          le stampe di <b>Serial</b> compaiono nella console in basso.</p>
+        <div id="sketch-list"></div>
+        <ul class="errors" id="build-errors"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Robot ======================= -->
+  <section id="tab-robot" class="hidden">
+    <div class="grid side">
+      <div class="card">
+        <h2>Configurazioni</h2>
+        <ul class="list" id="robot-list"></ul>
+        <p class="note small" style="margin-top:12px"><b>standard</b> è il robot di default del simulatore. Le altre
+          configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>. Si scelgono per ogni
+          squadra nella scheda Partita.</p>
+      </div>
+      <div>
+        <div class="card">
+          <div class="row">
+            <h2 style="margin:0" id="robot-title">standard</h2>
+            <span class="badge warn hidden" id="robot-dirty">modifiche non salvate</span>
+            <span class="spacer"></span>
+            <button class="btn" id="robot-check" title="Misura diametro, altezza e massa in Webots">Controlla regolamento</button>
+            <button class="btn danger" id="robot-delete">Elimina</button>
+          </div>
+          <div class="row">
+            <label class="field" style="flex:1"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
+            <button class="btn primary" id="robot-save" style="align-self:end">Salva</button>
+          </div>
+          <div class="rules hidden" id="rules"></div>
+          <ul class="errors" id="rules-problems"></ul>
+        </div>
+        <div id="robot-form"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Telemetria ======================= -->
+  <section id="tab-telemetria" class="hidden">
+    <div class="card">
+      <div class="row">
+        <label class="field" style="flex:1;min-width:260px"><span>File</span><select id="tel-file"></select></label>
+        <label class="btn" style="align-self:end">Carica un CSV<input type="file" id="tel-upload" accept=".csv,.txt" hidden></label>
+        <a class="btn hidden" id="tel-download" style="align-self:end;text-decoration:none" download>Scarica</a>
+      </div>
+      <p class="note small" style="margin-top:10px">Per avere i file di una partita spunta <b>Telemetria</b> prima di
+        premere Gioca: ogni robot scrive tutti i sensori e i comandi a ogni passo.</p>
+      <div class="colgroups" id="tel-cols" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <div class="row"><span class="muted small" id="tel-info">Scegli un file e almeno una colonna.</span><span class="spacer"></span>
+        <span class="muted small">Trascina sul grafico per ingrandire</span>
+        <button class="btn small" id="tel-zoomout">Mostra tutto</button></div>
+      <svg class="chart" id="tel-chart"></svg>
+      <div class="legend" id="tel-legend"></div>
+    </div>
+  </section>
+
+  <!-- ======================= Taratura ======================= -->
+  <section id="tab-taratura" class="hidden">
+    <div class="card steps">
+      <p class="muted">Tre prove (avanti e indietro, rotazioni, verso la palla) con lo stesso sketch
+        <span class="mono">prova_taratura</span> sul robot vero e in simulazione. Se i valori non coincidono si cambia
+        la configurazione nella scheda Robot e si rifà la prova 1. Procedura completa: <span class="mono">docs/TARATURA.md</span>.</p>
+      <div class="step" style="margin-top:16px">
+        <h3>Prove in simulazione</h3>
+        <div class="row">
+          <label class="field"><span>Robot</span><select id="trial-robot" class="robot-select"></select></label>
+          <button class="btn primary" id="trial-run" style="align-self:end">Esegui le prove</button>
+          <span class="muted small" id="trial-out" style="align-self:end"></span>
+        </div>
+      </div>
+      <div class="step" style="margin-top:18px">
+        <h3>Prove del robot vero</h3>
+        <p class="muted small">Carica il testo della seriale del robot mentre esegue <span class="mono">prova_taratura</span>
+          (va bene anche con altre stampe in mezzo).</p>
+        <label class="btn">Carica il file<input type="file" id="trial-upload" accept=".csv,.txt" hidden></label>
+      </div>
+      <div class="step" style="margin-top:18px">
+        <h3>Confronta</h3>
+        <div class="row">
+          <label class="field" style="flex:1;min-width:200px"><span>Simulazione</span><select id="cmp-sim"></select></label>
+          <label class="field" style="flex:1;min-width:200px"><span>Robot vero</span><select id="cmp-real"></select></label>
+          <label class="field" style="width:120px"><span>Tolleranza</span><input type="number" id="cmp-tol" value="0.15" step="0.01" min="0"></label>
+          <button class="btn primary" id="cmp-run" style="align-self:end">Confronta</button>
+        </div>
+      </div>
+    </div>
+    <div class="card hidden" id="cmp-result">
+      <div class="row"><h2 style="margin:0" id="cmp-summary"></h2></div>
+      <p class="muted small" style="margin-top:6px">Per ogni colonna e prova: errore (RMSE) diviso per l'escursione dei
+        valori veri. <b class="ok-text">Verde</b> sotto la tolleranza, <b class="bad-text">rosso</b> da tarare. Clicca un
+        valore per il grafico.</p>
+      <div class="grid two" style="margin-top:8px">
+        <table class="compact"><thead id="cmp-head"></thead><tbody id="cmp-table"></tbody></table>
+        <div class="follow"><div class="muted small" id="cmp-detail"></div>
+          <svg class="chart" id="cmp-chart" style="height:300px"></svg><div class="legend" id="cmp-legend"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="console" id="console">
+  <div class="head" id="console-head"><b>Console</b><span class="muted" id="console-sub">compilazione, Webots e stampe Serial</span>
+    <span class="spacer"></span><span id="console-toggle">▴ apri</span></div>
+  <pre id="console-text"></pre>
+</div>
+<div class="toasts" id="toasts"></div>
+<div class="tip hidden" id="tip"></div>
+<script src="/ui/app.js"></script>
+</body>
+</html>
