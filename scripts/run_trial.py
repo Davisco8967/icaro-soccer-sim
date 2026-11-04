@@ -5,6 +5,8 @@ and saves their CSV lines, ready for scripts/compare_runs.py.
   python3 scripts/run_trial.py                      # -> logs/prova_sim.csv
   python3 scripts/run_trial.py --out logs/prova_sim_2.csv --webots /path/to/webots
 
+On Windows write `python` instead of `python3`.
+
 Run `make build` first. Python 3 standard library only.
 """
 
@@ -39,8 +41,19 @@ def collect(stream):
     return rows, False
 
 
-def stop(proc):
-    """Ends Webots and everything it started."""
+def stop(proc, windows=os.name == "nt", call=subprocess.call):
+    """Ends Webots and everything it started (xvfb-run, the Webots launcher, the controllers)."""
+    if windows:
+        # No process groups: taskkill /T ends the whole tree. Only while the launcher still
+        # runs, or the number could belong to another program by now.
+        if proc.poll() is None:
+            call(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
+        return
     try:
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=30)
@@ -62,7 +75,8 @@ def main(argv=None):
     if not webots:
         sys.exit("Webots not found: install Webots R2025a or pass --webots")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-    # Own process group: xvfb-run and the webots script start children that must stop too.
+    # Own process group (macOS, Linux; ignored on Windows): xvfb-run and the webots script
+    # start children that must stop too.
     proc = subprocess.Popen(match.webots_command(webots, args.world, fast=True), stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, start_new_session=True)
     timer = threading.Timer(args.timeout, stop, [proc])  # ends the output, so collect() returns
@@ -77,7 +91,7 @@ def main(argv=None):
     if not finished:
         sys.exit("the trials did not finish (no CSV_END after %d rows, timeout %g s): file not written"
                  % (len(rows) - 1, args.timeout))
-    with open(args.out, "w") as out:
+    with open(args.out, "w", encoding="utf-8") as out:
         out.write("\n".join(rows) + "\n")
     print("%d rows -> %s" % (len(rows) - 1, os.path.relpath(args.out, ROOT)))
     return 0

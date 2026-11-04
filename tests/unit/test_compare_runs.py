@@ -1,4 +1,4 @@
-"""Unit tests for scripts/compare_runs.py and the CSV capture of scripts/run_trial.py."""
+"""Unit tests for scripts/compare_runs.py and for scripts/run_trial.py (CSV capture, stopping Webots)."""
 
 import io
 import math
@@ -110,6 +110,34 @@ class CaptureTest(unittest.TestCase):
         # Webots stopped (crash, timeout) before the sketch printed CSV_END.
         out = io.BytesIO(b"CSV,t_ms,trial\nCSV,4,1\n")
         self.assertEqual(run_trial.collect(out), (["t_ms,trial", "4,1"], False))
+
+
+class FakeProc:
+    pid = 4321
+
+    def __init__(self, running):
+        self.running, self.waited = running, False
+
+    def poll(self):
+        return None if self.running else 0
+
+    def wait(self, timeout=None):
+        self.waited = True
+        self.running = False
+
+
+class StopTest(unittest.TestCase):
+    def test_windows_ends_the_whole_tree(self):
+        calls, proc = [], FakeProc(running=True)
+        run_trial.stop(proc, windows=True, call=lambda cmd, **kw: calls.append(cmd))
+        self.assertEqual(calls, [["taskkill", "/F", "/T", "/PID", "4321"]])
+        self.assertTrue(proc.waited)
+
+    def test_windows_leaves_a_finished_process_alone(self):
+        # Its number may already belong to another program.
+        calls = []
+        run_trial.stop(FakeProc(running=False), windows=True, call=lambda cmd, **kw: calls.append(cmd))
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":
