@@ -16,3 +16,4 @@ controllers/*/build/
 controllers/*/*.exe
 build/
 worlds/.open_*.wbt
+logs/
