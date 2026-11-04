@@ -267,6 +267,9 @@ int main() {
     std::printf("PASS test_field (%d checks)\n", checks);
   else
     std::printf("test_field: %d of %d checks failed\n", failures, checks);
+  // stdout is a pipe that Webots reads while stepping: flush and step before quitting.
+  std::fflush(stdout);
+  for (int i = 0; i < 5; i++) sup.step(step);
   sup.simulationQuit(failures == 0 ? 0 : 1);
   sup.step(step);
   return 0;

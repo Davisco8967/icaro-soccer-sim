@@ -49,7 +49,10 @@ inline int finish(webots::Supervisor &sup, const char *name) {
     std::printf("PASS %s (%d checks, t=%.3f s)\n", name, checks, sup.getTime());
   else
     std::printf("FAIL %s: %d of %d checks failed\n", name, failures, checks);
+  // stdout is a pipe that Webots reads while stepping: step a little before quitting so
+  // that the result line reaches the output.
   std::fflush(stdout);
+  for (int i = 0; i < 5; i++) sup.step(static_cast<int>(sup.getBasicTimeStep()));
   const int status = failures == 0 ? 0 : 1;
   sup.simulationQuit(status);
   sup.step(static_cast<int>(sup.getBasicTimeStep()));
