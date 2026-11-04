@@ -102,9 +102,14 @@ class CompareTest(unittest.TestCase):
 
 
 class CaptureTest(unittest.TestCase):
-    def test_csv_lines_until_end(self):
+    def test_rows_until_end(self):
         out = io.StringIO("INFO: start\nCSV,t_ms,trial\nhello\nCSV,4,1\nCSV_END\nCSV,8,1\n")
-        self.assertEqual(list(run_trial.csv_lines(out)), ["t_ms,trial", "4,1"])
+        self.assertEqual(run_trial.collect(out), (["t_ms,trial", "4,1"], True))
+
+    def test_unfinished_run(self):
+        # Webots stopped (crash, timeout) before the sketch printed CSV_END.
+        out = io.BytesIO(b"CSV,t_ms,trial\nCSV,4,1\n")
+        self.assertEqual(run_trial.collect(out), (["t_ms,trial", "4,1"], False))
 
 
 if __name__ == "__main__":

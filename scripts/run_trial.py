@@ -13,21 +13,30 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 
 import match  # same folder: find_webots, webots_command
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def csv_lines(stream):
-    """CSV rows (without the "CSV," prefix) from the sketch output, up to "CSV_END"."""
+# The three trials last about 15 s of simulated time; Webots fast mode needs much less, so
+# no CSV_END after this long means the sketch or Webots is stuck.
+TIMEOUT_S = 300
+
+
+def collect(stream):
+    """(CSV rows without the "CSV," prefix, whether the sketch printed "CSV_END") from the
+    sketch output. Rows after CSV_END are not read."""
+    rows = []
     for raw in stream:
         line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
         line = line.strip()
         if line == "CSV_END":
-            return
+            return rows, True
         if line.startswith("CSV,"):
-            yield line[4:]
+            rows.append(line[4:])
+    return rows, False
 
 
 def stop(proc):
@@ -47,6 +56,7 @@ def main(argv=None):
     p.add_argument("--world", default=os.path.join(ROOT, "worlds", "prova_taratura.wbt"))
     p.add_argument("--out", default=os.path.join(ROOT, "logs", "prova_sim.csv"))
     p.add_argument("--webots", default=None)
+    p.add_argument("--timeout", type=float, default=TIMEOUT_S, help="seconds before giving up")
     args = p.parse_args(argv)
     webots = match.find_webots(args.webots)
     if not webots:
@@ -55,17 +65,21 @@ def main(argv=None):
     # Own process group: xvfb-run and the webots script start children that must stop too.
     proc = subprocess.Popen(match.webots_command(webots, args.world, fast=True), stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, start_new_session=True)
-    rows = 0
+    timer = threading.Timer(args.timeout, stop, [proc])  # ends the output, so collect() returns
+    timer.start()
     try:
-        with open(args.out, "w") as out:
-            for row in csv_lines(proc.stdout):
-                out.write(row + "\n")
-                rows += 1
+        rows, finished = collect(proc.stdout)
     finally:
+        timer.cancel()
         stop(proc)
-    if rows < 2:
+    if len(rows) < 2:
         sys.exit("no trial data from the simulator (is the controller built? make build)")
-    print("%d rows -> %s" % (rows - 1, os.path.relpath(args.out, ROOT)))
+    if not finished:
+        sys.exit("the trials did not finish (no CSV_END after %d rows, timeout %g s): file not written"
+                 % (len(rows) - 1, args.timeout))
+    with open(args.out, "w") as out:
+        out.write("\n".join(rows) + "\n")
+    print("%d rows -> %s" % (len(rows) - 1, os.path.relpath(args.out, ROOT)))
     return 0
 
 
