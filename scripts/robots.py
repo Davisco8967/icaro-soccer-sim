@@ -29,8 +29,13 @@ NOT_CONFIGURABLE = ("supervisor", "synchronization", "teamChannel", "refereeChan
 # A free SFString written into a world (e.g. omniScript): a plain name, nothing to escape.
 PLAIN_TEXT = re.compile(r"^[A-Za-z0-9_.\- ]{0,64}$")
 MAX_LIST = 200  # MFFloat/MFColor items (a measured mirror profile is a long list of r, z)
-NODE_START = re.compile(r"^(DEF (\w+) )?IcaroRobot \{$")
 TOP_FIELD = re.compile(r"^  (\w+)\b(.*)$")
+
+
+def node_start(node):
+    """Regular expression of the first line of a top level `node` of a world, with its DEF
+    name in group 2 (e.g. "DEF Y1 IcaroRobot {"); a comment may follow the brace."""
+    return re.compile(r"^(DEF (\w+) )?%s \{(\s*#.*)?$" % re.escape(node))
 
 
 def _split_comment(rest):
@@ -164,20 +169,22 @@ def only_changes(config, fields):
     return {k: v for k, v in config.items() if v != defaults.get(k)}
 
 
-def set_fields(world, values, fields, def_name=None):
-    """World text with `values` ({field: value}) written into the IcaroRobot node `def_name`
-    (every IcaroRobot node if None). Lines already setting those fields are replaced.
-    `fields` is proto_fields(); `telemetry`, `camera` and `omniScript` may be set here too."""
+def set_fields(world, values, fields, def_name=None, node="IcaroRobot"):
+    """World text with `values` ({field: value}) written into the `node` node `def_name`
+    (every `node` node if None). Lines already setting those fields are replaced.
+    `fields` is proto_fields() of the PROTO of `node`; `telemetry`, `camera` and
+    `omniScript` of IcaroRobot may be set here too."""
     by_name = {f["name"]: f for f in fields}
     for name in values:
         if name not in by_name or by_name[name]["type"] not in TYPES or name in ("name", "controller"):
             raise UserError("campo sconosciuto o non modificabile: %s" % name)
     new_lines = ["  %s %s" % (n, format_value(by_name[n]["type"], v, by_name[n].get("choices")))
                  for n, v in values.items()]
+    start = node_start(node)
     out, lines, i, found = [], world.split("\n"), 0, 0
     while i < len(lines):
         line = lines[i]
-        m = NODE_START.match(line)
+        m = start.match(line)
         out.append(line)
         i += 1
         if not m or (def_name is not None and m.group(2) != def_name):
@@ -197,7 +204,7 @@ def set_fields(world, values, fields, def_name=None):
             out.append(lines[i])
             i += 1
     if not found:
-        raise UserError("nel mondo non c'è un IcaroRobot %s" % (def_name or ""))
+        raise UserError("nel mondo non c'è un %s %s" % (node, def_name or ""))
     return "\n".join(out)
 
 

@@ -235,6 +235,18 @@ class SetFieldsTest(unittest.TestCase):
         with self.assertRaises(UserError):
             robots.set_fields(WORLD, {"nope": 1.0}, self.fields)
 
+    def test_other_node_with_a_comment(self):
+        # Fields of another PROTO (the hall of scripts/match.py); a comment after the brace.
+        hall = robots.proto_fields(os.path.join(ROOT, "protos", "RCJHall.proto"))
+        world = "RCJHall {  # lights\n  flicker 0.02\n  mainsHz 60\n}\nDEF Y1 IcaroRobot {\n  flicker 1\n}\n"
+        new = robots.set_fields(world, {"flicker": 0.25, "light": "forte"}, hall, node="RCJHall")
+        self.assertEqual(new, 'RCJHall {  # lights\n  flicker 0.25\n  light "forte"\n  mainsHz 60\n}\n'
+                              'DEF Y1 IcaroRobot {\n  flicker 1\n}\n')
+        with self.assertRaises(UserError):
+            robots.set_fields(world, {"light": "buio"}, hall, node="RCJHall")
+        with self.assertRaises(UserError):
+            robots.set_fields("Background {\n}\n", {"flicker": 0.1}, hall, node="RCJHall")
+
 
 class ConfigTest(unittest.TestCase):
     def setUp(self):
