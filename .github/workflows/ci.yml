@@ -46,10 +46,18 @@ jobs:
           if (-not (Test-Path 'C:\Program Files\Webots\msys64\mingw64\bin\webots.exe')) { throw 'webots.exe not installed' }
       - name: Unit tests (g++ of Webots)
         shell: cmd
-        run: call make.cmd unit
+        run: |
+          rem PATH of a team PC: Windows and Python only. The runner also has C:\mingw64,
+          rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
+          call make.cmd unit
       - name: Build controllers
         shell: cmd
-        run: call make.cmd build
+        run: |
+          rem PATH of a team PC: Windows and Python only. The runner also has C:\mingw64,
+          rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
+          call make.cmd build
       - name: Software OpenGL (Mesa, next to webots-bin.exe)
         shell: pwsh
         run: |
@@ -65,12 +73,16 @@ jobs:
         env:
           MESA_GL_VERSION_OVERRIDE: "3.3"
           LIBGL_ALWAYS_SOFTWARE: "true"
-        run: call make.cmd test
+        run: |
+          rem PATH of a team PC: Windows and Python only. The runner also has C:\mingw64,
+          rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
+          call make.cmd test
       - name: Compiler and C++ runtime DLLs that Windows finds (only on failure)
         if: failure()
         shell: cmd
         run: |
-          set "PATH=C:\Program Files\Webots\msys64\mingw64\bin;C:\Program Files\Webots\msys64\usr\bin;%PATH%"
+          set "PATH=C:\Program Files\Webots\msys64\mingw64\bin\cpp;C:\Program Files\Webots\msys64\mingw64\bin;C:\Program Files\Webots\msys64\usr\bin;%PATH%"
           g++ --version
           where libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll
           dir /b C:\Windows\System32\libstdc* C:\Windows\System32\libgcc* C:\Windows\System32\libwinpthread* 2>nul
