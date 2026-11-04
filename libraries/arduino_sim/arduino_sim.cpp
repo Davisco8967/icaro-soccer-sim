@@ -16,7 +16,7 @@ namespace {
 arduinosim::TimeDebt debt;
 simmodels::Rng rng(1);
 
-std::string formatInteger(unsigned long v, int base, bool negative) {
+std::string formatInteger(unsigned long long v, int base, bool negative) {
   if (base < 2 || base > 16) base = 10;
   std::string s;
   do {
@@ -63,6 +63,10 @@ String::String(int v, int base) : s_(formatInteger(static_cast<unsigned long>(v 
 String::String(unsigned int v, int base) : s_(formatInteger(v, base, false)) {}
 String::String(long v, int base) : s_(formatInteger(static_cast<unsigned long>(v < 0 ? -v : v), base, v < 0)) {}
 String::String(unsigned long v, int base) : s_(formatInteger(v, base, false)) {}
+String::String(long long v, int base)
+    : s_(formatInteger(v < 0 ? 0ULL - static_cast<unsigned long long>(v) : static_cast<unsigned long long>(v), base,
+                       v < 0)) {}
+String::String(unsigned long long v, int base) : s_(formatInteger(v, base, false)) {}
 String::String(float v, int digits) : s_(formatFloat(v, digits)) {}
 String::String(double v, int digits) : s_(formatFloat(v, digits)) {}
 
@@ -87,6 +91,13 @@ size_t HardwareSerial::print(long v, int base) {
 }
 
 size_t HardwareSerial::print(unsigned long v, int base) { return print(formatInteger(v, base, false).c_str()); }
+
+size_t HardwareSerial::print(long long v, int base) {
+  const unsigned long long magnitude = v < 0 ? 0ULL - static_cast<unsigned long long>(v) : static_cast<unsigned long long>(v);
+  return print(formatInteger(magnitude, base, v < 0 && base == DEC).c_str());
+}
+
+size_t HardwareSerial::print(unsigned long long v, int base) { return print(formatInteger(v, base, false).c_str()); }
 
 size_t HardwareSerial::print(double v, int digits) { return print(formatFloat(v, digits).c_str()); }
 

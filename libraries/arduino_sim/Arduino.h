@@ -37,6 +37,23 @@ typedef uint16_t word;
 #define DEG_TO_RAD 0.017453292519943295769236907684886
 #define RAD_TO_DEG 57.295779513082320876798154814105
 
+// ---- Flash strings and bits ----------------------------------------------------
+// AVR habits that real sketches use: in the simulator flash is ordinary memory.
+#define PROGMEM
+#define F(s) (s)
+#define PSTR(s) (s)
+#define pgm_read_byte(addr) (*reinterpret_cast<const uint8_t *>(addr))
+#define pgm_read_word(addr) (*reinterpret_cast<const uint16_t *>(addr))
+#define pgm_read_dword(addr) (*reinterpret_cast<const uint32_t *>(addr))
+#define pgm_read_float(addr) (*reinterpret_cast<const float *>(addr))
+#define bit(b) (1UL << (b))
+#define bitRead(value, b) (((value) >> (b)) & 0x01)
+#define bitSet(value, b) ((value) |= (1UL << (b)))
+#define bitClear(value, b) ((value) &= ~(1UL << (b)))
+#define bitWrite(value, b, bitvalue) ((bitvalue) ? bitSet(value, b) : bitClear(value, b))
+#define lowByte(w) (static_cast<uint8_t>((w) & 0xff))
+#define highByte(w) (static_cast<uint8_t>((w) >> 8))
+
 // ---- Time: simulated time, delay() advances the simulation -------------------
 unsigned long millis();
 unsigned long micros();
@@ -81,6 +98,8 @@ class String {
   String(unsigned int v, int base = DEC);
   String(long v, int base = DEC);
   String(unsigned long v, int base = DEC);
+  String(long long v, int base = DEC);
+  String(unsigned long long v, int base = DEC);
   String(float v, int digits = 2);
   String(double v, int digits = 2);
   const char *c_str() const { return s_.c_str(); }
@@ -117,6 +136,9 @@ class HardwareSerial {
   size_t print(unsigned int v, int base = DEC) { return print(static_cast<unsigned long>(v), base); }
   size_t print(long v, int base = DEC);
   size_t print(unsigned long v, int base = DEC);
+  // int64_t is long long on macOS: without these, printing it would not compile there.
+  size_t print(long long v, int base = DEC);
+  size_t print(unsigned long long v, int base = DEC);
   size_t print(double v, int digits = 2);
   size_t println() { return print("\n"); }
   template <typename T>
@@ -130,6 +152,11 @@ class HardwareSerial {
     return n + println();
   }
   size_t printf(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+  size_t write(uint8_t c) { return print(static_cast<char>(c)); }
+  size_t write(const uint8_t *buf, size_t n) {
+    for (size_t i = 0; i < n; i++) write(buf[i]);
+    return n;
+  }
 };
 
 extern HardwareSerial Serial;

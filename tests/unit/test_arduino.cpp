@@ -63,8 +63,35 @@ static void testString() {
   assert(String("12").toInt() == 12 && String("1.5").toFloat() == 1.5f);
 }
 
+// Habits of real Arduino code that must compile and work (on macOS int64_t is long long).
+static const uint8_t kTable[] PROGMEM = {3, 5, 7};
+
+static void testArduinoHabits() {
+  assert(pgm_read_byte(&kTable[1]) == 5);
+  assert(strcmp(String(F("abc")).c_str(), "abc") == 0);
+  assert(strcmp(String(static_cast<long long>(-1234567890123LL)).c_str(), "-1234567890123") == 0);
+  assert(strcmp(String(static_cast<unsigned long long>(18446744073709551615ULL)).c_str(), "18446744073709551615") == 0);
+  assert(strcmp(String(static_cast<int64_t>(-7)).c_str(), "-7") == 0);
+  unsigned int flags = 0;
+  bitSet(flags, 3);
+  assert(flags == 8 && bitRead(flags, 3) == 1 && bitRead(flags, 2) == 0 && bit(4) == 16);
+  bitWrite(flags, 0, 1);
+  bitClear(flags, 3);
+  assert(flags == 1);
+  assert(lowByte(0x1234) == 0x34 && highByte(0x1234) == 0x12);
+  // Serial: each print returns the characters written.
+  Serial.print(F("INFO serial: "));
+  assert(Serial.print(static_cast<long long>(-12)) == 3);
+  assert(Serial.print(static_cast<int64_t>(5)) == 1 && Serial.print(static_cast<uint64_t>(6)) == 1);
+  assert(Serial.print(255, HEX) == 2);
+  const uint8_t bytes[] = {' ', 'o', 'k'};
+  assert(Serial.write(bytes, 3) == 3);
+  Serial.println();
+}
+
 int main() {
   testTime();
+  testArduinoHabits();
   testMath();
   testRandom();
   testString();
