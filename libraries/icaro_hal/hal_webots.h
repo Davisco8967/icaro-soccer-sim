@@ -15,5 +15,7 @@ const simmodels::Params &halParams();
 double halMotorTorque(int i);
 // Wheel i speed (rad/s) measured over the last step.
 double halWheelSpeed(int i);
+// Dribbler roller speed (rad/s) measured over the last step.
+double halDribblerSpeed();
 
 #endif

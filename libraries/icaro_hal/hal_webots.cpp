@@ -77,6 +77,14 @@ webots::DistanceSensor *mouth = nullptr;
 double mouthThreshold = 0.01;
 bool mouthValue = false;
 
+// Kicker: force pulse, then return spring; recharge time before the next kick.
+webots::Motor *kicker = nullptr;
+double kickerForce = 0, kickerReturn = 0, kickerPulse = 0.02, kickerRecharge = 2;
+double kickStart = -1e9, kickPower = 0;
+// Dribbler: DC motor model on the roller.
+Wheel dribbler;
+simmodels::DcMotorParams dribblerMotor;
+
 void fatal(const char *message) {
   std::fprintf(stderr, "icaro_hal: %s\n", message);
   std::exit(1);
@@ -87,19 +95,27 @@ void ensureBegun() {
 }
 
 void applyMotors() {
+  const double volts = batteryVolts();
   for (Wheel &w : wheels) {
-    w.torque = simmodels::dcMotorTorque(motor, w.duty, w.speed, batteryVolts());
+    w.torque = simmodels::dcMotorTorque(motor, w.duty, w.speed, volts);
     w.motor->setTorque(w.torque);
   }
+  dribbler.torque = simmodels::dcMotorTorque(dribblerMotor, dribbler.duty, dribbler.speed, volts);
+  dribbler.motor->setTorque(dribbler.torque);
+  const bool pushing = robot->getTime() - kickStart < kickerPulse - 1e-9;
+  kicker->setForce(pushing ? kickPower * kickerForce : -kickerReturn);
+}
+
+void readEncoder(Wheel &w) {
+  const double dt = stepMs / 1000.0;
+  w.position = w.encoder->getValue();
+  w.speed = std::isnan(w.lastPosition) ? 0 : (w.position - w.lastPosition) / dt;
+  w.lastPosition = w.position;
 }
 
 void readEncoders() {
-  const double dt = stepMs / 1000.0;
-  for (Wheel &w : wheels) {
-    w.position = w.encoder->getValue();
-    w.speed = std::isnan(w.lastPosition) ? 0 : (w.position - w.lastPosition) / dt;
-    w.lastPosition = w.position;
-  }
+  for (Wheel &w : wheels) readEncoder(w);
+  readEncoder(dribbler);
 }
 
 void readIr() {
@@ -215,6 +231,20 @@ void halBegin() {
   mouth->enable(stepMs);
   mouthThreshold = params.number("mouth_threshold", mouthThreshold);
 
+  kicker = device(robot->getMotor("kicker"), "kicker");
+  kickerForce = params.number("kicker_force", 0);
+  kickerReturn = params.number("kicker_return_force", 0);
+  kickerPulse = params.number("kicker_pulse", kickerPulse);
+  kickerRecharge = params.number("kicker_recharge", kickerRecharge);
+  dribbler.motor = device(robot->getMotor("dribbler"), "dribbler");
+  dribbler.encoder = device(robot->getPositionSensor("dribbler sensor"), "dribbler sensor");
+  dribbler.encoder->enable(stepMs);
+  dribblerMotor.stallTorque = params.number("dribbler_stall_torque", 0);
+  dribblerMotor.noLoadSpeed = params.number("dribbler_no_load_speed", 1);
+  dribblerMotor.nominalVoltage = motor.nominalVoltage;
+  dribblerMotor.maxTorque = params.number("dribbler_max_torque", 0);
+  dribblerMotor.frictionTorque = 0;
+
   // Sensors give their first values after one step.
   halStep();
 }
@@ -293,6 +323,19 @@ float ultrasonicAngleDeg(int i) {
 float ultrasonicCm(int i) { return i >= 0 && i < ultrasonicCount() ? static_cast<float>(ultrasonicValues[i]) : 0.0f; }
 
 bool ballInMouth() { return mouthValue; }
+
+bool kickerReady() { return robot && robot->getTime() - kickStart >= kickerRecharge - 1e-9; }
+
+bool kick(float power) {
+  if (!kickerReady()) return false;
+  kickStart = robot->getTime();
+  kickPower = power < 0 ? 0 : (power > 1 ? 1 : power);
+  return true;
+}
+
+void setDribbler(float duty) { dribbler.duty = simmodels::clampUnit(duty); }
+
+double halDribblerSpeed() { return dribbler.speed; }
 
 webots::Robot &halRobot() {
   ensureBegun();

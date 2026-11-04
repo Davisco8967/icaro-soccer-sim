@@ -5,8 +5,11 @@
 //     "mix <vx> <vy> <turn> <maxDuty>"   omniMix duties, largest |duty| = maxDuty
 //     "duty <d0> <d1> ..."               raw duty per motor
 //     "reset heading"                    resetHeading()
+//     "kick <power>"                     kick(power)
+//     "dribbler <duty>"                  setDribbler(duty)
 // - Emitter "telemetry emitter" (optional): after every step, every HAL reading as
-//   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;enc=.."
+//   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;ready=0|1;
+//   dribbler=<rad/s>;enc=.."
 //   (parse it with simmodels::Params, see libraries/sim_test/probe.h).
 #include <webots/Device.hpp>
 #include <webots/Emitter.hpp>
@@ -39,6 +42,16 @@ static void apply(const std::string &command) {
   } else if (command == "reset heading") {
     resetHeading();
     return;
+  } else if (verb == "kick") {
+    float power = 0;
+    in >> power;
+    std::printf("hal_probe: kick %.2f %s\n", static_cast<double>(power), kick(power) ? "fired" : "not ready");
+    return;
+  } else if (verb == "dribbler") {
+    float d = 0;
+    in >> d;
+    setDribbler(d);
+    return;
   } else {
     std::printf("hal_probe: unknown command \"%s\"\n", command.c_str());
     return;
@@ -59,9 +72,9 @@ static std::string list(int n, F value) {
 
 static std::string telemetry() {
   char head[160];
-  std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f", halMillis(),
-                static_cast<double>(headingDeg()), static_cast<double>(gyroZ()), ballInMouth() ? 1 : 0,
-                static_cast<double>(batteryVolts()));
+  std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f;ready=%d;dribbler=%.2f",
+                halMillis(), static_cast<double>(headingDeg()), static_cast<double>(gyroZ()), ballInMouth() ? 1 : 0,
+                static_cast<double>(batteryVolts()), kickerReady() ? 1 : 0, halDribblerSpeed());
   return std::string(head) + ";ir=" + list(irCount(), irPulseUs) + ";line=" + list(lineCount(), lineRead) +
          ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount);
 }
