@@ -59,17 +59,21 @@ class UartLine {
     return rx_.size();
   }
 
-  int read(double now) {
+  int read(double now) { return readTimed(now, nullptr); }
+
+  // As read(), with the time the byte arrived (the receiver keeps its own clock).
+  int readTimed(double now, double *arrival) {
     deliver(now);
     if (rx_.empty()) return -1;
-    const int c = rx_.front();
+    const int c = rx_.front().second;
+    if (arrival) *arrival = rx_.front().first;
     rx_.pop_front();
     return c;
   }
 
   int peek(double now) {
     deliver(now);
-    return rx_.empty() ? -1 : rx_.front();
+    return rx_.empty() ? -1 : rx_.front().second;
   }
 
   uint64_t sent() const { return sent_; }
@@ -80,6 +84,7 @@ class UartLine {
  private:
   void deliver(double now) {
     while (!wire_.empty() && wire_.front().first <= now) {
+      const double when = wire_.front().first;
       uint8_t c = wire_.front().second;
       wire_.pop_front();
       if (rxBaud_ <= 0 || rx_.size() >= rxBuffer_) {
@@ -90,7 +95,7 @@ class UartLine {
         c = static_cast<uint8_t>(rng_.next() >> 56);  // wrong bits sampled: unrelated value
         garbled_++;
       }
-      rx_.push_back(c);
+      rx_.push_back(std::make_pair(when, c));
       received_++;
     }
   }
@@ -99,7 +104,7 @@ class UartLine {
   Rng rng_;
   double txBaud_ = 0, rxBaud_ = 0, lineFree_ = 0;
   std::deque<std::pair<double, uint8_t>> wire_;  // arrival time, byte
-  std::deque<uint8_t> rx_;
+  std::deque<std::pair<double, uint8_t>> rx_;  // arrival time, byte
   uint64_t sent_ = 0, received_ = 0, dropped_ = 0, garbled_ = 0;
 };
 

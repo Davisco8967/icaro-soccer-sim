@@ -24,6 +24,11 @@ static void testTiming() {
   assert(line.available(1) == 4);
   assert(line.read(1) == 1 && line.read(1) == 2 && line.peek(1) == 3);
   assert(line.received() == 4 && line.dropped() == 0 && line.sent() == 4);
+  // The receiver can learn when each byte arrived (the omni camera's own clock).
+  double when = 0;
+  assert(line.readTimed(1, &when) == 3 && near(when, 0.001 + 3 * byteTime));
+  assert(line.readTimed(1, &when) == 1 && near(when, 0.001 + 4 * byteTime));
+  assert(line.readTimed(1, &when) == -1);
 }
 
 static void testOverflow() {
