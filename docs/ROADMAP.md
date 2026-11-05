@@ -4,6 +4,9 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
+**Stato**: fasi 0-8, 10 e 11 complete. Resta la fase 9, che si chiude solo con le misure sul
+robot vero (prove registrate e camera).
+
 ## Fase 0 — Infrastruttura ✅
 - [x] Repo, `Makefile` (`build`, `test`), smoke test `worlds/test_smoke.wbt`
 - [x] CI GitHub Actions con immagine `cyberbotics/webots:R2025a-ubuntu22.04`
@@ -63,6 +66,7 @@ macOS": quale mondo aprire e cosa si deve vedere.
 - [x] `docs/TARATURA.md`: procedura di misura sul robot vero (velocità max, accelerazione, curva IR vs distanza, valori linea su moquette, kicker)
 - [x] Tutti i **[knob]** raccolti e documentati in un solo posto (`docs/KNOBS.md`, generato da `scripts/knobs.py`, controllato da `make unit`)
 - [ ] Confronto sim/vero su 3 prove registrate. Pronti: `sketches/prova_taratura` (le 3 prove, stesso codice sul robot), `scripts/run_trial.py` (prove in simulazione), `scripts/compare_runs.py` (confronto), `test_taratura`. Da fare: registrare le prove sul robot vero e tarare finché il confronto è "ok"
+- [ ] Camera omnidirezionale (dopo la fase 11). Pronti: anteprima nella scheda Robot, script su foto e confronto con la foto vera nella scheda Camera, `openmv/taratura_distanze`, sezione "Camera omnidirezionale" di `docs/TARATURA.md`. Da fare con la OpenMV vera: misure dello specchio e del supporto, foto di riferimento nella stessa posa dell'anteprima, tabella delle distanze, soglie LAB e `clock.fps()` confrontati con la simulazione
 
 ## Fase 10 — App ✅
 - [x] `app/icaro_app.py`: pagina nel browser, solo libreria standard di Python, niente internet;
@@ -80,8 +84,8 @@ macOS": quale mondo aprire e cosa si deve vedere.
   `make test`: partita veloce con un robot a 3 ruote contro quello standard, punteggio,
   telemetria di entrambi i tempi, controllo del regolamento
 
-## Fase 11 — Camera omnidirezionale con specchio e OpenMV simulata (in corso)
-Stato dettagliato e lavoro rimasto: `docs/CAMERA_OMNI.md`.
+## Fase 11 — Camera omnidirezionale con specchio e OpenMV simulata ✅
+Specifica in SPEC §4.4-§4.6; storia del lavoro e scelte in `docs/CAMERA_OMNI.md`.
 - [x] Palla arancione (regolamento), campi a scelta `SFString{...}` nelle configurazioni
 - [x] `Serial1..8` con i tempi del baud e buffer di ricezione (`sim_models/uart.h`, `test_uart`)
 - [x] Processo figlio POSIX e Windows (`icaro_hal/child_process.*`, `test_child_process`)
@@ -93,9 +97,13 @@ Stato dettagliato e lavoro rimasto: `docs/CAMERA_OMNI.md`.
 - [x] Esempi `openmv/` (icaro_base, polare, linee_posizione, minimo, taratura_distanze), sketch
   `esempio_camera`, `omni_link.h` (`test_openmv_examples`, `test_omni_openmv`, `test_omni_striker`)
 - [x] Sala: luci (normale, scarsa, forte, finestra), sfarfallio, pubblico (`test_hall`)
-- [ ] App: anteprima nella scheda Robot, scheda Camera (su foto, in campo, soglie LAB, salva
-  foto, confronto con foto vera), script camera e ambiente nella Partita; selftest
-- [ ] `scripts/match.py`: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`, `--audience`
-- [ ] Documenti: SPEC §4.5 e §4.6, TARATURA (Camera), SVILUPPO, README
+- [x] App: anteprima nella scheda Robot, scheda Camera (su foto, in campo, soglie LAB, salva
+  foto, confronto con foto vera), script camera e ambiente nella Partita (`app/omni_app.py`,
+  `test_app`); selftest con anteprima e `icaro_base` sull'immagine
+- [x] `scripts/match.py`: `--yellow-camera`, `--blue-camera`, `--light`, `--flicker`, `--audience`
+  (`test_match_launcher`); `scripts/openmv_scripts.py` (`test_openmv_scripts`)
+- [x] Documenti: SPEC §4.4, §4.5 e §4.6, TARATURA (Camera omnidirezionale), SVILUPPO, README
+- [x] `scripts/run_worlds.py`: tempo per mondo (`TIMEOUTS`) e Webots chiuso con tutto quello che
+  ha lanciato quando un mondo non finisce (`test_run_worlds`)
 - **Accettazione**: i test elencati sopra verdi in `make unit` e `make test`, più i test
   dell'app e di `match.py` per le parti nuove
