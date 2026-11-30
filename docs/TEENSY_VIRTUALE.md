@@ -1,0 +1,222 @@
+# Teensy virtuale — progetto e stato del lavoro
+
+> Fasi 12-15 della [ROADMAP](ROADMAP.md). Questo file dice cosa ha chiesto il team, come è
+> fatto il Teensy virtuale, cosa è finito e cosa manca, passo per passo: chi riprende il
+> lavoro a metà (persona o Claude) parte da §7.
+
+## 1. Cosa ha chiesto il team
+
+Il team programma il robot vero (un **Teensy 4.x**; in futuro forse altre schede) dall'Arduino
+IDE e, adesso, da **VS Code con PlatformIO**. Il codice legge i sensori con **pin diretti e
+librerie**: `pulseIn`/`digitalRead` per i TSSP, `analogRead` (anche con multiplexer) per la
+linea, librerie come Adafruit BNO055 per l'IMU.
+
+Vuole un **robot virtuale che dall'editor sembri un Teensy collegato via USB**:
+
+- scegli la scheda e la porta del robot simulato, premi **Upload/Carica**: il robot nel
+  simulatore si riavvia con il programma nuovo, come un Teensy dopo il flash;
+- il **Serial Monitor** (e il Serial Plotter dell'Arduino IDE) mostra le stampe del robot
+  virtuale e gli può scrivere;
+- il robot si comporta come farebbe quello vero con quel codice.
+
+Deve funzionare **sia da PlatformIO sia dall'Arduino IDE**.
+
+## 2. Cosa si può fare e cosa no
+
+**Non si esegue il file `.hex`** compilato per il chip del Teensy (i.MX RT1062, Cortex-M7):
+non esiste un emulatore di quel chip con tutte le sue periferiche, e scriverne uno vorrebbe
+dire mesi di lavoro per un risultato più lento della simulazione.
+
+Il Teensy virtuale compila **lo stesso codice sorgente per il computer**, con un **core Teensy
+simulato**: le stesse funzioni (`pinMode`, `digitalRead`, `analogRead`, `pulseIn`,
+`attachInterrupt`, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Wire`, `Serial`...), che
+invece di toccare i registri del chip leggono e comandano il robot simulato attraverso i
+**collegamenti** (quale dispositivo è su quale pin). Nell'editor si sceglie una scheda
+apposta: "ICARO Sim · Teensy 4.1 (virtuale)" nell'Arduino IDE, l'ambiente `sim` in
+PlatformIO.
+
+Limiti che restano (da scrivere anche nel README quando la fase 14 è finita):
+
+- il codice che scrive direttamente nei registri del chip (`GPIO6_DR`, `IMXRT_...`, DMA) o in
+  assembly non compila;
+- il tempo di calcolo del codice non si misura: costano tempo solo le chiamate al core
+  (tabella della scheda, §3.5). Un ciclo di soli calcoli in simulazione non costa nulla;
+- la memoria non è quella del Teensy (1 MB di RAM): un programma che sul vero finisce la
+  memoria qui può funzionare.
+
+## 3. Il core Teensy simulato (fasi 12-13)
+
+### 3.1 Scheda
+
+La scheda è una scelta **di compilazione**, come sul vero:
+
+- `ARDUINO_SIM_BOARD_<NOME>` (es. `ARDUINO_SIM_BOARD_TEENSY41`) seleziona la tabella della
+  scheda in `libraries/arduino_sim/boards.h` e le macro del core vero (`TEENSYDUINO`,
+  `ARDUINO_TEENSY41`, `__IMXRT1062__`, `F_CPU`, `ARDUINO`), così il codice con `#ifdef` per
+  scheda prende la strada giusta;
+- senza scheda resta il core "generico" di prima (gli sketch di esempio con `icaro_hal.h`
+  non cambiano);
+- chi sceglie la scheda: per gli sketch in `sketches/`, il file `sketch.yaml` della cartella
+  (`default_fqbn: teensy:avr:teensy41`, il formato di Arduino CLI) e `scripts/sketches.py`
+  scrive `BOARD = teensy41` nel Makefile del controller; in PlatformIO l'ambiente `sim`
+  (fase 14); nell'Arduino IDE il menu Scheda (fase 15).
+
+Tabella della scheda (una `struct` per scheda): pin digitali, pin analogici (`A0`...),
+pin PWM, risoluzioni predefinite di `analogRead` e `analogWrite`, numero di porte seriali,
+dimensione della EEPROM, costo in tempo di ogni chiamata (§3.5). Una scheda nuova (ESP32,
+STM32, Mega) = una tabella in più e le sue macro.
+
+### 3.2 Pin e collegamenti
+
+```
+sketch ──► Arduino API (arduino_sim/pins.cpp) ──► PinBus (interfaccia astratta)
+                                                     │
+                     WiredRobot (arduino_sim/wired_robot.cpp): pin → dispositivo
+                                                     │ RobotIo (interfaccia)
+                     simulatore: funzioni di icaro_hal.h + hal_sim.h (solo simulatore)
+                     test unitari: un RobotIo finto
+```
+
+- `arduino_sim` non include mai Webots: `WiredRobot` parla con il robot solo attraverso
+  `RobotIo`. Nel simulatore `RobotIo` usa le funzioni di `icaro_hal.h` (già senza Webots) e
+  poche funzioni in più in `libraries/icaro_hal/hal_sim.h` (nome del robot, parametri del
+  PROTO, lettura analogica della bocca...). `hal_sim.h` non fa parte dell'interfaccia del
+  robot vero e gli sketch non la includono mai.
+- I **collegamenti** sono il campo PROTO `wiring` (MFString, una riga per dispositivo) e
+  si cambiano nella scheda Robot dell'app. Parser puro in
+  `libraries/sim_models/pin_wiring.h`, gemello Python in `scripts/robots.py` per i
+  controlli dell'app. Sintassi (pin = numero o `A<n>`):
+
+```
+ir 0-15 = 2 3 4 5 6 7 8 9 10 11 12 24 25 26 27 28   TSSP, uscita attiva bassa
+line 0-15 = mux s0=14 s1=15 s2=16 s3=17 sig=A10      linea dietro un CD74HC4067
+line 0-3 = A0 A1 A2 A3                               linea su pin analogici
+ultrasonic 0 = trig=20 echo=21                       sonar trigger/eco
+motor 0 = pwm=2 dir=3                                driver PWM + direzione
+motor 1 = in1=4 in2=5                                driver a due ingressi PWM
+encoder 0 = a=30 b=31                                encoder in quadratura
+kicker = 33                                          impulso HIGH = tiro
+dribbler = pwm=36   (oppure servo=36 per un ESC)
+ball = A5           (analogico; un pin digitale = barriera on/off)
+button = 12 start   (start: premuto 0,2 s a ogni via dell'arbitro; switch: segue il via)
+led 0 = 13
+buzzer = 14
+battery = A9 ratio=0.25                              partitore: V_pin = ratio × V_batt
+imu = bno055 i2c=0x28                                (fase 13)
+```
+
+### 3.3 Segnali (dai modelli che esistono già)
+
+| Dispositivo | Cosa vede il codice |
+|---|---|
+| TSSP (`ir`) | `digitalRead` = LOW per `irPulseUs(i)` µs in ogni periodo di 833 µs della palla (fase propria della palla), HIGH nel resto; `pulseIn(pin, LOW)` = la durata del prossimo impulso, e costa il tempo che aspetta |
+| Linea | `analogRead` = `lineRead(i)` riscalato alla risoluzione; con il multiplexer il canale è quello scelto da S0-S3 al momento della lettura |
+| Ultrasuoni | impulso su trig → eco HIGH per 58 µs/cm dopo il ritardo del sonar; `pulseIn(echo, HIGH)` |
+| Batteria | `analogRead` = `ratio × batteryVolts()` sulla tensione di riferimento della scheda (3,3 V) |
+| Palla in bocca | analogico (0-1023 riscalato) o digitale |
+| Motori | duty da `analogWrite` (risoluzione e verso dal driver) → `setMotor(i, duty)` |
+| Encoder | conteggi di `encoderCount(i)` → fronti su A e B in quadratura, con gli interrupt |
+| Kicker, dribbler | fronte HIGH → `kick(1)`; PWM o impulso servo → `setDribbler(duty)` |
+| LED, buzzer, pulsante | `setLed`, frequenza di `tone()` (telemetria), pulsante dal segnale dell'arbitro |
+
+### 3.4 Interrupt e timer
+
+- `attachInterrupt` su un pin: la funzione viene chiamata quando il segnale del pin cambia
+  come richiesto (RISING, FALLING, CHANGE, LOW, HIGH). Gli encoder generano i fronti a ogni
+  passo, in ordine, con i livelli di A e B coerenti durante la chiamata.
+- `IntervalTimer`: la funzione viene chiamata ogni volta che il tempo simulato supera la sua
+  scadenza (dentro `delay`, `delayMicroseconds`, tra un `loop()` e l'altro, dopo le chiamate
+  che costano tempo). In ritardo al più di una chiamata, mai saltata.
+- `noInterrupts()`/`interrupts()`: le chiamate aspettano finché gli interrupt tornano attivi.
+
+### 3.5 Tempo della CPU
+
+- Ogni chiamata al core costa un tempo (tabella della scheda, **[knob]**: `digitalRead`,
+  `digitalWrite`, versioni `Fast`, `analogRead`, `analogWrite`, `micros`, byte di `Serial`,
+  giro di `loop()`...). Il tempo si accumula in nanosecondi (`time_debt.h`) e fa avanzare la
+  simulazione quando arriva a un passo intero (4 ms).
+- Con una scheda vera, `loop()` viene chiamato di continuo come sul Teensy (non più una volta
+  per passo): ogni giro costa almeno "giro di `loop()`" (`yield` del core).
+- I valori iniziali sono stime dalla documentazione PJRC; `sketches/misura_tempi` li misura
+  sul Teensy vero e la sezione "Tempi del Teensy" di `TARATURA.md` dice come copiarli.
+
+### 3.6 Il resto del core
+
+`elapsedMillis`/`elapsedMicros`, `IntervalTimer`, `EEPROM.h` (un file per robot in `logs/`,
+resta tra una prova e l'altra), `Servo.h`, `String` completa (`indexOf`, `substring`,
+`trim`...), classi base `Print`/`Stream` (le librerie che prendono uno `Stream&` compilano),
+`Serial` che riceve input. Fase 13: `Wire`/`Wire1`/`Wire2` con dispositivi I2C simulati
+(BNO055) e `SPI.h` minima.
+
+## 4. Flash: caricare un programma sul robot simulato (fase 14)
+
+- **Campo di prova sempre acceso**: l'app apre Webots con un mondo i cui robot hanno
+  controller `<extern>`. Ogni robot è una "porta": `giallo1`, `giallo2`, `blu1`, `blu2`.
+- **Flash** = l'app riceve il programma compilato (`POST /api/flash/<robot>`), chiude quello
+  vecchio e lancia `webots-controller --robot-name=<robot> <programma>` (IPC, solo su questo
+  computer). La simulazione non si ferma; il robot riparte da `setup()`.
+- **Serial USB su TCP**: il `Serial` del Teensy simulato va a un socket dell'app, una porta
+  TCP fissa per robot **[knob]**. Gli editor si collegano lì (PlatformIO:
+  `monitor_port = socket://localhost:<porta>`; Arduino IDE: pluggable monitor, fase 15).
+  La velocità non conta, come sulla USB del Teensy; `while (!Serial)` aspetta che un monitor
+  sia collegato, come sul vero.
+- **File di contatto** `~/.icaro-sim/app.json` (porta e codice dell'app): lo leggono
+  `tools/icaro_upload.py` e gli strumenti dell'Arduino IDE. Solo `127.0.0.1`.
+- Prova tecnica da fare per prima: un controller extern che finisce e uno nuovo che si
+  collega allo stesso robot mentre Webots gira. Se R2025a non lo accetta, il flash passa a un
+  controller "caricatore" e `wb_supervisor_node_restart_controller`.
+
+## 5. Gli editor (fasi 14-15)
+
+- **PlatformIO**: il pulsante "Collega PlatformIO" dell'app aggiunge al `platformio.ini` del
+  progetto un ambiente `[env:sim]` (`platform = native`, `lib_compat_mode = off`,
+  `extra_scripts = pre:<simulatore>/tools/platformio/icaro_sim.py`, `upload_protocol =
+  custom`, `upload_port = giallo1`, `monitor_port = socket://...`). Lo script aggiunge il core
+  simulato, include e libreria dei controller di Webots, e il compilatore giusto (g++ di
+  Webots su Windows, clang su Mac). Si sceglie `env:sim` nella barra di PlatformIO e si preme
+  Upload; le `lib_deps` si compilano con il core simulato.
+- **Arduino IDE 2 / Arduino CLI** (anche l'estensione Arduino di VS Code): piattaforma
+  `icaro:sim` installata dall'app in `<sketchbook>/hardware/icaro/sim/`, con `boards.txt`,
+  `platform.txt` (ricette per il compilatore del computer) e `platform.local.txt` (percorsi
+  di quel computer). Porte virtuali con "pluggable discovery", Serial Monitor e Plotter con
+  "pluggable monitor": niente driver. Le librerie del Library Manager compilano con il core
+  simulato.
+
+## 6. Scelte fatte (e perché)
+
+- **Sorgente, non binario** (§2).
+- **`PinBus` e `RobotIo` come interfacce**: il core resta senza Webots e si prova con
+  `make unit` senza Webots; la stessa strada servirà a un futuro simulatore 2D veloce.
+- **Collegamenti nel robot, scheda nel programma**: come nella realtà, il cablaggio è del
+  robot (lo stesso per ogni programma), la scheda è una scelta di compilazione.
+- **Controller extern per il flash**: Webots non si riavvia, i robot non si spostano, come
+  quando si ricarica un Teensy sul campo.
+- **Niente porte COM vere**: servirebbero driver firmati da installare (com0com su Windows);
+  le porte esistono solo negli editor.
+
+## 7. Stato e lavoro rimasto
+
+| Passo | Cosa | Stato |
+|---|---|---|
+| 12.1 | `boards.h`, macro, scelta della scheda (`sketch.yaml`, `sketches.py`, `sketch.mk`) | da fare |
+| 12.2 | `time_debt.h` in ns, costi delle chiamate, `loop()` continuo con una scheda | da fare |
+| 12.3 | `pins.{h,cpp}` + `PinBus`; `pin_wiring.h` (parser) + gemello Python | da fare |
+| 12.4 | `WiredRobot` + `RobotIo` + `hal_sim.h`; segnali di §3.3 | da fare |
+| 12.5 | Interrupt, encoder, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Servo`, `String`, `Print`/`Stream`, input di `Serial` | da fare |
+| 12.6 | Test: `test_pins.cpp`, mondo `test_pins` + `prova_pin`, `esempio_teensy` in `test_striker` | da fare |
+| 12.7 | App: Collegamenti (Robot), scheda dello sketch (Sketch); `misura_tempi`; documenti | da fare |
+| 13.x | `Wire`, BNO055, `SPI.h`, `librerie/`, job CI con le librerie Adafruit | da fare |
+| 14.x | Prova extern, campo di prova, flash, Serial su TCP, `icaro_upload`, PlatformIO, `test_flash`, job CI | da fare |
+| 15.x | Piattaforma Arduino IDE, discovery, monitor, installazione, job CI Arduino CLI | da fare |
+
+Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP.
+
+## 8. Insidie da ricordare
+
+- Gli sketch con `icaro_hal.h` (esempi esistenti) devono continuare a funzionare uguali: il
+  core generico non cambia comportamento (stesso numero di `loop()` per passo), e il test di
+  determinismo di `run_worlds.py` lo controlla.
+- `arduino_sim` e `Arduino.h` non devono mai includere Webots
+  (`tests/unit/test_firmware_portability.py`).
+- Windows: niente `M_PI`, `encoding="utf-8"` in ogni `open()` Python, e i percorsi con
+  spazi (`C:\Program Files\Webots`) nei Makefile e nelle ricette di PlatformIO/Arduino.

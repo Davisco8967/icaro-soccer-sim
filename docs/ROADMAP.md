@@ -4,8 +4,46 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato**: fasi 0-8, 10 e 11 complete. Resta la fase 9, che si chiude solo con le misure sul
-robot vero (prove registrate e camera).
+**Stato**: fasi 0-8, 10 e 11 complete. La fase 9 si chiude solo con le misure sul robot vero
+(prove registrate e camera). Le fasi 12-20 sono il lavoro nuovo: il **Teensy virtuale**
+(12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le scelte e il lavoro
+rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
+
+## Lavorare in tanti sulle fasi 12-20
+
+Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
+
+1. **Una fase = un branch = una PR.** Branch consigliato: `fase-NN-<nome>` (le sessioni
+   Claude usano il branch che gli viene assegnato).
+2. **Prendi una fase** scrivendo il tuo nome nella colonna "Chi" della tabella qui sotto, in
+   un commit piccolo su `main` o nella prima PR della fase. Prendi solo fasi con le
+   dipendenze ✅ (o "parallela").
+3. **Prima della PR**: rebase su `main`, `make unit` e `make test` verdi, caselle della fase
+   spuntate qui, documenti aggiornati (SPEC, SVILUPPO, README) nella stessa PR.
+4. **Se ti fermi a metà**: spunta solo le caselle finite, scrivi sotto la fase "Ripreso da:
+   ..." con cosa manca, e pusha il branch. Chi arriva dopo parte da lì.
+5. I file elencati in "File principali" sono quelli che la fase tocca di sicuro: due fasi in
+   parallelo che toccano lo stesso file si mettono d'accordo (di solito basta che una
+   aggiunga e l'altra modifichi parti diverse).
+
+| Fase | Cosa | Dipende da | Parallela con | Stato | Chi |
+|---|---|---|---|---|---|
+| 12 | Pin e core Teensy | — | 16, 17, 18 | da fare | Claude (sessione del simulatore) |
+| 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | da fare | |
+| 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | da fare | |
+| 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
+| 16 | Squadra: due robot, due ruoli | — | tutte | da fare | |
+| 17 | Serie di partite e statistiche | — | tutte | da fare | |
+| 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | da fare | |
+| 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
+| 20 | Pacchetto unico | 15, 19 | — | da fare | |
+
+```
+12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
+16 Squadra (libera)                                               ├──► 20 Pacchetto
+17 Serie ──► 19 Webots nell'app ──────────────────────────────────┘
+18 Arbitro (libera; usa poses.csv della 17 se c'è)
+```
 
 ## Fase 0 — Infrastruttura ✅
 - [x] Repo, `Makefile` (`build`, `test`), smoke test `worlds/test_smoke.wbt`
@@ -107,3 +145,160 @@ Specifica in SPEC §4.4-§4.6; storia del lavoro e scelte in `docs/CAMERA_OMNI.m
   ha lanciato quando un mondo non finisce (`test_run_worlds`)
 - **Accettazione**: i test elencati sopra verdi in `make unit` e `make test`, più i test
   dell'app e di `match.py` per le parti nuove
+
+## Fase 12 — Pin e core Teensy
+Lo sketch vero, scritto con pin diretti per un Teensy, compila e gira in simulazione.
+Progetto in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §3.
+**Dipende da**: —. **Parallela con**: 16, 17, 18. **Branch**: `fase-12-pin`.
+**File principali**: `libraries/arduino_sim/` (nuovi `boards.h`, `pins.*`, `teensy/`),
+`libraries/sim_models/wiring.h`, `libraries/icaro_hal/hal_webots.cpp`, `protos/IcaroRobot.proto`
+(campi `board`, `wiring`), `scripts/robots.py`, `scripts/sketches.py`, `app/` (Robot, Sketch).
+- [ ] Tabella della scheda (`boards.h`): pin digitali, analogici, PWM, interrupt, risoluzioni,
+  seriali, EEPROM, costo in tempo delle chiamate **[knob]**; Teensy 4.1 e 4.0; macro
+  `TEENSYDUINO`, `ARDUINO_TEENSY41`, `__IMXRT1062__`, `F_CPU`, `ARDUINO`
+- [ ] Pin: `pinMode`, `digitalRead/Write` (anche `Fast`), `analogRead/Write`, risoluzioni,
+  `analogWriteFrequency`, `pulseIn`, `attachInterrupt`, `noInterrupts`, `tone`, `shiftIn/Out`,
+  attraverso l'interfaccia `PinBus` (niente Webots in `arduino_sim`)
+- [ ] Collegamenti: campo PROTO `wiring` (una riga per dispositivo), parser C++ puro e gemello
+  Python, controllati contro la scheda
+- [ ] Segnali: TSSP (`digitalRead` modulato, `pulseIn`), linea anche con multiplexer, ultrasuoni
+  trigger/eco, batteria con partitore, palla in bocca analogica, motori PWM+DIR o IN1/IN2,
+  encoder in quadratura con interrupt, kicker, dribbler, LED, buzzer, pulsante
+- [ ] Tempo della CPU: ogni chiamata costa il suo tempo (tabella della scheda); sketch
+  `misura_tempi` per misurarli sul Teensy vero, confronto in `TARATURA.md`
+- [ ] Core: `elapsedMillis/Micros`, `IntervalTimer`, `EEPROM.h` (un file per robot), `Servo.h`,
+  `String` completa, `Print`/`Stream`, `Serial` che riceve input
+- [ ] App: "Collegamenti" nella scheda Robot, scheda dello sketch nella scheda Sketch
+- **Accettazione**: `test_pins` (unità: parser, multiplexer, risoluzioni, `pulseIn`, costi,
+  timer, `String`, EEPROM); mondo `test_pins` con lo sketch `prova_pin` (ogni dispositivo
+  letto dai pin uguale alla funzione HAL); `sketches/esempio_teensy` (attaccante solo con pin)
+  segna da 3 posizioni in `test_striker`
+
+## Fase 13 — Wire, I2C, BNO055 e librerie Arduino
+Le librerie Arduino che il codice vero usa (per esempio Adafruit BNO055) compilano e
+funzionano. **Dipende da**: 12. **Parallela con**: 16, 17, 18. **Branch**: `fase-13-wire`.
+**File principali**: `libraries/arduino_sim/` (`Wire.h`, `SPI.h`), `libraries/sim_models/`
+(dispositivi I2C), `scripts/sketches.py` (librerie), `.github/workflows/ci.yml`.
+- [ ] `Wire`, `Wire1`, `Wire2` con registro dei dispositivi per indirizzo e tempo del bus;
+  `SPI.h` minima
+- [ ] BNO055 simulata (registri veri: chip id, modi, Eulero, quaternione, giroscopio,
+  accelerazioni, calibrazione) con la riga `imu bno055 i2c 0x28`
+- [ ] Cartella `librerie/` (come la sketchbook di Arduino), trovate dagli `#include`
+- [ ] Dispositivi del codice vero del team: elenco qui appena il repository è disponibile
+- **Accettazione**: unità (registri, tempi I2C, ricerca librerie); mondo `test_bno055`; nella CI
+  le librerie Adafruit vere (BNO055, BusIO, Unified Sensor, a tag fissati, solo CI) compilano
+  e l'esempio `esempio_bno055` legge la direzione uguale a `headingDeg()`
+
+## Fase 14 — Teensy virtuale: flash, Serial e PlatformIO
+Da VS Code + PlatformIO: Upload sul robot simulato come su un Teensy via USB, Serial Monitor
+sul robot simulato. **Dipende da**: 13. **Parallela con**: 16, 17, 18.
+**Branch**: `fase-14-flash`. Progetto in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §4-§5.
+**File principali**: `app/` (nuovo `flash_app.py`, scheda "Campo di prova"), `tools/`
+(`icaro_upload.py`, `platformio/`), `libraries/arduino_sim/` (Serial su TCP), `worlds/`.
+- [ ] Prova tecnica: controller extern sostituito mentre Webots gira (altrimenti un controller
+  "caricatore" con `restartController`); risultato scritto in `TEENSY_VIRTUALE.md`
+- [ ] Campo di prova sempre acceso: robot con controller `<extern>`, stato per robot, reset,
+  rimetti palla e robot; lo stesso nella Partita
+- [ ] Flash: `POST /api/flash/<robot>`, il programma parte con `webots-controller
+  --robot-name`; Serial USB su una porta TCP per robot **[knob]**; `while (!Serial)` come sul
+  Teensy; file di contatto `~/.icaro-sim/app.json`
+- [ ] `tools/icaro_upload.py` (comune ai due editor) con messaggi chiari
+- [ ] PlatformIO: pulsante "Collega PlatformIO" che aggiunge `[env:sim]` (native, script
+  `tools/platformio/icaro_sim.py`, upload custom, `monitor_port = socket://...`)
+- **Accettazione**: unità (env generato, protocollo di flash, Serial su TCP, extern
+  sostituito); mondo `test_flash` (due programmi caricati uno dopo l'altro, il robot cambia
+  comportamento senza riavviare Webots); job CI con PlatformIO: `pio run -e sim -t upload`
+  sull'esempio, il robot si muove, `pio device monitor` riceve le stampe
+
+## Fase 15 — Teensy virtuale nell'Arduino IDE
+Dall'Arduino IDE 2 (e Arduino CLI, e l'estensione Arduino di VS Code): scheda "ICARO Sim ·
+Teensy 4.1 (virtuale)", porta "ICARO Sim · giallo 1", Carica, Serial Monitor e Plotter.
+**Dipende da**: 14. **Parallela con**: 16-19. **Branch**: `fase-15-arduino-ide`.
+**File principali**: `tools/arduino/icaro/sim/` (`boards.txt`, `platform.txt`, core,
+strumenti), `app/` (pulsante di installazione), `.github/workflows/ci.yml`.
+- [ ] Piattaforma `icaro:sim`: Teensy 4.1 e 4.0 virtuali, ricette per il compilatore del
+  computer, upload con `icaro_upload`
+- [ ] Porte virtuali (pluggable discovery) e Serial Monitor/Plotter (pluggable monitor), senza
+  driver; lanciatore `.cmd` su Windows (o strumenti C++ se la CI lo chiede)
+- [ ] Installazione dall'app nella sketchbook (`hardware/icaro/sim/`) con `platform.local.txt`
+  per i percorsi di quel computer
+- [ ] Collaudo con il codice vero del team (anche per la fase 14), appena disponibile
+- **Accettazione**: unità (file generati, protocolli discovery e monitor con stdin/stdout
+  finti, cartella della sketchbook sui 3 sistemi); job CI Ubuntu e Windows con Arduino CLI
+  (versione fissata): `board list` mostra le porte, `compile --upload` fa muovere il robot,
+  `monitor` riceve le stampe, una libreria del Library Manager compila
+
+## Fase 16 — Squadra: due robot, due ruoli
+I due robot di una squadra possono avere sketch e robot diversi (attaccante + portiere).
+**Dipende da**: —. **Parallela con**: tutte. **Branch**: `fase-16-squadra`.
+**File principali**: `libraries/icaro_hal/icaro_hal.h` (+ `hal_webots.cpp`), `protos/IcaroRobot.proto`
+(`robotNumber`), `scripts/match.py`, `scripts/robots.py`, `app/` (Partita), `sketches/`.
+- [ ] `int robotNumber()` (1 o 2) nell'HAL, campo PROTO non configurabile dall'app
+- [ ] `sketches/esempio_portiere` (sulla linea dell'area, segue la palla, esce solo se vicina) e
+  `sketches/esempio_squadra` (ruolo da `robotNumber()`)
+- [ ] `match.py`: sketch, robot e camera per robot (`--yellow2`, `--blue2`, `--yellow2-robot`, ...);
+  default uguale al robot 1; `info.json` con i due robot
+- [ ] App Partita: "Robot 1" e "Robot 2" per squadra, "uguale al robot 1"
+- **Accettazione**: `test_match_launcher`, `test_app`; mondo `test_goalie`: il portiere para
+  almeno 2 tiri su 3 e in 30 s non commette falli
+
+## Fase 17 — Serie di partite e statistiche
+Molte partite con semi diversi per capire se una versione dello sketch è davvero migliore.
+**Dipende da**: —. **Parallela con**: tutte. **Branch**: `fase-17-serie`.
+**File principali**: `scripts/match.py` (`--seed`), nuovi `scripts/series.py` e
+`scripts/stats.py`, `controllers/referee/referee.py` (`poses.csv`), `app/` (Partita).
+- [ ] `match.py --seed N` (`noiseSeed` = 10·N + k; il default resta com'è)
+- [ ] L'arbitro scrive `poses.csv` a 10 Hz (palla e robot: x, y, yaw, stato)
+- [ ] `series.py`: N partite veloci, `--parallel K`, riassunto in `logs/series_<data>/`
+- [ ] `stats.py` (puro): per partita gol, falli, possesso; sulla serie V/P/S, differenza reti con
+  intervallo al 95%, intervallo di Wilson, verdetto in parole ("A è meglio", "gioca più
+  partite", "pari")
+- [ ] App: modo "Serie" (avanzamento, tabella, grafici SVG), "Confronta due versioni"
+- **Accettazione**: `test_stats` (eventi e pose finti), semi nel mondo, `test_app`; selftest con
+  una serie da 2 partite brevi
+
+## Fase 18 — Arbitro fedele al regolamento 2026
+**Dipende da**: — (usa `poses.csv` della 17 se c'è). **Parallela con**: 12-16.
+**Branch**: `fase-18-arbitro`. **File principali**: `controllers/referee/rcj_rules.py`,
+`controllers/referee/referee.py`, `libraries/icaro_hal/hal_webots.cpp` (stop per robot),
+`controllers/test_rules_robot/`, `app/` (pulsanti arbitro). Ogni soglia è un **[knob]** nella
+config di `Match` (SPEC §6).
+- [ ] Danneggiato: ribaltato (> 45° per 1 s), fermo (< 2 cm e < 10° in 20 s, non se incastrato),
+  3 out of bounds in 60 s, multiple defense ripetuta; ritorno al kick-off sul punto neutro
+  più lontano
+- [ ] Stop per robot (il robot tolto vede stop in `startSignal()`); partenza anticipata
+- [ ] Gol solo sotto il tetto della porta
+- [ ] Kick-off neutro, interruzione e ripresa; due robot danneggiati al kick-off → 1 gol ogni
+  30 s; robot incastrati staccati; sorteggio del primo kick-off dal seme
+- [ ] Controlli: zona di cattura ≤ 1,5 cm in `test_rules_robot` e nell'app, avviso LED rossi
+- [ ] Arbitro manuale dall'app (Pausa, Riprendi, Kick-off neutro, Robot danneggiato) con
+  `control.json`
+- **Accettazione**: un test unitario per ogni regola nuova; mondo `test_referee_2026`
+  (ribaltato → damaged e ritorno; stop solo al robot tolto; palla sul tetto → niente gol)
+
+## Fase 19 — Webots dentro l'app
+**Dipende da**: 17. **Parallela con**: 12-16, 18. **Branch**: `fase-19-vista`.
+**File principali**: `app/` (Partita, Telemetria, Campo di prova), `controllers/referee/referee.py`
+(`live.json`), nuovo `scripts/webots_prefs.py`.
+- [ ] Vista 2D dal vivo (SVG) da `live.json`, anche in "Veloce"
+- [ ] Replay 2D da `poses.csv`: barra del tempo, eventi, traiettorie, mappa di calore, cursore
+  condiviso con la Telemetria
+- [ ] "Guarda in 3D" pulito: `--batch` (niente benvenuto), opzione "solo campo"
+  (`--fullscreen`), `webots_prefs.py` (conf su Linux, plist su macOS, registro su Windows)
+- [ ] Sensori e pin dal vivo nel Campo di prova
+- **Accettazione**: `test_app` (route, file live), `test_webots_prefs` (percorsi finti dei 3
+  sistemi); il selftest controlla `live.json` e `poses.csv`
+
+## Fase 20 — Pacchetto unico
+Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic su ICARO Sim.
+**Dipende da**: 15, 19. **Branch**: `fase-20-pacchetto`.
+**File principali**: nuovo `scripts/package.py`, `ICARO Sim.*`, `scripts/match.py`
+(`find_webots`), nuovo `.github/workflows/package.yml`, `README.md`.
+- [ ] `package.py`: repo, Webots R2025a in `webots/`, controller compilati, strumenti PlatformIO
+  e Arduino IDE; su Windows Python embeddable
+- [ ] Lanciatori e `find_webots()` preferiscono il pacchetto; su Mac via la quarantena e, per i
+  Command Line Tools (non ridistribuibili), l'app offre `xcode-select --install`
+- [ ] `package.yml` (a mano o tag `v*`): Webots con SHA256 fissato, test con il Webots del
+  pacchetto, Release (0,5-1,5 GB per sistema)
+- **Accettazione**: `test_package` (elenco file, percorsi, lanciatori); il workflow del
+  pacchetto verde su macOS e Windows

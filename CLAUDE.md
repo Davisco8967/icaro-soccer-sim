@@ -5,6 +5,16 @@ del team I.C.A.RO (Napoli). Scopo principale: far girare **lo stesso codice Ardu
 robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
+## Lavoro in corso (leggi subito)
+Le fasi 12-20 della ROADMAP sono aperte. La catena del **Teensy virtuale** (12 → 13 → 14 → 15:
+caricare il codice dall'Arduino IDE o da PlatformIO sul robot simulato, come su un Teensy
+via USB) ha il suo progetto e lo stato passo per passo in **`docs/TEENSY_VIRTUALE.md`** §7.
+Le fasi 16, 17 e 18 sono libere e indipendenti: si possono fare in parallelo.
+
+Si lavora in tanti: **una fase = un branch = una PR**. Prima di cominciare scrivi il tuo nome
+nella tabella della ROADMAP ("Lavorare in tanti"); se ti fermi a metà spunta solo quello che
+è finito e scrivi cosa manca sotto la fase. Rebase su `main` prima della PR.
+
 ## Leggi prima
 - `docs/SPEC.md` — misure e comportamenti. È la fonte di verità: non inventare numeri.
 - `docs/ROADMAP.md` — fasi con criteri di accettazione. Lavora su una fase alla volta e
