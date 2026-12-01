@@ -1,6 +1,7 @@
-// Short delays (delayMicroseconds) are shorter than a simulation step: they add up
-// here and advance the simulation one step each time they reach a whole step.
-// micros() adds the pending part, so time still moves forward. Pure C++.
+// Time the sketch spends between two simulation steps (delayMicroseconds, the CPU time of
+// the core calls with a real board): it adds up here, in nanoseconds, and advances the
+// simulation one step each time it reaches a whole step. micros() adds the pending part,
+// so time still moves forward. Pure C++.
 #ifndef ARDUINO_SIM_TIME_DEBT_H
 #define ARDUINO_SIM_TIME_DEBT_H
 
@@ -10,16 +11,25 @@ namespace arduinosim {
 
 class TimeDebt {
  public:
-  void setStepUs(uint32_t us) { step_ = us > 0 ? us : 1; }
-  uint32_t stepUs() const { return step_; }
-  uint32_t pendingUs() const { return pending_; }
+  void setStepUs(uint32_t us) { stepNs_ = static_cast<uint64_t>(us > 0 ? us : 1) * 1000; }
+  uint32_t stepUs() const { return static_cast<uint32_t>(stepNs_ / 1000); }
+  uint64_t stepNs() const { return stepNs_; }
+  uint32_t pendingUs() const { return static_cast<uint32_t>(pendingNs_ / 1000); }
+  uint64_t pendingNs() const { return pendingNs_; }
+  // Time left before the next step.
+  uint64_t untilStepNs() const { return stepNs_ - pendingNs_; }
 
   // Adds `us`; calls step() once per whole simulation step accumulated.
   template <typename Step>
   void add(uint32_t us, Step step) {
-    pending_ += us;
-    while (pending_ >= step_) {
-      pending_ -= step_;
+    addNs(static_cast<uint64_t>(us) * 1000, step);
+  }
+
+  template <typename Step>
+  void addNs(uint64_t ns, Step step) {
+    pendingNs_ += ns;
+    while (pendingNs_ >= stepNs_) {
+      pendingNs_ -= stepNs_;
       step();
     }
   }
@@ -27,15 +37,15 @@ class TimeDebt {
   // Before a long delay: a pending part becomes one more step.
   template <typename Step>
   void flushInto(Step step) {
-    if (pending_ > 0) {
-      pending_ = 0;
+    if (pendingNs_ > 0) {
+      pendingNs_ = 0;
       step();
     }
   }
 
  private:
-  uint32_t step_ = 4000;
-  uint32_t pending_ = 0;
+  uint64_t stepNs_ = 4000000;
+  uint64_t pendingNs_ = 0;
 };
 
 }  // namespace arduinosim

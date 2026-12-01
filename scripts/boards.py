@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Boards of the virtual core and the wiring check (docs/TEENSY_VIRTUALE.md §3.1-3.2).
+
+The boards are read from libraries/arduino_sim/boards.h (the only place with their
+numbers); check_wiring() is the twin of libraries/sim_models/pin_wiring.h for the app:
+same syntax, same errors, messages in Italian. A sketch picks its board in
+sketches/<name>/sketch.yaml (`default_fqbn: teensy:avr:teensy41`, the Arduino CLI format).
+Python 3 standard library only.
+"""
+
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BOARDS_H = os.path.join(ROOT, "libraries", "arduino_sim", "boards.h")
+
+GENERIC = "generic"
+# The robot's board, for the wiring check of the app.
+WIRING_BOARD = "teensy41"
+
+_BOARD_BLOCK = re.compile(
+    r"#(?:el)?if defined\(ARDUINO_SIM_BOARD_(\w+)\)\s*\n\s*static const uint8_t analog\[\] = \{([^}]*)\};\s*\n"
+    r"\s*static const BoardInfo b = \{\"(\w+)\", \"([^\"]+)\", true, (\d+),")
+
+
+def boards(path=BOARDS_H):
+    """[{id, macro, title, digital_pins, analog_pins}] of the real boards in boards.h."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    out = []
+    for macro, analog, board_id, title, digital in _BOARD_BLOCK.findall(text):
+        out.append({"id": board_id, "macro": macro, "title": title, "digital_pins": int(digital),
+                    "analog_pins": [int(x) for x in analog.replace(",", " ").split()]})
+    return out
+
+
+def board(board_id, path=BOARDS_H):
+    for b in boards(path):
+        if b["id"] == board_id:
+            return b
+    return None
+
+
+def board_of_fqbn(fqbn, path=BOARDS_H):
+    """Board id of an FQBN (teensy:avr:teensy41, icaro:sim:teensy41:usb=serial) or of a
+    PlatformIO board name (teensy41); None if the simulator does not have that board."""
+    if not isinstance(fqbn, str):
+        return None
+    parts = fqbn.strip().split(":")
+    name = parts[2] if len(parts) >= 3 else parts[0]
+    return name if board(name, path) else None
+
+
+# ---- Wiring (twin of libraries/sim_models/pin_wiring.h) ------------------------------
+INDEXED = ("ir", "line", "ultrasonic", "motor", "encoder", "led")
+SINGLE = ("kicker", "dribbler", "ball", "button", "buzzer", "battery", "imu")
+PIN_NAMES = ("pwm", "dir", "in1", "in2", "trig", "echo", "a", "b", "servo", "sig", "s0", "s1", "s2", "s3", "pin")
+VALUE_NAMES = ("ratio", "present", "absent", "min", "max", "ch", "i2c")
+FLAGS = ("invert", "start", "switch", "mux", "bno055")
+
+
+def _int(text):
+    try:
+        return int(text, 0)
+    except ValueError:
+        return None
+
+
+def _number(text):
+    v = _int(text)
+    if v is not None:
+        return float(v)
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
+    """Errors (Italian) of the wiring `lines` (the IcaroRobot field `wiring`) on board
+    `board_id`; [] if it is right."""
+    b = board(board_id, path)
+    if b is None:
+        return ["scheda sconosciuta: %s" % board_id]
+    errors, used, muxes = [], {}, []
+    for n, raw in enumerate(lines, 1):
+        def error(msg):
+            errors.append("riga %d (%s): %s" % (n, raw, msg))
+
+        if not isinstance(raw, str):
+            errors.append("riga %d: serve un testo" % n)
+            continue
+        line = raw.split("#", 1)[0].replace(",", " ").replace("\t", " ")
+        if not line.strip():
+            continue
+        if any(c in raw for c in ';|"'):
+            error("i caratteri ; | \" non sono ammessi")
+            continue
+        if "=" not in line:
+            error('serve "<dispositivo> [numero] = <pin>"')
+            continue
+        head, rhs = line.split("=", 1)
+        head = head.lower().split()
+        if not head:
+            error('serve "<dispositivo> [numero] = <pin>"')
+            continue
+        kind = head[0]
+        if kind not in INDEXED and kind not in SINGLE:
+            error('dispositivo sconosciuto "%s"' % kind)
+            continue
+        first = last = -1
+        if kind in INDEXED:
+            if len(head) != 2:
+                error('"%s" vuole un numero o un intervallo, es. %s 0 o %s 0-3' % (kind, kind, kind))
+                continue
+            if "-" in head[1]:
+                a, _, z = head[1].partition("-")
+                first, last = _int(a), _int(z)
+                if first is None or last is None or first < 0 or last < first:
+                    error('intervallo non valido "%s"' % head[1])
+                    continue
+            else:
+                first = last = _int(head[1])
+                if first is None or first < 0:
+                    error('numero non valido "%s"' % head[1])
+                    continue
+        elif len(head) != 1:
+            error('"%s" non vuole un numero' % kind)
+            continue
+        count = last - first + 1
+        # "trig = 10" written with spaces.
+        tokens = re.sub(r"\s*=\s*", "=", rhs.strip()).split()
+        bare = [t for t in tokens if "=" not in t]
+        named = [tuple(t.split("=", 1)) for t in tokens if "=" in t]
+        ok = True
+
+        def pin_of(token):
+            if token[:1] in ("A", "a"):
+                a = _int(token[1:])
+                if a is None or a < 0:
+                    error('pin non valido "%s"' % token)
+                    return None
+                if a >= len(b["analog_pins"]):
+                    error("%s non esiste sulla %s" % (token, b["title"]))
+                    return None
+                return b["analog_pins"][a]
+            v = _int(token)
+            if v is None or v < 0:
+                error('pin non valido "%s"' % token)
+                return None
+            if v >= b["digital_pins"]:
+                error("il pin %d non esiste sulla %s" % (v, b["title"]))
+                return None
+            return v
+
+        pins, values, flags = {}, {}, set()
+        for name, value in named:
+            name = name.lower()
+            if name in PIN_NAMES:
+                p = pin_of(value)
+                ok = ok and p is not None
+                pins[name] = p
+            elif name in VALUE_NAMES:
+                v = _number(value)
+                if v is None:
+                    error('valore non valido "%s" per %s' % (value, name))
+                    ok = False
+                values[name] = v
+            elif name == "active":
+                if value.lower() not in ("low", "high"):
+                    error("active vuole low o high")
+                    ok = False
+            else:
+                error('opzione sconosciuta "%s"' % name)
+                ok = False
+        bare_pins = []
+        for t in bare:
+            if t.lower() in FLAGS:
+                flags.add(t.lower())
+                continue
+            p = pin_of(t)
+            ok = ok and p is not None
+            bare_pins.append(p)
+        if not ok:
+            continue
+
+        def claim(pin, what):
+            if used.get(pin, what) != what:
+                error("il pin %d è già usato da %s" % (pin, used[pin]))
+                return False
+            used[pin] = what
+            return True
+
+        def only(*allowed):
+            for name in pins:
+                if name not in allowed:
+                    error('"%s=" non è un\'opzione di %s' % (name, kind))
+                    return False
+            return True
+
+        name = "%s %d" % (kind, first) if kind in INDEXED else kind
+        if kind in ("ir", "line"):
+            if "mux" in flags:
+                if not only("s0", "s1", "s2", "s3", "sig") or bare_pins:
+                    continue
+                select = []
+                for s in ("s0", "s1", "s2", "s3"):
+                    if s not in pins:
+                        break
+                    select.append(pins[s])
+                if "sig" not in pins or not select or len(pins) != len(select) + 1:
+                    error("un multiplexer vuole sig= e s0=, s1=... in ordine")
+                    continue
+                ch0 = int(values.get("ch", 0))
+                if ch0 < 0 or ch0 + count > (1 << len(select)):
+                    error("il multiplexer ha %d canali" % (1 << len(select)))
+                    continue
+                key = (pins["sig"], tuple(select))
+                if key not in muxes:
+                    if not claim(pins["sig"], "mux sig %d" % len(muxes)):
+                        continue
+                    if not all(used.get(s, "mux select").startswith("mux select") and claim(s, "mux select")
+                               for s in select):
+                        error("i pin di selezione sono già usati")
+                        continue
+                    muxes.append(key)
+            else:
+                if not only() or len(bare_pins) != count:
+                    error("servono %d pin, ne sono dati %d" % (count, len(bare_pins)))
+                    continue
+                for i, p in enumerate(bare_pins):
+                    claim(p, "%s %d" % (kind, first + i))
+            continue
+        if count > 1:
+            error("un %s per riga" % kind)
+            continue
+        if kind == "ultrasonic":
+            if not only("trig", "echo"):
+                continue
+            if len(bare_pins) == 1 and not pins:
+                pins = {"trig": bare_pins[0]}
+            elif bare_pins or "trig" not in pins or "echo" not in pins:
+                error("gli ultrasuoni vogliono trig= ed echo=, oppure un pin solo")
+                continue
+            elif pins["echo"] == pins["trig"]:
+                del pins["echo"]
+        elif kind in ("motor", "dribbler"):
+            if not only("pwm", "dir", "in1", "in2", "servo"):
+                continue
+            if kind == "dribbler" and len(bare_pins) == 1 and not pins:
+                pins, bare_pins = {"pwm": bare_pins[0]}, []
+            pwm_dir = "pwm" in pins and "in1" not in pins and "in2" not in pins
+            inputs = "in1" in pins and "in2" in pins and "dir" not in pins
+            servo = kind == "dribbler" and "servo" in pins and len(pins) == 1
+            if (not pwm_dir and not inputs and not servo) or ("servo" in pins and not servo) or bare_pins:
+                error("%s vuole pwm= [dir=], in1= in2=, oppure pwm= in1= in2=%s"
+                      % (kind, ", oppure servo=" if kind == "dribbler" else ""))
+                continue
+        elif kind == "encoder":
+            if not only("a", "b") or bare_pins or "a" not in pins or "b" not in pins:
+                error("l'encoder vuole a= e b=")
+                continue
+        elif kind == "imu":
+            if "bno055" not in flags or "i2c" not in values or bare_pins or pins:
+                error('imu: per ora solo "bno055 i2c=0x28" (o 0x29)')
+            continue
+        else:
+            if pins or len(bare_pins) != 1:
+                error("%s vuole un pin" % kind)
+                continue
+            if kind == "battery" and not 0 < values.get("ratio", 0) <= 1:
+                error("la batteria vuole ratio= (0..1], il partitore: V_pin = ratio x V_batteria")
+                continue
+            pins = {"pin": bare_pins[0]}
+        for p in pins.values():
+            claim(p, name)
+    return errors

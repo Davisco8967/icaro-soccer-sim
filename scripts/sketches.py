@@ -7,6 +7,10 @@
 A sketch is sketches/<name>/<name>.ino. Webots runs it through controllers/<name>/, two
 small files that only point at the sketch (libraries/arduino_sim/sketch.mk): this script
 writes them, so nobody has to. `make build` runs --sync first.
+
+The board of a sketch (docs/TEENSY_VIRTUALE.md §3.1) is in sketches/<name>/sketch.yaml,
+the Arduino CLI project file: `default_fqbn: teensy:avr:teensy41`. Without it, the generic
+core of the icaro_hal examples.
 Python 3 standard library only.
 """
 
@@ -15,6 +19,8 @@ import os
 import re
 import shutil
 import sys
+
+import boards
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(ROOT, "scripts", "templates", "sketch_base.ino")
@@ -45,10 +51,61 @@ def list_sketches(root=ROOT):
     return sorted(n for n in os.listdir(folder) if NAME.match(n) and os.path.isfile(sketch_path(n, root)))
 
 
-def controller_files(name):
+SKETCH_YAML = "sketch.yaml"
+FQBN_LINE = re.compile(r"^default_fqbn:\s*(\S*)\s*$", re.MULTILINE)
+
+
+def sketch_board(name, root=ROOT):
+    """Board id of sketch `name` (e.g. "teensy41") from its sketch.yaml; None = generic."""
+    path = os.path.join(root, "sketches", name, SKETCH_YAML)
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        m = FQBN_LINE.search(f.read())
+    return boards.board_of_fqbn(m.group(1)) if m else None
+
+
+def set_board(name, board_id, root=ROOT):
+    """Board of sketch `name` (a board id of boards.h, or None/"generic"), written into its
+    sketch.yaml; its controller follows."""
+    if name not in list_sketches(root):
+        raise UserError("sketch sconosciuto: %s" % name)
+    if board_id in (None, "", boards.GENERIC):
+        board_id = None
+    elif boards.board(board_id) is None:
+        raise UserError("scheda sconosciuta: %s" % board_id)
+    path = os.path.join(root, "sketches", name, SKETCH_YAML)
+    text = ""
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    text = FQBN_LINE.sub("", text).strip("\n")
+    if board_id:
+        line = "default_fqbn: teensy:avr:%s" % board_id
+        text = (line + "\n" + text).strip("\n")
+    if text:
+        if not text.startswith("#"):
+            text = "# Board of the sketch (Arduino CLI format, docs/TEENSY_VIRTUALE.md 3.1).\n" + text
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text + "\n")
+    elif os.path.isfile(path):
+        os.remove(path)
+    ensure_controller(name, root)
+    return board_id or boards.GENERIC
+
+
+def board_flags(name, root=ROOT):
+    """Compiler flags of the board of sketch `name` ("" for the generic core)."""
+    b = boards.board(sketch_board(name, root) or "")
+    return "-DARDUINO_SIM_BOARD_%s" % b["macro"] if b else ""
+
+
+def controller_files(name, root=ROOT):
     """{file name: text} of the controller that runs sketch `name`."""
+    b = boards.board(sketch_board(name, root) or "")
+    board_line = "BOARD = %s\n" % b["macro"] if b else ""
     return {
-        "Makefile": "SKETCH = %s\ninclude ../../libraries/arduino_sim/sketch.mk\n" % name,
+        "Makefile": "SKETCH = %s\n%sinclude ../../libraries/arduino_sim/sketch.mk\n" % (name, board_line),
         name + ".cpp": ("// Runs sketches/%s in Webots (libraries/arduino_sim/sketch.mk).\n"
                         "#include \"Arduino.h\"\n"
                         "#include \"../../sketches/%s/%s.ino\"\n") % (name, name, name),
@@ -64,12 +121,21 @@ def is_sketch_controller(name, root=ROOT):
 
 
 def ensure_controller(name, root=ROOT):
-    """Writes controllers/<name>/ for sketch `name` if it has no Makefile yet; True if written."""
+    """Writes controllers/<name>/ for sketch `name` if it has no Makefile yet, or if its
+    board changed (the old objects are removed: they were built for the other board);
+    True if written."""
     folder = os.path.join(root, "controllers", name)
-    if os.path.isfile(os.path.join(folder, "Makefile")):
-        return False
+    makefile = os.path.join(folder, "Makefile")
+    files = controller_files(name, root)
+    if os.path.isfile(makefile):
+        if not is_sketch_controller(name, root):
+            return False
+        with open(makefile, encoding="utf-8") as f:
+            if f.read() == files["Makefile"]:
+                return False
+        shutil.rmtree(os.path.join(folder, "build"), ignore_errors=True)
     os.makedirs(folder, exist_ok=True)
-    for file_name, text in controller_files(name).items():
+    for file_name, text in files.items():
         with open(os.path.join(folder, file_name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     return True
@@ -119,7 +185,11 @@ def main(argv=None):
     p.add_argument("--sync", action="store_true", help="write the missing controllers")
     p.add_argument("--new", metavar="NAME", help="new sketch")
     p.add_argument("--from", dest="template", default=BASE, help="template: base or an existing sketch")
+    p.add_argument("--flags", metavar="INO", help="print the board flags of a sketch (.ino path or name)")
     args = p.parse_args(argv)
+    if args.flags:
+        print(board_flags(os.path.splitext(os.path.basename(args.flags))[0]))
+        return 0
     if args.new:
         try:
             path = create_sketch(args.new, args.template)

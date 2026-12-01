@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "icaro_hal/hal_sim.h"
 #include "icaro_hal/hal_webots.h"
 #include "icaro_hal/omni_camera.h"
 #include "sim_models/battery.h"
@@ -102,6 +103,8 @@ std::vector<int> ledStates;
 // Optional camera and telemetry (CSV of every reading and command, ROADMAP fase 8).
 webots::Camera *camera = nullptr;
 simmodels::CsvWriter telemetryLog;
+double buzzerHz = 0;  // virtual Teensy: tone() on the buzzer pin (hal_sim.h)
+std::string wiringText, dataDir;
 
 // Referee start/stop and team radio.
 webots::Receiver *refereeReceiver = nullptr;
@@ -204,6 +207,7 @@ void openTelemetry() {
       cols.push_back("motor" + std::to_string(i) + "_" + what);
   cols.push_back("dribbler_duty");
   cols.push_back("dribbler_speed");
+  cols.push_back("buzzer");
   for (size_t i = 0; i < irValues.size(); i++) cols.push_back("ir" + std::to_string(i));
   for (size_t i = 0; i < lineValues.size(); i++) cols.push_back("line" + std::to_string(i));
   for (size_t i = 0; i < ultrasonicValues.size(); i++) cols.push_back("us" + std::to_string(i));
@@ -230,6 +234,7 @@ void writeTelemetry() {
   }
   v.push_back(dribbler.duty);
   v.push_back(dribbler.speed);
+  v.push_back(buzzerHz);
   for (uint16_t x : irValues) v.push_back(x);
   for (uint16_t x : lineValues) v.push_back(x);
   for (double x : ultrasonicValues) v.push_back(x);
@@ -487,6 +492,32 @@ int teamReceive(void *buf, int maxLength) {
 }
 
 double halDribblerSpeed() { return dribbler.speed; }
+
+uint32_t halSimStepUs() { return static_cast<uint32_t>(stepMs) * 1000; }
+
+const char *halSimRobotName() {
+  ensureBegun();
+  static std::string name;
+  name = fileSafe(robot->getName());
+  return name.c_str();
+}
+
+const char *halSimWiring() {
+  wiringText = params.text("wiring");
+  return wiringText.c_str();
+}
+
+const char *halSimDataDir() {
+  // Controllers run in controllers/<name>/: logs/ at the top of the project.
+  if (dataDir.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories("../../logs", ec);
+    dataDir = "../../logs/";
+  }
+  return dataDir.c_str();
+}
+
+void halSimTone(float hz) { buzzerHz = hz; }
 
 webots::Robot &halRobot() {
   ensureBegun();
