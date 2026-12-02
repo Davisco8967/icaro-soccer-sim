@@ -4,10 +4,68 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato**: fasi 0-8, 10 e 11 complete. La fase 9 si chiude solo con le misure sul robot vero
-(prove registrate e camera). Le fasi 12-20 sono il lavoro nuovo: il **Teensy virtuale**
-(12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le scelte e il lavoro
-rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
+**Stato (2 dicembre 2026)**: fasi 0-8, 10 e 11 complete. La fase 9 si chiude solo con le
+misure sul robot vero (prove registrate e camera). Le fasi 12-20 sono il lavoro nuovo: il
+**Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
+scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
+
+- **Fase 12**: a metà e **libera**. Il codice scritto finora è nel commit `c0c0ba6` del
+  branch `claude/hopeful-hamilton-h9bm12` (CI verde; quando quel branch è unito, è su `main`).
+  Cosa c'è e cosa manca, in ordine: sotto la fase 12.
+- **Fasi 16, 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da
+  prendere per chi arriva adesso.
+- **Fasi 13-15, 19, 20**: aspettano le loro dipendenze (tabella più sotto).
+
+## Per chi arriva adesso (persona o sessione di Claude)
+
+Tutto quello che serve è in questo repository: non c'è bisogno di chiedere niente a chi ha
+lavorato prima. In ordine:
+
+1. **Leggi** `CLAUDE.md` (vincoli e comandi), questa sezione e la fase che vuoi prendere,
+   `docs/SPEC.md` per i numeri (non inventarli), e per le fasi 12-15 anche
+   [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
+2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
+   aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
+   "parallela"). Se sei l'unico al lavoro: 16 o 17 (piccole, indipendenti); 18 subito dopo la
+   17. Per la catena del Teensy: riprendi la 12 (vedi "Stato" sotto la fase).
+3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
+   nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
+   titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
+   al suo utente il permesso prima di aprire la PR.
+4. **Branch.** Una persona usa `fase-NN-<nome>`; una sessione di Claude usa il branch che le
+   viene assegnato. Parti da `main` aggiornato. Solo per la fase 12: parti da
+   `claude/hopeful-hamilton-h9bm12` se non è ancora unito a `main`
+   (`git fetch origin claude/hopeful-hamilton-h9bm12 && git checkout -b <tuo-branch> FETCH_HEAD`).
+5. **Ambiente.** Su un computer del team: Webots R2025a installato, `make build`. In una
+   sessione cloud Webots non c'è: `bash scripts/cloud-setup.sh` (circa 250 MB, una volta per
+   sessione). `make unit` gira anche senza Webots.
+6. **Lavora casella per casella.** Commit piccoli in Conventional Commits (inglese). Spunta
+   una casella solo quando il suo test passa. Ogni funzione nuova lascia un test che fallisce
+   se la si rompe, e ogni funzione nuova si usa anche dall'app (`app/`, guida in
+   `docs/SVILUPPO.md`).
+7. **Prima di chiedere la revisione**: rebase su `main`, `make unit` e `make test` verdi in
+   locale, CI verde (Ubuntu, Webots, Windows), caselle spuntate qui, SPEC/SVILUPPO/README
+   aggiornati nella stessa PR. In fondo alla PR (in italiano) la sezione "Verifica a vista su
+   macOS": quale mondo aprire e cosa si deve vedere.
+8. **Se ti fermi a metà**: spunta solo quello che è finito, scrivi sotto la fase "Stato" con
+   cosa c'è (commit) e cosa manca in ordine, pusha il branch e lascia la PR in bozza.
+
+### File toccati da più fasi
+
+Le fasi libere si possono fare insieme, ma alcuni file li toccano in due. Regola: aggiungi
+(funzioni, opzioni, sezioni nuove) e non riordinare o rinominare quello che c'è; fai rebase su
+`main` spesso; chi arriva secondo risolve i conflitti.
+
+| File | Fasi | Attenzione a |
+|---|---|---|
+| `scripts/match.py` | 16 (robot per robot), 17 (`--seed`), 20 (`find_webots`) | opzioni nuove in fondo, default invariati |
+| `controllers/referee/referee.py` | 17 (`poses.csv`), 18 (regole), 19 (`live.json`) | ogni fase in una funzione sua, chiamata dal giro principale |
+| `controllers/referee/rcj_rules.py` | 18 | solo la 18 lo cambia; le altre lo leggono |
+| `libraries/icaro_hal/hal_webots.cpp` | 12 (pin), 16 (`robotNumber`), 18 (stop per robot) | funzioni nuove in fondo |
+| `protos/IcaroRobot.proto` | 12 (`wiring`), 16 (`robotNumber`) | un campo nuovo per fase |
+| `scripts/robots.py` | 12 (`MFString`, `check_wiring`), 16 | tipi nuovi senza cambiare i vecchi |
+| `app/` | quasi tutte | una sezione o un pannello per fase; `tests/unit/test_app.py` verde |
+| `docs/ROADMAP.md` | tutte | ognuno cambia solo la sua riga della tabella e la sua fase |
 
 ## Lavorare in tanti sulle fasi 12-20
 
@@ -15,9 +73,9 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 
 1. **Una fase = un branch = una PR.** Branch consigliato: `fase-NN-<nome>` (le sessioni
    Claude usano il branch che gli viene assegnato).
-2. **Prendi una fase** scrivendo il tuo nome nella colonna "Chi" della tabella qui sotto, in
-   un commit piccolo su `main` o nella prima PR della fase. Prendi solo fasi con le
-   dipendenze ✅ (o "parallela").
+2. **Prendi una fase** scrivendo il tuo nome nella colonna "Chi" della tabella qui sotto nel
+   primo commit del branch, e aprendo subito una PR in bozza `Fase NN — <cosa>` (passo 3 di
+   "Per chi arriva adesso"). Prendi solo fasi con le dipendenze ✅ (o "parallela").
 3. **Prima della PR**: rebase su `main`, `make unit` e `make test` verdi, caselle della fase
    spuntate qui, documenti aggiornati (SPEC, SVILUPPO, README) nella stessa PR.
 4. **Se ti fermi a metà**: spunta solo le caselle finite, scrivi sotto la fase "Ripreso da:
@@ -28,7 +86,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 
 | Fase | Cosa | Dipende da | Parallela con | Stato | Chi |
 |---|---|---|---|---|---|
-| 12 | Pin e core Teensy | — | 16, 17, 18 | da fare | Claude (sessione del simulatore) |
+| 12 | Pin e core Teensy | — | 16, 17, 18 | a metà, **libera** (commit `c0c0ba6`, vedi la fase) | |
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | da fare | |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | da fare | |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
@@ -148,11 +206,15 @@ Specifica in SPEC §4.4-§4.6; storia del lavoro e scelte in `docs/CAMERA_OMNI.m
 
 ## Fase 12 — Pin e core Teensy
 Lo sketch vero, scritto con pin diretti per un Teensy, compila e gira in simulazione.
-Progetto in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §3.
-**Dipende da**: —. **Parallela con**: 16, 17, 18. **Branch**: `fase-12-pin`.
-**File principali**: `libraries/arduino_sim/` (nuovi `boards.h`, `pins.*`, `teensy/`),
-`libraries/sim_models/wiring.h`, `libraries/icaro_hal/hal_webots.cpp`, `protos/IcaroRobot.proto`
-(campi `board`, `wiring`), `scripts/robots.py`, `scripts/sketches.py`, `app/` (Robot, Sketch).
+Progetto in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §3, scelte già fatte in §6, insidie in §8.
+**Dipende da**: —. **Parallela con**: 16, 17, 18. **Branch**: `fase-12-pin` (finché
+`claude/hopeful-hamilton-h9bm12` non è unito a `main`, parti da lì: c'è il lavoro già fatto).
+**File principali**: `libraries/arduino_sim/` (`boards.h`, `pins.cpp`, `pin_bus.h`,
+`wired_robot.*`, `hal_robot_io.h`, `EEPROM.h`, `IntervalTimer.h`, `Servo.h`),
+`libraries/sim_models/pin_wiring.h`, `libraries/icaro_hal/hal_sim.h` + `hal_webots.cpp`,
+`protos/IcaroRobot.proto` (campo `wiring`; la scheda la sceglie lo sketch in `sketch.yaml`),
+`scripts/boards.py`, `scripts/robots.py`, `scripts/sketches.py`, `scripts/knobs.py`,
+`Makefile`, `app/` (Robot, Sketch).
 - [ ] Tabella della scheda (`boards.h`): pin digitali, analogici, PWM, interrupt, risoluzioni,
   seriali, EEPROM, costo in tempo delle chiamate **[knob]**; Teensy 4.1 e 4.0; macro
   `TEENSYDUINO`, `ARDUINO_TEENSY41`, `__IMXRT1062__`, `F_CPU`, `ARDUINO`
@@ -174,6 +236,80 @@ Progetto in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §3.
   letto dai pin uguale alla funzione HAL); `sketches/esempio_teensy` (attaccante solo con pin)
   segna da 3 posizioni in `test_striker`
 
+### Stato (2 dicembre 2026): cosa c'è e cosa manca
+
+Le caselle sopra restano vuote finché non passa il test della fase (mondo `test_pins` e
+`test_striker`); il codice delle prime sei è però già scritto.
+
+**C'è**, nel commit `c0c0ba6` (branch `claude/hopeful-hamilton-h9bm12`). `make unit`,
+`make build`, `make test` (25 mondi e selftest dell'app) e la CI sono verdi. Gli sketch che
+esistono (con `icaro_hal.h`, scheda generica) si comportano come prima.
+- `libraries/arduino_sim/boards.h`: Teensy 4.1, Teensy 4.0 e la generica. Macro del core vero,
+  nomi `A0`..., tabella dei pin. Costi delle chiamate come `imxrt1062::*Ns`.
+- `time_debt.h` in nanosecondi. `arduino_sim.cpp`: orologio `spend()` che si ferma a ogni
+  fronte o timer; interrupt, `IntervalTimer`, `String`, `Print`/`Stream`, `Serial` con input,
+  EEPROM su file per robot.
+- `Arduino.h` riscritto; header nuovi `IntervalTimer.h`, `Servo.h`, `EEPROM.h`.
+- `pins.cpp` (API dei pin) e `pin_bus.h` (`PinBus`). `wired_robot.{h,cpp}`: segnali di TSSP,
+  multiplexer, ultrasuoni, encoder, motori, kicker, dribbler/ESC, LED, buzzer, pulsante,
+  batteria e palla, attraverso `RobotIo` (`hal_robot_io.h` nel simulatore).
+- `arduino_main.cpp`: con una scheda vera `loop()` gira di continuo; con la generica una volta
+  per passo, come prima.
+- `libraries/sim_models/pin_wiring.h` (parser). Campo `wiring` in `protos/IcaroRobot.proto`
+  con collegamenti d'esempio, passato al controller in `customData`.
+- `libraries/icaro_hal/hal_sim.h` con le sue funzioni in `hal_webots.cpp`; colonna `buzzer`
+  nella telemetria.
+- `scripts/boards.py`: schede lette da `boards.h` e `check_wiring` (gemello del parser,
+  messaggi in italiano). `scripts/sketches.py`: scheda da `sketches/<nome>/sketch.yaml`
+  (`default_fqbn: teensy:avr:teensy41`), `BOARD =` nel Makefile del controller, ricompila se
+  la scheda cambia, opzione `--flags`.
+- `tests/unit/test_pins.cpp`: 17 gruppi di prove, verde.
+
+**Manca, in ordine.** Un commit per passo, ognuno con il suo test.
+1. **`Makefile`, target `unit`.** Ogni sketch compilato con i flag della sua scheda
+   (`$(PYTHON) scripts/sketches.py --flags <sketch>`); il core controllato anche con
+   `-DARDUINO_SIM_BOARD_TEENSY41`, con `pins.cpp` e `wired_robot.cpp`. Verifica: `make unit`
+   verde, e rosso se si rompe la versione Teensy.
+2. **`scripts/robots.py`.** Tipo `MFString`: `wiring` si cambia dall'app, `controllerArgs`
+   no. `check_config` usa `boards.check_wiring`. Test in `tests/unit/test_sketches_robots.py`:
+   lettura di `boards.h`, `check_wiring` con gli stessi casi di `test_pins.cpp`,
+   `sketch.yaml` e `--flags`, ricompilazione quando cambia la scheda.
+3. **Knob.** `scripts/knobs.py` legge anche le righe `constexpr ... // [knob]` di `boards.h`
+   e `wired_robot.h`; `python3 scripts/knobs.py` rigenera `docs/KNOBS.md`
+   (`tests/unit/test_knobs.py` lo controlla).
+4. **Portabilità.** `tests/unit/test_firmware_portability.py` controlla anche tutti i file di
+   `libraries/arduino_sim/` e `libraries/icaro_hal/hal_sim.h`.
+5. **`make test` completo** dopo i passi 1-4. Tutti i mondi verdi, test di determinismo
+   compreso. La camera omni deve funzionare con `println` che ora manda `\r\n`.
+6. **Mondo `worlds/test_pins.wbt` con lo sketch `sketches/prova_pin/`** (`sketch.yaml`
+   Teensy 4.1; schema del controller e del supervisore: `test_striker`). Per ogni dispositivo
+   il valore letto dai pin è quello della funzione HAL:
+   - `pulseIn` ≈ `irPulseUs`;
+   - multiplexer = `lineRead`;
+   - eco = `ultrasonicCm`;
+   - batteria;
+   - encoder con interrupt = `encoderCount`;
+   - i motori muovono il robot;
+   - la EEPROM resta tra due avvii.
+
+   Il mondo va in `TIMEOUTS` di `scripts/run_worlds.py` se dura più del solito.
+7. **`sketches/esempio_teensy/`.** Attaccante scritto solo con pin (niente `icaro_hal.h`),
+   `sketch.yaml` Teensy 4.1, collegamenti predefiniti del campo `wiring`. `test_striker` lo
+   prova da 3 posizioni, come `esempio_attaccante`.
+8. **`sketches/misura_tempi/`.** Misura sul Teensy vero i tempi delle chiamate
+   (`imxrt1062::*Ns`); sezione "Tempi del Teensy" in `docs/TARATURA.md`: come si misura e
+   dove si copiano i valori.
+9. **App.**
+   - Scheda Robot: sezione "Collegamenti", righe di `wiring` modificabili, con gli errori di
+     `check_wiring` accanto.
+   - Scheda Sketch: scelta della scheda (`set_board`, scrive `sketch.yaml`).
+   - Test in `tests/unit/test_app.py`; screenshot nella PR.
+10. **Documenti.** `TEENSY_VIRTUALE.md` §7 con gli hash dei commit; caselle qui; SPEC §5
+    (pin e collegamenti); `SVILUPPO.md`; README con i limiti. Tra i limiti: un'attesa senza
+    chiamate al core, come `while (!flag) {}`, non fa passare il tempo simulato.
+11. **Chiusura.** CI verde. Nella PR, "Verifica a vista su macOS": il mondo `test_pins`, e una
+    partita dall'app con `esempio_teensy` per il giallo.
+
 ## Fase 13 — Wire, I2C, BNO055 e librerie Arduino
 Le librerie Arduino che il codice vero usa (per esempio Adafruit BNO055) compilano e
 funzionano. **Dipende da**: 12. **Parallela con**: 16, 17, 18. **Branch**: `fase-13-wire`.
@@ -182,7 +318,7 @@ funzionano. **Dipende da**: 12. **Parallela con**: 16, 17, 18. **Branch**: `fase
 - [ ] `Wire`, `Wire1`, `Wire2` con registro dei dispositivi per indirizzo e tempo del bus;
   `SPI.h` minima
 - [ ] BNO055 simulata (registri veri: chip id, modi, Eulero, quaternione, giroscopio,
-  accelerazioni, calibrazione) con la riga `imu bno055 i2c 0x28`
+  accelerazioni, calibrazione) con la riga di collegamento `imu = bno055 i2c=0x28`
 - [ ] Cartella `librerie/` (come la sketchbook di Arduino), trovate dagli `#include`
 - [ ] Dispositivi del codice vero del team: elenco qui appena il repository è disponibile
 - **Accettazione**: unità (registri, tempi I2C, ricerca librerie); mondo `test_bno055`; nella CI

@@ -84,7 +84,8 @@ sketch ──► Arduino API (arduino_sim/pins.cpp) ──► PinBus (interfacci
   robot vero e gli sketch non la includono mai.
 - I **collegamenti** sono il campo PROTO `wiring` (MFString, una riga per dispositivo) e
   si cambiano nella scheda Robot dell'app. Parser puro in
-  `libraries/sim_models/pin_wiring.h`, gemello Python in `scripts/robots.py` per i
+  `libraries/sim_models/pin_wiring.h`; gemello Python `check_wiring` in `scripts/boards.py`
+  (stessa sintassi, stessi errori, messaggi in italiano), che `scripts/robots.py` usa per i
   controlli dell'app. Sintassi (pin = numero o `A<n>`):
 
 ```
@@ -194,22 +195,49 @@ resta tra una prova e l'altra), `Servo.h`, `String` completa (`indexOf`, `substr
 - **Niente porte COM vere**: servirebbero driver firmati da installare (com0com su Windows);
   le porte esistono solo negli editor.
 
+Scelte della fase 12, già nel codice (commit `c0c0ba6`): chi riprende non le rimette in
+discussione senza un motivo scritto qui.
+
+- **Tempo.** In nanosecondi; ogni chiamata costa il tempo della tabella della scheda;
+  `yield()` dopo ogni `loop()`. `spend()` ferma l'orologio al confine del passo, a ogni fronte
+  di un pin osservato e a ogni scadenza di un timer, così gli interrupt arrivano al momento
+  giusto.
+- **Encoder.** I conteggi di un passo arrivano come fronti distribuiti nel passo dopo (un
+  passo di ritardo, 4 ms), in ordine e con A e B coerenti.
+- **`pulseIn`.** Un timeout per ognuna delle tre attese (fine dell'impulso in corso, inizio,
+  fine), come il core Teensy 4.
+- **`IntervalTimer`.** Al massimo 4, come sul Teensy; se in ritardo, una sola chiamata.
+- **Interrupt LOW/HIGH.** Una chiamata ogni volta che il pin arriva a quel livello (non di
+  continuo finché ci resta).
+- **`analogWrite` su Teensy.** duty = valore / 2^bit (con 8 bit, 255 non è il 100%: come sul
+  vero).
+- **`println`.** Manda `\r\n` come Arduino; la console di Webots toglie `\r`.
+- **Collegamenti predefiniti.** Quelli del campo `wiring` sono d'esempio: restano finché non
+  arriva il repository del robot vero, poi diventano i suoi.
+- **Pulsante.** Predefinito `start`: premuto 0,2 s a ogni via dell'arbitro
+  (`kButtonPressS`, **[knob]**).
+- **Scheda generica.** Senza `sketch.yaml` il core si comporta come prima (stesso numero di
+  `loop()` per passo, costo zero), così gli sketch d'esempio e il test di determinismo non
+  cambiano.
+
 ## 7. Stato e lavoro rimasto
 
 | Passo | Cosa | Stato |
 |---|---|---|
-| 12.1 | `boards.h`, macro, scelta della scheda (`sketch.yaml`, `sketches.py`, `sketch.mk`) | da fare |
-| 12.2 | `time_debt.h` in ns, costi delle chiamate, `loop()` continuo con una scheda | da fare |
-| 12.3 | `pins.{h,cpp}` + `PinBus`; `pin_wiring.h` (parser) + gemello Python | da fare |
-| 12.4 | `WiredRobot` + `RobotIo` + `hal_sim.h`; segnali di §3.3 | da fare |
-| 12.5 | Interrupt, encoder, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Servo`, `String`, `Print`/`Stream`, input di `Serial` | da fare |
-| 12.6 | Test: `test_pins.cpp`, mondo `test_pins` + `prova_pin`, `esempio_teensy` in `test_striker` | da fare |
+| 12.1 | `boards.h`, macro, scelta della scheda (`sketch.yaml`, `sketches.py`, `sketch.mk`) | scritto (`c0c0ba6`); manca il `Makefile` (`unit` con i flag della scheda) |
+| 12.2 | `time_debt.h` in ns, costi delle chiamate, `loop()` continuo con una scheda | scritto (`c0c0ba6`); mancano i knob in `scripts/knobs.py` |
+| 12.3 | `pins.cpp` + `PinBus`; `pin_wiring.h` (parser) + gemello Python (`boards.py`) | scritto (`c0c0ba6`); manca `robots.py` (`MFString`, `check_wiring`) con i suoi test |
+| 12.4 | `WiredRobot` + `RobotIo` + `hal_sim.h`; segnali di §3.3 | scritto (`c0c0ba6`), provato solo con `RobotIo` finto |
+| 12.5 | Interrupt, encoder, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Servo`, `String`, `Print`/`Stream`, input di `Serial` | scritto (`c0c0ba6`) |
+| 12.6 | Test: `test_pins.cpp` ✅; mondo `test_pins` + `prova_pin`, `esempio_teensy` in `test_striker` | da fare |
 | 12.7 | App: Collegamenti (Robot), scheda dello sketch (Sketch); `misura_tempi`; documenti | da fare |
 | 13.x | `Wire`, BNO055, `SPI.h`, `librerie/`, job CI con le librerie Adafruit | da fare |
 | 14.x | Prova extern, campo di prova, flash, Serial su TCP, `icaro_upload`, PlatformIO, `test_flash`, job CI | da fare |
 | 15.x | Piattaforma Arduino IDE, discovery, monitor, installazione, job CI Arduino CLI | da fare |
 
-Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP.
+Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. L'elenco
+dettagliato di quello che manca nella fase 12 (11 passi, con file e verifiche) è in ROADMAP,
+fase 12, "Stato".
 
 ## 8. Insidie da ricordare
 
@@ -220,3 +248,12 @@ Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROA
   (`tests/unit/test_firmware_portability.py`).
 - Windows: niente `M_PI`, `encoding="utf-8"` in ogni `open()` Python, e i percorsi con
   spazi (`C:\Program Files\Webots`) nei Makefile e nelle ricette di PlatformIO/Arduino.
+- Un'attesa senza chiamate al core, come `while (!flag) {}` aspettando un interrupt, blocca il
+  robot simulato: il tempo passa solo dentro le chiamate al core. Sul vero funziona. Va scritto
+  nei limiti del README; nel codice del team di solito c'è `millis()` o `delay()` dentro il
+  ciclo, e allora funziona.
+- `println` manda `\r\n`: chi legge l'uscita di un controller (la camera omni, i test) deve
+  togliere `\r`.
+- Finché non c'è il passo 1 della fase 12, il core con `-DARDUINO_SIM_BOARD_TEENSY41` lo
+  compila solo `tests/unit/test_pins.cpp` (nessuno sketch ha ancora `sketch.yaml`): un errore
+  che esce solo con la scheda Teensy e fuori da quel test non lo vede nessuno.
