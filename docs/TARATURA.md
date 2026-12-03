@@ -154,6 +154,30 @@ Strumenti in più: calibro, la OpenMV IDE sul computer, la scheda **Camera** del
   (`esempio_camera` segna); con una geometria nuova rifai la tabella e controlla che i test
   passino ancora.
 
+## Tempi del Teensy
+
+Solo per gli sketch scritti per una scheda (`sketch.yaml` con `default_fqbn:
+teensy:avr:teensy41`, il Teensy virtuale di [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md)). In
+simulazione ogni chiamata al core costa il tempo che costa sul Teensy vero: `digitalRead`,
+`analogRead`, `micros`, un byte su `Serial`, un interrupt... I valori sono i knob
+`imxrt1062::*Ns` di [`KNOBS.md`](KNOBS.md), in `libraries/arduino_sim/boards.h`; quelli di
+partenza sono stime dalla documentazione PJRC.
+
+1. Carica `sketches/misura_tempi` sul Teensy del robot (Arduino IDE o PlatformIO, scheda
+   Teensy 4.1 o 4.0, "Optimize: Faster"), con il robot sollevato: lo sketch usa solo il LED
+   (pin 13) e legge `A0`, ma è meglio che le ruote non tocchino terra.
+2. Apri il monitor seriale. Lo sketch misura ogni chiamata 2000 volte con il contatore dei
+   cicli della CPU (`ARM_DWT_CYCCNT`), toglie il costo del ciclo vuoto e stampa una riga
+   `TIME <nome> <ns>` per chiamata, poi le righe pronte da copiare.
+3. Copia i valori in `boards.h`, nel blocco `namespace imxrt1062`, poi
+   `python3 scripts/knobs.py`.
+4. Verifica: `make unit` (`test_misura_tempi` esegue lo stesso sketch sul Teensy virtuale e
+   controlla che misuri di nuovo la tabella di `boards.h`).
+
+Il tempo dei calcoli dello sketch (moltiplicazioni, `sin`, cicli senza chiamate al core) in
+simulazione non si conta: se lo sketch vero è lento per i calcoli, la simulazione sarà più
+veloce del vero.
+
 ## Urti e campo
 
 `robotBounce`, `ballRobotBounce`, `robotFriction`: solo se gli urti sembrano diversi dal
