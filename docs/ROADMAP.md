@@ -86,7 +86,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 
 | Fase | Cosa | Dipende da | Parallela con | Stato | Chi |
 |---|---|---|---|---|---|
-| 12 | Pin e core Teensy | — | 16, 17, 18 | a metà, **libera** (commit `c0c0ba6`, vedi la fase) | |
+| 12 | Pin e core Teensy | — | 16, 17, 18 | in corso (ripresa da `c0c0ba6`) | Claude di TheFireGaming88 |
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | da fare | |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | da fare | |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
