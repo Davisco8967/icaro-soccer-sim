@@ -1,6 +1,7 @@
 // Unit test for libraries/arduino_sim (Arduino core of the simulator), with a fake
 // icaro_hal clock instead of Webots. Built by `make unit`.
 #include "arduino_sim/arduino_sim.cpp"
+#include "arduino_sim/pins.cpp"
 
 #include <cassert>
 #include <cstdio>

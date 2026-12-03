@@ -19,6 +19,11 @@ int main() {
   assert(steps == 4 && d.pendingUs() == 0);
   d.flushInto(step);
   assert(steps == 4);
+  // Nanoseconds: 200000 calls of 20 ns are one step.
+  for (int i = 0; i < 199999; i++) d.addNs(20, step);
+  assert(steps == 4 && d.pendingNs() == 3999980 && d.untilStepNs() == 20);
+  d.addNs(20, step);
+  assert(steps == 5 && d.pendingNs() == 0);
   std::printf("PASS test_time_debt\n");
   return 0;
 }

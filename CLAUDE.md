@@ -5,6 +5,22 @@ del team I.C.A.RO (Napoli). Scopo principale: far girare **lo stesso codice Ardu
 robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
+## Lavoro in corso (leggi subito)
+Le fasi 12-20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md`, sezione
+"Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Libere adesso**: 16 (squadra), 17 (serie e statistiche), 18 (arbitro 2026), indipendenti
+  tra loro e dal Teensy virtuale; e il resto della **12**.
+- **Fase 12 a metà**: il codice è nel commit `c0c0ba6` del branch
+  `claude/hopeful-hamilton-h9bm12` (CI verde). Cosa c'è e gli 11 passi che mancano: ROADMAP,
+  fase 12, "Stato". Scelte e insidie: `docs/TEENSY_VIRTUALE.md` §6-§8.
+- La catena del **Teensy virtuale** (12 → 13 → 14 → 15: caricare il codice dall'Arduino IDE o
+  da PlatformIO sul robot simulato, come su un Teensy via USB) ha il suo progetto in
+  `docs/TEENSY_VIRTUALE.md`.
+
+Si lavora in tanti: **una fase = un branch = una PR**. Prenota la fase con il tuo nome nella
+tabella della ROADMAP e una PR in bozza `Fase NN — <cosa>`; se ti fermi a metà spunta solo
+quello che è finito e scrivi cosa manca sotto la fase. Rebase su `main` prima della PR.
+
 ## Leggi prima
 - `docs/SPEC.md` — misure e comportamenti. È la fonte di verità: non inventare numeri.
 - `docs/ROADMAP.md` — fasi con criteri di accettazione. Lavora su una fase alla volta e

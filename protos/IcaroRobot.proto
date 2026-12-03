@@ -91,6 +91,8 @@ PROTO IcaroRobot [
   field SFInt32    refereeChannel       99                 # Channel of the referee start/stop signal.
   field SFColor    teamColor            0.85 0.85 0.85     # Disc on the top plate, only to tell teams apart.
   field MFColor    ledColors            [1 0.1 0.1, 0.1 1 0.1]  # LEDs "led 0", "led 1"... at the back of the top plate (HAL setLed), one colour each.
+  # Virtual Teensy (docs/TEENSY_VIRTUALE.md §3.2): which device is on which pin of the board, one per line.
+  field MFString   wiring               ["ir 0-15 = 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39" "line 0-15 = mux s0=20 s1=21 s2=22 s3=23 sig=A0" "motor 0 = pwm=2 dir=6" "motor 1 = pwm=3 dir=7" "motor 2 = pwm=4 dir=8" "motor 3 = pwm=5 dir=9" "ultrasonic 0 = 10" "ultrasonic 1 = 11" "ultrasonic 2 = 40" "ultrasonic 3 = 41" "kicker = 17" "dribbler = pwm=12" "ball = A2" "battery = A1 ratio=0.2" "led 0 = 13" "led 1 = 42" "buzzer = 43" "button = 44 start"]  # Pins seen by sketches built for a board (Teensy 4.1).
   # Tools (ROADMAP fase 8).
   field SFBool     telemetry            FALSE              # CSV of every HAL reading and command each step: logs/telemetry_<name>.csv
   field SFBool     camera               FALSE              # Optional front camera "camera" (HAL cameraPixel).
@@ -480,6 +482,11 @@ PROTO IcaroRobot [
       'dribbler_no_load_speed=' + f(dNoLoad),
       'dribbler_max_torque=' + f(dMaxTorque),
       'noise_seed=' + fields.noiseSeed.value,
+      // Lines of the wiring joined by '|' (sim_models/pin_wiring.h); no ';' '|' '"' inside a line.
+      'wiring=' + fields.wiring.value.filter(line => {
+        if (/[;|"]/.test(line)) console.error('wiring: ' + line + ': the characters ; | " are not allowed.');
+        return !/[;|"]/.test(line);
+      }).join('|'),
       'telemetry=' + (fields.telemetry.value ? 1 : 0)
     ].concat(om.data).join(';');
     const ringPos = (deg, radius, z) => {

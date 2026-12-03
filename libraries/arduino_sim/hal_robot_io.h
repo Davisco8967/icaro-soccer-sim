@@ -1,0 +1,35 @@
+// RobotIo of the simulator: the wiring reads and drives the robot through the icaro_hal.h
+// functions (and hal_sim.h). Used by arduino_main.cpp; never includes Webots.
+#ifndef ARDUINO_SIM_HAL_ROBOT_IO_H
+#define ARDUINO_SIM_HAL_ROBOT_IO_H
+
+#include "arduino_sim/wired_robot.h"
+#include "icaro_hal.h"
+#include "icaro_hal/hal_sim.h"
+
+namespace arduinosim {
+
+class HalRobotIo : public RobotIo {
+ public:
+  int irCount() override { return ::irCount(); }
+  double irPulseUs(int i) override { return ::irPulseUs(i); }
+  int lineCount() override { return ::lineCount(); }
+  double lineRead(int i) override { return ::lineRead(i); }
+  int ultrasonicCount() override { return ::ultrasonicCount(); }
+  double ultrasonicCm(int i) override { return ::ultrasonicCm(i); }
+  int motorCount() override { return ::motorCount(); }
+  void setMotor(int i, double duty) override { ::setMotor(i, static_cast<float>(duty)); }
+  int32_t encoderCount(int i) override { return ::encoderCount(i); }
+  bool ballInMouth() override { return ::ballInMouth(); }
+  double batteryVolts() override { return ::batteryVolts(); }
+  bool startSignal() override { return ::startSignal(); }
+  void kick(double power) override { ::kick(static_cast<float>(power)); }
+  void setDribbler(double duty) override { ::setDribbler(static_cast<float>(duty)); }
+  int ledCount() override { return ::ledCount(); }
+  void setLed(int i, bool on) override { ::setLed(i, on); }
+  void tone(double hz) override { halSimTone(static_cast<float>(hz)); }
+};
+
+}  // namespace arduinosim
+
+#endif

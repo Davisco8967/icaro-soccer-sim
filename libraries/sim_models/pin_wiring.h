@@ -1,0 +1,428 @@
+// Wiring of the simulated robot: which device is on which pin of the board
+// (docs/TEENSY_VIRTUALE.md §3.2). One line per device, from the IcaroRobot field `wiring`:
+//
+//   ir 0-15 = 24 25 26 ...                          TSSP outputs, one pin each
+//   line 0-15 = mux s0=20 s1=21 s2=22 s3=23 sig=A0  behind a multiplexer
+//   ultrasonic 0 = trig=10 echo=11                  (or "= 10": one pin for both)
+//   motor 0 = pwm=2 dir=6 [invert]                  or in1= in2=, or pwm= in1= in2=
+//   encoder 0 = a=30 b=31 [invert]
+//   kicker = 17
+//   dribbler = pwm=12 [dir=]                        or in1= in2=, or servo=12 [min= max=]
+//   ball = A2 [present=1023 absent=0] [active=high]
+//   button = 44 [switch|start] [active=low]
+//   led 0 = 13
+//   buzzer = 43
+//   battery = A1 ratio=0.2
+//   imu = bno055 i2c=0x28                           (I2C devices: ROADMAP fase 13)
+//
+// A pin is a number or A<n>; '#' starts a comment. scripts/robots.py checks the same
+// syntax for the app (check_wiring). Pure C++.
+#ifndef SIM_MODELS_PIN_WIRING_H
+#define SIM_MODELS_PIN_WIRING_H
+
+#include <cctype>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace simmodels {
+
+struct WiringItem {
+  std::string kind;                      // ir, line, ultrasonic, motor, encoder, led, kicker, ...
+  int index = -1;                        // device index, -1 for the devices the robot has one of
+  int pin = -1;                          // the device's own pin, or the signal pin of its mux
+  int mux = -1;                          // Wiring::muxes index, -1 = on its own pin
+  int channel = -1;                      // mux channel
+  std::map<std::string, int> pins;       // named pins: pwm, dir, in1, in2, trig, echo, a, b, servo
+  std::map<std::string, double> values;  // ratio, present, absent, min, max, i2c
+  std::set<std::string> flags;           // invert, start, switch, active_low, active_high, bno055
+  int line = 0;                          // line of the wiring text, for messages
+
+  bool has(const std::string &name) const { return pins.count(name) > 0; }
+  int pinOf(const std::string &name) const {
+    auto it = pins.find(name);
+    return it == pins.end() ? -1 : it->second;
+  }
+  double value(const std::string &name, double fallback) const {
+    auto it = values.find(name);
+    return it == values.end() ? fallback : it->second;
+  }
+};
+
+struct WiringMux {
+  std::vector<int> select;  // S0, S1... pins
+  int sig = -1;
+};
+
+struct Wiring {
+  std::vector<WiringItem> items;
+  std::vector<WiringMux> muxes;
+  std::vector<std::string> errors;
+};
+
+namespace wiringdetail {
+
+inline std::string lower(std::string s) {
+  for (char &c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+inline bool integer(const std::string &s, long *out) {
+  if (s.empty()) return false;
+  char *end = nullptr;
+  const long v = std::strtol(s.c_str(), &end, 0);  // 0x28 too
+  if (!end || *end != '\0') return false;
+  *out = v;
+  return true;
+}
+
+inline bool number(const std::string &s, double *out) {
+  if (s.empty()) return false;
+  char *end = nullptr;
+  const double v = std::strtod(s.c_str(), &end);
+  if (!end || *end != '\0') return false;
+  *out = v;
+  return true;
+}
+
+}  // namespace wiringdetail
+
+// Kinds of device, and whether they have an index ("ir 3") or are single ("kicker").
+inline const std::set<std::string> &wiringIndexedKinds() {
+  static const std::set<std::string> k = {"ir", "line", "ultrasonic", "motor", "encoder", "led"};
+  return k;
+}
+inline const std::set<std::string> &wiringSingleKinds() {
+  static const std::set<std::string> k = {"kicker", "dribbler", "ball", "button", "buzzer", "battery", "imu"};
+  return k;
+}
+
+// Parses the wiring. `analogPin(n)` is the pin of A<n> on the board (-1 if none) and
+// `pinCount` the number of digital pins; `boardName` is used in the messages.
+inline Wiring parseWiring(const std::string &text, const std::function<int(int)> &analogPin, int pinCount,
+                          const std::string &boardName = "the board") {
+  using namespace wiringdetail;
+  Wiring w;
+  std::vector<std::string> lines;
+  {
+    std::string cur;
+    for (char c : text) {
+      if (c == '\n' || c == '|') {
+        lines.push_back(cur);
+        cur.clear();
+      } else {
+        cur += c;
+      }
+    }
+    lines.push_back(cur);
+  }
+  std::map<int, std::string> used;  // pin -> what uses it
+  for (size_t n = 0; n < lines.size(); n++) {
+    const int lineNo = static_cast<int>(n) + 1;
+    std::string line = lines[n];
+    const size_t hash = line.find('#');
+    if (hash != std::string::npos) line = line.substr(0, hash);
+    for (char &c : line)
+      if (c == ',' || c == '\t' || c == '\r') c = ' ';
+    const size_t eq = line.find('=');
+    std::istringstream headStream(line.substr(0, eq == std::string::npos ? line.size() : eq));
+    std::vector<std::string> head;
+    for (std::string t; headStream >> t;) head.push_back(lower(t));
+    if (head.empty() && eq == std::string::npos) continue;  // blank line
+    auto error = [&](const std::string &msg) {
+      w.errors.push_back("wiring line " + std::to_string(lineNo) + " (" + lines[n] + "): " + msg);
+    };
+    if (eq == std::string::npos || head.empty()) {
+      error("expected \"<device> [index] = <pins>\"");
+      continue;
+    }
+    const std::string kind = head[0];
+    const bool indexed = wiringIndexedKinds().count(kind) > 0;
+    if (!indexed && !wiringSingleKinds().count(kind)) {
+      error("unknown device \"" + kind + "\"");
+      continue;
+    }
+    long first = -1, last = -1;
+    if (indexed) {
+      if (head.size() != 2) {
+        error("\"" + kind + "\" needs an index or a range, e.g. " + kind + " 0 or " + kind + " 0-3");
+        continue;
+      }
+      const size_t dash = head[1].find('-');
+      if (dash == std::string::npos) {
+        if (!integer(head[1], &first) || first < 0) {
+          error("bad index \"" + head[1] + "\"");
+          continue;
+        }
+        last = first;
+      } else if (!integer(head[1].substr(0, dash), &first) || !integer(head[1].substr(dash + 1), &last) ||
+                 first < 0 || last < first) {
+        error("bad range \"" + head[1] + "\"");
+        continue;
+      }
+    } else if (head.size() != 1) {
+      error("\"" + kind + "\" takes no index");
+      continue;
+    }
+    const long count = last - first + 1;
+
+    // Right side: bare words (pins, flags) and name=value pairs.
+    std::vector<std::string> bare;
+    std::vector<std::pair<std::string, std::string>> named;
+    {
+      std::string rhs = line.substr(eq + 1);
+      // "trig = 10" written with spaces: glue "name = value" back together.
+      std::string glued;
+      for (size_t i = 0; i < rhs.size(); i++) {
+        if (rhs[i] == ' ') {
+          size_t j = i;
+          while (j < rhs.size() && rhs[j] == ' ') j++;
+          if (j < rhs.size() && rhs[j] == '=') {
+            i = j - 1;
+            continue;
+          }
+          if (!glued.empty() && glued.back() == '=') continue;
+        }
+        glued += rhs[i];
+      }
+      std::istringstream rs(glued);
+      for (std::string t; rs >> t;) {
+        const size_t e = t.find('=');
+        if (e == std::string::npos) {
+          bare.push_back(t);
+        } else {
+          named.emplace_back(lower(t.substr(0, e)), t.substr(e + 1));
+        }
+      }
+    }
+    bool ok = true;
+    auto pinOf = [&](const std::string &token, int *out) {
+      long v = -1;
+      if (!token.empty() && (token[0] == 'A' || token[0] == 'a')) {
+        long a = -1;
+        if (!integer(token.substr(1), &a) || a < 0) {
+          error("bad pin \"" + token + "\"");
+          return false;
+        }
+        v = analogPin(static_cast<int>(a));
+        if (v < 0) {
+          error(token + " does not exist on " + boardName);
+          return false;
+        }
+      } else if (!integer(token, &v) || v < 0) {
+        error("bad pin \"" + token + "\"");
+        return false;
+      }
+      if (v >= pinCount) {
+        error("pin " + std::to_string(v) + " does not exist on " + boardName);
+        return false;
+      }
+      *out = static_cast<int>(v);
+      return true;
+    };
+    auto claim = [&](int pin, const std::string &what) {
+      auto it = used.find(pin);
+      if (it != used.end() && it->second != what) {
+        error("pin " + std::to_string(pin) + " is already used by " + it->second);
+        ok = false;
+        return;
+      }
+      used[pin] = what;
+    };
+    auto deviceName = [&](long i) { return indexed ? kind + " " + std::to_string(i) : kind; };
+
+    WiringItem base;
+    base.kind = kind;
+    base.line = lineNo;
+    std::map<std::string, int> namedPins;
+    const std::set<std::string> pinNames = {"pwm", "dir", "in1", "in2", "trig", "echo", "a", "b", "servo",
+                                            "sig", "s0", "s1", "s2", "s3", "pin"};
+    const std::set<std::string> valueNames = {"ratio", "present", "absent", "min", "max", "ch", "i2c"};
+    for (const auto &kv : named) {
+      if (pinNames.count(kv.first)) {
+        int p = -1;
+        if (!pinOf(kv.second, &p)) {
+          ok = false;
+          continue;
+        }
+        namedPins[kv.first] = p;
+      } else if (valueNames.count(kv.first)) {
+        double v = 0;
+        long iv = 0;
+        if (integer(kv.second, &iv)) {
+          v = static_cast<double>(iv);
+        } else if (!number(kv.second, &v)) {
+          error("bad value \"" + kv.second + "\" for " + kv.first);
+          ok = false;
+          continue;
+        }
+        base.values[kv.first] = v;
+      } else if (kv.first == "active") {
+        const std::string a = lower(kv.second);
+        if (a != "low" && a != "high") {
+          error("active must be low or high");
+          ok = false;
+          continue;
+        }
+        base.flags.insert("active_" + a);
+      } else {
+        error("unknown option \"" + kv.first + "\"");
+        ok = false;
+      }
+    }
+    // Bare words: pins, or flags.
+    const std::set<std::string> flagNames = {"invert", "start", "switch", "mux", "bno055"};
+    std::vector<int> barePins;
+    for (const std::string &t : bare) {
+      if (flagNames.count(lower(t))) {
+        base.flags.insert(lower(t));
+        continue;
+      }
+      int p = -1;
+      if (pinOf(t, &p)) {
+        barePins.push_back(p);
+      } else {
+        ok = false;
+      }
+    }
+    if (!ok) continue;
+
+    auto onlyPins = [&](std::initializer_list<const char *> allowed) {
+      for (const auto &kv : namedPins) {
+        bool found = false;
+        for (const char *a : allowed) found = found || kv.first == a;
+        if (!found) {
+          error("\"" + kv.first + "=\" is not an option of " + kind);
+          return false;
+        }
+      }
+      return true;
+    };
+
+    if (kind == "ir" || kind == "line") {
+      if (base.flags.count("mux")) {
+        if (!onlyPins({"s0", "s1", "s2", "s3", "sig"}) || !barePins.empty()) continue;
+        WiringMux mux;
+        for (const char *s : {"s0", "s1", "s2", "s3"}) {
+          auto it = namedPins.find(s);
+          if (it == namedPins.end()) break;
+          mux.select.push_back(it->second);
+        }
+        if (!namedPins.count("sig") || mux.select.empty() ||
+            namedPins.size() != mux.select.size() + 1) {
+          error("a mux needs sig= and s0=, s1=... in order");
+          continue;
+        }
+        mux.sig = namedPins["sig"];
+        const long ch0 = static_cast<long>(base.value("ch", 0));
+        if (ch0 < 0 || ch0 + count > (1L << mux.select.size())) {
+          error("the mux has " + std::to_string(1L << mux.select.size()) + " channels");
+          continue;
+        }
+        // Several groups may share the select pins; each mux has its own signal pin.
+        int muxIndex = -1;
+        for (size_t m = 0; m < w.muxes.size(); m++)
+          if (w.muxes[m].sig == mux.sig && w.muxes[m].select == mux.select) muxIndex = static_cast<int>(m);
+        if (muxIndex < 0) {
+          claim(mux.sig, "mux sig " + std::to_string(w.muxes.size()));
+          for (int s : mux.select) {
+            auto it = used.find(s);
+            if (it == used.end() || it->second.compare(0, 10, "mux select") != 0) claim(s, "mux select");
+          }
+          if (!ok) continue;
+          w.muxes.push_back(mux);
+          muxIndex = static_cast<int>(w.muxes.size()) - 1;
+        }
+        for (long i = first; i <= last; i++) {
+          WiringItem it = base;
+          it.index = static_cast<int>(i);
+          it.pin = mux.sig;
+          it.mux = muxIndex;
+          it.channel = static_cast<int>(ch0 + (i - first));
+          w.items.push_back(it);
+        }
+      } else {
+        if (!onlyPins({}) || static_cast<long>(barePins.size()) != count) {
+          if (ok) error(std::to_string(count) + " pins expected, " + std::to_string(barePins.size()) + " given");
+          continue;
+        }
+        for (long i = first; i <= last; i++) claim(barePins[i - first], deviceName(i));
+        if (!ok) continue;
+        for (long i = first; i <= last; i++) {
+          WiringItem it = base;
+          it.index = static_cast<int>(i);
+          it.pin = barePins[i - first];
+          w.items.push_back(it);
+        }
+      }
+      continue;
+    }
+
+    if (count > 1) {
+      error("one " + kind + " per line");
+      continue;
+    }
+    WiringItem it = base;
+    it.index = indexed ? static_cast<int>(first) : -1;
+    it.pins = namedPins;
+    const std::string name = deviceName(first);
+    if (kind == "ultrasonic") {
+      if (!onlyPins({"trig", "echo"})) continue;
+      if (barePins.size() == 1 && namedPins.empty()) {
+        it.pins["trig"] = it.pins["echo"] = barePins[0];
+      } else if (!barePins.empty() || !it.has("trig") || !it.has("echo")) {
+        error("ultrasonic needs trig= and echo=, or one pin");
+        continue;
+      }
+    } else if (kind == "motor" || kind == "dribbler") {
+      if (!onlyPins({"pwm", "dir", "in1", "in2", "servo"})) continue;
+      if (kind == "dribbler" && barePins.size() == 1 && namedPins.empty()) it.pins["pwm"] = barePins[0];
+      const bool pwmDir = it.has("pwm") && !it.has("in1") && !it.has("in2");
+      const bool inputs = it.has("in1") && it.has("in2") && !it.has("dir");
+      const bool servo = kind == "dribbler" && it.has("servo") && it.pins.size() == 1;
+      if ((!pwmDir && !inputs && !servo) || (it.has("servo") && !servo) ||
+          (!barePins.empty() && !(kind == "dribbler" && namedPins.empty() && barePins.size() == 1))) {
+        error(kind + " needs pwm= [dir=], in1= in2=, or pwm= in1= in2=" +
+              std::string(kind == "dribbler" ? ", or servo=" : ""));
+        continue;
+      }
+    } else if (kind == "encoder") {
+      if (!onlyPins({"a", "b"}) || !barePins.empty() || !it.has("a") || !it.has("b")) {
+        if (ok) error("encoder needs a= and b=");
+        continue;
+      }
+    } else if (kind == "imu") {
+      if (!base.flags.count("bno055") || !base.values.count("i2c") || !barePins.empty() || !namedPins.empty()) {
+        error("imu: only \"bno055 i2c=0x28\" (or 0x29) for now");
+        continue;
+      }
+      w.items.push_back(it);
+      continue;
+    } else {
+      // One pin: kicker, ball, button, buzzer, battery, led.
+      if (!namedPins.empty() || barePins.size() != 1) {
+        error(kind + " needs one pin");
+        continue;
+      }
+      it.pin = barePins[0];
+      if (kind == "battery" && !(it.value("ratio", 0) > 0 && it.value("ratio", 0) <= 1)) {
+        error("battery needs ratio= (0..1], the voltage divider: V_pin = ratio x V_battery");
+        continue;
+      }
+    }
+    if (it.pin >= 0) claim(it.pin, name);
+    for (const auto &kv : it.pins)
+      if (!(kind == "ultrasonic" && kv.first == "echo" && kv.second == it.pinOf("trig"))) claim(kv.second, name);
+    if (!ok) continue;
+    w.items.push_back(it);
+  }
+  return w;
+}
+
+}  // namespace simmodels
+
+#endif
