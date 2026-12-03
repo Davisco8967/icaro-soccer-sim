@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 
 #include "EEPROM.h"
 #include "Servo.h"
@@ -94,26 +95,21 @@ static void testWiringErrors() {
   assert(parse(kWiring).errors.empty());
   const simmodels::Wiring w = parse(kWiring);
   assert(w.muxes.size() == 1 && w.muxes[0].select.size() == 4 && w.muxes[0].sig == 14);
-  // Each line below is wrong in one way.
-  const char *bad[] = {
-      "wheel 0 = 3",                         // unknown device
-      "ir 0-3 = 1 2 3",                      // 4 pins expected
-      "led 0 = 13\nkicker = 13",             // pin used twice
-      "ball = A18",                          // no A18 on the Teensy 4.1
-      "kicker = 60",                         // no pin 60
-      "motor 0 = dir=3",                     // pwm missing
-      "battery = A1",                        // ratio missing
-      "line 0-15 = mux s0=1 s1=2 s2=3 sig=A0",  // 8 channels only
-      "ultrasonic 0 = trig=3",               // echo missing
-      "kicker 1 = 3",                        // a single device takes no index
-      "button = 4 active=sideways",          // low or high
-      "imu = mpu6050",                       // not yet
-  };
-  for (const char *text : bad) {
-    const simmodels::Wiring e = parse(text);
-    if (e.errors.empty()) std::fprintf(stderr, "no error for: %s\n", text);
-    assert(!e.errors.empty());
+  // The cases shared with the Python twin (boards.check_wiring): both parsers must agree.
+  std::ifstream cases("tests/unit/data/wiring_cases.txt");
+  assert(cases && "run from the top of the project (make unit)");
+  int ok = 0, bad = 0;
+  for (std::string line; std::getline(cases, line);) {
+    if (line.empty() || line[0] == '#') continue;
+    const size_t tab = line.find('\t');
+    assert(tab != std::string::npos);
+    const bool wantOk = line.compare(0, tab, "ok") == 0;
+    const simmodels::Wiring e = parse(line.substr(tab + 1).c_str());
+    if (e.errors.empty() != wantOk) std::fprintf(stderr, "wiring case %s: %s\n", wantOk ? "ok" : "bad", line.c_str());
+    assert(e.errors.empty() == wantOk);
+    (wantOk ? ok : bad)++;
   }
+  assert(ok >= 5 && bad >= 20);
   // Two multiplexers sharing the select pins, a comment, a blank line, "name = value".
   const simmodels::Wiring two = parse(
       "line 0-7 = mux s0=20 s1=21 s2=22 sig=A0\n\n# second half\nline 8-15 = mux s0 = 20 s1=21 s2=22 sig=A1\n"

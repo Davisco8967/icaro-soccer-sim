@@ -1,0 +1,34 @@
+# Wiring cases for the two parsers of the wiring (docs/TEENSY_VIRTUALE.md §3.2):
+# libraries/sim_models/pin_wiring.h (tests/unit/test_pins.cpp) and its Python twin
+# boards.check_wiring (tests/unit/test_sketches_robots.py). Both must say ok or bad alike,
+# on the Teensy 4.1. One case per line: "ok" or "bad", a tab, the wiring with " | " between
+# its lines.
+ok	ir 0-15 = 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 | line 0-15 = mux s0=20 s1=21 s2=22 s3=23 sig=A0 | motor 0 = pwm=2 dir=6 | motor 1 = in1=3 in2=7 | motor 2 = pwm=4 in1=8 in2=9 invert | ultrasonic 0 = 10 | ultrasonic 1 = trig=11 echo=12 | encoder 0 = a=40 b=41 | kicker = 17 | dribbler = servo=5 # ESC | ball = A2 | battery = A1 ratio=0.2 | led 0 = 13 | buzzer = 43 | button = 44 start
+ok	line 0-7 = mux s0=20 s1=21 s2=22 sig=A0 |  | # second half | line 8-15 = mux s0 = 20 s1=21 s2=22 sig=A1 | imu = bno055 i2c=0x28
+ok	line 0-3 = A0 A1 A2 A3 | ball = A5 present=900 absent=40 | button = 12 switch active=low
+ok	dribbler = 36 | motor 3 = in1=4 in2=5 | encoder 1 = a=30 b=31 invert | led 1 = A17
+ok	ultrasonic 2 = trig = 20 echo = 21 | kicker = 33 | ball = 34 active=high
+bad	wheel 0 = 3
+bad	ir 0-3 = 1 2 3
+bad	led 0 = 13 | kicker = 13
+bad	ball = A18
+bad	kicker = 60
+bad	kicker = -1
+bad	motor 0 = dir=3
+bad	motor 0 = pwm=2 dir=3 in1=4
+bad	motor 0 = servo=2
+bad	battery = A1
+bad	battery = A1 ratio=1.5
+bad	line 0-15 = mux s0=1 s1=2 s2=3 sig=A0
+bad	line 0-3 = mux s0=1 s2=3 sig=A0
+bad	ultrasonic 0 = trig=3
+bad	kicker 1 = 3
+bad	ir = 3
+bad	ir 3-1 = 3 4 5
+bad	button = 4 active=sideways
+bad	imu = mpu6050
+bad	encoder 0 = a=30
+bad	led 0 = 13 colour=red
+bad	kicker
+bad	ultrasonic 0 = trig=3 echo=4 pwm=5
+bad	motor 0 = 2 3
