@@ -48,6 +48,12 @@ UNIT_CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Ilibraries -Ilibrari
 SKETCHES := $(wildcard sketches/*/*.ino)
 FIRMWARE_FLAGS := -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Ilibraries -Ilibraries/arduino_sim \
   -Ilibraries/icaro_hal -Ilibraries/icaro_common
+# The simulated core (docs/TEENSY_VIRTUALE.md §3): checked for the generic board and for
+# every board of libraries/arduino_sim/boards.h, so an error that shows only with one
+# board is caught even when no sketch uses it.
+CORE_SOURCES := $(addprefix libraries/arduino_sim/,arduino_sim.cpp arduino_main.cpp pins.cpp wired_robot.cpp)
+# Recursive (=): boards.py runs only when `unit` needs the list.
+CORE_BOARDS = $(shell $(PYTHON) scripts/boards.py --macros)
 
 .PHONY: build controllers test unit clean app
 
@@ -72,10 +78,16 @@ unit:
 	  ./build/unit/$$n || { echo "FAIL $$n: exit status $$?"; exit 1; }; \
 	done
 	@for s in $(SKETCHES); do \
-	  echo "== $$s (without Webots)"; \
-	  $(CXX) $(FIRMWARE_FLAGS) -include Arduino.h -x c++ $$s || exit 1; \
+	  flags=$$($(PYTHON) scripts/sketches.py --flags $$s) || exit 1; \
+	  echo "== $$s ($${flags:-generic board}, without Webots)"; \
+	  $(CXX) $(FIRMWARE_FLAGS) $$flags -include Arduino.h -x c++ $$s || exit 1; \
 	done
-	@$(CXX) $(FIRMWARE_FLAGS) libraries/arduino_sim/arduino_sim.cpp libraries/arduino_sim/arduino_main.cpp
+	@echo "== simulated core (generic board)"
+	@$(CXX) $(FIRMWARE_FLAGS) $(CORE_SOURCES)
+	@for b in $(CORE_BOARDS); do \
+	  echo "== simulated core (-DARDUINO_SIM_BOARD_$$b)"; \
+	  $(CXX) $(FIRMWARE_FLAGS) -DARDUINO_SIM_BOARD_$$b $(CORE_SOURCES) || exit 1; \
+	done
 	@$(PYTHON) -m unittest discover -s tests/unit -p 'test_*.py'
 
 app:

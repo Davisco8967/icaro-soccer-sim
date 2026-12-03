@@ -10,6 +10,7 @@ Python 3 standard library only.
 
 import os
 import re
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOARDS_H = os.path.join(ROOT, "libraries", "arduino_sim", "boards.h")
@@ -275,3 +276,22 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
         for p in pins.values():
             claim(p, name)
     return errors
+
+
+def main(argv=None):
+    import argparse
+    p = argparse.ArgumentParser(description="Boards of the virtual core (libraries/arduino_sim/boards.h).")
+    p.add_argument("--macros", action="store_true",
+                   help="print the ARDUINO_SIM_BOARD_<macro> names of the boards, e.g. TEENSY41 TEENSY40")
+    args = p.parse_args(argv)
+    if args.macros:
+        print(" ".join(b["macro"] for b in boards()))
+    else:
+        for b in boards():
+            print("%-10s %-12s %d pin digitali, %d analogici" % (b["id"], b["title"], b["digital_pins"],
+                                                              len(b["analog_pins"])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
