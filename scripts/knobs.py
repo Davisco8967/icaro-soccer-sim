@@ -25,11 +25,20 @@ SOURCES = [
     ("controllers/referee/rcj_rules.py", "Arbitro (`controllerArgs` dell'arbitro o `rcj_rules.DEFAULTS`)"),
     ("libraries/openmv_sim/models.py", "Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)",
      "Camera omnidirezionale"),
+    ("libraries/arduino_sim/boards.h", "Teensy virtuale: tempo delle chiamate al core (`boards.h`, sketch con una scheda)",
+     "Tempi del Teensy"),
+    ("libraries/arduino_sim/wired_robot.h", "Teensy virtuale: segnali sui pin (`wired_robot.h`)"),
 ]
 
 PROTO_FIELD = re.compile(r"^\s*field\s+\w+(?:\{[^}]*\})?\s+(\w+)\s+(.+?)\s+#\s*\[knob\]\s*(.*)$")
 PY_DICT_ITEM = re.compile(r'^\s*"(\w+)":\s*([^,#]+),\s*#\s*(.*?)\[knob\]\s*(.*)$')
 PY_ASSIGN = re.compile(r"^\s*([A-Z_]+)\s*=\s*([^#]+?)\s*#\s*\[knob\]\s*(.*)$")
+# C++: "constexpr double kName = 450;  // [knob] note", inside namespaces ("imxrt1062::pinModeNs").
+CPP_CONSTEXPR = re.compile(r"^\s*constexpr\s+[\w:]+\s+(\w+)\s*=\s*([^;]+?)\s*;\s*//\s*\[knob\]\s*(.*)$")
+CPP_NAMESPACE_OPEN = re.compile(r"^\s*namespace\s+(\w+)\s*\{")
+CPP_NAMESPACE_CLOSE = re.compile(r"^\s*\}\s*//\s*namespace\s+(\w+)")
+# The namespaces every file of the simulator is in: left out of the names.
+CPP_COMMON_NAMESPACES = ("arduinosim", "simmodels")
 
 # Section of docs/TARATURA.md that explains how to measure a knob (first match wins).
 SECTIONS = [
@@ -44,8 +53,8 @@ SECTIONS = [
     (("ultrasonic",), "Ultrasuoni"),
     (("omni",), "Camera omnidirezionale"),
     (("robot", "wedge"), "Urti e campo"),
-    (("half_length", "lop_time"), "Arbitro"),
-    (("basicTimeStep", "randomSeed"), "Simulazione"),
+    (("kSonar",), "Ultrasuoni"),
+    (("half_length", "lop_time", "basicTimeStep", "randomSeed", "kButton"), "Simulazione e arbitro"),
 ]
 
 
@@ -58,10 +67,20 @@ def section(name):
 
 def read_knobs(path):
     """[(name, default, note)] of the [knob] lines of one source file."""
-    knobs = []
+    knobs, namespaces = [], []
     with open(os.path.join(ROOT, path), encoding="utf-8") as f:
         for line in f:
+            m = CPP_NAMESPACE_OPEN.match(line)
+            if m:
+                namespaces.append(m.group(1))
+            elif CPP_NAMESPACE_CLOSE.match(line) and namespaces:
+                namespaces.pop()
             if "[knob]" not in line:
+                continue
+            m = CPP_CONSTEXPR.match(line)
+            if m:
+                scope = [n for n in namespaces if n not in CPP_COMMON_NAMESPACES]
+                knobs.append(("::".join(scope + [m.group(1)]), m.group(2).strip(), m.group(3).strip()))
                 continue
             m = PROTO_FIELD.match(line)
             if m:

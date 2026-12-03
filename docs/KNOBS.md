@@ -10,8 +10,8 @@ File: `protos/RCJWorldInfo.proto`
 
 | Knob | Default | Note | Taratura |
 |---|---|---|---|
-| `basicTimeStep` | `4` | SPEC §5: ms, 250 Hz. | Simulazione |
-| `randomSeed` | `0` | SPEC §7: same seed, same run. | Simulazione |
+| `basicTimeStep` | `4` | SPEC §5: ms, 250 Hz. | Simulazione e arbitro |
+| `randomSeed` | `0` | SPEC §7: same seed, same run. | Simulazione e arbitro |
 | `ballCarpetFriction` | `0.5` | SPEC §3: Coulomb friction ball-carpet. | Palla |
 | `ballRollingFriction` | `0.0011` | SPEC §3: rho in m, c_rr 0.05 x r 21.35 mm. | Palla |
 | `ballCarpetBounce` | `0.2` | SPEC §3: restitution on the carpet. | Palla |
@@ -167,8 +167,8 @@ File: `controllers/referee/rcj_rules.py`
 
 | Knob | Default | Note | Taratura |
 |---|---|---|---|
-| `half_length` | `600.0` | s | Arbitro |
-| `lop_time` | `10.0` | s without progress before lack of progress | Arbitro |
+| `half_length` | `600.0` | s | Simulazione e arbitro |
+| `lop_time` | `10.0` | s without progress before lack of progress | Simulazione e arbitro |
 
 ## Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)
 
@@ -202,4 +202,31 @@ File: `libraries/openmv_sim/models.py`
 | `speed` | `2.2` | M7: 216 MHz | Camera omnidirezionale |
 | `reset_s` | `0.2` | M7: sensor.reset() time, s | Camera omnidirezionale |
 
-Totale: 142 knob.
+## Teensy virtuale: tempo delle chiamate al core (`boards.h`, sketch con una scheda)
+
+File: `libraries/arduino_sim/boards.h`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `imxrt1062::pinModeNs` | `100` | pinMode(). | Tempi del Teensy |
+| `imxrt1062::digitalReadNs` | `20` | digitalRead() with a pin known only at run time. | Tempi del Teensy |
+| `imxrt1062::digitalWriteNs` | `20` | digitalWrite() with a pin known only at run time. | Tempi del Teensy |
+| `imxrt1062::fastPinNs` | `5` | digitalReadFast()/digitalWriteFast() with a constant pin. | Tempi del Teensy |
+| `imxrt1062::analogReadNs` | `5000` | analogRead() at the default resolution and averaging. | Tempi del Teensy |
+| `imxrt1062::analogWriteNs` | `500` | analogWrite(). | Tempi del Teensy |
+| `imxrt1062::microsNs` | `30` | micros(). | Tempi del Teensy |
+| `imxrt1062::millisNs` | `10` | millis(). | Tempi del Teensy |
+| `imxrt1062::serialByteNs` | `50` | one byte printed on Serial (USB) or SerialN. | Tempi del Teensy |
+| `imxrt1062::yieldNs` | `100` | yield(), also run after every loop(). | Tempi del Teensy |
+| `imxrt1062::interruptNs` | `150` | entering and leaving an interrupt handler. | Tempi del Teensy |
+
+## Teensy virtuale: segnali sui pin (`wired_robot.h`)
+
+File: `libraries/arduino_sim/wired_robot.h`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `kSonarEchoDelayUs` | `450` | HC-SR04: end of the trigger pulse to the start of the echo. | Ultrasuoni |
+| `kButtonPressS` | `0.2` | how long the "start" button is pressed at each start. | Simulazione e arbitro |
+
+Totale: 155 knob.
