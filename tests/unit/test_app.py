@@ -326,6 +326,29 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.call("POST", "/api/robot/delete", {"name": "leggero"})[0], 200)
         self.assertEqual(self.client.call("GET", "/api/robot?name=leggero")[0], 400)
 
+    def test_robot_wiring(self):
+        # Scheda Robot, "Collegamenti": the rows are checked while they are edited.
+        status, fields = self.client.call("GET", "/api/robot/fields")
+        wiring = [f for f in fields["fields"] if f["name"] == "wiring"][0]
+        self.assertEqual(wiring["type"], "MFString")
+        status, res = self.client.call("POST", "/api/robot/wiring", {"lines": wiring["default"], "config": {}})
+        self.assertEqual((status, res["errors"], res["board"]["title"]), (200, [], "Teensy 4.1"))
+        status, res = self.client.call("POST", "/api/robot/wiring",
+                                       {"lines": ["kicker = 99", "", "led 0 = 13"], "config": {"mass": 1.2}})
+        self.assertEqual(res["errors"], ["riga 1 (kicker = 99): il pin 99 non esiste sulla Teensy 4.1"])
+        # The robot's own devices: with 3 wheels there is no motor 3.
+        status, res = self.client.call("POST", "/api/robot/wiring",
+                                       {"lines": ["motor 3 = pwm=5 dir=9"], "config": {"wheelAngles": [0, 120, 240]}})
+        self.assertEqual(res["errors"], ["riga 1 (motor 3 = pwm=5 dir=9): il robot ha 3 motori (da 0 a 2)"])
+        for body in ({"lines": "kicker = 3"}, {"lines": ['a"b']}, {"lines": [], "config": {"mass": "x"}}):
+            self.assertEqual(self.client.call("POST", "/api/robot/wiring", body)[0], 400, body)
+        # A wrong wiring is never saved.
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 99"]}})
+        self.assertEqual(status, 400)
+        self.assertIn("riga 1", res["error"])
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 33"]}})
+        self.assertEqual((status, res["config"]), (200, {"wiring": ["kicker = 33"]}))
+
     def test_upload_telemetry_and_logs_files(self):
         status, res = self.client.call("POST", "/api/upload?name=../telemetria%20vera.csv", raw=TELEMETRY.encode("utf-8"),
                                        headers={"Content-Type": "text/csv"})

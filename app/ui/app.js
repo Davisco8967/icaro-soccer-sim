@@ -447,6 +447,7 @@ const LABELS = {
   camera: ["Camera frontale", ""], cameraWidth: ["Larghezza immagine", "px"], cameraHeight: ["Altezza immagine", "px"],
   cameraFov: ["Campo visivo", "°", 180 / Math.PI], cameraTilt: ["Inclinazione verso il basso", "°", 180 / Math.PI],
   ledColors: ["Colori dei LED", ""],
+  wiring: ["Collegamenti ai pin della scheda (Teensy 4.1)", ""],
   omniCamera: ["Camera omnidirezionale (OpenMV e specchio)", ""], omniCameraModel: ["Modello OpenMV", ""],
   omniLensFov: ["Campo visivo dell'obiettivo", "°", 1, { "2,8 mm (standard)": 70.8, "Grandangolo": 115 }],
   omniLensProjection: ["Proiezione dell'obiettivo", ""], omniLensK1: ["Distorsione k1", ""], omniLensK2: ["Distorsione k2", ""],
@@ -486,6 +487,7 @@ const GROUPS = [
   ["Dribbler", ["dribblerNoLoadSpeed", "dribblerStallTorque", "dribblerMaxTorque", "dribblerRadius", "dribblerMass",
     "dribblerRotorInertia", "dribblerSqueeze"]],
   ["Camera e LED", ["camera", "cameraWidth", "cameraHeight", "cameraFov", "cameraTilt", "ledColors"]],
+  ["Collegamenti (sketch per Teensy)", ["wiring"]],
   ["Camera omnidirezionale", ["omniCamera", "omniCameraModel", "omniLensFov", "omniLensProjection", "omniLensK1", "omniLensK2",
     "omniLensFocus", "omniLensAperture", "omniLensVignetting", "omniCameraHeight", "omniCameraOffsetX", "omniCameraOffsetY",
     "omniCameraTilt", "omniCameraRotation", "omniUartPort", "omniUartBuffer"]],
@@ -684,7 +686,8 @@ const robotTab = {
     const [label, unit, scale, presets] = LABELS[f.name] || [f.name, ""];
     const k = scale || 1;
     const box = el("div", { class: "f" + (f.name in this.edit ? " changed" : ""), title: f.comment || f.name });
-    const rerender = () => { const n = this.fieldInput(f); box.replaceWith(n); };
+    // A second "change" (e.g. on blur) may come after the box was already replaced.
+    const rerender = () => { if (box.isConnected) box.replaceWith(this.fieldInput(f)); };
     const show = (v) => (typeof v === "number" ? round(v * k, 6) : v);
     const change = (v) => { this.setValue(f, v); rerender(); };
     let input;
@@ -706,6 +709,9 @@ const robotTab = {
         } })),
         el("button", { class: "btn small", onclick: () => change(v.concat([[1, 1, 1]])) }, "+"),
         v.length > 1 ? el("button", { class: "btn small", onclick: () => change(v.slice(0, -1)) }, "−") : null);
+    } else if (f.type === "MFString") {
+      box.classList.add("wide");
+      input = this.linesInput(v, change);
     } else if (f.type === "MFFloat") {
       input = el("input", { type: "text", value: v.map((x) => show(x)).join(", "), onchange: (e) => {
         const parts = e.target.value.split(/[,;\s]+/).filter((x) => x !== "").map((x) => Number(x.replace(",", ".")));
@@ -730,7 +736,7 @@ const robotTab = {
           onclick: () => change(Array.from({ length: n }, (_, i) => round(i * 360 / n, 6))) }, String(n)));
       }
     }
-    const def = f.type === "SFColor" || f.type === "MFColor" ? "" : f.choices ? CHOICE_LABELS[f.default] || f.default : Array.isArray(f.default)
+    const def = f.type === "SFColor" || f.type === "MFColor" ? "" : f.type === "MFString" ? f.default.length + " righe" : f.choices ? CHOICE_LABELS[f.default] || f.default : Array.isArray(f.default)
       ? f.default.map((x) => show(x)).join(", ") : String(show(f.default));
     box.append(...[
       el("div", { class: "lab" }, label, unit ? el("span", { class: "unit" }, unit) : null),
@@ -740,6 +746,41 @@ const robotTab = {
         f.name in this.edit ? el("button", { class: "reset", onclick: () => change(f.default) }, "ripristina") : null),
     ].filter(Boolean));
     return box;
+  },
+
+  // The wiring (IcaroRobot field `wiring`, docs/TEENSY_VIRTUALE.md §3.2): one device per row;
+  // the server checks the rows (robots.wiring_problems) and each error goes under its row.
+  linesInput(v, change) {
+    const rows = v.map((line, i) => el("div", { class: "line-row" },
+      el("input", { type: "text", class: "mono", value: line, spellcheck: "false", "aria-label": "riga " + (i + 1),
+        onchange: (e) => { const list = v.slice(); list[i] = e.target.value.trim(); change(list); } }),
+      el("button", { class: "btn small", title: "Togli la riga", onclick: () => change(v.filter((_, k) => k !== i)) }, "−"),
+      el("div", { class: "line-err bad-text small" })));
+    const other = el("ul", { class: "errors" });
+    const status = el("div", { class: "small muted" });
+    this.checkLines(v, rows, other, status);
+    return el("div", { class: "lines" }, rows,
+      el("div", { class: "presets" }, el("button", { class: "btn small", onclick: () => change(v.concat([""])) }, "+ riga"), status),
+      other);
+  },
+
+  async checkLines(v, rows, other, status) {
+    const res = await act(() => api("POST", "/api/robot/wiring", { lines: v, config: this.edit }));
+    if (!res) return;
+    for (const e of res.errors) {
+      const m = /^riga (\d+) \((.*?)\): (.*)$/.exec(e);
+      const row = m && rows[Number(m[1]) - 1];
+      if (row) {
+        row.classList.add("bad");
+        row.querySelector(".line-err").append(el("div", null, m[3]));
+      } else {
+        other.append(el("li", null, e));
+      }
+    }
+    const n = res.errors.length;
+    status.textContent = n ? (n === 1 ? "1 errore" : n + " errori") + ": lo sketch non vedrà quei dispositivi"
+      : "Collegamenti corretti per la " + res.board.title;
+    status.className = "small " + (res.errors.length ? "bad-text" : "muted");
   },
 
   async save() {

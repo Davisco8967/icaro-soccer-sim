@@ -13,6 +13,7 @@ import math
 import os
 import re
 
+import boards
 from sketches import NAME, UserError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,13 +23,17 @@ STANDARD = "standard"  # every field at its PROTO default
 
 FIELD = re.compile(r"^\s*field\s+(\w+)(\{[^}]*\})?\s+(\w+)\s+(.*)$")
 # Fields a configuration may set: the robot itself, not its place, name, program or team.
-# An SFString is configurable only with a list of choices, e.g. SFString{"cono", "iperbole"}.
-TYPES = ("SFFloat", "SFInt32", "SFBool", "SFColor", "MFFloat", "MFColor", "SFString")
+# An SFString is configurable only with a list of choices, e.g. SFString{"cono", "iperbole"};
+# an MFString only if it has a check in CHECKS (the wiring).
+TYPES = ("SFFloat", "SFInt32", "SFBool", "SFColor", "MFFloat", "MFColor", "SFString", "MFString")
 NOT_CONFIGURABLE = ("supervisor", "synchronization", "teamChannel", "refereeChannel", "teamColor", "noiseSeed",
-                    "telemetry", "omniScript")
+                    "telemetry", "omniScript", "controllerArgs")
 # A free SFString written into a world (e.g. omniScript): a plain name, nothing to escape.
 PLAIN_TEXT = re.compile(r"^[A-Za-z0-9_.\- ]{0,64}$")
-MAX_LIST = 200  # MFFloat/MFColor items (a measured mirror profile is a long list of r, z)
+# One line of an MFString written into a world: nothing to escape in VRML (no '"' or '\\'),
+# and none of the separators of Robot.customData (';' between keys, '|' between lines).
+LINE_TEXT = re.compile(r'^[^"\\;|\x00-\x1f]{0,200}$')
+MAX_LIST = 200  # MFFloat/MFColor/MFString items (a measured mirror profile is a long list of r, z)
 TOP_FIELD = re.compile(r"^  (\w+)\b(.*)$")
 
 
@@ -39,10 +44,14 @@ def node_start(node):
 
 
 def _split_comment(rest):
-    """(value text, comment) of what follows the field name; '#' never appears in a value here."""
-    if "#" in rest:
-        value, comment = rest.split("#", 1)
-        return value.strip(), comment.strip()
+    """(value text, comment) of what follows the field name: the comment starts at the first
+    '#' outside a quoted string (a wiring line may have its own '#' comment)."""
+    quoted = False
+    for i, c in enumerate(rest):
+        if c == '"':
+            quoted = not quoted
+        elif c == "#" and not quoted:
+            return rest[:i].strip(), rest[i + 1:].strip()
     return rest.strip(), ""
 
 
@@ -63,6 +72,8 @@ def parse_value(kind, text):
         return [numbers(c) for c in text.strip("[]").split(",") if c.strip()]
     if kind == "SFString":
         return text.strip('"')
+    if kind == "MFString":
+        return re.findall(r'"([^"]*)"', text)
     return text
 
 
@@ -93,7 +104,7 @@ def proto_fields(path=PROTO):
 def configurable(fields):
     """{name: field} of the fields a configuration may set."""
     return {f["name"]: f for f in fields if f["type"] in TYPES and f["name"] not in NOT_CONFIGURABLE
-            and (f["type"] != "SFString" or f.get("choices"))}
+            and (f["type"] != "SFString" or f.get("choices")) and (f["type"] != "MFString" or f["name"] in CHECKS)}
 
 
 def _number(v):
@@ -144,12 +155,54 @@ def format_value(kind, value, choices=None):
         if not isinstance(value, list) or len(value) > MAX_LIST:
             raise UserError("serve una lista di colori: %r" % (value,))
         return "[" + ", ".join(" ".join(_num_text(c) for c in _color(x)) for x in value) + "]"
+    if kind == "MFString":
+        if not isinstance(value, list) or len(value) > MAX_LIST:
+            raise UserError("serve una lista di righe: %r" % (value,))
+        for line in value:
+            if not isinstance(line, str) or not LINE_TEXT.match(line):
+                raise UserError('riga non valida (al massimo 200 caratteri, senza " \\ ; |): %r' % (line,))
+        return "[" + " ".join('"%s"' % line for line in value) + "]"
     raise UserError("tipo di campo non gestito: %s" % kind)
+
+
+# ---- Wiring (docs/TEENSY_VIRTUALE.md §3.2): pins of the devices, for sketches built for a
+# board. The devices a robot has follow from its other fields (hal_webots.cpp).
+DEVICE_COUNTS = {"ir": "irSensorAngles", "line": "lineSensorAngles", "ultrasonic": "ultrasonicAngles",
+                 "motor": "wheelAngles", "encoder": "wheelAngles", "led": "ledColors"}
+WIRING_DEVICE = re.compile(r"^\s*(ir|line|ultrasonic|motor|encoder|led)\s+(\d+)(?:\s*-\s*(\d+))?\s*=", re.I)
+DEVICE_NAMES = {"ir": "sensori IR", "line": "sensori di linea", "ultrasonic": "ultrasuoni", "motor": "motori",
+                "encoder": "encoder", "led": "LED"}
+
+
+def wiring_problems(lines, config, fields):
+    """Errors (Italian) of the wiring `lines` for a robot with configuration `config`: the
+    syntax and the pins on the board (boards.check_wiring), then devices the robot does not
+    have (e.g. "ir 16" on a robot with 16 sensors, 0-15)."""
+    errors = boards.check_wiring(lines)
+    if errors:
+        return errors
+    values = {f["name"]: f["default"] for f in fields}
+    values.update(config)
+    for n, line in enumerate(lines, 1):
+        m = WIRING_DEVICE.match(line.split("#", 1)[0])
+        if not m:
+            continue
+        kind = m.group(1).lower()
+        last = int(m.group(3) if m.group(3) is not None else m.group(2))
+        have = len(values.get(DEVICE_COUNTS[kind]) or [])
+        if last >= have:
+            errors.append("riga %d (%s): il robot ha %d %s (da 0 a %d)" % (n, line, have, DEVICE_NAMES[kind], have - 1)
+                          if have else "riga %d (%s): il robot non ha %s" % (n, line, DEVICE_NAMES[kind]))
+    return errors
+
+
+# Checks of a whole value beyond its type: field -> function(value, config, fields) -> [errors].
+CHECKS = {"wiring": wiring_problems}
 
 
 def check_config(config, fields):
     """`config` with every value checked against the PROTO `fields` (from proto_fields());
-    UserError on an unknown field or a value of the wrong type."""
+    UserError on an unknown field, a value of the wrong type or a wrong wiring."""
     if not isinstance(config, dict):
         raise UserError("la configurazione deve essere un oggetto JSON")
     allowed = configurable(fields)
@@ -160,6 +213,11 @@ def check_config(config, fields):
             format_value(allowed[name]["type"], value, allowed[name].get("choices"))
         except UserError as e:
             raise UserError("%s: %s" % (name, e))
+    for name, check in CHECKS.items():
+        if name in config:
+            errors = check(config[name], config, fields)
+            if errors:
+                raise UserError("%s: %s" % (name, "; ".join(errors)))
     return config
 
 

@@ -40,6 +40,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(APP_DIR)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import boards  # noqa: E402
 import compare_runs  # noqa: E402
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
@@ -657,6 +658,18 @@ class App(omni_app.OmniMixin):
         saved = robots.save_config(name, body.get("config", {}), self.fields, self.robots_folder)
         return {"name": name, "config": saved}
 
+    def robot_wiring(self, query, body):
+        """Errors of the wiring lines of a configuration being edited (scheda Robot,
+        "Collegamenti"), one message per wrong line, "riga N (...)" first."""
+        lines, config = body.get("lines"), body.get("config") or {}
+        if not isinstance(lines, list) or not isinstance(config, dict):
+            raise UserError("servono lines (lista di righe) e config")
+        robots.format_value("MFString", lines)
+        known = robots.configurable(self.fields)
+        config = {k: v for k, v in config.items() if k in known and k != "wiring"}
+        robots.check_config(config, self.fields)
+        return {"errors": robots.wiring_problems(lines, config, self.fields), "board": boards.board(boards.WIRING_BOARD)}
+
     def robot_delete(self, query, body):
         robots.delete_config(body.get("name"), self.robots_folder)
         return {"deleted": body.get("name")}
@@ -803,6 +816,7 @@ class App(omni_app.OmniMixin):
         ("POST", "/api/robot/save"): "robot_save",
         ("POST", "/api/robot/delete"): "robot_delete",
         ("POST", "/api/robot/check"): "robot_check",
+        ("POST", "/api/robot/wiring"): "robot_wiring",
         ("GET", "/api/telemetry/files"): "telemetry_files",
         ("GET", "/api/telemetry/columns"): "telemetry_columns",
         ("GET", "/api/telemetry/data"): "telemetry_data",

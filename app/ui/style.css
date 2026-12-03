@@ -213,6 +213,12 @@ details.group > summary .badge { margin-left: auto; }
 .f .reset { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font-size: 12px; }
 .f .presets { display: flex; gap: 6px; flex-wrap: wrap; }
 .colors { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.f.wide { grid-column: 1 / -1; }
+.lines { display: grid; gap: 4px; }
+.line-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: center; }
+.line-row input { width: 100%; }
+.line-row .line-err { grid-column: 1 / -1; }
+.line-row.bad input { border-color: var(--bad); background: var(--bad-soft); }
 .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 .rules .m { border-radius: 8px; padding: 10px; background: var(--panel-2); text-align: center; }
 .rules .m b { display: block; font-size: 22px; }
