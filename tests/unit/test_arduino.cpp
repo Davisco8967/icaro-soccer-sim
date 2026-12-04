@@ -10,6 +10,7 @@
 // ---- Fake HAL: a clock that moves 4 ms per step --------------------------------
 static uint32_t fakeUs = 0;
 static int fakeSteps = 0;
+namespace icarohal {  // the namespace of icaro_hal.h in the simulator
 void halStep() {
   fakeUs += 4000;
   fakeSteps++;
@@ -18,6 +19,7 @@ uint32_t halMicros() { return fakeUs; }
 void halDelayMs(uint32_t ms) {
   for (uint32_t i = 0; i < (ms + 3) / 4; i++) halStep();
 }
+}  // namespace icarohal
 void setup() {}
 void loop() {}
 

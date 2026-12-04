@@ -256,6 +256,9 @@ T *device(T *d, const std::string &name) {
 
 }  // namespace
 
+// The functions of icaro_hal.h, in its namespace (see there).
+namespace icarohal {
+
 void halBegin() {
   if (robot) return;
   // A Supervisor object works in any robot; tools (worlds/omni_preview.wbt) use its functions
@@ -490,6 +493,8 @@ int teamReceive(void *buf, int maxLength) {
   teamReceiver->nextPacket();
   return n > 0 ? n : 0;
 }
+
+}  // namespace icarohal
 
 double halDribblerSpeed() { return dribbler.speed; }
 

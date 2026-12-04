@@ -13,8 +13,10 @@
 #include <cstring>
 
 static uint32_t fakeUs = 0;
+namespace icarohal {  // the namespace of icaro_hal.h in the simulator
 void halStep() { fakeUs += 4000; }
 uint32_t halMicros() { return fakeUs; }
+}  // namespace icarohal
 
 #include "../../sketches/misura_tempi/misura_tempi.ino"
 

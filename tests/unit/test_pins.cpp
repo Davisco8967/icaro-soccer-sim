@@ -20,12 +20,14 @@ static uint32_t fakeUs = 0;
 static int fakeSteps = 0;
 static int32_t encoderRate = 0;  // counts per step of encoder 0
 static int32_t encoderCounts = 0;
+namespace icarohal {  // the namespace of icaro_hal.h in the simulator
 void halStep() {
   fakeUs += 4000;
   fakeSteps++;
   encoderCounts += encoderRate;
 }
 uint32_t halMicros() { return fakeUs; }
+}  // namespace icarohal
 void setup() {}
 void loop() {}
 
