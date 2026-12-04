@@ -5,6 +5,7 @@
 //
 // Each group of checks goes on the team radio for controllers/test_pins, in short messages:
 // "start <EEPROM byte 0>", "ok <group>" or "bad <group>", then "done <groups that failed>".
+// After that, "ok stop" and "ok play" when the referee's signal on the button pin changes.
 // The details of a failure are on Serial. Every start adds 1 to EEPROM byte 0.
 #include <Arduino.h>
 #include <EEPROM.h>
@@ -24,7 +25,7 @@ const uint8_t KICKER = 17;
 const uint8_t BALL = A2;
 const uint8_t BATTERY = A1;
 const double BATTERY_RATIO = 0.2;  // divider: V_pin = 0.2 V_battery
-const uint8_t BUTTON = 44;         // "start": pressed (LOW) for 0.2 s at every start
+const uint8_t BUTTON = 44;         // "switch": LOW while the referee says play (Communication Module)
 const int EEPROM_ADDRESS = 0;
 
 // ---- Test settings ----------------------------------------------------------------------
@@ -77,13 +78,15 @@ bool inOneStep(F measure) {
 }
 
 // ---- Button, kicker ---------------------------------------------------------------------
+// No referee yet: playing, so the pin is LOW from the start and stays LOW.
 bool checkButton() {
   pinMode(BUTTON, INPUT_PULLUP);
-  const bool pressed = digitalRead(BUTTON) == LOW;
+  const bool atStart = digitalRead(BUTTON) == LOW;
   delay(250);
-  const bool released = digitalRead(BUTTON) == HIGH;
-  if (!pressed || !released) Serial.printf("  button: pressed at start %d, released after 0.25 s %d\n", pressed, released);
-  return pressed && released;
+  const bool later = digitalRead(BUTTON) == LOW;
+  if (!atStart || !later || !startSignal())
+    Serial.printf("  button: LOW at start %d, after 0.25 s %d, startSignal %d\n", atStart, later, startSignal());
+  return atStart && later && startSignal();
 }
 
 bool checkKicker() {
@@ -303,4 +306,11 @@ void setup() {
   Serial.printf("prova_pin: fine, %d gruppi sbagliati\n", failedGroups);
 }
 
-void loop() { delay(100); }
+// After the checks: the referee's stop and start, seen on the button pin.
+void loop() {
+  static bool wasPlaying = true;
+  const bool playing = digitalRead(BUTTON) == LOW;
+  if (playing != wasPlaying) report(playing ? "play" : "stop", playing == startSignal());
+  wasPlaying = playing;
+  delay(4);
+}

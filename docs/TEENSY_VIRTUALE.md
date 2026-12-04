@@ -214,8 +214,11 @@ discussione senza un motivo scritto qui.
 - **`println`.** Manda `\r\n` come Arduino; la console di Webots toglie `\r`.
 - **Collegamenti predefiniti.** Quelli del campo `wiring` sono d'esempio: restano finché non
   arriva il repository del robot vero, poi diventano i suoi.
-- **Pulsante.** Predefinito `start`: premuto 0,2 s a ogni via dell'arbitro
-  (`kButtonPressS`, **[knob]**).
+- **Pulsante.** Predefinito `switch`: il pin è LOW finché l'arbitro dice di giocare, come il
+  Communication Module del regolamento 2026 (un pin GPIO per partire e fermarsi). Così uno
+  sketch solo con pin si ferma quando l'arbitro rimette i robot a posto dopo un gol. Con
+  `start` il pin è premuto 0,2 s a ogni via (`kButtonPressS`, **[knob]**), come un pulsante
+  vero: lo stop non si vede.
 - **Scheda generica.** Senza `sketch.yaml` il core si comporta come prima (stesso numero di
   `loop()` per passo, costo zero), così gli sketch d'esempio e il test di determinismo non
   cambiano.

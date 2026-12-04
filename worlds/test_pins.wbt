@@ -9,7 +9,8 @@ RCJWorldInfo {
   info [
     "test_pins: sketches/prova_pin on the virtual Teensy 4.1 reads every device through the pins"
     "of the default wiring and compares it with icaro_hal; the motors turn the robot in place;"
-    "the EEPROM keeps its byte across two starts (docs/ROADMAP.md fase 12)."
+    "the referee's stop and start reach the button pin; the EEPROM keeps its byte across two"
+    "starts (docs/ROADMAP.md fase 12)."
     "Robot next to the side line (some line sensors on white), ball in front of it."
   ]
 }
@@ -35,6 +36,10 @@ Robot {
     Receiver {
       name "team listener"
       channel 1
+    }
+    Emitter {
+      name "referee emitter"
+      channel 99
     }
   ]
 }
