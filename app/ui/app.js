@@ -382,9 +382,27 @@ const sketchTab = {
         el("div", { class: "row" }, el("span", { class: "name" }, s.name), el("span", { class: "badge " + STATE_BADGE[s.state] }, s.state)),
         el("div", { class: "mono muted", style: "margin-top:4px" }, s.path)),
       el("div", { class: "row" },
+        this.boardSelect(s, st.boards),
         el("button", { class: "btn small", "data-act": "1", disabled: job.polling, onclick: () => this.build(s.name) }, "Compila"),
         el("button", { class: "btn small primary", "data-act": "1", disabled: job.polling, onclick: () => this.tryIt(s.name) }, "Prova in campo"),
         el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")))));
+  },
+
+  // Board of the sketch (sketch.yaml): the generic core of the icaro_hal.h sketches, or a real
+  // board with its pins and its CPU time (docs/TEENSY_VIRTUALE.md).
+  boardSelect(s, boards) {
+    const select = el("select", {
+      class: "board-select", "data-act": "1", disabled: job.polling, "aria-label": "Scheda di " + s.name,
+      title: "Scheda per cui si compila lo sketch: la generica per gli sketch con icaro_hal.h, " +
+        "una vera per gli sketch scritti con i pin (collegamenti nella scheda Robot)",
+      onchange: async () => {
+        const res = await act(() => api("POST", "/api/sketch/board", { name: s.name, board: select.value }));
+        if (res) toast(`${s.name}: scheda ${select.selectedOptions[0].textContent}, da ricompilare`, "ok");
+        await refresh();
+      },
+    });
+    fill(select, boards.map((b) => ({ value: b.id, label: b.title })), s.board);
+    return select;
   },
 
   async create() {

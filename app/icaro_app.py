@@ -444,6 +444,7 @@ class App(omni_app.OmniMixin):
         self.token = secrets.token_urlsafe(24)
         self.jobs, self.cache = Jobs(), ColumnCache()
         self.build_errors = {}  # controller -> errors of its last failed build
+        self._boards = None  # board_choices(), read once from boards.h
         self.fields = robots.proto_fields()
         self.server = None
 
@@ -489,8 +490,10 @@ class App(omni_app.OmniMixin):
             "webots_download": WEBOTS_DOWNLOAD, "compiler": compiler_status(webots),
             "python": sys.version.split()[0], "root": self.root,
             "sketches": [{"name": n, "state": self.sketch_state(n),
-                          "path": os.path.join(self.root, "sketches", n, n + ".ino")}
+                          "path": os.path.join(self.root, "sketches", n, n + ".ino"),
+                          "board": sketches.sketch_board(n, self.root) or boards.GENERIC}
                          for n in sketches.list_sketches(self.root)],
+            "boards": self.board_choices(),
             "templates": sketches.template_names(self.root),
             "robots": robots.list_configs(self.robots_folder),
             "demos": DEMOS,
@@ -616,6 +619,24 @@ class App(omni_app.OmniMixin):
     def new_sketch(self, query, body):
         path = sketches.create_sketch(body.get("name"), body.get("template") or sketches.BASE, self.root)
         return {"name": body.get("name"), "path": path}
+
+    def board_choices(self):
+        """[{id, title}] of the boards a sketch can be built for: the generic core first."""
+        if self._boards is None:
+            self._boards = [{"id": boards.GENERIC, "title": "Generica (icaro_hal.h)"}] + [
+                {"id": b["id"], "title": b["title"]} for b in boards.boards()]
+        return self._boards
+
+    def set_sketch_board(self, query, body):
+        """Board of a sketch (Scheda Sketch): written into its sketch.yaml, as the Arduino IDE
+        and Arduino CLI read it; the controller follows and needs a new build."""
+        name = self.check_sketch(body.get("name"))
+        board = body.get("board")
+        if not isinstance(board, str):
+            raise UserError("scheda non valida")
+        result = sketches.set_board(name, board, self.root)
+        self.build_errors.pop(name, None)
+        return {"name": name, "board": result, "state": self.sketch_state(name)}
 
     def open_sketch_folder(self, query, body):
         name = self.check_sketch(body.get("name"))
@@ -810,6 +831,7 @@ class App(omni_app.OmniMixin):
         ("POST", "/api/demo"): "open_demo",
         ("POST", "/api/sketch/new"): "new_sketch",
         ("POST", "/api/sketch/folder"): "open_sketch_folder",
+        ("POST", "/api/sketch/board"): "set_sketch_board",
         ("POST", "/api/sketch/try"): "try_sketch",
         ("GET", "/api/robot/fields"): "robot_fields",
         ("GET", "/api/robot"): "robot_get",

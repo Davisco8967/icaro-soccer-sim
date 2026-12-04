@@ -192,6 +192,7 @@ td.cell.sel .badge { outline: 2px solid currentColor; }
 .sketch { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; }
 .sketch:first-child { border-top: 0; }
 .sketch .name { font-weight: 700; font-size: 16px; }
+.sketch .board-select { padding: 5px 8px; font-size: 13px; }
 .errors { margin: 10px 0 0; padding: 0; list-style: none; }
 .errors li { font-family: var(--mono); font-size: 12.5px; padding: 6px 8px; border-radius: 6px; background: var(--bad-soft); margin-top: 4px; }
 .errors li.warning { background: var(--warn-soft); }

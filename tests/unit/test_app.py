@@ -349,6 +349,27 @@ class ApiTest(unittest.TestCase):
         status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 33"]}})
         self.assertEqual((status, res["config"]), (200, {"wiring": ["kicker = 33"]}))
 
+    def test_sketch_board(self):
+        # Scheda Sketch: the board of a sketch goes into its sketch.yaml; the controller follows.
+        st = self.client.call("GET", "/api/status")[1]
+        self.assertEqual(st["sketches"][0]["board"], "generic")
+        self.assertEqual([b["id"] for b in st["boards"]], ["generic", "teensy41", "teensy40"])
+        self.assertEqual(st["boards"][1]["title"], "Teensy 4.1")
+        status, res = self.client.call("POST", "/api/sketch/board", {"name": "esempio", "board": "teensy41"})
+        self.assertEqual((status, res["board"], res["state"]), (200, "teensy41", "da compilare"))
+        yaml = os.path.join(self.root, "sketches", "esempio", "sketch.yaml")
+        with open(yaml, encoding="utf-8") as f:
+            self.assertIn("default_fqbn: teensy:avr:teensy41\n", f.read())
+        with open(os.path.join(self.root, "controllers", "esempio", "Makefile"), encoding="utf-8") as f:
+            self.assertIn("BOARD = TEENSY41\n", f.read())
+        self.assertEqual(self.client.call("GET", "/api/status")[1]["sketches"][0]["board"], "teensy41")
+        status, res = self.client.call("POST", "/api/sketch/board", {"name": "esempio", "board": "generic"})
+        self.assertEqual((status, res["board"]), (200, "generic"))
+        self.assertFalse(os.path.exists(yaml))
+        for body in ({"name": "esempio", "board": "uno"}, {"name": "esempio"}, {"name": "altro", "board": "teensy41"},
+                     {"name": "esempio", "board": ["teensy41"]}):
+            self.assertEqual(self.client.call("POST", "/api/sketch/board", body)[0], 400, body)
+
     def test_upload_telemetry_and_logs_files(self):
         status, res = self.client.call("POST", "/api/upload?name=../telemetria%20vera.csv", raw=TELEMETRY.encode("utf-8"),
                                        headers={"Content-Type": "text/csv"})

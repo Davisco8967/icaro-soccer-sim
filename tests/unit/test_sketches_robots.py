@@ -364,6 +364,13 @@ class SketchBoardTest(TempRoot):
         self.assertEqual(sketches.set_board("esempio", "teensy40", self.root), "teensy40")
         self.assertIn("BOARD = TEENSY40", self.read("controllers", "esempio", "Makefile"))
 
+    def test_copy_keeps_the_board(self):
+        # A sketch made from esempio_teensy in the app must stay on the Teensy.
+        sketches.set_board("esempio", "teensy41", self.root)
+        sketches.create_sketch("copia", "esempio", root=self.root)
+        self.assertEqual(sketches.sketch_board("copia", self.root), "teensy41")
+        self.assertIn("BOARD = TEENSY41", self.read("controllers", "copia", "Makefile"))
+
     def test_back_to_generic_keeps_other_lines(self):
         path = os.path.join(self.root, "sketches", "esempio", "sketch.yaml")
         with open(path, "w", encoding="utf-8") as f:
