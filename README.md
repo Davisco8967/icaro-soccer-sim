@@ -30,7 +30,27 @@ La finestra del terminale che si apre insieme alla pagina è l'app: lasciala ape
 | **Taratura** | Le prove di `prova_taratura` in simulazione e sul robot vero, poi il confronto: verde ok, rosso da tarare |
 
 Lo sketch che provi è il file `.ino` in `sketches/<nome>/`: è lo stesso che carichi sul robot.
-Usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`.
+Usa `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`, oppure i pin del Teensy 4.1 o 4.0 come sul
+robot vero: scegli la scheda accanto allo sketch (scheda Sketch) e i pin dei sensori in
+"Collegamenti" (scheda Robot). Esempio: `esempio_teensy`.
+
+## Limiti
+
+Il robot simulato esegue il tuo codice sul computer, non su un Teensy. Quasi tutto va come sul
+vero; queste cose no:
+
+- **Attese a vuoto.** Il tempo simulato passa solo dentro le chiamate ad Arduino (`delay`,
+  `micros`, `digitalRead`...). Un ciclo che non ne chiama nessuna, come `while (!flag) {}`
+  in attesa di un interrupt, blocca il robot. Metti `delayMicroseconds(10)` o `micros()`
+  nel ciclo.
+- **Tempo di calcolo.** Ogni chiamata ad Arduino costa il tempo misurato sul Teensy; i calcoli
+  tra una chiamata e l'altra no. Uno sketch troppo lento sul vero può sembrare veloce qui.
+- **Registri e assembly.** I registri del processore (`GPIO6_DR`, `CORE_PIN13_PORTREG`...)
+  e `asm` non compilano: usa `digitalReadFast`/`digitalWriteFast`. `ARM_DWT_CYCCNT` c'è.
+- **Memoria.** Il limite di RAM e flash del Teensy non c'è; `DMAMEM`, `EXTMEM` e `FLASHMEM`
+  non fanno niente. Controlla la memoria compilando per il Teensy vero.
+- **Librerie.** Per ora solo quelle del core (`EEPROM`, `Servo`, `IntervalTimer`); `Wire` e
+  la BNO055 arrivano con la fase 13 della ROADMAP.
 
 ## Per saperne di più
 

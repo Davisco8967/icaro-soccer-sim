@@ -71,6 +71,33 @@ minuscole, cifre e `_`, al massimo 31 caratteri, deve iniziare con una lettera.
 Lo sketch usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`: lo stesso file compila per
 il robot vero (`make unit` lo controlla).
 
+## Sketch con i pin del Teensy
+
+Uno sketch scritto per il Teensy, con `pinMode`, `digitalRead`, `analogRead`, `pulseIn`,
+interrupt, `IntervalTimer`, `EEPROM`, gira sul robot simulato se sceglie la scheda:
+
+```sh
+python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino   # -DARDUINO_SIM_BOARD_TEENSY41
+```
+
+- La scheda sta in `sketches/<nome>/sketch.yaml` (`default_fqbn: teensy:avr:teensy41` o
+  `teensy40`), lo stesso file che legge Arduino CLI. Si sceglie dal menu accanto allo sketch
+  nella scheda Sketch dell'app; a mano, dopo aver cambiato il file, `make build` ricompila il
+  controller. Una copia di uno sketch tiene la sua scheda.
+- I pin dei dispositivi sono il campo `wiring` del robot (scheda Robot, sezione
+  "Collegamenti"; sintassi in `libraries/sim_models/pin_wiring.h`, valori predefiniti in
+  SPEC §5). Gli errori (pin che non esiste, pin usato due volte, sensore che il robot non ha)
+  compaiono accanto alla riga.
+- Esempi: `sketches/esempio_teensy` (l'attaccante di `esempio_attaccante` scritto solo con i
+  pin), `sketches/prova_pin` (legge ogni dispositivo dai pin e lo confronta con l'HAL, mondo
+  `test_pins`), `sketches/misura_tempi` (da caricare sul Teensy vero, `TARATURA.md`).
+- Lo sketch aspetta con `delay`, `delayMicroseconds` o un ciclo che chiama `micros()`: il
+  tempo simulato passa solo dentro le chiamate al core (limiti nel README).
+- Uno sketch con i pin e uno con `icaro_hal.h` possono stare nella stessa partita. Nel
+  simulatore le funzioni di `icaro_hal.h` stanno nel namespace `icarohal`, quindi uno
+  sketch con i pin può avere le sue `setMotor` o `kick`.
+- Progetto e scelte del Teensy virtuale: `docs/TEENSY_VIRTUALE.md`.
+
 ## Configurazioni del robot
 
 `robots/<nome>.json` contiene solo i campi cambiati rispetto ai default di

@@ -223,24 +223,43 @@ discussione senza un motivo scritto qui.
   `loop()` per passo, costo zero), così gli sketch d'esempio e il test di determinismo non
   cambiano.
 
+Scelte fatte finendo la fase 12:
+
+- **Encoder nei collegamenti predefiniti.** Senza encoder uno sketch solo con pin non ha la
+  direzione (la BNO055 arriva con la fase 13): `esempio_teensy` la ricava dall'odometria
+  delle quattro ruote (in `test_striker` resta entro 1,5° dalla direzione dell'IMU). Non segue un robot spostato a
+  mano dall'arbitro: per questo lo sketch la rimette a zero a ogni via.
+- **Kicker dal pin.** Un fronte di salita è `kick(1)`: il solenoide vero non ha una potenza da
+  scegliere, la decide la durata dell'impulso, che qui non conta (sempre piena potenza, con la
+  ricarica dell'HAL). Se il team regola la potenza con la durata, va aggiunto qui.
+- **HAL in un namespace nel simulatore.** `icaro_hal.h` mette le sue funzioni in
+  `namespace icarohal` con `using namespace icarohal;` quando compila per il simulatore
+  (`!defined(ARDUINO) || defined(ARDUINO_SIM)`). Uno sketch solo con pin che definisce
+  `setMotor`, `kick` o `resetHeading` (nomi naturali sul robot vero, dove l'HAL non c'è) non
+  va più in conflitto al link con `hal_webots.cpp`. Sul microcontrollore non cambia niente.
+- **Scheda dall'app.** Menu accanto a ogni sketch (`POST /api/sketch/board`,
+  `sketches.set_board`); la copia di uno sketch si porta dietro `sketch.yaml`.
+- **Attese negli sketch d'esempio.** `prova_pin` e `esempio_teensy` aspettano con `delay` e
+  `delayMicroseconds`: un'attesa attiva con `micros()` funziona, ma ogni giro costa tempo
+  vero del computer (il calcolo è gratis nel tempo simulato, non nel tempo della CPU).
+
 ## 7. Stato e lavoro rimasto
 
 | Passo | Cosa | Stato |
 |---|---|---|
-| 12.1 | `boards.h`, macro, scelta della scheda (`sketch.yaml`, `sketches.py`, `sketch.mk`) | scritto (`c0c0ba6`); manca il `Makefile` (`unit` con i flag della scheda) |
-| 12.2 | `time_debt.h` in ns, costi delle chiamate, `loop()` continuo con una scheda | scritto (`c0c0ba6`); mancano i knob in `scripts/knobs.py` |
-| 12.3 | `pins.cpp` + `PinBus`; `pin_wiring.h` (parser) + gemello Python (`boards.py`) | scritto (`c0c0ba6`); manca `robots.py` (`MFString`, `check_wiring`) con i suoi test |
-| 12.4 | `WiredRobot` + `RobotIo` + `hal_sim.h`; segnali di §3.3 | scritto (`c0c0ba6`), provato solo con `RobotIo` finto |
-| 12.5 | Interrupt, encoder, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Servo`, `String`, `Print`/`Stream`, input di `Serial` | scritto (`c0c0ba6`) |
-| 12.6 | Test: `test_pins.cpp` ✅; mondo `test_pins` + `prova_pin`, `esempio_teensy` in `test_striker` | da fare |
-| 12.7 | App: Collegamenti (Robot), scheda dello sketch (Sketch); `misura_tempi`; documenti | da fare |
+| 12.1 | `boards.h`, macro, scelta della scheda (`sketch.yaml`, `sketches.py`, `sketch.mk`); `make unit` con i flag della scheda | fatto (`c0c0ba6`, `057e618`, `ce2e524`) |
+| 12.2 | `time_debt.h` in ns, costi delle chiamate, `loop()` continuo con una scheda; knob in `knobs.py` | fatto (`c0c0ba6`, `6243478`) |
+| 12.3 | `pins.cpp` + `PinBus`; `pin_wiring.h` + gemello Python; `robots.py` (`MFString`, `check_wiring`) | fatto (`c0c0ba6`, `9aa0acd`, `c954f5b`, `4b718db`) |
+| 12.4 | `WiredRobot` + `RobotIo` + `hal_sim.h`; segnali di §3.3; encoder e pulsante `switch` predefiniti; HAL nel namespace `icarohal` | fatto (`c0c0ba6`, `1e5c58e`, `5a28c59`, `1f97650`) |
+| 12.5 | Interrupt, encoder, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Servo`, `String`, `Print`/`Stream`, input di `Serial` | fatto (`c0c0ba6`) |
+| 12.6 | Test: `test_pins.cpp`; portabilità; mondo `test_pins` + `prova_pin`; `esempio_teensy` in `test_striker` | fatto (`a9cb8a7`, `88e2627`, `909c7e7`) |
+| 12.7 | `misura_tempi` + `TARATURA.md`; app: Collegamenti (Robot), scheda dello sketch (Sketch); documenti | fatto (`d73bec1`, `c954f5b`, `36f855f`, documenti nel commit "docs: phase 12 done") |
 | 13.x | `Wire`, BNO055, `SPI.h`, `librerie/`, job CI con le librerie Adafruit | da fare |
 | 14.x | Prova extern, campo di prova, flash, Serial su TCP, `icaro_upload`, PlatformIO, `test_flash`, job CI | da fare |
 | 15.x | Piattaforma Arduino IDE, discovery, monitor, installazione, job CI Arduino CLI | da fare |
 
-Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. L'elenco
-dettagliato di quello che manca nella fase 12 (11 passi, con file e verifiche) è in ROADMAP,
-fase 12, "Stato".
+Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. La fase
+12 è finita; la prossima della catena è la 13 (ROADMAP).
 
 ## 8. Insidie da ricordare
 
@@ -257,6 +276,12 @@ fase 12, "Stato".
   ciclo, e allora funziona.
 - `println` manda `\r\n`: chi legge l'uscita di un controller (la camera omni, i test) deve
   togliere `\r`.
-- Finché non c'è il passo 1 della fase 12, il core con `-DARDUINO_SIM_BOARD_TEENSY41` lo
-  compila solo `tests/unit/test_pins.cpp` (nessuno sketch ha ancora `sketch.yaml`): un errore
-  che esce solo con la scheda Teensy e fuori da quel test non lo vede nessuno.
+- Il `Makefile.include` di Webots genera i file di dipendenza `.d` con `CFLAGS` e senza
+  `CXXFLAGS`: le macro che scelgono la scheda vanno in `CFLAGS` (`sketch.mk`), altrimenti
+  `boards.h` vede la scheda generica proprio lì e un `#error` sulla scheda ferma la build.
+- Un supervisore che cambia il campo `controller` di un robot deve lasciar passare un passo
+  prima di `restartController()`: il controller nuovo parte al passo dopo, e riavviarlo
+  prima lo uccide (`test_striker`).
+- Il core generico e quello Teensy sono due build diverse dello stesso codice: `make unit`
+  compila ogni sketch con i flag della sua scheda e il core anche con
+  `-DARDUINO_SIM_BOARD_TEENSY41`; un errore che esce solo su una scheda lo vede lì.

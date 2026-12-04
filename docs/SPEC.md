@@ -372,8 +372,8 @@ Il codice del robot è Arduino C++ (Teensy / ESP32 / STM32, da decidere).
   Webots). Il robot vero avrà `hal_teensy.cpp` (o altro) nel suo repo.
 - `libraries/arduino_sim/Arduino.h`: shim minimo per compilare sketch Arduino: `millis`,
   `micros`, `delay` (che fa avanzare la simulazione), `Serial.print/println` su stdout,
-  `constrain`, `map`, `min/max`, `PI`, tipi interi. Solo ciò che serve, niente
-  emulazione di pin finché non serve davvero.
+  `constrain`, `map`, `min/max`, `PI`, tipi interi. Con la scheda generica niente pin; con
+  una scheda vera (Teensy 4.1 o 4.0) anche i pin: "Implementazione (fase 12)" qui sotto.
 - Ciclo: `setup()` una volta, poi `loop()` a ogni passo di simulazione. `basicTimeStep`
   **[knob]** (default 4 ms = 250 Hz). `delay(ms)` avanza di ms.
 - Uno sketch = un controller Webots: `controllers/<nome>/Makefile` sottile che compila
@@ -422,6 +422,71 @@ kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6), partita (`star
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
 anche sul microcontrollore).
+
+Implementazione (fase 12): pin e core Teensy. Progetto in `docs/TEENSY_VIRTUALE.md` §3,
+scelte in §6.
+- **Scheda.** La sceglie lo sketch, come Arduino CLI: `sketches/<nome>/sketch.yaml` con
+  `default_fqbn: teensy:avr:teensy41` (o `teensy40`); si cambia anche dalla scheda Sketch
+  dell'app. Senza `sketch.yaml` la scheda è la generica e tutto va come nella fase 5 (un
+  `loop()` per passo, nessun costo, niente pin). `scripts/sketches.py` scrive `BOARD =` nel
+  Makefile del controller e lo ricompila se la scheda cambia; `sketch.mk` passa
+  `-DARDUINO_SIM_BOARD_<BOARD>`.
+- **Tabella della scheda** (`libraries/arduino_sim/boards.h`, letta anche da
+  `scripts/boards.py`): Teensy 4.1 con 55 pin, 18 analogici (`A0` = 14), EEPROM di 4284 byte;
+  Teensy 4.0 con 40 pin, 14 analogici, 1080 byte. `analogRead` a 10 bit con riferimento
+  3,3 V, `analogWrite` a 8 bit (duty = valore / 2^bit: 255 non è il 100 %, come sul vero),
+  pin PWM e seriali del vero. Macro del core vero: `ARDUINO`, `TEENSYDUINO`,
+  `ARDUINO_TEENSY41`/`ARDUINO_TEENSY40`, `__IMXRT1062__`, `F_CPU` (600 MHz),
+  `ARM_DWT_CYCCNT` dal tempo simulato.
+- **Tempo della CPU.** Con una scheda vera `loop()` gira di continuo e ogni chiamata al core
+  costa il suo tempo (`imxrt1062::*Ns`, **[knob]**, misurati da `sketches/misura_tempi`,
+  `TARATURA.md`); il tempo si accumula in nanosecondi e fa avanzare la simulazione a ogni
+  passo intero. Il calcolo tra una chiamata e l'altra non costa tempo.
+- **Collegamenti.** Campo `wiring` di `IcaroRobot` (`MFString`, una riga per dispositivo,
+  sintassi in `libraries/sim_models/pin_wiring.h`), gemello Python `boards.check_wiring`
+  per l'app: pin che esistono sulla scheda, PWM e analogici dove servono, nessun pin usato
+  due volte, dispositivi che il robot ha. Il cablaggio è del robot, la scheda del programma.
+  Collegamenti predefiniti (d'esempio, finché non arriva il robot vero):
+
+  | Dispositivo | Pin |
+  |---|---|
+  | IR 0-15 | 24-39, un TSSP per pin |
+  | Linea 0-15 | multiplexer, selezione 20 21 22 23, segnale `A0` |
+  | Motori 0-3 | PWM 2 3 4 5, direzione 6 7 8 9 |
+  | Encoder 0-3 | A/B 45/46, 47/48, 49/50, 51/52 |
+  | Ultrasuoni 0-3 | 10, 11, 40, 41 (un pin per trigger ed eco) |
+  | Kicker, dribbler | 17; PWM 12 |
+  | Palla in bocca, batteria | `A2`; `A1` con partitore 0,2 |
+  | LED, buzzer, pulsante | 13 e 42; 43; 44 (`switch`) |
+- **Segnali** (`libraries/arduino_sim/wired_robot.cpp`, dagli stessi modelli dell'HAL):
+  - TSSP: LOW per `irPulseUs` all'inizio di ogni periodo della palla (833,3 µs), HIGH se non
+    la vede; `pulseIn` misura lo stesso valore al µs;
+  - linea: il canale scelto dai pin di selezione arriva su `sig` (`analogRead` =
+    `lineRead`);
+  - ultrasuoni (HC-SR04): eco 450 µs **[knob]** dopo la fine del trigger, lungo
+    58,3 µs/cm;
+  - batteria: `analogRead` della tensione dopo il partitore (`ratio`);
+  - palla in bocca: digitale (`active=high` o `low`), o analogica con `present`/`absent`
+    (valori di `analogRead`);
+  - motori: PWM + DIR, IN1/IN2 o PWM + IN1/IN2, con `invert`;
+  - encoder: fronti in quadratura con interrupt, i conteggi di un passo distribuiti nel passo
+    dopo (4 ms di ritardo);
+  - kicker: un fronte di salita è un tiro a piena potenza (`kick(1)`), con la ricarica
+    dell'HAL; dribbler: PWM (anche ESC con `Servo`);
+  - LED, buzzer (`tone`);
+  - pulsante: `switch` (predefinito) segue l'arbitro come il Communication Module del
+    regolamento 2026, LOW mentre si gioca; `start` è premuto 0,2 s **[knob]** a ogni via.
+- **Core.** Interrupt (`attachInterrupt` su ogni pin, `noInterrupts`), `IntervalTimer` (4),
+  `elapsedMillis`/`elapsedMicros`, `EEPROM.h` (un file per robot, `logs/eeprom_<robot>.bin`,
+  resta tra un avvio e l'altro), `Servo.h`, `String` completa, `Print`/`Stream`, `Serial` con
+  input.
+- **HAL nel simulatore.** `icaro_hal.h` mette le sue funzioni nel namespace `icarohal` (con
+  `using namespace`), così uno sketch solo con pin può chiamare `setMotor` o `kick` le sue
+  funzioni; sul microcontrollore restano globali.
+- **Prove.** `tests/unit/test_pins.cpp` (core, parser, segnali con un robot finto); mondo
+  `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
+  HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);
+  `sketches/esempio_teensy` (attaccante solo con pin) in `test_striker`.
 
 ## 6. Arbitro automatico (supervisor Python, solo stdlib)
 
