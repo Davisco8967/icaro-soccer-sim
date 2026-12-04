@@ -352,7 +352,7 @@ class SketchBoardTest(TempRoot):
         sketches.sync(self.root)
         stale = os.path.join(self.root, "controllers", "esempio", "build", "release", "esempio.o")
         os.makedirs(os.path.dirname(stale))
-        open(stale, "w").close()
+        open(stale, "wb").close()
         self.assertEqual(sketches.set_board("esempio", "teensy41", self.root), "teensy41")
         self.assertIn("default_fqbn: teensy:avr:teensy41\n", self.read("sketches", "esempio", "sketch.yaml"))
         self.assertEqual(sketches.sketch_board("esempio", self.root), "teensy41")
