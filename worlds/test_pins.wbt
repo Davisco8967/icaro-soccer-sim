@@ -1,0 +1,40 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_pins: sketches/prova_pin on the virtual Teensy 4.1 reads every device through the pins"
+    "of the default wiring and compares it with icaro_hal; the motors turn the robot in place;"
+    "the EEPROM keeps its byte across two starts (docs/ROADMAP.md fase 12)."
+    "Robot next to the side line (some line sensors on white), ball in front of it."
+  ]
+}
+Viewpoint {
+  orientation -0.4247 0.4247 0.7996 1.7918
+  position 0 -0.35 1.25
+}
+RCJInfraredField {
+}
+DEF ROBOT IcaroRobot {
+  translation 0 0.72 0
+  name "pins"
+  controller "prova_pin"
+}
+DEF BALL IRBall {
+  translation 0.35 0.72 0.02135
+}
+Robot {
+  name "test_pins"
+  controller "test_pins"
+  supervisor TRUE
+  children [
+    Receiver {
+      name "team listener"
+      channel 1
+    }
+  ]
+}
