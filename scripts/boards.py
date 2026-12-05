@@ -60,8 +60,12 @@ def board_of_fqbn(fqbn, path=BOARDS_H):
 # ---- Wiring (twin of libraries/sim_models/pin_wiring.h) ------------------------------
 INDEXED = ("ir", "line", "ultrasonic", "motor", "encoder", "led")
 SINGLE = ("kicker", "dribbler", "ball", "button", "buzzer", "battery", "imu")
-PIN_NAMES = ("pwm", "dir", "in1", "in2", "trig", "echo", "a", "b", "servo", "sig", "s0", "s1", "s2", "s3", "pin")
-VALUE_NAMES = ("ratio", "present", "absent", "min", "max", "ch", "i2c")
+PIN_NAMES = ("pwm", "dir", "in1", "in2", "trig", "echo", "a", "b", "servo", "sig", "s0", "s1", "s2", "s3", "pin",
+             "sda", "scl")
+VALUE_NAMES = ("ratio", "present", "absent", "min", "max", "ch", "i2c", "mount")
+# BNO055: address with COM3 low or high; Wire on the Teensy 4 when sda=/scl= are not given.
+I2C_ADDRESSES = {"imu": (0x28, 0x29)}
+DEFAULT_SDA, DEFAULT_SCL = 18, 19
 FLAGS = ("invert", "start", "switch", "mux", "bno055")
 
 
@@ -88,7 +92,7 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
     b = board(board_id, path)
     if b is None:
         return ["scheda sconosciuta: %s" % board_id]
-    errors, used, muxes = [], {}, []
+    errors, used, muxes, i2c_devices = [], {}, [], set()
     for n, raw in enumerate(lines, 1):
         def error(msg):
             errors.append("riga %d (%s): %s" % (n, raw, msg))
@@ -167,7 +171,8 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
                 ok = ok and p is not None
                 pins[name] = p
             elif name in VALUE_NAMES:
-                v = _number(value)
+                # mount=p3 (the datasheet's name) or mount=3.
+                v = _number(value[1:] if name == "mount" and value[:1] in ("p", "P") else value)
                 if v is None:
                     error('valore non valido "%s" per %s' % (value, name))
                     ok = False
@@ -267,8 +272,33 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
                 error("l'encoder vuole a= e b=")
                 continue
         elif kind == "imu":
-            if "bno055" not in flags or "i2c" not in values or bare_pins or pins:
-                error('imu: per ora solo "bno055 i2c=0x28" (o 0x29)')
+            if "bno055" not in flags or "i2c" not in values or bare_pins:
+                error('imu vuole "bno055 i2c=0x28" (o 0x29)')
+                continue
+            if not only("sda", "scl"):
+                continue
+            if values["i2c"] not in I2C_ADDRESSES[kind]:
+                error("la BNO055 risponde a i2c=0x28 o i2c=0x29")
+                continue
+            mount = values.get("mount", 1)
+            if not (0 <= mount <= 7 and mount == int(mount)):
+                error("mount è la posizione del chip, p0..p7")
+                continue
+            if ("sda" in pins) != ("scl" in pins):
+                error("sda= e scl= vanno insieme")
+                continue
+            sda, scl = pins.get("sda", DEFAULT_SDA), pins.get("scl", DEFAULT_SCL)
+            buses = [p["wire"] for p in b["i2c"] if (p["sda"], p["scl"]) == (sda, scl)]
+            if not buses:
+                error("sda=%d scl=%d non sono i pin di un bus I2C della %s" % (sda, scl, b["title"]))
+                continue
+            if (sda, scl, values["i2c"]) in i2c_devices:
+                error("un altro dispositivo risponde a questo indirizzo su questi pin")
+                continue
+            # Devices on the same bus share its pins.
+            wire = "Wire" if buses[0] == 0 else "Wire%d" % buses[0]
+            if claim(sda, wire + " SDA") and claim(scl, wire + " SCL"):
+                i2c_devices.add((sda, scl, values["i2c"]))
             continue
         else:
             if pins or len(bare_pins) != 1:

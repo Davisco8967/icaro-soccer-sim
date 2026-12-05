@@ -28,6 +28,10 @@ class HalRobotIo : public RobotIo {
   int ledCount() override { return icarohal::ledCount(); }
   void setLed(int i, bool on) override { icarohal::setLed(i, on); }
   void tone(double hz) override { halSimTone(static_cast<float>(hz)); }
+  bool imuMotion(simmodels::Bno055Motion *out) override {
+    halSimImu(out->rot, out->gyro, out->accel);
+    return true;
+  }
 };
 
 }  // namespace arduinosim

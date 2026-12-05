@@ -5,6 +5,7 @@
 #include "arduino_sim/arduino_sim.cpp"
 #include "arduino_sim/pins.cpp"
 #include "arduino_sim/wired_robot.cpp"
+#include "arduino_sim/wire_spi.cpp"
 
 #include <cassert>
 #include <cmath>
@@ -14,6 +15,7 @@
 
 #include "EEPROM.h"
 #include "Servo.h"
+#include "Wire.h"
 
 // ---- Fake HAL clock: 4 ms per step -----------------------------------------------------
 static uint32_t fakeUs = 0;
@@ -54,6 +56,13 @@ struct FakeIo : arduinosim::RobotIo {
   int ledCount() override { return 2; }
   void setLed(int i, bool on) override { led[i] = on; }
   void tone(double f) override { hz = f; }
+  double yaw = 0;  // rad, counter-clockwise
+  bool imuMotion(simmodels::Bno055Motion *m) override {
+    const double c = std::cos(yaw), s = std::sin(yaw);
+    const double r[9] = {c, -s, 0, s, c, 0, 0, 0, 1};
+    std::memcpy(m->rot, r, sizeof r);
+    return true;
+  }
 };
 
 static const char *kWiring =
@@ -92,7 +101,8 @@ static void testBoard() {
 
 static void testWiringErrors() {
   auto parse = [](const char *text) {
-    return simmodels::parseWiring(text, [](int n) { return arduinosim::analogInputPin(n); }, 55, "Teensy 4.1");
+    return simmodels::parseWiring(text, [](int n) { return arduinosim::analogInputPin(n); }, 55, "Teensy 4.1",
+                                  arduinosim::i2cWireOf);
   };
   assert(parse(kWiring).errors.empty());
   const simmodels::Wiring w = parse(kWiring);
@@ -118,6 +128,14 @@ static void testWiringErrors() {
       "imu = bno055 i2c=0x28");
   assert(two.errors.empty() && two.muxes.size() == 2 && two.items.size() == 17);
   assert(two.items.back().value("i2c", 0) == 0x28);
+  // I2C: Wire's pins by default, the same bus shared by two devices, placement p0..p7.
+  const simmodels::Wiring i2c =
+      parse("imu = bno055 i2c=0x28 mount=p4\nimu = bno055 i2c=0x29 sda=18 scl=19\nimu = bno055 i2c=0x28 sda=44 scl=45");
+  assert(i2c.errors.empty() && i2c.items.size() == 3);
+  assert(i2c.items[0].pinOf("sda") == 18 && i2c.items[0].pinOf("scl") == 19 && i2c.items[0].value("mount", 1) == 4);
+  assert(i2c.items[2].pinOf("sda") == 44 && i2c.items[2].value("mount", 1) == 1);
+  const simmodels::Wiring clash = parse("imu = bno055 i2c=0x28\nkicker = 19");
+  assert(clash.errors.size() == 1 && clash.errors[0].find("pin 19 is already used by Wire SCL") != std::string::npos);
 }
 
 static void testCpuTime() {
@@ -385,6 +403,40 @@ static void testButton() {
   assert(digitalRead(44) == HIGH);
 }
 
+// A BNO055 of the wiring on Wire: silent while it starts, then its registers; the heading
+// follows the robot at the next simulation step.
+static void testI2cImu() {
+  arduinosim::WiredRobot r(io, "imu = bno055 i2c=0x28 # Wire, 18/19", arduinosim::nowNs(), 4000000);
+  assert(r.problems().empty());
+  arduinosim::setPinBus(&r);
+  io.yaw = 0;
+  Wire.begin();
+  auto readReg = [](uint8_t reg, uint8_t n, uint8_t *out) {
+    Wire.beginTransmission(0x28);
+    Wire.write(reg);
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom(0x28, static_cast<int>(n)) != n) return false;
+    for (int k = 0; k < n; k++) out[k] = static_cast<uint8_t>(Wire.read());
+    return true;
+  };
+  uint8_t id = 0;
+  assert(!readReg(0x00, 1, &id));  // starting up
+  delay(400);
+  assert(readReg(0x00, 1, &id) && id == 0xA0);
+  assert(r.i2c(18, 19, 0x29) == nullptr && r.i2c(17, 16, 0x28) == nullptr);
+  Wire.beginTransmission(0x28);
+  Wire.write(0x3D);
+  Wire.write(0x0C);  // NDOF
+  assert(Wire.endTransmission() == 0);
+  delay(20);
+  uint8_t h[2] = {};
+  assert(readReg(0x1A, 2, h) && (h[0] | (h[1] << 8)) == 90 * 16);  // facing +X: east of the +Y north
+  io.yaw = 3.14159265358979323846 / 2;
+  delay(20);
+  assert(readReg(0x1A, 2, h) && (h[0] | (h[1] << 8)) == 0);
+  arduinosim::setPinBus(robot);
+}
+
 static void testEeprom() {
   const char *path = "build/unit/eeprom_test.bin";
   std::remove(path);
@@ -486,6 +538,7 @@ int main() {
   testElapsed();
   testKickerDribblerLed();
   testButton();
+  testI2cImu();
   testEeprom();
   testString();
   testPrintAndSerialInput();

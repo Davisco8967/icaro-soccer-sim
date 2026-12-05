@@ -23,7 +23,7 @@ WiredRobot::WiredRobot(RobotIo &io, const std::string &wiring, uint64_t t, uint6
     : io_(io), stepStart_(t), stepNs_(stepNs > 0 ? stepNs : 1) {
   const BoardInfo &b = board();
   wiring_ = simmodels::parseWiring(wiring, [](int n) { return analogInputPin(n); }, std::min(b.digitalPins, kMaxPins),
-                                   b.title);
+                                   b.title, i2cWireOf);
   problems_ = wiring_.errors;
   muxChannels_.resize(wiring_.muxes.size());
   for (size_t m = 0; m < wiring_.muxes.size(); m++) {
@@ -73,6 +73,10 @@ WiredRobot::WiredRobot(RobotIo &io, const std::string &wiring, uint64_t t, uint6
     if (it.kind == "motor" || it.kind == "dribbler")
       for (const auto &kv : it.pins) actuatorsOf_[kv.second].push_back(n);
     if (it.kind == "kicker" || it.kind == "led" || it.kind == "buzzer") actuatorsOf_[it.pin].push_back(n);
+    if (it.kind == "imu")  // powered with the board
+      i2cDevices_.push_back(std::make_unique<Bno055Device>(it.pinOf("sda"), it.pinOf("scl"),
+                                                           static_cast<uint8_t>(it.value("i2c", 0)),
+                                                           static_cast<int>(it.value("mount", 1)), t));
   }
   readSensors(t);
   for (Encoder &e : encoders_) e.from = e.to;
@@ -92,9 +96,20 @@ void WiredRobot::readSensors(uint64_t t) {
   }
   ball_ = io_.ballInMouth();
   battery_ = io_.batteryVolts();
+  if (!i2cDevices_.empty()) {
+    simmodels::Bno055Motion motion;
+    io_.imuMotion(&motion);
+    for (auto &d : i2cDevices_) d->chip.setMotion(motion);
+  }
   const bool start = io_.startSignal();
   if (start && !start_) pressEnd_ = t + static_cast<uint64_t>(kButtonPressS * 1e9);
   start_ = start;
+}
+
+I2cDevice *WiredRobot::i2c(int sda, int scl, uint8_t address) {
+  for (auto &d : i2cDevices_)
+    if (d->sda == sda && d->scl == scl && d->address == address) return d.get();
+  return nullptr;
 }
 
 void WiredRobot::step(uint64_t t) {

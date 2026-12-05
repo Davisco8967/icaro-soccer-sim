@@ -8,10 +8,12 @@
 
 #include <stdint.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "arduino_sim/pin_bus.h"
+#include "sim_models/bno055.h"
 #include "sim_models/pin_wiring.h"
 
 namespace arduinosim {
@@ -43,6 +45,11 @@ class RobotIo {
   virtual int ledCount() = 0;
   virtual void setLed(int i, bool on) = 0;
   virtual void tone(double hz) = 0;  // buzzer: tone() frequency, 1 = on without tone(), 0 = off
+  // Attitude and motion for the I2C IMU (BNO055); false: the chip sees the robot standing still.
+  virtual bool imuMotion(simmodels::Bno055Motion *out) {
+    (void)out;
+    return false;
+  }
 };
 
 class WiredRobot : public PinBus {
@@ -60,9 +67,21 @@ class WiredRobot : public PinBus {
   uint64_t nextChange(int pin, uint64_t t) override;
   void output(int pin, const PinOutput &out, uint64_t t) override;
   void step(uint64_t t) override;
+  I2cDevice *i2c(int sda, int scl, uint8_t address) override;
 
  private:
   enum class Source : uint8_t { None, Ir, Line, Echo, EncoderA, EncoderB, Ball, Button, Battery, Mux };
+  // A BNO055 of the wiring on its I2C pins.
+  struct Bno055Device : I2cDevice {
+    Bno055Device(int sda_, int scl_, uint8_t address_, int placement, uint64_t t)
+        : sda(sda_), scl(scl_), address(address_), chip(placement, t) {}
+    bool ack(uint64_t t) override { return chip.ack(t); }
+    size_t write(const uint8_t *data, size_t n, uint64_t t) override { return chip.write(data, n, t); }
+    void read(uint8_t *out, size_t n, uint64_t t) override { chip.read(out, n, t); }
+    int sda, scl;
+    uint8_t address;
+    simmodels::Bno055 chip;
+  };
   struct Input {
     Source source = Source::None;
     int item = -1;  // wiring_.items index (Mux: wiring_.muxes index)
@@ -103,6 +122,7 @@ class WiredRobot : public PinBus {
   uint64_t pressEnd_ = 0;
   bool kickerHigh_ = false;
   double buzzerHz_ = -1;
+  std::vector<std::unique_ptr<Bno055Device>> i2cDevices_;
 };
 
 }  // namespace arduinosim

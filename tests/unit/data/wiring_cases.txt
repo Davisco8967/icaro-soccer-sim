@@ -8,6 +8,9 @@ ok	line 0-7 = mux s0=20 s1=21 s2=22 sig=A0 |  | # second half | line 8-15 = mux 
 ok	line 0-3 = A0 A1 A2 A3 | ball = A5 present=900 absent=40 | button = 12 switch active=low
 ok	dribbler = 36 | motor 3 = in1=4 in2=5 | encoder 1 = a=30 b=31 invert | led 1 = A17
 ok	ultrasonic 2 = trig = 20 echo = 21 | kicker = 33 | ball = 34 active=high
+ok	imu = bno055 i2c=0x28 sda=18 scl=19 mount=p1 | imu = bno055 i2c=0x29
+ok	imu = bno055 i2c=0x29 sda=17 scl=16 mount=4 | imu = bno055 i2c=0x28 sda = 17 scl = 16
+ok	imu = bno055 i2c=0x28 sda=44 scl=45 | kicker = 18
 bad	wheel 0 = 3
 bad	ir 0-3 = 1 2 3
 bad	led 0 = 13 | kicker = 13
@@ -32,3 +35,13 @@ bad	led 0 = 13 colour=red
 bad	kicker
 bad	ultrasonic 0 = trig=3 echo=4 pwm=5
 bad	motor 0 = 2 3
+bad	imu = bno055 i2c=0x30
+bad	imu = bno055
+bad	imu = bno055 i2c=0x28 sda=18
+bad	imu = bno055 i2c=0x28 sda=18 scl=16
+bad	imu = bno055 i2c=0x28 sda=36 scl=37
+bad	imu = bno055 i2c=0x28 mount=p8
+bad	imu = bno055 i2c=0x28 mount=1.5
+bad	imu = bno055 i2c=0x28 pwm=3
+bad	imu = bno055 i2c=0x28 | kicker = 18
+bad	imu = bno055 i2c=0x28 | imu = bno055 i2c=0x28 sda=18 scl=19
