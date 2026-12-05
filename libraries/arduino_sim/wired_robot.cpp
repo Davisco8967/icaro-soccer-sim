@@ -99,7 +99,7 @@ void WiredRobot::readSensors(uint64_t t) {
   if (!i2cDevices_.empty()) {
     simmodels::Bno055Motion motion;
     io_.imuMotion(&motion);
-    for (auto &d : i2cDevices_) d->chip.setMotion(motion);
+    for (auto &d : i2cDevices_) d->chip.setMotion(motion, t);
   }
   const bool start = io_.startSignal();
   if (start && !start_) pressEnd_ = t + static_cast<uint64_t>(kButtonPressS * 1e9);

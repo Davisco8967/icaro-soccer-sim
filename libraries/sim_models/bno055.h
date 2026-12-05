@@ -17,7 +17,7 @@
 //   (±90°); Android pitch (the reset value of UNIT_SEL) is the right-hand angle about x,
 //   Windows pitch its opposite (table 3-13).
 // The fusion is ideal: the orientation is the robot's, with the yaw error (drift, noise) of
-// the simulator's IMU (sim_models/imu.h). Calibration is complete as soon as a mode uses a
+// the simulator's IMU (sim_models/imu.h), at the instants of the output data rate. Calibration is complete as soon as a mode uses a
 // sensor. Not simulated: interrupts (INT pin), power modes, self-test, magnetic
 // disturbances of the robot, noise on roll, pitch and the x/y axes. Pure C++.
 #ifndef SIM_MODELS_BNO055_H
@@ -79,7 +79,12 @@ class Bno055 {
     reset(t, bno055::kStartupNs);
   }
 
-  void setMotion(const Bno055Motion &m) { motion_ = m; }
+  // The robot moves as `m` from `t` (the start of a simulation step) on. The outputs due before
+  // `t` come from the previous motion: each output is the motion of the step it falls in.
+  void setMotion(const Bno055Motion &m, uint64_t t) {
+    if (t > 0) update(t - 1);
+    motion_ = m;
+  }
 
   // I2C (arduino_sim I2cDevice): no ACK while starting up or resetting.
   bool ack(uint64_t t) const { return t >= readyAt_; }

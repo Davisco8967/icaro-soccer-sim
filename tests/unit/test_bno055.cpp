@@ -51,7 +51,7 @@ static bool near(double a, double c, double tol) { return std::fabs(a - c) <= to
 // A chip that has started (t = 400 ms) and runs `mode` from t = 500 ms.
 static Bno055 running(int mode, const Bno055Motion &m, int placement = 1) {
   Bno055 c(placement, 0);
-  c.setMotion(m);
+  c.setMotion(m, 0);
   put(c, b::OPR_MODE, static_cast<uint8_t>(mode), 500 * kMs);
   return c;
 }
@@ -84,7 +84,7 @@ static void testStartupAndResetValues() {
 
 static void testModeSwitch() {
   Bno055 c(1, 0);
-  c.setMotion(facing(kPi / 2));
+  c.setMotion(facing(kPi / 2), 0);
   const uint64_t t0 = 500 * kMs;
   put(c, b::OPR_MODE, b::NDOF, t0);
   assert(get(c, b::OPR_MODE, t0) == 0x1C);  // written at once...
@@ -150,7 +150,7 @@ static void testHeadingRelative() {
   Bno055 c = running(b::IMU, facing(1.0));
   assert(get16(c, b::EUL_DATA, 507 * kMs) == 0);
   // Turning 30 deg counter-clockwise: heading 330.
-  c.setMotion(facing(1.0 + 30 / 57.29577951308232));
+  c.setMotion(facing(1.0 + 30 / 57.29577951308232), 510 * kMs);
   assert(get16(c, b::EUL_DATA, 517 * kMs) == 330 * 16);
   // The reference stays until the next mode switch.
   put(c, b::OPR_MODE, b::CONFIG, 600 * kMs);
@@ -162,7 +162,7 @@ static void testOutputRates() {
   // NDOF: fusion and accelerometer every 10 ms, magnetometer every 50 ms.
   Bno055 c = running(b::NDOF, facing(kPi / 2));  // first output at 507 ms
   assert(get16(c, b::EUL_DATA, 507 * kMs) == 0);
-  c.setMotion(facing(0));
+  c.setMotion(facing(0), 510 * kMs);
   assert(get16(c, b::EUL_DATA, 516 * kMs) == 0);         // still the output of 507 ms
   assert(get16(c, b::EUL_DATA, 517 * kMs) == 90 * 16);   // new output at 517 ms
   assert(get16(c, b::MAG_DATA, 517 * kMs) == 0);         // magnetometer: 20 Hz, next at 557 ms
@@ -170,7 +170,7 @@ static void testOutputRates() {
   assert(get16(c, b::MAG_DATA, 557 * kMs) != 0);
   // Non-fusion modes follow the sensor settings: accelerometer bandwidth 7.81 Hz, 15.6 Hz data.
   Bno055 a(1, 0);
-  a.setMotion(facing(0));
+  a.setMotion(facing(0), 0);
   put(a, b::PAGE_ID, 1, 400 * kMs);
   put(a, 0x08, 0x01, 400 * kMs);  // 4 g, 7.81 Hz
   put(a, b::PAGE_ID, 0, 400 * kMs);
@@ -178,8 +178,24 @@ static void testOutputRates() {
   assert(get16(a, b::ACC_DATA + 4, 507 * kMs) == 981);
   Bno055Motion up = facing(0);
   up.accel[2] = 2 * b::kGravity;
-  a.setMotion(up);
+  a.setMotion(up, 510 * kMs);
   assert(get16(a, b::ACC_DATA + 4, 570 * kMs) == 981 && get16(a, b::ACC_DATA + 4, 571 * kMs) == 1961);
+}
+
+// Each output is the motion of the step its instant falls in, however late it is read
+// (steps of 4 ms; IMU outputs every 10 ms from 507 ms).
+static void testOutputInstants() {
+  Bno055 c = running(b::IMU, facing(1.0));
+  c.setMotion(facing(1.0 - 10 / 57.29577951308232), 508 * kMs);
+  c.setMotion(facing(1.0 - 20 / 57.29577951308232), 512 * kMs);
+  c.setMotion(facing(1.0 - 30 / 57.29577951308232), 516 * kMs);  // the output of 517 ms
+  c.setMotion(facing(1.0 - 40 / 57.29577951308232), 520 * kMs);
+  c.setMotion(facing(1.0 - 50 / 57.29577951308232), 524 * kMs);
+  assert(get16(c, b::EUL_DATA, 526 * kMs) == 30 * 16);  // the first read since 507 ms
+  assert(get16(c, b::EUL_DATA, 527 * kMs) == 50 * 16);  // 527 ms, in the step of 524 ms
+  // A read in the step of an output instant sees the motion of that step.
+  c.setMotion(facing(1.0 - 60 / 57.29577951308232), 536 * kMs);
+  assert(get16(c, b::EUL_DATA, 537 * kMs) == 60 * 16);
 }
 
 static void testUnitsAndSensors() {
@@ -199,7 +215,7 @@ static void testUnitsAndSensors() {
   assert(get16(c, b::GYR_DATA + 4, 630 * kMs) == 900);
   assert(get16(c, b::ACC_DATA + 4, 630 * kMs) == 1000);
   // Heading 0 facing north: 0 rad; facing east: pi/2 rad = 1414 LSB.
-  c.setMotion(facing(0));
+  c.setMotion(facing(0), 635 * kMs);
   assert(get16(c, b::EUL_DATA, 640 * kMs) == std::lround(kPi / 2 * 900));
   // The gyroscope saturates at 2000 dps in the fusion modes.
   Bno055Motion fast = facing(kPi / 2);
@@ -232,7 +248,7 @@ static void testRemapAndPlacement() {
   Bno055Motion m = facing(kPi / 2);
   m.accel[0] = 1.0;  // forward: chip +y with P1
   Bno055 c(1, 0);
-  c.setMotion(m);
+  c.setMotion(m, 0);
   put(c, b::AXIS_MAP_CONFIG, 0x00, 400 * kMs);  // x, y, z all from x: invalid, the old value stays
   assert(get(c, b::AXIS_MAP_CONFIG, 400 * kMs) == 0x24);
   put(c, b::AXIS_MAP_CONFIG, 0x21, 400 * kMs);  // swap x and y
@@ -246,7 +262,7 @@ static void testRemapAndPlacement() {
   turn.accel[0] = 2.0;
   for (int p = 0; p < 8; p++) {
     Bno055 chip(p, 0);
-    chip.setMotion(turn);
+    chip.setMotion(turn, 0);
     put(chip, b::AXIS_MAP_CONFIG, b::kPlacementConfig[p], 400 * kMs);
     put(chip, b::AXIS_MAP_SIGN, b::kPlacementSign[p], 400 * kMs);
     put(chip, b::OPR_MODE, b::NDOF, 500 * kMs);
@@ -256,12 +272,12 @@ static void testRemapAndPlacement() {
   }
   // A chip upside down (P4) without remap: heading turns the other way, z sees -g.
   Bno055 down(4, 0);
-  down.setMotion(facing(kPi / 2 + 0.5));
+  down.setMotion(facing(kPi / 2 + 0.5), 0);
   put(down, b::OPR_MODE, b::NDOF, 500 * kMs);
   assert(get16(down, b::ACC_DATA + 4, 510 * kMs) == -981);
   // Upside down facing north (180 deg about the chip's x): heading 0, roll 0, pitch 180.
   Bno055 flat(4, 0);
-  flat.setMotion(facing(kPi / 2));
+  flat.setMotion(facing(kPi / 2), 0);
   put(flat, b::OPR_MODE, b::NDOF, 500 * kMs);
   assert(get16(flat, b::EUL_DATA, 510 * kMs) == 0 && get16(flat, b::EUL_DATA + 2, 510 * kMs) == 0);
   assert(std::abs(get16(flat, b::EUL_DATA + 4, 510 * kMs)) == 180 * 16);
@@ -304,6 +320,7 @@ int main() {
   testHeadingAbsolute();
   testHeadingRelative();
   testOutputRates();
+  testOutputInstants();
   testUnitsAndSensors();
   testTilt();
   testRemapAndPlacement();
