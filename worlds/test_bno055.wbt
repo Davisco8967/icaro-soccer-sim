@@ -1,0 +1,38 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_bno055: sketches/prova_bno055 on the virtual Teensy 4.1 reads the BNO055 of the default"
+    "wiring through Wire and its registers: start-up, ids, bus time, modes, gravity, heading"
+    "equal to headingDeg() still and turning, absolute heading from magnetic north (+Y), reset."
+    "With ICARO_ADAFRUIT=1 (CI) the robot then runs tests/adafruit/esempio_bno055 with the"
+    "Adafruit libraries (docs/ROADMAP.md fase 13)."
+  ]
+}
+Viewpoint {
+  orientation -0.4247 0.4247 0.7996 1.7918
+  position 0 -1.0 1.25
+}
+RCJInfraredField {
+}
+DEF ROBOT IcaroRobot {
+  translation 0 0 0
+  rotation 0 0 1 0.6
+  name "bno"
+  controller "prova_bno055"
+}
+Robot {
+  name "test_bno055"
+  controller "test_bno055"
+  supervisor TRUE
+  children [
+    Receiver {
+      name "team listener"
+      channel 1
+    }
+  ]
+}
