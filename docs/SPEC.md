@@ -155,7 +155,7 @@ Implementazione (fase 3):
 |---|---|---|---|
 | Anello IR | N × TSSP58038 (default 16, equidistanti, raggio 9 cm) **[knob]** | Un `Receiver` `infra-red` al centro: direzione + intensità s = 1/r². Per ogni sensore: risposta angolare (tabella **[knob]**) × s → durata impulso con la scala a gradini del §3 + rumore | durata impulso in µs (0…≈500) per sensore |
 | Sensori di linea | fotodiodi/fototransistor con LED visibile, sotto il robot | `DistanceSensor` `type "infra-red"` verso il basso: in Webots il valore dipende dal rosso della texture (verde basso, bianco alto). È solo il meccanismo di simulazione | `analogRead` 0…1023 per sensore |
-| IMU | BNO055 o simile | `InertialUnit` + `Gyro`, rumore e deriva di yaw **[knob]** | heading in gradi, velocità angolare |
+| IMU | BNO055 o simile | `InertialUnit` + `Gyro` + `Accelerometer`, rumore e deriva di yaw **[knob]** | heading in gradi, velocità angolare; con i pin, i registri della BNO055 su I2C (§5) |
 | Ultrasuoni | 4 × sonar (dietro/lati/avanti) **[knob]** | `DistanceSensor` `type "sonar"`, apertura e rumore **[knob]** | distanza in cm |
 | Palla in bocca | barriera a luce visibile o micro-switch | `DistanceSensor` corto nella bocca | bool o analogico |
 | Camera frontale (opzionale) | camera qualsiasi | `Camera` | immagine (`cameraPixel`, §6bis) |
@@ -183,7 +183,8 @@ Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
   e 700–730 sul bianco. Soglia consigliata 512. Rumore relativo `lineSensorNoise` (2%).
 - **IMU**: `InertialUnit` + `Gyro`; heading 0…360° antiorario, 0 = direzione a
   `halBegin()` o a `resetHeading()`, deriva `imuDrift` (0,5°/min) e rumore 0,2°; gyro in
-  °/s con rumore 0,5 °/s (`libraries/sim_models/imu.h`).
+  °/s con rumore 0,5 °/s (`libraries/sim_models/imu.h`). L'`Accelerometer` serve solo alla
+  BNO055 degli sketch con i pin (§5).
 - **Ultrasuoni**: `DistanceSensor` `sonar` a 10 cm d'altezza sul bordo, 5 raggi in un cono
   di 30°, uscita in cm, 400 cm se non c'è eco. Webots scarta le eco con incidenza oltre
   22,5° (pareti molto inclinate o pavimento).
@@ -458,6 +459,7 @@ scelte in §6.
   | Kicker, dribbler | 17; PWM 12 |
   | Palla in bocca, batteria | `A2`; `A1` con partitore 0,2 |
   | LED, buzzer, pulsante | 13 e 42; 43; 44 (`switch`) |
+  | IMU (BNO055) | I2C `Wire`: SDA 18, SCL 19, indirizzo 0x28 (`imu = bno055 i2c=0x28`) |
 - **Segnali** (`libraries/arduino_sim/wired_robot.cpp`, dagli stessi modelli dell'HAL):
   - TSSP: LOW per `irPulseUs` all'inizio di ogni periodo della palla (833,3 µs), HIGH se non
     la vede; `pulseIn` misura lo stesso valore al µs;
@@ -475,18 +477,46 @@ scelte in §6.
     dell'HAL; dribbler: PWM (anche ESC con `Servo`);
   - LED, buzzer (`tone`);
   - pulsante: `switch` (predefinito) segue l'arbitro come il Communication Module del
-    regolamento 2026, LOW mentre si gioca; `start` è premuto 0,2 s **[knob]** a ogni via.
+    regolamento 2026, LOW mentre si gioca; `start` è premuto 0,2 s **[knob]** a ogni via;
+  - IMU: una BNO055 (`libraries/sim_models/bno055.h`) che risponde sul bus I2C dei suoi pin
+    con i registri del datasheet BST-BNO055-DS000: id, modi e tempi di cambio (19 ms verso
+    CONFIG, 7 ms dagli altri), avvio in 400 ms e reset in 650 ms (prima non dà ACK), unità
+    (`UNIT_SEL`), rimappatura degli assi (`mount=p0`...`p7`), uscite alla frequenza del modo
+    (tabella 3-14: fusione ogni 10 ms in IMU e NDOF), ognuna con il moto del passo in cui
+    cade. Heading orario come sul chip vero, dal suo +Y (avanti nel montaggio P1): nei modi
+    relativi (IMU, M4G) 0 all'avvio della fusione, con la deriva e il rumore di
+    `headingDeg()` (chip heading + `headingDeg()` resta costante; `resetHeading()` riazzera
+    la deriva solo di `headingDeg()`, come farebbe con un chip vero); nei modi assoluti
+    (COMPASS, NDOF) dal nord magnetico `bno055::northDeg` **[knob]**, con il campo della
+    Terra `magHorizontalUt`, `magDownUt` **[knob]** (WMM2025 a Napoli). Fusione ideale e
+    calibrazione completa appena il modo usa un sensore.
 - **Core.** Interrupt (`attachInterrupt` su ogni pin, `noInterrupts`), `IntervalTimer` (4),
   `elapsedMillis`/`elapsedMicros`, `EEPROM.h` (un file per robot, `logs/eeprom_<robot>.bin`,
   resta tra un avvio e l'altro), `Servo.h`, `String` completa, `Print`/`Stream`, `Serial` con
-  input.
+  input. `Wire`, `Wire1`, `Wire2` con l'interfaccia del Teensy (`WireIMXRT`: buffer di 136
+  byte, 100 kHz all'avvio, `setClock` a 100 k, 400 k o 1 MHz, `endTransmission` 0/2/4) sui
+  pin I2C della scheda; ogni transazione costa il suo tempo sul bus (start, 9 bit per byte,
+  stop): leggere 6 registri (indirizzo e registro, repeated start, indirizzo e 6 byte) costa
+  840 µs a 100 kHz. Un indirizzo senza dispositivo dà NACK. `SPI.h` minima (impostazioni, `transfer` che legge 0 e costa il suo tempo).
+- **Librerie Arduino.** Nella cartella `librerie/` (e in quelle di `ICARO_LIBRERIE`), una
+  cartella per libreria come nell'Arduino IDE (formato 1.5 con `src/` o 1.0 con `utility/`):
+  `scripts/sketches.py` le trova dagli `#include` dello sketch e delle librerie stesse e
+  `sketch.mk` le compila. Gli header del core e dello sketch vincono (una copia di `Wire` in
+  `librerie/` non si usa). Le macro che il build vero dà a ogni file (`ARDUINO`,
+  `TEENSYDUINO`, `CORE_TEENSY`, `F_CPU`, `USB_SERIAL`, `LAYOUT_US_ENGLISH`,
+  `__IMXRT1062__`, `ARDUINO_TEENSY41`) arrivano a ogni sorgente prima del suo primo
+  `#include` (`arduino_sim/core_macros.h`).
 - **HAL nel simulatore.** `icaro_hal.h` mette le sue funzioni nel namespace `icarohal` (con
   `using namespace`), così uno sketch solo con pin può chiamare `setMotor` o `kick` le sue
   funzioni; sul microcontrollore restano globali.
 - **Prove.** `tests/unit/test_pins.cpp` (core, parser, segnali con un robot finto); mondo
   `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
   HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);
-  `sketches/esempio_teensy` (attaccante solo con pin) in `test_striker`.
+  `sketches/esempio_teensy` (attaccante solo con pin) in `test_striker`;
+  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_bno055` con
+  `sketches/prova_bno055` (la BNO055 letta dai registri: tempi, id, bus, modi, heading e
+  giroscopio uguali a `headingDeg()` e `gyroZ()` del passo di ogni uscita, heading assoluto,
+  reset) e, nella CI, `tests/adafruit/esempio_bno055` con le librerie Adafruit vere.
 
 ## 6. Arbitro automatico (supervisor Python, solo stdlib)
 

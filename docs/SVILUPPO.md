@@ -98,6 +98,34 @@ python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino  
   sketch con i pin può avere le sue `setMotor` o `kick`.
 - Progetto e scelte del Teensy virtuale: `docs/TEENSY_VIRTUALE.md`.
 
+## Librerie Arduino
+
+Una libreria (per esempio Adafruit BNO055) si copia in `librerie/<Nome>/`, com'è nella
+cartella `libraries` dell'Arduino IDE o come la scarica `git clone`; lo sketch la usa con
+l'`#include` di sempre. Altre cartelle di librerie (per esempio quella dell'Arduino IDE)
+si aggiungono con `ICARO_LIBRERIE` (separate da `:`, su Windows da `;`); se il percorso visto
+dalla cartella del controller ha spazi o è su un altro disco, `sketch.mk` lo dice e la
+libreria va copiata in `librerie/`.
+
+```sh
+cd controllers/esempio_bno055 && python3 ../../scripts/sketches.py --libraries esempio_bno055   # cosa compila sketch.mk
+python3 scripts/sketches.py --flags sketches/esempio_bno055/esempio_bno055.ino                 # flag di make unit
+```
+
+- `scripts/sketches.py` segue gli `#include` dello sketch, degli header che raggiunge e dei
+  sorgenti di ogni libreria trovata (senza preprocessore: conta anche un `#include` dentro
+  un `#if`). Si compila `src/` con le sottocartelle (formato 1.5, con `library.properties`),
+  altrimenti la cartella e `utility/` (1.0); mai `examples/` ed `extras/`.
+- Vincono gli header dello sketch e del core (`libraries/arduino_sim`, `icaro_hal`,
+  `icaro_common`); se due librerie hanno lo stesso header vince quella con lo stesso nome,
+  altrimenti la prima (una nota lo dice).
+- `sketch.mk` si ferma con un messaggio se due sorgenti hanno lo stesso nome di file (Webots
+  compila tutti gli oggetti in una cartella) o se una libreria è in un percorso con spazi.
+  Senza librerie in `librerie/` non chiama Python.
+- La CI (job `adafruit`) prova le librerie Adafruit vere con `tests/adafruit/esempio_bno055`:
+  per provarla in locale, copia le tre librerie in `librerie/` e l'esempio in `sketches/`,
+  poi `make build` e `ICARO_ADAFRUIT=1` con il mondo `test_bno055` (non vanno nel commit).
+
 ## Configurazioni del robot
 
 `robots/<nome>.json` contiene solo i campi cambiati rispetto ai default di
@@ -197,10 +225,12 @@ libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agl
                sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test),
                openmv_sim (la OpenMV simulata: libreria immagine, moduli, runner)
 sketches/      codice del robot, uguale a quello che va sul microcontrollore
+librerie/      librerie Arduino degli sketch, una cartella per libreria (come in Arduino IDE)
 openmv/        script della camera omnidirezionale (main.py della OpenMV)
 robots/        configurazioni del robot salvate dall'app
 scripts/       partite, sketch, robot, taratura, generatori, runner dei test
 docs/          specifica, roadmap, regolamento ufficiale
 tests/unit/    test senza Webots (make unit)
+tests/adafruit/ sketch di prova con le librerie Adafruit vere (solo nella CI, job adafruit)
 logs/          partite, telemetria, prove (ignorata da git)
 ```
