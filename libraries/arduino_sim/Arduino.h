@@ -316,8 +316,8 @@ class Print {
   size_t write(const char *buf, size_t n) { return write(reinterpret_cast<const uint8_t *>(buf), n); }
   virtual int availableForWrite() { return 0; }
   virtual void flush() {}
-  int getWriteError() { return 0; }
-  void clearWriteError() {}
+  int getWriteError() { return writeError_; }
+  void clearWriteError() { setWriteError(0); }
 
   size_t print(const char *s) { return write(s); }
   size_t print(const String &s) { return write(s.c_str(), s.length()); }
@@ -345,6 +345,12 @@ class Print {
     return n + println();
   }
   size_t printf(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+
+ protected:
+  void setWriteError(int err = 1) { writeError_ = err; }
+
+ private:
+  int writeError_ = 0;
 };
 
 class Stream : public Print {

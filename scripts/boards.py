@@ -20,18 +20,23 @@ GENERIC = "generic"
 WIRING_BOARD = "teensy41"
 
 _BOARD_BLOCK = re.compile(
-    r"#(?:el)?if defined\(ARDUINO_SIM_BOARD_(\w+)\)\s*\n\s*static const uint8_t analog\[\] = \{([^}]*)\};\s*\n"
+    r"#(?:el)?if defined\(ARDUINO_SIM_BOARD_(\w+)\)\s*\n"
+    r"\s*static const uint8_t analog\[\] = \{([^}]*)\};\s*\n"
+    r"\s*static const I2cPins i2c\[\] = \{(.*)\};\s*\n"
     r"\s*static const BoardInfo b = \{\"(\w+)\", \"([^\"]+)\", true, (\d+),")
+_I2C_PINS = re.compile(r"\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}")
 
 
 def boards(path=BOARDS_H):
-    """[{id, macro, title, digital_pins, analog_pins}] of the real boards in boards.h."""
+    """[{id, macro, title, digital_pins, analog_pins, i2c}] of the real boards in boards.h;
+    i2c: [{wire, sda, scl}], the pin pairs of Wire (0), Wire1 (1), Wire2 (2)."""
     with open(path, encoding="utf-8") as f:
         text = f.read()
     out = []
-    for macro, analog, board_id, title, digital in _BOARD_BLOCK.findall(text):
+    for macro, analog, i2c, board_id, title, digital in _BOARD_BLOCK.findall(text):
         out.append({"id": board_id, "macro": macro, "title": title, "digital_pins": int(digital),
-                    "analog_pins": [int(x) for x in analog.replace(",", " ").split()]})
+                    "analog_pins": [int(x) for x in analog.replace(",", " ").split()],
+                    "i2c": [{"wire": int(w), "sda": int(d), "scl": int(c)} for w, d, c in _I2C_PINS.findall(i2c)]})
     return out
 
 

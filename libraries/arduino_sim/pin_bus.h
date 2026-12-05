@@ -5,6 +5,7 @@
 #ifndef ARDUINO_SIM_PIN_BUS_H
 #define ARDUINO_SIM_PIN_BUS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <functional>
@@ -31,9 +32,30 @@ struct PinOutput {
   double mean() const { return duty >= 0 ? duty : (level ? 1.0 : 0.0); }
 };
 
+// A device on an I2C bus of the board (Wire.h): addresses of 7 bits, register pointers and
+// auto-increment are the device's business. Times are ns of simulated time.
+class I2cDevice {
+ public:
+  virtual ~I2cDevice() {}
+  // The device answers (ACK) its address at time t; false while it starts up or resets.
+  virtual bool ack(uint64_t t) = 0;
+  // The master writes the n bytes after the address; returns how many the device
+  // acknowledged (fewer than n: it did not acknowledge the next one).
+  virtual size_t write(const uint8_t *data, size_t n, uint64_t t) = 0;
+  // The master reads n bytes.
+  virtual void read(uint8_t *out, size_t n, uint64_t t) = 0;
+};
+
 class PinBus {
  public:
   virtual ~PinBus() {}
+  // The device at `address` on the I2C lines `sda`/`scl`; nullptr if none is wired there.
+  virtual I2cDevice *i2c(int sda, int scl, uint8_t address) {
+    (void)sda;
+    (void)scl;
+    (void)address;
+    return nullptr;
+  }
   // Level (0/1) something outside drives on the pin at time t; -1 if nothing does (the
   // pin then reads its pull-up or pull-down, LOW without one).
   virtual int level(int pin, uint64_t t) = 0;

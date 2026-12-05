@@ -312,6 +312,10 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual((t41["macro"], t41["title"], t41["digital_pins"]), ("TEENSY41", "Teensy 4.1", 55))
         self.assertEqual((t41["analog_pins"][0], t41["analog_pins"][14], len(t41["analog_pins"])), (14, 38, 18))
         self.assertEqual((t40["digital_pins"], len(t40["analog_pins"])), (40, 14))
+        # I2C pins (WireIMXRT.cpp): Wire1 has alternative pins, different on the two boards.
+        pairs = lambda b: [(p["wire"], p["sda"], p["scl"]) for p in b["i2c"]]
+        self.assertEqual(pairs(t41), [(0, 18, 19), (1, 17, 16), (1, 44, 45), (2, 25, 24)])
+        self.assertEqual(pairs(t40), [(0, 18, 19), (1, 17, 16), (1, 36, 37), (2, 25, 24)])
 
     def test_macros_for_make_unit(self):
         out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "boards.py"), "--macros"],
