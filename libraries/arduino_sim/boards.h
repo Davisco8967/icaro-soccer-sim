@@ -1,7 +1,7 @@
 // Boards the simulated Arduino core can be (docs/TEENSY_VIRTUALE.md §3.1). The board is a
 // build choice, as on the real hardware: -DARDUINO_SIM_BOARD_TEENSY41 (or _TEENSY40)
-// defines the macros of the real core (TEENSYDUINO, ARDUINO_TEENSY41, __IMXRT1062__, F_CPU),
-// the pin names (A0...) and the table of the board: pins, resolutions, serial ports, EEPROM
+// selects the macros of the real build (core_macros.h: TEENSYDUINO, ARDUINO_TEENSY41,
+// __IMXRT1062__, F_CPU), the pin names (A0...) and the table of the board: pins, resolutions, serial ports, EEPROM
 // and the CPU time of every core call. With a real board loop() runs continuously and the
 // calls cost time; without one, the "generic" core of the icaro_hal examples: calls cost
 // nothing and loop() runs once per simulation step.
@@ -13,31 +13,17 @@
 
 #include <initializer_list>
 
-#if defined(ARDUINO_SIM_BOARD_TEENSY41) || defined(ARDUINO_SIM_BOARD_TEENSY40)
-#define ARDUINO_SIM_TEENSY4 1
-#define ARDUINO_SIM_REAL_BOARD 1
-#ifndef ARDUINO
-#define ARDUINO 10819
-#endif
-#define TEENSYDUINO 159
-#define __IMXRT1062__ 1
-#define CORE_TEENSY 1
-#define USB_SERIAL 1
-#ifndef F_CPU
-#define F_CPU 600000000
-#endif
+#include "core_macros.h"
+
+#ifdef ARDUINO_SIM_TEENSY4
 #define F_CPU_ACTUAL F_CPU
 #define F_BUS_ACTUAL 150000000
-#elif defined(ARDUINO_SIM_BOARD)
-#error "unknown ARDUINO_SIM_BOARD: see libraries/arduino_sim/boards.h"
 #endif
 
 #if defined(ARDUINO_SIM_BOARD_TEENSY41)
-#define ARDUINO_TEENSY41 1
 #define NUM_DIGITAL_PINS 55
 #define NUM_ANALOG_INPUTS 18
 #elif defined(ARDUINO_SIM_BOARD_TEENSY40)
-#define ARDUINO_TEENSY40 1
 #define NUM_DIGITAL_PINS 40
 #define NUM_ANALOG_INPUTS 14
 #else

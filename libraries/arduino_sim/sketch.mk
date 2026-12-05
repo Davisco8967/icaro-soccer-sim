@@ -3,7 +3,7 @@
 # "include ../../libraries/arduino_sim/sketch.mk") and controllers/<name>/<name>.cpp,
 # which includes Arduino.h and the .ino file. Other .cpp files of the sketch are
 # compiled too. Includes work as in the Arduino IDE: <icaro_hal.h>, <icaro_common.h>,
-# <Servo.h>, <EEPROM.h>.
+# <Servo.h>, <EEPROM.h>, and the libraries of librerie/ (scripts/sketches.py).
 null :=
 space := $(null) $(null)
 WEBOTS_HOME_PATH?=$(subst $(space),\ ,$(strip $(subst \,/,$(WEBOTS_HOME))))
@@ -22,6 +22,36 @@ CXXFLAGS = -std=c++17
 ifneq ($(strip $(BOARD)),)
 CFLAGS += -DARDUINO_SIM_BOARD_$(strip $(BOARD))
 endif
+# The macros the real build gives every file (ARDUINO, TEENSYDUINO...): a library's source
+# sees them before its first #include.
+CFLAGS += -include $(ROOT)/libraries/arduino_sim/core_macros.h
 INCLUDE = -I$(ROOT)/libraries -I$(ROOT)/libraries/arduino_sim -I$(ROOT)/libraries/icaro_hal \
   -I$(ROOT)/libraries/icaro_common -I$(SKETCH_DIR)
+# Arduino libraries the sketch includes (docs/TEENSY_VIRTUALE.md §3.7), from librerie/ and the
+# folders of ICARO_LIBRERIE, found by scripts/sketches.py. With no library there, Python is
+# not needed.
+ifneq ($(wildcard $(ROOT)/librerie/*/)$(strip $(ICARO_LIBRERIE)),)
+  ifeq ($(OS),Windows_NT)
+    PYTHON ?= python
+  else
+    PYTHON ?= python3
+  endif
+  LIBRARY_BUILD := $(shell $(PYTHON) $(ROOT)/scripts/sketches.py --libraries $(SKETCH))
+  ifneq ($(filter ICARO_LIBRARY_ERROR,$(LIBRARY_BUILD)),)
+    $(error librerie dello sketch $(SKETCH): vedi il messaggio qui sopra)
+  endif
+  ifeq ($(filter ICARO_LIBRARIES,$(LIBRARY_BUILD)),)
+    $(error librerie dello sketch $(SKETCH): serve Python 3 ($(PYTHON)) per cercarle)
+  endif
+  INCLUDE += $(filter -I%,$(LIBRARY_BUILD))
+  CXX_SOURCES += $(filter %.cpp,$(LIBRARY_BUILD))
+  C_SOURCES += $(filter %.c,$(LIBRARY_BUILD))
+endif
+# Webots builds every object into one folder by file name: two sources with the same name
+# (a library's and the core's, or two libraries') would overwrite each other.
+SOURCE_NAMES = $(notdir $(basename $(CXX_SOURCES) $(C_SOURCES)))
+SAME_NAMES = $(strip $(foreach n,$(sort $(SOURCE_NAMES)),$(if $(word 2,$(filter $(n),$(SOURCE_NAMES))),$(n))))
+ifneq ($(SAME_NAMES),)
+  $(error file sorgente con lo stesso nome (Webots li compila in un'unica cartella): $(SAME_NAMES))
+endif
 include $(WEBOTS_HOME_PATH)/resources/Makefile.include

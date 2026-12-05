@@ -21,9 +21,7 @@
 #include <string>
 #include <type_traits>
 
-#include "boards.h"
-
-#define ARDUINO_SIM 1
+#include "boards.h"  // and core_macros.h: ARDUINO_SIM, ARDUINO...
 
 typedef uint8_t byte;
 typedef bool boolean;
