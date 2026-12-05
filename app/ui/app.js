@@ -373,6 +373,7 @@ const sketchTab = {
   init() {
     $("new-create").addEventListener("click", () => this.create());
     $("new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+    $("libraries-open").addEventListener("click", () => act(() => api("POST", "/api/libraries/folder", {})));
   },
 
   render(st) {
@@ -380,7 +381,8 @@ const sketchTab = {
     $("sketch-list").replaceChildren(...st.sketches.map((s) => el("div", { class: "sketch" },
       el("div", null,
         el("div", { class: "row" }, el("span", { class: "name" }, s.name), el("span", { class: "badge " + STATE_BADGE[s.state] }, s.state)),
-        el("div", { class: "mono muted", style: "margin-top:4px" }, s.path)),
+        el("div", { class: "mono muted", style: "margin-top:4px" }, s.path),
+        s.libraries.length ? el("div", { class: "muted small", style: "margin-top:2px" }, "Librerie: " + s.libraries.join(", ")) : null),
       el("div", { class: "row" },
         this.boardSelect(s, st.boards),
         el("button", { class: "btn small", "data-act": "1", disabled: job.polling, onclick: () => this.build(s.name) }, "Compila"),

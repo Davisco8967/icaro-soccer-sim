@@ -468,19 +468,38 @@ class App(omni_app.OmniMixin):
             raise UserError("Webots non trovato: installa Webots %s" % WEBOTS_VERSION)
         return path
 
-    def sketch_state(self, name):
+    def sketch_libraries(self, name):
+        """The Arduino libraries sketch `name` includes (librerie/ and ICARO_LIBRERIE)."""
+        try:
+            return sketches.sketch_libraries(name, self.root)
+        except OSError:
+            return []
+
+    def sketch_state(self, name, libraries=None):
+        """"pronto", "da compilare" (a file of the sketch, of its controller or of one of its
+        libraries is newer than the program) or "errori"."""
         if name in self.build_errors:
             return "errori"
         exe = os.path.join(self.root, "controllers", name, name + (".exe" if self.windows else ""))
         if not os.path.isfile(exe):
             return "da compilare"
-        newest = 0.0
-        for folder in (os.path.join(self.root, "sketches", name), os.path.join(self.root, "controllers", name)):
-            for n in os.listdir(folder) if os.path.isdir(folder) else []:
-                p = os.path.join(folder, n)
-                if os.path.isfile(p) and n.endswith((".ino", ".h", ".hpp", ".cpp", ".c", "Makefile")):
-                    newest = max(newest, os.path.getmtime(p))
+        folders = [os.path.join(self.root, "sketches", name), os.path.join(self.root, "controllers", name)]
+        files = []
+        for lib in self.sketch_libraries(name) if libraries is None else libraries:
+            folders.append(lib.include)
+            files += lib.sources
+        for folder in folders:
+            files += [os.path.join(folder, n) for n in (os.listdir(folder) if os.path.isdir(folder) else [])
+                      if n.endswith((".ino", ".h", ".hpp", ".cpp", ".c", "Makefile"))]
+        newest = max([os.path.getmtime(p) for p in files if os.path.isfile(p)] or [0.0])
         return "da compilare" if newest > os.path.getmtime(exe) else "pronto"
+
+    def sketch_info(self, name):
+        libraries = self.sketch_libraries(name)
+        return {"name": name, "state": self.sketch_state(name, libraries),
+                "path": os.path.join(self.root, "sketches", name, name + ".ino"),
+                "board": sketches.sketch_board(name, self.root) or boards.GENERIC,
+                "libraries": [lib.name for lib in libraries]}
 
     def status(self, query=None, body=None):
         webots = self.webots()
@@ -489,10 +508,7 @@ class App(omni_app.OmniMixin):
             "webots": webots, "webots_version": webots_version(webots), "webots_wanted": WEBOTS_VERSION,
             "webots_download": WEBOTS_DOWNLOAD, "compiler": compiler_status(webots),
             "python": sys.version.split()[0], "root": self.root,
-            "sketches": [{"name": n, "state": self.sketch_state(n),
-                          "path": os.path.join(self.root, "sketches", n, n + ".ino"),
-                          "board": sketches.sketch_board(n, self.root) or boards.GENERIC}
-                         for n in sketches.list_sketches(self.root)],
+            "sketches": [self.sketch_info(n) for n in sketches.list_sketches(self.root)],
             "boards": self.board_choices(),
             "templates": sketches.template_names(self.root),
             "robots": robots.list_configs(self.robots_folder),
@@ -642,6 +658,14 @@ class App(omni_app.OmniMixin):
         name = self.check_sketch(body.get("name"))
         open_folder(os.path.join(self.root, "sketches", name))
         return {"opened": name}
+
+    def open_libraries_folder(self, query, body):
+        """librerie/ (made if missing): the Arduino libraries that sketches include, one folder
+        each, as in the libraries folder of the Arduino IDE."""
+        folder = os.path.join(self.root, sketches.LIBRARIES)
+        os.makedirs(folder, exist_ok=True)
+        self.open_folder(folder)
+        return {"opened": folder}
 
     def try_sketch(self, query, body):
         """The sketch alone on the field (striker_demo) with a robot configuration, in Webots
@@ -831,6 +855,7 @@ class App(omni_app.OmniMixin):
         ("POST", "/api/demo"): "open_demo",
         ("POST", "/api/sketch/new"): "new_sketch",
         ("POST", "/api/sketch/folder"): "open_sketch_folder",
+        ("POST", "/api/libraries/folder"): "open_libraries_folder",
         ("POST", "/api/sketch/board"): "set_sketch_board",
         ("POST", "/api/sketch/try"): "try_sketch",
         ("GET", "/api/robot/fields"): "robot_fields",
