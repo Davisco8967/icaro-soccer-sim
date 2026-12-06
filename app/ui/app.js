@@ -90,6 +90,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("active", b.dataset.tab === name);
   for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hidden", s.id !== "tab-" + name);
   store.set("tab", name);
+  if (name === "campo") fieldTab.show(); else fieldTab.hide();
   if (name === "robot") robotTab.show();
   if (name === "camera") cameraTab.show();
   if (name === "telemetria") telemetryTab.show();
@@ -137,7 +138,8 @@ function renderChips(st) {
 // ---- Jobs and console ----------------------------------------------------------------------
 
 const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", try: "Prova finita",
-  rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita" };
+  rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita",
+  campo: "Campo di prova acceso", carica: "Programma caricato" };
 
 function setBusy(busy, title) {
   $("job").classList.toggle("hidden", !busy);
@@ -197,6 +199,7 @@ function finished(s) {
   if (s.kind === "trial") trialTab.finished(s);
   if (s.kind === "preview") robotTab.preview(s);
   if (s.kind === "live") cameraTab.liveEnded(s);
+  if (s.kind === "campo" || s.kind === "carica") fieldTab.poll();
   refresh();
 }
 
@@ -429,6 +432,184 @@ const sketchTab = {
   errors(list) {
     $("build-errors").replaceChildren(...(list || []).map((e) =>
       el("li", { class: e.kind }, `${e.file}:${e.line}${e.col ? ":" + e.col : ""}  ${e.kind === "error" ? "errore" : "attenzione"}: ${e.message}`)));
+  },
+};
+
+// ---- Campo di prova ------------------------------------------------------------------------
+
+const FIELD_ROBOTS = { giallo1: "Giallo 1", giallo2: "Giallo 2", blu1: "Blu 1", blu2: "Blu 2" };
+
+const fieldTab = {
+  state: null, timer: null, serial: { robot: null, next: 0, timer: null },
+
+  init() {
+    $("field-fast").checked = store.get("field-fast", false);
+    $("field-fast").addEventListener("change", () => store.set("field-fast", $("field-fast").checked));
+    $("field-start").addEventListener("click", () => this.start());
+    $("field-stop").addEventListener("click", () => act(async () => { await api("POST", "/api/campo/stop", {}); this.poll(); }));
+    $("field-ball").addEventListener("click", () => this.place({ cosa: "palla", pos: [0, 0] }));
+    $("field-all").addEventListener("click", () => this.place({ cosa: "tutto" }));
+    const robots = Object.entries(FIELD_ROBOTS).map(([value, label]) => ({ value, label }));
+    fill($("serial-robot"), robots, store.get("serial-robot", "giallo1"));
+    fill($("pio-robot"), robots, store.get("pio-robot", "giallo1"));
+    $("pio-folder").value = store.get("pio-folder", "");
+    $("serial-robot").addEventListener("change", () => { store.set("serial-robot", $("serial-robot").value); this.serialRobot(); });
+    $("pio-robot").addEventListener("change", () => store.set("pio-robot", $("pio-robot").value));
+    $("serial-open").addEventListener("change", () => this.monitor($("serial-open").checked));
+    $("serial-clear").addEventListener("click", () => $("serial-text").replaceChildren());
+    $("serial-send").addEventListener("click", () => this.send());
+    $("serial-input").addEventListener("keydown", (e) => { if (e.key === "Enter") this.send(); });
+    $("pio-link").addEventListener("click", () => this.linkPlatformio());
+  },
+
+  show() {
+    this.poll();
+    if (!this.timer) this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, 1000);
+    this.serialRobot();
+  },
+
+  hide() {
+    clearInterval(this.timer);
+    this.timer = null;
+    clearInterval(this.serial.timer);
+    this.serial.timer = null;
+  },
+
+  async poll() {
+    const st = await api("GET", "/api/campo").catch(() => null);
+    if (st) this.render(st);
+  },
+
+  render(st) {
+    this.state = st;
+    const badge = $("field-badge");
+    badge.textContent = st.pronto ? "acceso" : st.acceso ? "si accende…" : "spento";
+    badge.className = "badge " + (st.pronto ? "ok" : st.acceso ? "warn" : "");
+    $("field-time").textContent = st.acceso && st.t !== null && st.t !== undefined ? `simulazione ${num(st.t, 1)} s`
+      : (!st.acceso && st.fine ? st.fine : "");
+    $("field-stop").disabled = !st.acceso;
+    $("field-ball").disabled = $("field-all").disabled = !st.pronto;
+    const robots = st.robot.length ? st.robot : Object.keys(FIELD_ROBOTS).map((robot) => ({ robot, porta: st.porte[robot] }));
+    $("field-robots").replaceChildren(...robots.map((r) => this.robotCard(r, st)));
+  },
+
+  robotCard(r, st) {
+    const team = r.robot.startsWith("giallo") ? "yellow" : "blue";
+    const sketches = (STATUS ? STATUS.sketches : []).map((s) => ({ value: s.name, label: s.name }));
+    const select = el("select", { "aria-label": "Sketch per " + FIELD_ROBOTS[r.robot] });
+    fill(select, sketches, store.get("field-sketch-" + r.robot, (sketches[0] || {}).value));
+    select.addEventListener("change", () => store.set("field-sketch-" + r.robot, select.value));
+    const on = !!st.pronto;
+    const program = !st.acceso ? "—" : !r.collegato ? "aspetta Webots" : r.programma === "teensy_vuoto" ? "nessun programma" : r.programma;
+    const end = r.fine;
+    const pose = r.posa ? `x ${num(r.posa[0], 2)} m · y ${num(r.posa[1], 2)} m · ${num(r.posa[2], 0)}°` : "";
+    return el("div", { class: "card team " + team },
+      el("div", { class: "row" },
+        el("h3", { style: "margin:0" }, el("i", { class: "swatch " + team }), " ", FIELD_ROBOTS[r.robot]),
+        el("span", { class: "badge " + (r.acceso && r.programma !== "teensy_vuoto" ? "ok" : "") }, program),
+        el("span", { class: "spacer" }),
+        el("span", { class: "mono small muted", title: "Porta USB per il Serial Monitor (PlatformIO: monitor_port)" },
+          "socket://localhost:" + r.porta)),
+      el("div", { class: "muted small", style: "margin-top:6px" },
+        pose, r.monitor ? (pose ? " · " : "") + "monitor collegato" : ""),
+      end ? el("ul", { class: "errors" },
+        el("li", null, `${end.programma === "teensy_vuoto" ? "Il Teensy vuoto" : end.programma} si è fermato` +
+          (end.uscita !== null && end.uscita !== undefined ? ` (codice ${end.uscita})` : "") +
+          (end.dopo !== undefined ? ` dopo ${num(end.dopo, 1)} s` : "") + (end.errori.length ? ":" : "")),
+        ...end.errori.map((e) => el("li", { class: "warning" }, e))) : null,
+      el("div", { class: "row", style: "margin-top:10px" },
+        select,
+        el("button", { class: "btn small primary", "data-act": "1", disabled: !on || job.polling,
+          title: "Compila lo sketch e lo carica sul robot, che riparte da setup()",
+          onclick: () => this.load(r.robot, select.value) }, "Carica"),
+        el("button", { class: "btn small", disabled: !on, title: "Il tasto reset: il programma riparte da setup()",
+          onclick: () => this.call("/api/campo/riavvia", { robot: r.robot }, FIELD_ROBOTS[r.robot] + " riparte") }, "Riavvia"),
+        el("button", { class: "btn small", disabled: !on, title: "Toglie il programma: il robot si ferma",
+          onclick: () => this.call("/api/campo/svuota", { robot: r.robot }, FIELD_ROBOTS[r.robot] + " senza programma") }, "Svuota"),
+        el("button", { class: "btn small", disabled: !on, title: "Il robot dove è partito, fermo",
+          onclick: () => this.place({ cosa: "robot", robot: r.robot }) }, "Rimetti a posto"),
+        el("button", { class: "btn small", disabled: !on, onclick: () => {
+          $("serial-robot").value = r.robot;
+          store.set("serial-robot", r.robot);
+          this.serialRobot(true);
+        } }, "Serial")));
+  },
+
+  async start() {
+    const snap = await act(() => api("POST", "/api/campo/start", { fast: $("field-fast").checked }));
+    if (snap) { follow(snap); toast("Webots si apre con il campo di prova"); }
+  },
+
+  async load(robot, sketch) {
+    if (!sketch) return toast("Nessuno sketch: creane uno nella scheda Sketch", "bad");
+    const snap = await act(() => api("POST", "/api/campo/carica", { robot, sketch }));
+    if (snap) follow(snap);
+  },
+
+  async call(path, body, done) {
+    const res = await act(() => api("POST", path, body));
+    if (res) { toast(done, "ok"); this.poll(); }
+  },
+
+  place(body) { return this.call("/api/campo/posto", body, "Fatto"); },
+
+  // The Serial view of one robot: the page reads what its program writes; "Porta aperta"
+  // makes it a Serial Monitor (while (!Serial) goes on).
+  async serialRobot(open) {
+    const robot = $("serial-robot").value;
+    if (this.serial.robot !== robot) {
+      if (this.serial.robot && $("serial-open").checked) await this.monitor(false, this.serial.robot);
+      this.serial.robot = robot;
+      this.serial.next = 0;
+      $("serial-text").replaceChildren();
+      if (open) $("serial-open").checked = true;
+      if ($("serial-open").checked) await this.monitor(true);
+    } else if (open && !$("serial-open").checked) {
+      $("serial-open").checked = true;
+      await this.monitor(true);
+    }
+    if (!this.serial.timer) this.serial.timer = setInterval(() => { if (!document.hidden) this.readSerial(); }, 300);
+  },
+
+  async monitor(open, robot) {
+    if (!this.state || !this.state.acceso) { if (open) { $("serial-open").checked = false; toast("Accendi prima il campo di prova", "bad"); } return; }
+    await act(() => api("POST", "/api/campo/monitor", { robot: robot || $("serial-robot").value, open }));
+  },
+
+  async readSerial() {
+    if (!this.state || !this.state.acceso || this.serial.reading) return;
+    this.serial.reading = true;
+    try {
+      const robot = this.serial.robot;
+      const res = await api("GET", `/api/campo/serial?robot=${robot}&since=${this.serial.next}`).catch(() => null);
+      if (!res || robot !== this.serial.robot) return;
+      this.serial.next = res.next;
+      if (res.text) {
+        const pre = $("serial-text");
+        const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+        pre.append(res.text);
+        if (pre.textContent.length > 60000) pre.textContent = pre.textContent.slice(-40000);
+        if (atEnd) pre.scrollTop = pre.scrollHeight;
+      }
+    } finally {
+      this.serial.reading = false;
+    }
+  },
+
+  async send() {
+    const text = $("serial-input").value + ($("serial-newline").checked ? "\n" : "");
+    if (!text) return;
+    const res = await act(() => api("POST", "/api/campo/serial", { robot: $("serial-robot").value, text }));
+    if (res) $("serial-input").value = "";
+  },
+
+  async linkPlatformio() {
+    const folder = $("pio-folder").value.trim();
+    store.set("pio-folder", folder);
+    const res = await act(() => api("POST", "/api/campo/platformio", { folder, robot: $("pio-robot").value }));
+    if (!res) return;
+    $("pio-result").textContent = res.message + "\n\n" + res.env;
+    toast("PlatformIO collegato: scegli env:sim e premi Upload", "ok");
   },
 };
 
@@ -1688,6 +1869,7 @@ function init() {
   env.init();
   matchTab.init();
   sketchTab.init();
+  fieldTab.init();
   robotTab.init();
   cameraTab.init();
   telemetryTab.init();
