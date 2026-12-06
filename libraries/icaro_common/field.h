@@ -7,7 +7,8 @@
 // start), +Y to the left. Goals and other robots only make a sonar reading shorter, so each
 // of the two opposite sensors bounds the position on its own side: the true value lies
 // between their two estimates. The safety limits use that interval (its worst end for each
-// wall and area), the rest of the strategy uses the guess.
+// wall and area), the rest of the strategy uses the guess. Straight in front of the goals
+// the sonars along X see the backs of the goals: there the position comes from those.
 #ifndef ICARO_COMMON_FIELD_H
 #define ICARO_COMMON_FIELD_H
 
@@ -21,6 +22,9 @@ namespace icaro {
 struct FieldGeometry {
   float halfLength = 1.215f;      // centre to the inside of the short walls
   float halfWidth = 0.91f;        // centre to the inside of the long walls
+  float goalBack = 1.149f;        // centre to the inside of the back of a goal
+  float goalHalfW = 0.30f;        // half the inside of a goal
+  float goalEdge = 0.05f;         // the sonar sees the back of the goal this far inside its sides
   float areaFront = 0.825f;       // centre to the front of a penalty area (line included)
   float areaHalfW = 0.40f;
   float usOffset = 0.11f;         // robot centre to the ultrasonic sensors
@@ -28,7 +32,9 @@ struct FieldGeometry {
   float usNoEcho = 2.8f;          // a longer reading is no echo (field diagonal ~3 m)
   float robotRadius = 0.11f;
   float wallMargin = 0.05f;       // kept between the robot and the walls
-  float areaMargin = 0.05f;       // never closer than this to being completely inside
+  float areaMargin = 0.05f;       // kept between the robot and its own area, when it keeps out
+  float insideMargin = 0.10f;     // never closer than this to being completely inside an area: at
+                                  // duty 0.5 (1.35 m/s) a robot runs ~7 cm past a limit (inertia)
   float braking = 0.2f;           // motion towards a limit fades out over this
   float pushBackGain = 10.0f;     // push back per metre past a limit
   float nearWall = 0.25f;         // centre to wall: the line sensors may act
@@ -95,8 +101,10 @@ inline void limitMotion(const FieldGeometry &g, const Axis &ax, const Axis &ay, 
     // Penalty area at this end (s = -1: our own). Never completely inside: the centre stays
     // short of front + radius, or beside the area.
     const bool strict = s < 0 && keepOutOfOwnArea;
-    const float stop = strict ? g.areaFront - g.robotRadius - g.areaMargin : g.areaFront + g.robotRadius - g.areaMargin;
-    const float side = strict ? g.areaHalfW + g.robotRadius + g.areaMargin : g.areaHalfW - g.robotRadius + g.areaMargin;
+    const float stop =
+        strict ? g.areaFront - g.robotRadius - g.areaMargin : g.areaFront + g.robotRadius - g.insideMargin;
+    const float side =
+        strict ? g.areaHalfW + g.robotRadius + g.areaMargin : g.areaHalfW - g.robotRadius + g.insideMargin;
     // Mirror so that the limit is on the + side.
     const float worstX = s > 0 ? ax.hi : -ax.lo, worstY = s > 0 ? ay.hi : -ay.lo, guessX = s * ax.est;
     float vx = s * *fx, vy = s * *fy;
@@ -106,18 +114,17 @@ inline void limitMotion(const FieldGeometry &g, const Axis &ax, const Axis &ay, 
     *fx = s * vx;
     *fy = s * vy;
     // Beside the area, deeper than its stop: do not slide in sideways (worst end of y: the
-    // one nearest the middle).
+    // one nearest the middle). What is held back goes away from the area instead: out of the
+    // doubt first, then sideways. Else a robot whose interval reaches past the stop while its
+    // guess does not (a sonar that sees a goal post) would stand still: no push back.
     if (worstX > stop) {
       const bool deep = guessX > stop;
-      if (ay.est > 0) {
-        float v = -*fy;  // towards the middle = +
-        limitAxis(g, -ay.lo, -ay.est, -side, deep, &v);
-        *fy = -v;
-      } else {
-        float v = *fy;
-        limitAxis(g, ay.hi, ay.est, -side, deep, &v);
-        *fy = v;
-      }
+      const float toMiddle = ay.est > 0 ? -1.0f : 1.0f;  // sign of the motion towards y = 0
+      float v = toMiddle * *fy;
+      const float wanted = v;
+      limitAxis(g, toMiddle > 0 ? ay.hi : -ay.lo, toMiddle * ay.est, -side, deep, &v);
+      *fy = toMiddle * v;
+      if (wanted > 0 && v < wanted) *fx -= s * (wanted - (v > 0 ? v : 0.0f));
     }
   }
 }
@@ -148,8 +155,16 @@ class FieldPosition {
               Axis *y) {
     if (fabsf(headingDeg) > maxHeadingDeg) return false;
     const bool fresh = nowMs - lastAt_ < freshMs;
-    if (!axisFromPair(geometry, frontCm, backCm, geometry.halfLength, headingDeg, fresh ? &lastX_ : nullptr, x) ||
-        !axisFromPair(geometry, leftCm, rightCm, geometry.halfWidth, headingDeg, fresh ? &lastY_ : nullptr, y))
+    if (!axisFromPair(geometry, leftCm, rightCm, geometry.halfWidth, headingDeg, fresh ? &lastY_ : nullptr, y))
+      return false;
+    // Surely in front of the goals and turned less than half the cone: the ray square to the
+    // short walls is in the cone and meets the back of a goal at both ends (the sensors are off
+    // the centre by usOffset * sin(heading) sideways, within goalEdge).
+    const float inside = geometry.goalHalfW - geometry.goalEdge;
+    const bool facingGoals =
+        fabsf(headingDeg) * kDegToRad <= geometry.usHalfAperture && y->lo > -inside && y->hi < inside;
+    if (!axisFromPair(geometry, frontCm, backCm, facingGoals ? geometry.goalBack : geometry.halfLength, headingDeg,
+                      fresh ? &lastX_ : nullptr, x))
       return false;
     hint(x->est, y->est, nowMs);
     return true;
