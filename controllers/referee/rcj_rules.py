@@ -8,6 +8,7 @@ the yellow team defends the yellow goal (-X); the teams swap at half time.
 """
 
 import math
+import random
 
 # ---- Field (docs/SPEC.md §2), metres ---------------------------------------
 HX, HY = 2.43 / 2, 1.82 / 2           # inner faces of the walls
@@ -15,6 +16,7 @@ WALL_H = 0.22
 GOAL_MOUTH = 1.075                    # |x| of the goal mouth
 GOAL_BACK = GOAL_MOUTH + 0.074        # |x| of the inside of the goal back
 GOAL_HALF_W = 0.30
+GOAL_H = 0.10                         # inside height of the goals (under the roof)
 AREA_FRONT = 0.825                    # |x| of the front of the penalty areas (line included)
 AREA_HALF_W = 0.40
 AREA_R = 0.15
@@ -35,6 +37,21 @@ DEFAULTS = {
     "spot_clearance": 0.25,      # m: a neutral spot with a robot or the ball closer is occupied
     "contact_margin": 0.01,      # m added to radii to call two bodies in contact
     "max_goal_difference": 10,
+    # Damaged robots and the rest of the 2026 rules (docs/ROADMAP.md fase 18):
+    "flip_angle": 45.0,          # deg of tilt beyond which a robot is turned over, [knob]
+    "flip_time": 1.0,            # s turned over before it is damaged, [knob]
+    "still_time": 20.0,          # s without moving (not stuck to a robot) before it is damaged, [knob]
+    "still_distance": 0.02,      # m: moving less is not moving, [knob]
+    "still_turn": 10.0,          # deg: turning less is not moving, [knob]
+    "repeat_count": 3,           # out of bounds (or multiple defenses) in repeat_window: damaged, [knob]
+    "repeat_window": 60.0,       # s of repeat_count, [knob]
+    "repair_time": 60.0,         # s a damaged robot needs before it may come back at a kick-off, [knob]
+    "early_start_distance": 0.05,  # m a robot may move before the start signal of a kick-off, [knob]
+    "early_start_turn": 30.0,    # deg a robot may turn before the start signal of a kick-off, [knob]
+    "unstick_time": 5.0,         # s two robots stay stuck together before the referee parts them, [knob]
+    "unstick_ball": 0.30,        # m: robots stuck with the ball this close are not parted, [knob]
+    "unstick_gap": 0.02,         # m left between two robots parted, [knob]
+    "team_damaged_goal": 30.0,   # s for each goal while a whole team is damaged at a kick-off, [knob]
 }
 
 
@@ -46,7 +63,14 @@ def describe(event):
         "goal": "GOAL %s" % str(event.get("team", "")).upper(),
         "out_of_bounds": "OUT %s (%s)" % (robot, str(event.get("reason", "")).replace("_", " ")),
         "pushed_out": "PUSHED OUT %s by %s" % (robot, event.get("by", "")),
-        "damaged": "DAMAGED %s" % robot,
+        "damaged": "DAMAGED %s%s" % (robot, " (%s)" % str(event["reason"]).replace("_", " ")
+                                       if event.get("reason") else ""),
+        "team_damaged": "%s DAMAGED: 1 GOAL EVERY %d s" % (str(event.get("team", "")).upper(),
+                                                         event.get("every", 30)),
+        "unstuck": "UNSTUCK %s" % " / ".join(event.get("robots", [])),
+        "early_start": "EARLY START %s" % robot,
+        "paused": "PAUSE",
+        "resumed": "RESUME",
         "robot_return": "%s BACK" % robot,
         "multiple_defense": "MULTIPLE DEFENSE %s" % robot,
         "pushing": "PUSHING %s" % " / ".join(event.get("robots", [])),
@@ -86,9 +110,10 @@ class Robot:
     """A robot as the referee sees it: footprint = regular 12-sided body with its corners
     on a circle of `radius` (IcaroRobot), turned by `yaw`."""
 
-    def __init__(self, name, team, x=0.0, y=0.0, yaw=0.0, radius=0.1085):
+    def __init__(self, name, team, x=0.0, y=0.0, yaw=0.0, radius=0.1085, tilt=0.0):
         self.name, self.team = name, team
         self.x, self.y, self.yaw, self.radius = x, y, yaw, radius
+        self.tilt = tilt  # rad between the robot's up axis and the vertical
 
     def corners(self):
         return [(self.x + self.radius * math.cos(self.yaw + math.radians(15 + 30 * k)),
@@ -121,17 +146,21 @@ class Match:
     robots on the field and of the ball; it returns (events, actions):
     - events: dicts for the JSON log, e.g. {"event": "goal", "team": "yellow", ...};
     - actions for the supervisor:
-        {"do": "signal", "value": "start" | "stop"}
+        {"do": "signal", "value": "start" | "stop"}   (robots out of play always see "stop")
         {"do": "place_ball", "x", "y"}
         {"do": "place_robot", "robot", "x", "y", "yaw"}
         {"do": "remove_robot", "robot"}        (out of play: park it outside the field)
-    A robot out of bounds while touching an opponent is "pushed out" (rules): no penalty,
-    it is nudged back towards the centre.
         {"do": "restart_controllers"}           (half time: robots set up again)
         {"do": "end"}
+    A robot out of bounds while touching an opponent is "pushed out" (rules): no penalty,
+    it is nudged back towards the centre.
+    The human referee (app, control.json) calls pause(), resume(), neutral_kickoff() and
+    deem_damaged(), which return (events, actions) too.
+    Phases: start, kickoff (robots placed, waiting for the start signal), play, waiting (a
+    whole team damaged at a kick-off), paused, finished.
     """
 
-    def __init__(self, robots, **config):
+    def __init__(self, robots, seed=None, **config):
         unknown = set(config) - set(DEFAULTS)
         if unknown:
             raise ValueError("unknown referee settings: %s" % ", ".join(sorted(unknown)))
@@ -140,14 +169,24 @@ class Match:
         self.score = {team: 0 for team in TEAMS}
         self.half = 1
         self.half_start = 0.0
-        self.first_kickoff = "yellow"
+        # Coin toss for the first kick-off (rules: pre-match meeting); yellow without a seed.
+        self.first_kickoff = random.Random(seed).choice(TEAMS) if seed is not None else "yellow"
         self.penalties = {}          # robot name -> time it may come back
+        self.damaged = {}            # robot name -> time its repair ends (back at a kick-off)
         self.last_touch = None       # robot that touched the ball last
-        self.phase = "start"         # start, kickoff, play, finished
+        self.phase = "start"
         self.kickoff_team = None
+        self.kickoff_neutral = False
         self.start_at = 0.0
         self.lop_anchor = None       # (t, x, y) where the ball stood still since
         self.lop_spot = None         # spot used by the last lack of progress
+        self.fouls = {}              # robot name -> {"out_of_bounds": [t...], "multiple_defense": [t...]}
+        self.still = {}              # robot name -> (t, x, y, yaw) where it stands since t
+        self.flipped = {}            # robot name -> time it turned over
+        self.stuck = {}              # (name, name) -> (t, ax, ay, bx, by): touching since t
+        self.kickoff_spots = {}      # robot name -> (x, y, yaw) where the kick-off put it
+        self.wait = None             # whole team damaged at a kick-off: {"since", "goals"}
+        self.paused_from, self.pause_at = None, 0.0
 
     # ---- Sides --------------------------------------------------------------
     def defended_side(self, team):
@@ -157,6 +196,9 @@ class Match:
 
     def on_field(self):
         return [r for r in self.robots.values() if r.name not in self.penalties]
+
+    def members(self, team):
+        return sorted(r.name for r in self.robots.values() if r.team == team)
 
     # ---- Neutral spots ------------------------------------------------------
     def _occupied(self, spot, ball, moving=None):
@@ -191,51 +233,171 @@ class Match:
         first = 0.25 if kicking and not neutral else CIRCLE_R + 0.16
         return [(side * first, 0.0, yaw), (side * 0.75, 0.0, yaw)]
 
+    def _ready(self, name, t):
+        """A robot out of play may come back at a kick-off: always after out of bounds, after
+        damage only once repaired (rules: if ready and fully functional)."""
+        return t >= self.damaged.get(name, t)
+
+    def _damaged_teams(self):
+        """Teams with every robot out of play at a kick-off (all damaged: the others came back)."""
+        return [team for team in TEAMS if all(n in self.penalties for n in self.members(team))]
+
     def _kickoff(self, t, team, neutral=False):
         events = [{"event": "kickoff", "team": None if neutral else team}]
         actions = [{"do": "signal", "value": "stop"}, {"do": "place_ball", "x": 0.0, "y": 0.0}]
-        if self.penalties:
-            events.append({"event": "robots_return", "robots": sorted(self.penalties)})
-            self.penalties.clear()  # rules: back at a kick-off
+        back = sorted(n for n in self.penalties if self._ready(n, t))
+        if back:
+            events.append({"event": "robots_return", "robots": back})
+            for name in back:  # rules: back at a kick-off
+                del self.penalties[name]
+                self.damaged.pop(name, None)
+        self.kickoff_spots = {}
         for name in TEAMS:
-            members = sorted(r.name for r in self.robots.values() if r.team == name)
-            for robot, (x, y, yaw) in zip(members, self.kickoff_positions(name, name == team, neutral)):
+            for robot, (x, y, yaw) in zip(self.members(name), self.kickoff_positions(name, name == team, neutral)):
+                if robot in self.penalties:
+                    continue  # still being repaired
+                self.kickoff_spots[robot] = (x, y, yaw)
                 actions.append({"do": "place_robot", "robot": robot, "x": x, "y": y, "yaw": yaw})
-        self.phase, self.kickoff_team, self.start_at = "kickoff", team, t + self.cfg["kickoff_delay"]
+        self.kickoff_team, self.kickoff_neutral = team, neutral
         self.lop_anchor = None
         self.last_touch = None
+        self.still.clear()
+        self.flipped.clear()
+        self.stuck.clear()
+        out = self._damaged_teams()
+        if out:
+            # Rules: both robots of a team damaged at a kick-off: play waits, the other team
+            # scores a goal every team_damaged_goal seconds until one of them is back.
+            if self.phase != "waiting":  # a kick-off again while waiting goes on counting
+                self.wait = {"since": t, "goals": 0}
+            self.phase = "waiting"
+            every = self.cfg["team_damaged_goal"]
+            events += [{"event": "team_damaged", "team": k, "every": every} for k in out]
+        else:
+            self.phase, self.start_at = "kickoff", t + self.cfg["kickoff_delay"]
         return events, actions
 
+    def _waiting(self, t):
+        """Phase waiting: a goal every team_damaged_goal s to the team on the field; the
+        kick-off as soon as a robot of the damaged team is repaired."""
+        events = []
+        if any(t >= self.penalties[n] or self._ready(n, t) for n in self.penalties):
+            events, actions = self._kickoff(t, self.kickoff_team, self.kickoff_neutral)
+            return events, actions
+        out = self._damaged_teams()
+        if len(out) == 1:
+            scorer = other(out[0])
+            due = int((t - self.wait["since"]) // self.cfg["team_damaged_goal"])
+            while self.wait["goals"] < due:
+                self.wait["goals"] += 1
+                self.score[scorer] += 1
+                events.append({"event": "goal", "team": scorer, "reason": "team_damaged", "score": dict(self.score)})
+        return events, []
+
+    def _early_start(self, t):
+        """Kick-off: a robot that moves before the start signal is removed and damaged."""
+        events, actions = [], []
+        for name, (x, y, yaw) in sorted(self.kickoff_spots.items()):
+            robot = self.robots[name]
+            if name in self.penalties:
+                continue
+            if (robot.distance(x, y) > self.cfg["early_start_distance"]
+                    or abs(_angle(robot.yaw - yaw)) > math.radians(self.cfg["early_start_turn"])):
+                ev, ac = self._damage(t, robot, "early_start")
+                events += ev
+                actions += ac
+        return events, actions
+
+    # ---- The human referee (app) ----------------------------------------------
+    def pause(self, t):
+        """Interruption of the game: every robot stops where it is, the clock stops."""
+        if self.phase not in ("kickoff", "play", "waiting"):
+            return [], []
+        self.paused_from, self.pause_at, self.phase = self.phase, t, "paused"
+        return [{"event": "paused"}], [{"do": "signal", "value": "stop"}]
+
+    def _unpause(self, t):
+        """The time spent paused does not count: every timer moves on by it."""
+        dt = t - self.pause_at
+        self.half_start += dt
+        self.start_at += dt
+        for timers in (self.penalties, self.damaged):
+            for name in timers:
+                timers[name] += dt
+        if self.wait:
+            self.wait["since"] += dt
+        self.lop_anchor = None
+        self.still.clear()
+        self.flipped.clear()
+        self.stuck.clear()
+        self.phase = self.paused_from
+
+    def resume(self, t):
+        """Go on from the situation in which the game was stopped."""
+        if self.phase != "paused":
+            return [], []
+        self._unpause(t)
+        actions = [{"do": "signal", "value": "start"}] if self.phase == "play" else []
+        return [{"event": "resumed"}], actions
+
+    def neutral_kickoff(self, t):
+        """A neutral kick-off (also to resume a paused game)."""
+        if self.phase in ("start", "finished"):
+            return [], []
+        if self.phase == "paused":
+            self._unpause(t)
+        return self._kickoff(t, None, neutral=True)
+
+    def deem_damaged(self, t, name):
+        """The referee deems a robot on the field damaged."""
+        robot = self.robots.get(name)
+        if robot is None or name in self.penalties or self.phase in ("start", "finished"):
+            return [], []
+        return self._damage(t, robot, "referee")
+
     # ---- Main step ----------------------------------------------------------
+    def _clock(self, t):
+        """Half time and end of the match, or None."""
+        if t - self.half_start < self.cfg["half_length"]:
+            return None
+        if self.half == 1:
+            self.half, self.half_start = 2, t
+            # Half time: five minutes for the teams, every robot comes back repaired.
+            self.damaged.clear()
+            self.fouls.clear()
+            ev, ac = self._kickoff(t, other(self.first_kickoff))
+            return ([{"event": "half_time", "half": 1, "score": dict(self.score)}] + ev,
+                    [{"do": "restart_controllers"}] + ac)
+        self.phase = "finished"
+        return ([{"event": "match_end", "score": self._final_score()}],
+                [{"do": "signal", "value": "stop"}, {"do": "end"}])
+
     def step(self, t, ball):
         """Positions of the robots must be updated in self.robots before calling."""
-        if self.phase == "finished":
+        if self.phase in ("finished", "paused"):
             return [], []
         if self.phase == "start":
             events, actions = self._kickoff(t, self.first_kickoff)
-            return [{"event": "match_start", "half_length": self.cfg["half_length"]}] + events, actions
+            return [{"event": "match_start", "half_length": self.cfg["half_length"],
+                     "first_kickoff": self.first_kickoff}] + events, actions
         if self.phase == "kickoff":
+            events, actions = self._early_start(t)
             if t >= self.start_at:
                 self.phase = "play"
-                return [{"event": "play"}], [{"do": "signal", "value": "start"}]
-            return [], []
+                return events + [{"event": "play"}], actions + [{"do": "signal", "value": "start"}]
+            return events, actions
+        clock = self._clock(t)
+        if clock:
+            return clock
+        if self.phase == "waiting":
+            return self._waiting(t)
 
         events, actions = [], []
-        # Half time and end of the match.
-        if t - self.half_start >= self.cfg["half_length"]:
-            if self.half == 1:
-                self.half, self.half_start = 2, t
-                ev, ac = self._kickoff(t, other(self.first_kickoff))
-                return ([{"event": "half_time", "half": 1, "score": dict(self.score)}] + ev,
-                        [{"do": "restart_controllers"}] + ac)
-            self.phase = "finished"
-            return ([{"event": "match_end", "score": self._final_score()}],
-                    [{"do": "signal", "value": "stop"}, {"do": "end"}])
-
         self._track_touch(ball)
 
-        # Goal: the ball touches the back of a goal (a fast ball may bounce within a step).
-        if abs(ball.y) < GOAL_HALF_W and abs(ball.x) >= GOAL_BACK - BALL_R - 0.02:
+        # Goal: the ball under the roof touches the back of a goal (a fast ball may bounce
+        # within a step); a ball on the roof is no goal.
+        if abs(ball.y) < GOAL_HALF_W and abs(ball.x) >= GOAL_BACK - BALL_R - 0.02 and ball.z < GOAL_H:
             goal_side = 1 if ball.x > 0 else -1
             conceding = next(team for team in TEAMS if self.defended_side(team) == goal_side)
             scorer = other(conceding)
@@ -251,7 +413,7 @@ class Match:
             events.append({"event": "ball_out", "robot": self.last_touch, "spot": list(spot)})
             actions.append({"do": "place_ball", "x": spot[0], "y": spot[1]})
             if self.last_touch and self.last_touch not in self.penalties:
-                ev, ac = self._penalize(t, self.robots[self.last_touch], "damaged")
+                ev, ac = self._damage(t, self.robots[self.last_touch], "ball_out")
                 events += ev
                 actions += ac
             self.lop_anchor = None
@@ -261,12 +423,20 @@ class Match:
         for name, until in sorted(self.penalties.items()):
             if t >= until:
                 del self.penalties[name]
+                self.damaged.pop(name, None)
+                self.still.pop(name, None)
                 robot = self.robots[name]
                 sx, sy = self.furthest_spot(ball, moving=name)
                 yaw = math.pi if self.defended_side(robot.team) < 0 else 0.0
-                robot.x, robot.y, robot.yaw = sx, sy, yaw
+                robot.x, robot.y, robot.yaw, robot.tilt = sx, sy, yaw, 0.0
                 events.append({"event": "robot_return", "robot": name, "spot": [sx, sy]})
                 actions.append({"do": "place_robot", "robot": name, "x": sx, "y": sy, "yaw": yaw})
+
+        # Damaged: turned over, or not moving at all.
+        for rule in (self._turned_over, self._not_moving):
+            ev, ac = rule(t)
+            events += ev
+            actions += ac
 
         # Out of bounds: a wall touched or completely inside a penalty area.
         for robot in self.on_field():
@@ -291,19 +461,23 @@ class Match:
                 ev[0]["x"], ev[0]["y"] = round(robot.x, 3), round(robot.y, 3)
                 if reason == "penalty_area":
                     ev[0]["area"] = "own" if robot.fully_in_area(self.defended_side(robot.team)) else "opponent"
-                events += ev
+                events += ev + self._repeated(t, robot, "out_of_bounds")
                 actions += ac
 
         # Pushing first, then multiple defense (SPEC §6).
         ev, ac = self._pushing(ball)
         events += ev
         actions += ac
-        ev, ac = self._multiple_defense(ball)
+        ev, ac = self._multiple_defense(t, ball)
+        events += ev
+        actions += ac
+        moved = bool(ac)
+        ev, ac = self._unstick(t, ball)
         events += ev
         actions += ac
 
         # Lack of progress: the ball has not left a small circle for lop_time seconds.
-        if not ac:
+        if not moved:
             ev, ac = self._lack_of_progress(t, ball)
             events += ev
             actions += ac
@@ -326,7 +500,90 @@ class Match:
         ev = {"event": event, "robot": robot.name, "team": robot.team, "until": round(self.penalties[robot.name], 3)}
         if reason:
             ev["reason"] = reason
+        self.still.pop(robot.name, None)
+        self.flipped.pop(robot.name, None)
         return [ev], [{"do": "remove_robot", "robot": robot.name}]
+
+    def _damage(self, t, robot, reason):
+        """Damaged: out of play like out of bounds, and back at a kick-off only once repaired."""
+        self.damaged[robot.name] = t + self.cfg["repair_time"]
+        return self._penalize(t, robot, "damaged", reason)
+
+    def _repeated(self, t, robot, foul):
+        """Rules: a robot that continually goes out of bounds, or into a multiple defense,
+        is damaged: repeat_count times within repeat_window s. Events of the damage (the
+        caller has already taken the robot out of play, or does it)."""
+        times = self.fouls.setdefault(robot.name, {}).setdefault(foul, [])
+        times[:] = [x for x in times if t - x < self.cfg["repeat_window"]] + [t]
+        if len(times) < self.cfg["repeat_count"]:
+            return []
+        times.clear()
+        self.damaged[robot.name] = t + self.cfg["repair_time"]
+        return [{"event": "damaged", "robot": robot.name, "team": robot.team, "reason": "repeated_" + foul,
+                 "until": round(self.penalties.get(robot.name, t + self.cfg["penalty_time"]), 3)}]
+
+    def _turned_over(self, t):
+        events, actions = [], []
+        for robot in self.on_field():
+            if robot.tilt <= math.radians(self.cfg["flip_angle"]):
+                self.flipped.pop(robot.name, None)
+                continue
+            since = self.flipped.setdefault(robot.name, t)
+            if t - since >= self.cfg["flip_time"]:
+                ev, ac = self._damage(t, robot, "flipped")
+                events += ev
+                actions += ac
+        return events, actions
+
+    def _not_moving(self, t):
+        """A robot that has not moved (still_distance, still_turn) for still_time s is damaged
+        (rules: unable to move), unless it is stuck to another robot."""
+        events, actions = [], []
+        for robot in self.on_field():
+            anchor = self.still.get(robot.name)
+            if anchor is None or (robot.distance(anchor[1], anchor[2]) > self.cfg["still_distance"]
+                                  or abs(_angle(robot.yaw - anchor[3])) > math.radians(self.cfg["still_turn"])):
+                self.still[robot.name] = (t, robot.x, robot.y, robot.yaw)
+                continue
+            if t - anchor[0] < self.cfg["still_time"]:
+                continue
+            if any(self._touching(robot, o) for o in self.on_field() if o is not robot):
+                continue
+            ev, ac = self._damage(t, robot, "still")
+            events += ev
+            actions += ac
+        return events, actions
+
+    def _unstick(self, t, ball):
+        """Rules: the referee pulls apart two robots stuck together, if the ball is not
+        disputed near them, just enough for them to move freely again."""
+        events, actions = [], []
+        robots = self.on_field()
+        for i, a in enumerate(robots):
+            for b in robots[i + 1:]:
+                key = (a.name, b.name)
+                if (not self._touching(a, b) or a.distance(ball.x, ball.y) < self.cfg["unstick_ball"]
+                        or b.distance(ball.x, ball.y) < self.cfg["unstick_ball"]):
+                    self.stuck.pop(key, None)
+                    continue
+                since = self.stuck.get(key)
+                if since is None or a.distance(since[1], since[2]) > self.cfg["still_distance"] \
+                        or b.distance(since[3], since[4]) > self.cfg["still_distance"]:
+                    self.stuck[key] = (t, a.x, a.y, b.x, b.y)
+                    continue
+                if t - since[0] < self.cfg["unstick_time"]:
+                    continue
+                del self.stuck[key]
+                d = a.distance(b.x, b.y)
+                ux, uy = ((b.x - a.x) / d, (b.y - a.y) / d) if d > 1e-6 else (1.0, 0.0)
+                push = (a.radius + b.radius + self.cfg["contact_margin"] + self.cfg["unstick_gap"] - d) / 2
+                for robot, sign in ((a, -1), (b, 1)):
+                    robot.x, robot.y = _inside(robot.x + sign * push * ux, robot.y + sign * push * uy, robot.radius)
+                    self.still.pop(robot.name, None)
+                    actions.append({"do": "place_robot", "robot": robot.name, "x": robot.x, "y": robot.y,
+                                    "yaw": robot.yaw})
+                events.append({"event": "unstuck", "robots": [a.name, b.name]})
+        return events, actions
 
     def _pushing(self, ball):
         robots = self.on_field()
@@ -344,18 +601,24 @@ class Match:
                             [{"do": "place_ball", "x": sx, "y": sy}])
         return [], []
 
-    def _multiple_defense(self, ball):
+    def _multiple_defense(self, t, ball):
         events, actions = [], []
         for team in TEAMS:
             for side in (-1, 1):
                 inside = [r for r in self.on_field() if r.team == team and r.partly_in_area(side)]
-                if len(inside) >= 2:
-                    far = max(inside, key=lambda r: r.distance(ball.x, ball.y))
-                    sx, sy = self.furthest_spot(ball, moving=far.name)
-                    far.x, far.y = sx, sy
-                    events.append({"event": "multiple_defense", "robot": far.name, "team": team,
-                                   "spot": [sx, sy]})
-                    actions.append({"do": "place_robot", "robot": far.name, "x": sx, "y": sy, "yaw": far.yaw})
+                if len(inside) < 2:
+                    continue
+                far = max(inside, key=lambda r: r.distance(ball.x, ball.y))
+                damage = self._repeated(t, far, "multiple_defense")
+                if damage:  # repeated: out of play instead of on a neutral spot
+                    ev, ac = self._penalize(t, far, "multiple_defense")
+                    events += ev + damage
+                    actions += ac
+                    continue
+                sx, sy = self.furthest_spot(ball, moving=far.name)
+                far.x, far.y = sx, sy
+                events.append({"event": "multiple_defense", "robot": far.name, "team": team, "spot": [sx, sy]})
+                actions.append({"do": "place_robot", "robot": far.name, "x": sx, "y": sy, "yaw": far.yaw})
         return events, actions
 
     def _lack_of_progress(self, t, ball):
@@ -384,3 +647,14 @@ class Match:
         if s[hi] - s[lo] > cap:
             s[hi] = s[lo] + cap
         return s
+
+
+def _angle(a):
+    """a wrapped to [-pi, pi)."""
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def _inside(x, y, radius, margin=0.01):
+    """(x, y) moved inside the walls, so that a robot of that radius there does not touch them."""
+    lx, ly = HX - radius - margin, HY - radius - margin
+    return max(-lx, min(lx, x)), max(-ly, min(ly, y))

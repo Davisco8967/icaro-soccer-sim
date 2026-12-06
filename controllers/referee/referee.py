@@ -17,6 +17,13 @@ controllerArgs (all optional):
                                 t, half, phase, ball_x, ball_y, then for each robot <name>_x,
                                 <name>_y, <name>_yaw and <name>_state (in: on the field, out:
                                 out of play)
+  --seed N                      coin toss of the first kick-off (default: yellow kicks off)
+  --control PATH.json           the human referee (the app, fase 18): {"commands": [{"id": 1,
+                                "do": "pause" | "resume" | "neutral_kickoff" | "damaged",
+                                "robot": "Y1"}, ...]}, read every CONTROL_PERIOD s; each id once
+
+Signal to the robots, every step: "start" or "stop", then one line with the name (Webots name
+field) of each robot out of play: those see "stop" (rules: removed robots are turned off).
 """
 
 import argparse
@@ -33,6 +40,7 @@ import rcj_rules as rules
 
 PARK_Y = rules.HY + 0.4  # robots out of play wait beside the field
 POSES_PERIOD = 0.1       # s between two rows of poses.csv (10 Hz)
+CONTROL_PERIOD = 0.2     # s of simulated time between two looks at control.json
 
 
 def parse_args(argv):
@@ -47,6 +55,8 @@ def parse_args(argv):
     p.add_argument("--quit-at-end", action="store_true")
     p.add_argument("--record", default=None)
     p.add_argument("--poses", default=None)
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--control", default=None)
     return p.parse_args(argv)
 
 
@@ -61,14 +71,23 @@ class Referee:
         self.step_ms = int(self.sup.getBasicTimeStep())
         self.args = args
         self.ball = self._node(args.ball)
-        self.nodes, robots, self.channels = {}, [], set()
+        self.nodes, robots, self.channels, self.names = {}, [], set(), {}
         for team, names in (("yellow", args.yellow), ("blue", args.blue)):
             for name in [n for n in names.split(",") if n]:
                 node = self._node(name)
                 self.nodes[name] = node
+                field = node.getField("name")
+                self.names[name] = field.getSFString() if field is not None else name
                 robots.append(rules.Robot(name, team, radius=self._number(node, "bodyRadius", 0.1085)))
                 self.channels.add(int(self._number(node, "refereeChannel", 99)))
-        self.match = rules.Match(robots, half_length=args.half, lop_time=args.lop_time, penalty_time=args.penalty)
+        self.match = rules.Match(robots, seed=args.seed, half_length=args.half, lop_time=args.lop_time,
+                                 penalty_time=args.penalty)
+        self.control, self.control_mtime, self.control_done, self.next_control = args.control, None, 0, 0.0
+        if self.control:  # commands of an earlier match are not for this one
+            try:
+                os.remove(self.control)
+            except OSError:
+                pass
         self.emitter = self.sup.getDevice("referee emitter")
         self.signal = "stop"
         self.parked = {}
@@ -113,15 +132,17 @@ class Referee:
             if name in self.parked:
                 continue
             r = self.match.robots[name]
-            r.x, r.y, r.yaw = self._pose(node)
+            r.x, r.y, r.yaw, r.tilt = self._pose(node, tilt=True)
         bx, by, bz = self.ball.getPosition()
         return rules.Ball(bx, by, bz)
 
     @staticmethod
-    def _pose(node):
-        """(x, y, yaw) of a node, with one request to Webots."""
+    def _pose(node, tilt=False):
+        """(x, y, yaw) of a node, with one request to Webots; and the angle between its up
+        axis and the vertical, with tilt."""
         m = node.getPose()  # 4 x 4, row by row
-        return m[3], m[7], math.atan2(m[4], m[0])
+        pose = (m[3], m[7], math.atan2(m[4], m[0]))
+        return pose + (math.acos(max(-1.0, min(1.0, m[10]))),) if tilt else pose
 
     # ---- Acting on the world --------------------------------------------------
     @staticmethod
@@ -174,16 +195,55 @@ class Referee:
             self.poses_file.flush()
 
     def send_signal(self):
+        message = "\n".join([self.signal] + [self.names[name] for name in sorted(self.parked)])
         for channel in sorted(self.channels):
             self.emitter.setChannel(channel)
-            self.emitter.send(self.signal.encode())
+            self.emitter.send(message.encode())
+
+    def read_control(self, t):
+        """New commands of the human referee in control.json: [(id, command)]."""
+        if not self.control or t + 1e-9 < self.next_control:
+            return []
+        self.next_control = t + CONTROL_PERIOD
+        try:
+            mtime = os.stat(self.control).st_mtime_ns
+            if mtime == self.control_mtime:
+                return []
+            with open(self.control, encoding="utf-8") as f:
+                commands = json.load(f).get("commands", [])
+            self.control_mtime = mtime
+        except (OSError, ValueError, AttributeError):
+            return []  # not there yet, or being written: next time
+        new = sorted((c for c in commands if isinstance(c, dict) and isinstance(c.get("id"), int)
+                      and c["id"] > self.control_done), key=lambda c: c["id"])
+        if new:
+            self.control_done = new[-1]["id"]
+        return new
+
+    def human(self, t, command):
+        """(events, actions) of a command of the human referee."""
+        m, do = self.match, command.get("do")
+        if do == "pause":
+            return m.pause(t)
+        if do == "resume":
+            return m.resume(t)
+        if do == "neutral_kickoff":
+            return m.neutral_kickoff(t)
+        if do == "damaged":
+            return m.deem_damaged(t, str(command.get("robot", "")))
+        print("referee: unknown command %r in %s" % (do, self.control), file=sys.stderr)
+        return [], []
 
     def show(self, t):
         m = self.match
-        half_time = max(0.0, m.cfg["half_length"] - (t - m.half_start)) if m.phase != "start" else m.cfg["half_length"]
+        now = m.pause_at if m.phase == "paused" else t  # the clock stops during a pause
+        half_time = m.cfg["half_length"]
+        if m.phase != "start":
+            half_time = max(0.0, half_time - (now - m.half_start))
         self._label(0, "Yellow %d - %d Blue" % (m.score["yellow"], m.score["blue"]), 0.02, 0.09, 0xFFFFFF)
-        self._label(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60,
-                                                 "" if self.signal == "start" else "STOP"), 0.08, 0.07, 0xFFFFFF)
+        state = {"paused": "PAUSE", "waiting": "WAIT"}.get(m.phase, "" if self.signal == "start" else "STOP")
+        self._label(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60, state),
+                    0.08, 0.07, 0xFFFFFF)
         self._label(2, self.banner if t < self.banner_until else "", 0.14, 0.08, 0xFFDD33)
 
     def _label(self, i, text, y, size, color):
@@ -210,6 +270,9 @@ class Referee:
             ball = self.update_positions()
             self.write_pose(t, ball)
             events, actions = self.match.step(t, ball)
+            for command in self.read_control(t):
+                ev, ac = self.human(t, command)
+                events, actions = events + ev, actions + ac
             for event in events:
                 self.write(t, event)
             for action in actions:
