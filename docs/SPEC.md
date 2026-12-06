@@ -612,6 +612,12 @@ Implementazione (fase 7):
   da un ponticello letto dall'HAL della squadra.
 - Log: una riga JSON per evento con `t` e `half`, in `logs/match_<data>/events.jsonl` per le
   partite lanciate dall'app o da `match.py`, in `logs/match_<data>.jsonl` se il mondo si apre a mano.
+  Due partite avviate nello stesso secondo hanno cartelle diverse (`match_<data>_2`, fase 17).
+- Pose (fase 17): con `--poses percorso.csv` (sempre da `match.py` e dall'app, nella cartella
+  della partita: `poses.csv`) l'arbitro scrive ogni 0,1 s di simulazione (`POSES_PERIOD`) una
+  riga con `t`, `half`, `phase` (`start`, `kickoff`, `play`), `ball_x`, `ball_y` e per ogni
+  robot `<nome>_x`, `<nome>_y`, `<nome>_yaw` (rad) e `<nome>_state` (`in` in campo, `out`
+  fuori gioco). Le legge `scripts/stats.py`.
 
 ## 6bis. Strumenti (fase 8)
 
@@ -655,8 +661,25 @@ Implementazione (fase 7):
 - Logica pura (modelli sensori, cinematica, arbitro) con test senza Webots:
   C++ con `assert` compilato da `make unit`, Python con `python3 -m unittest`.
 - Simulazione deterministica a parità di seed (rumore sensori con seed **[knob]**).
+  `match.py --seed N` (fase 17) dà ai robot i semi 10 N + 1 … 10 N + 4 (giallo 1, giallo 2,
+  blu 1, blu 2); senza, restano quelli del mondo (1 … 4, come `--seed 0`).
   Controllato da `make test`: `test_match_short` stampa un'impronta (`DIGEST`, hash di
   tutte le posizioni di palla e robot a ogni passo, `libraries/sim_test/digest.h`) e
   `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
 - Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
   partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.
+- **Serie e statistiche** (fase 17): una partita sola dice poco (pochi gol, molto caso).
+  `scripts/series.py --a <sketch> --b <sketch> --matches N [--half 60] [--parallel K]` gioca N
+  partite veloci A contro B, partita i con il seme `--first-seed` + i − 1, A gialla nelle
+  dispari e blu nelle pari (i lati non sono uguali: i gialli battono il primo calcio d'inizio),
+  K insieme (una per core). Tutto in `logs/series_<data>/`: `series.json` (impostazioni,
+  partite, riassunto) e `match_01/` … come le scrive `match.py`. `scripts/stats.py` (puro,
+  `tests/unit/test_stats.py`): per partita gol, falli (fuori campo e difese multiple) e
+  possesso (a ogni posa in gioco la palla è della squadra del robot in campo più vicino, se
+  entro `POSSESSION_RADIUS` **[knob]** 0,25 m); sulla serie, dal punto di vista di A, vinte,
+  pari e perse, la differenza reti media con l'intervallo al 95% (t di Student), la quota di
+  partite decise vinte con l'intervallo di Wilson al 95%, falli, possesso e un verdetto: "A è
+  meglio" se tutto l'intervallo della differenza reti sta sopra 0, "B è meglio" se sotto,
+  "pari" se sta dentro ±`EQUIVALENT_GOALS` **[knob]** (0,5 gol a partita), altrimenti "gioca più
+  partite". Nell'app: scheda Partita, riquadro "Serie di partite" (A = impostazioni dei Gialli,
+  B = dei Blu), con avanzamento, numeri, grafico e tabella.

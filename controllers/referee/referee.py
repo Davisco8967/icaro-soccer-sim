@@ -13,9 +13,14 @@ controllerArgs (all optional):
   --log PATH                    JSON lines log (default ../../logs/match_<date>.jsonl)
   --quit-at-end                 quit Webots when the match ends (tests, scripts/match.py)
   --record PATH.html            record a replay (Webots HTML animation) of the whole match
+  --poses PATH.csv              ball and robots every POSES_PERIOD s (docs/ROADMAP.md fase 17):
+                                t, half, phase, ball_x, ball_y, then for each robot <name>_x,
+                                <name>_y, <name>_yaw and <name>_state (in: on the field, out:
+                                out of play)
 """
 
 import argparse
+import csv
 import datetime
 import json
 import math
@@ -27,6 +32,7 @@ from controller import Supervisor
 import rcj_rules as rules
 
 PARK_Y = rules.HY + 0.4  # robots out of play wait beside the field
+POSES_PERIOD = 0.1       # s between two rows of poses.csv (10 Hz)
 
 
 def parse_args(argv):
@@ -40,6 +46,7 @@ def parse_args(argv):
     p.add_argument("--log", default=None)
     p.add_argument("--quit-at-end", action="store_true")
     p.add_argument("--record", default=None)
+    p.add_argument("--poses", default=None)
     return p.parse_args(argv)
 
 
@@ -71,6 +78,15 @@ class Referee:
         self.log_path = path
         self.banner, self.banner_until = "", 0.0  # last event shown on screen
         self.labels = {}  # overlay text last sent to Webots, by label id
+        self.poses, self.poses_file, self.next_pose = None, None, 0.0
+        if args.poses:
+            os.makedirs(os.path.dirname(os.path.abspath(args.poses)), exist_ok=True)
+            self.poses_file = open(args.poses, "w", encoding="utf-8", newline="")
+            self.poses = csv.writer(self.poses_file)
+            header = ["t", "half", "phase", "ball_x", "ball_y"]
+            for name in self.nodes:
+                header += [name + "_x", name + "_y", name + "_yaw", name + "_state"]
+            self.poses.writerow(header)
         self.recording = False
         if args.record:
             os.makedirs(os.path.dirname(os.path.abspath(args.record)), exist_ok=True)
@@ -141,6 +157,22 @@ class Referee:
             if rules.drifted(*self._pose(node), x, y, 0.0):
                 self._place(node, x, y, 0, 0)
 
+    def write_pose(self, t, ball):
+        """A row of poses.csv every POSES_PERIOD of simulated time."""
+        if self.poses is None or t + 1e-9 < self.next_pose:
+            return
+        while self.next_pose <= t + 1e-9:
+            self.next_pose += POSES_PERIOD
+        m = self.match
+        row = ["%.3f" % t, m.half, m.phase, "%.4f" % ball.x, "%.4f" % ball.y]
+        for name in self.nodes:
+            r = m.robots[name]
+            out = name in self.parked or name in m.penalties
+            row += ["%.4f" % r.x, "%.4f" % r.y, "%.4f" % r.yaw, "out" if out else "in"]
+        self.poses.writerow(row)
+        if int(t) != int(t - POSES_PERIOD):  # flushed once a second: readable while the match runs
+            self.poses_file.flush()
+
     def send_signal(self):
         for channel in sorted(self.channels):
             self.emitter.setChannel(channel)
@@ -176,6 +208,7 @@ class Referee:
         while self.sup.step(self.step_ms) != -1:
             t = self.sup.getTime()
             ball = self.update_positions()
+            self.write_pose(t, ball)
             events, actions = self.match.step(t, ball)
             for event in events:
                 self.write(t, event)
@@ -186,6 +219,9 @@ class Referee:
             self.show(t)
             if self.match.phase == "finished":
                 self.log.close()
+                if self.poses_file is not None:
+                    self.poses_file.close()
+                    self.poses = None
                 if self.recording:
                     self.sup.animationStopRecording()
                     self.recording = False

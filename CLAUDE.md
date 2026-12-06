@@ -8,8 +8,8 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 ## Lavoro in corso (leggi subito)
 Le fasi 15-20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
-- **Libere adesso**: 15 (Arduino IDE), 17 (serie e statistiche), 18 (arbitro 2026); 17 e 18
-  sono indipendenti tra loro e dal Teensy virtuale.
+- **Libere adesso**: 15 (Arduino IDE), 18 (arbitro 2026), 19 (Webots dentro l'app); 18 e 19
+  sono indipendenti dal Teensy virtuale.
 - **Fase 12 finita**: uno sketch scritto con i pin del Teensy gira sul robot simulato
   (`sketches/esempio_teensy`, mondo `test_pins`). Scelte e insidie:
   `docs/TEENSY_VIRTUALE.md` §6-§8.
@@ -24,6 +24,9 @@ Le fasi 15-20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md
   (`match.py --yellow2 ...`, app Partita "uguale al robot 1"); `robotNumber()` nell'HAL;
   esempi `sketches/esempio_portiere` ed `esempio_squadra`, mondo `test_goalie`. Posizione e
   limiti degli esempi in `libraries/icaro_common/field.h`, portiere in `goalie.h` (SPEC §5).
+- **Fase 17 finita**: serie di partite tra due versioni (`scripts/series.py`, riquadro "Serie di
+  partite" dell'app) con statistiche e verdetto (`scripts/stats.py`); `match.py --seed N`;
+  l'arbitro scrive `poses.csv`. Come si legge il verdetto: SPEC §7.
 - La catena del **Teensy virtuale** (12 → 13 → 14 → 15: caricare il codice dall'Arduino IDE o
   da PlatformIO sul robot simulato, come su un Teensy via USB) ha il suo progetto in
   `docs/TEENSY_VIRTUALE.md`.

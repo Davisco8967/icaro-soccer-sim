@@ -137,7 +137,7 @@ function renderChips(st) {
 
 // ---- Jobs and console ----------------------------------------------------------------------
 
-const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", try: "Prova finita",
+const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", series: "Serie finita", try: "Prova finita",
   rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita",
   campo: "Campo di prova acceso", carica: "Programma caricato" };
 
@@ -154,6 +154,7 @@ function follow(snap, resumed) {
   consoleLine("== " + snap.title + (resumed ? " (in corso)" : ""), "sec");
   if (snap.kind === "build" || snap.kind === "try") openConsole(true);
   if (snap.kind === "match") matchTab.started();
+  if (snap.kind === "series") seriesTab.started();
   if (snap.kind === "live") cameraTab.liveStarted(snap);
   update(snap);
   poll();
@@ -184,6 +185,7 @@ async function poll() {
 function update(s) {
   setBusy(s.state === "running", s.title);
   if (s.kind === "match" && s.live) matchTab.live(s.live, s.state === "running");
+  if (s.kind === "series" && s.series) seriesTab.show(s.series, s.state === "running");
 }
 
 function finished(s) {
@@ -195,6 +197,7 @@ function finished(s) {
   sketchTab.errors(s.state === "failed" ? errors : []);
   if (errors && errors.length) openConsole(true);
   if (s.kind === "match") matchTab.finished(s);
+  if (s.kind === "series" && s.result) seriesTab.show(s.result, false);
   if (s.kind === "rules") robotTab.rules(s);
   if (s.kind === "trial") trialTab.finished(s);
   if (s.kind === "preview") robotTab.preview(s);
@@ -252,7 +255,7 @@ function eventText(e) {
 
 const matchTab = {
   init() {
-    for (const id of ["half", "mode"]) {
+    for (const id of ["half", "mode", "series-n", "series-parallel", "series-half"]) {
       const seg = $(id);
       const saved = store.get(id, null);
       for (const b of seg.querySelectorAll("button")) {
@@ -309,21 +312,20 @@ const matchTab = {
       fill($(id2), options, $(id2).value || store.get(id2, keeper));
     }
     this.history(st.matches);
+    seriesTab.history(st.series || []);
     $("demos").replaceChildren(...st.demos.map((d) => el("button", { class: "btn", onclick: () => act(async () => {
       await api("POST", "/api/demo", { id: d.id });
       toast("Webots si sta aprendo: " + d.title);
     }) }, d.title)));
   },
 
-  async play() {
+  // Sketches, robots and cameras of the two team cards, as the server wants them.
+  teamBody() {
     const body = {
       yellow: $("yellow-sketch").value, blue: $("blue-sketch").value,
       yellow_robot: $("yellow-robot").value, blue_robot: $("blue-robot").value,
-      half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
-      record: $("record").checked, telemetry: $("telemetry").checked,
       yellow_camera: this.hasCamera("yellow") ? $("yellow-camera").value : null,
       blue_camera: this.hasCamera("blue") ? $("blue-camera").value : null,
-      ...env.value("match-env"),
     };
     // Robot 2: without these keys the server makes it as robot 1 (null camera: none).
     for (const team of TEAMS) {
@@ -332,6 +334,16 @@ const matchTab = {
       body[team + "2_robot"] = $(team + "2-robot").value;
       body[team + "2_camera"] = this.hasCamera(team + "2") ? $(team + "2-camera").value : null;
     }
+    return body;
+  },
+
+  async play() {
+    const body = {
+      ...this.teamBody(),
+      half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
+      record: $("record").checked, telemetry: $("telemetry").checked,
+      ...env.value("match-env"),
+    };
     const snap = await act(() => api("POST", "/api/match", body));
     if (snap) {
       this.teams = body;
@@ -398,6 +410,117 @@ const matchTab = {
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
     $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita"))]));
+  },
+};
+
+// ---- Serie (fase 17): many fast matches, version A (yellow card) against B (blue card) ----------
+
+const VERDICT_CLASS = { a: "a", b: "b", pari: "pari", more: "more" };
+const pct = (v) => (v === null || v === undefined ? "—" : num(100 * v, 0) + "%");
+
+const seriesTab = {
+  init() {
+    $("series-play").dataset.act = "1";
+    $("series-play").addEventListener("click", () => this.play());
+  },
+
+  async play() {
+    const body = matchTab.teamBody();
+    if (body.yellow === FROM_FIELD || body.blue === FROM_FIELD) {
+      toast("Una serie gioca più partite insieme: scegli uno sketch, non i programmi caricati", "bad");
+      return;
+    }
+    Object.assign(body, { matches: Number(matchTab.seg("series-n")), parallel: Number(matchTab.seg("series-parallel")),
+      half: Number(matchTab.seg("series-half")) });
+    const snap = await act(() => api("POST", "/api/series", body));
+    if (snap) follow(snap);
+  },
+
+  started() {
+    $("series-view").classList.remove("hidden");
+    $("series-title").textContent = "Serie in preparazione…";
+    for (const id of ["series-progress", "series-verdict"]) $(id).textContent = "";
+    for (const id of ["series-numbers", "series-chart", "series-rows"]) $(id).replaceChildren();
+    $("series-verdict").className = "verdict";
+  },
+
+  // A series (series.json): summary, chart and one row per match.
+  show(s, running) {
+    $("series-view").classList.remove("hidden");
+    $("series-title").textContent = `A ${s.a} contro B ${s.b}`;
+    const played = s.matches.length;
+    $("series-progress").textContent = `${played} di ${s.planned} partite da 2 × ${num(s.half, 0)} s`
+      + (running ? " · in corso" : s.state === "stopped" ? " · fermata" : "");
+    const sum = s.summary;
+    $("series-verdict").textContent = sum ? sum.verdict_text : "";
+    $("series-verdict").className = "verdict " + (sum ? VERDICT_CLASS[sum.verdict] || "" : "");
+    $("series-numbers").replaceChildren(...(sum ? [
+      el("li", null, "Vinte ", el("b", null, sum.wins), " · pari ", el("b", null, sum.draws), " · perse ", el("b", null, sum.losses)),
+      el("li", null, "Gol ", el("b", null, `${sum.goals_for} – ${sum.goals_against}`)),
+      el("li", { title: "Media della differenza reti A − B per partita, con l'intervallo al 95%" },
+        "Differenza reti ", el("b", null, num(sum.goal_diff, 2)), ` (da ${num(sum.goal_diff_low, 2)} a ${num(sum.goal_diff_high, 2)})`),
+      el("li", { title: "Partite decise vinte da A, con l'intervallo di Wilson al 95%" },
+        "Decise vinte da A ", el("b", null, pct(sum.win_share)), ` (da ${pct(sum.win_share_low)} a ${pct(sum.win_share_high)})`),
+      el("li", null, "Falli A ", el("b", null, sum.fouls_a), " · B ", el("b", null, sum.fouls_b)),
+      el("li", null, "Possesso di A ", el("b", null, pct(sum.possession_a))),
+    ] : []));
+    $("series-chart").replaceChildren(this.chart(s));
+    $("series-rows").replaceChildren(...s.matches.map((m) => {
+      const score = m.score || {};
+      return el("tr", null, el("td", null, m.number), el("td", null, m.seed),
+        el("td", null, m.a_team === "yellow" ? "gialli" : "blu"),
+        el("td", null, m.score ? `${score.yellow} – ${score.blue}` : "interrotta"),
+        el("td", null, m.result ? el("b", null, `${m.for} – ${m.against}`) : "—"),
+        el("td", null, m.result ? `${m.fouls_a} / ${m.fouls_b}` : "—"),
+        el("td", null, m.result ? pct(m.possession_a) : "—"));
+    }));
+  },
+
+  // Goal difference of each match (bars), its running mean (line) and the 95% interval of the
+  // mean over the whole series (band).
+  chart(s) {
+    const W = 1000, H = 220, m = { l: 34, r: 10, t: 12, b: 12 };
+    const rows = s.matches.filter((r) => r.result);
+    const diffs = rows.map((r) => r.for - r.against);
+    const sum = s.summary || {};
+    const top = Math.ceil(Math.max(1, ...diffs.map(Math.abs), Math.abs(sum.goal_diff_low || 0), Math.abs(sum.goal_diff_high || 0)));
+    const n = Math.max(s.planned, 1), step = (W - m.l - m.r) / n;
+    const Y = (v) => m.t + (H - m.t - m.b) * (top - Math.max(-top, Math.min(top, v))) / (2 * top);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Differenza reti di ogni partita" });
+    if (sum.goal_diff_low !== null && sum.goal_diff_low !== undefined) {
+      svg.append(svgEl("rect", { class: "band", x: m.l, width: W - m.l - m.r, y: Y(sum.goal_diff_high),
+        height: Math.max(1, Y(sum.goal_diff_low) - Y(sum.goal_diff_high)) }));
+    }
+    svg.append(svgEl("line", { class: "zero", x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0) }));
+    for (const v of [top, 0, -top]) {
+      const t = svgEl("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" });
+      t.textContent = (v > 0 ? "+" : "") + num(v, 0);
+      svg.append(t);
+    }
+    let total = 0;
+    const points = [];
+    rows.forEach((r, i) => {
+      const d = diffs[i], x = m.l + (r.number - 1) * step;
+      total += d;
+      points.push(`${x + step / 2},${Y(total / (i + 1))}`);
+      svg.append(svgEl("rect", { class: d > 0 ? "win" : d < 0 ? "loss" : "draw", x: x + step * 0.15, width: step * 0.7,
+        y: Math.min(Y(d), Y(0)) - (d === 0 ? 1 : 0), height: Math.max(2, Math.abs(Y(d) - Y(0))) }));
+    });
+    if (points.length > 1) svg.append(svgEl("polyline", { class: "mean", points: points.join(" ") }));
+    return svg;
+  },
+
+  history(list) {
+    const rows = list.map((s) => el("tr", { class: "click", onclick: () => act(async () => {
+      this.show(await api("GET", "/api/series?id=" + encodeURIComponent(s.id)), false);
+      $("series-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    }) },
+    el("td", { class: "small" }, stampText(s.stamp)), el("td", null, s.a), el("td", null, s.b),
+    el("td", null, `${s.played} di ${s.planned}`),
+    el("td", null, s.summary ? `${s.summary.wins} – ${s.summary.draws} – ${s.summary.losses}` : "—"),
+    el("td", null, s.summary ? s.summary.verdict_text : (s.state === "running" ? "in corso" : "—"))));
+    $("series-history").replaceChildren(...(rows.length ? rows
+      : [el("tr", null, el("td", { colspan: 6, class: "empty" }, "Ancora nessuna serie"))]));
   },
 };
 
@@ -1906,6 +2029,7 @@ function init() {
   });
   env.init();
   matchTab.init();
+  seriesTab.init();
   sketchTab.init();
   fieldTab.init();
   robotTab.init();

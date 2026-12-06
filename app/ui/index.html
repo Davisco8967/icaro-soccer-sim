@@ -110,6 +110,46 @@
       <ul class="events" id="sb-events"></ul>
       <div class="row hidden" id="sb-links" style="margin-top:10px"></div>
     </div>
+    <div class="card" id="series-card">
+      <h2>Serie di partite: confronta due versioni</h2>
+      <p class="muted small">A gioca con le impostazioni dei Gialli, B con quelle dei Blu (sketch, robot e camera qui sopra).
+        Ogni partita ha un seme del rumore diverso; A è giallo nelle partite dispari e blu nelle pari. Partite veloci, senza grafica.</p>
+      <div class="row">
+        <span class="muted small">Partite</span>
+        <div class="seg" id="series-n">
+          <button data-v="4">4</button><button data-v="10" class="on">10</button>
+          <button data-v="20">20</button><button data-v="50">50</button>
+        </div>
+        <span class="muted small" style="margin-left:12px" title="Ogni partita usa un core del processore">Insieme</span>
+        <div class="seg" id="series-parallel">
+          <button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="4">4</button>
+        </div>
+        <span class="muted small" style="margin-left:12px">Durata di un tempo</span>
+        <div class="seg" id="series-half">
+          <button data-v="30">30 s</button><button data-v="60" class="on">1 min</button><button data-v="120">2 min</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn primary" id="series-play">▶ Gioca la serie</button>
+      </div>
+      <div class="hidden" id="series-view">
+        <div class="row series-head">
+          <b id="series-title"></b><span class="muted small" id="series-progress"></span>
+          <span class="spacer"></span><span class="verdict" id="series-verdict"></span>
+        </div>
+        <ul class="series-numbers" id="series-numbers"></ul>
+        <div class="series-chart" id="series-chart"></div>
+        <p class="small muted series-legend">Barre: differenza reti A − B di ogni partita (verde vinta da A, rossa persa, grigia pari) · linea: media fin lì · banda: intervallo al 95% della media.</p>
+        <table>
+          <thead><tr><th>N.</th><th>Seme</th><th>A gioca</th><th>Gialli – Blu</th><th>A – B</th><th>Falli A / B</th><th>Possesso di A</th></tr></thead>
+          <tbody id="series-rows"></tbody>
+        </table>
+      </div>
+      <h3>Serie giocate</h3>
+      <table>
+        <thead><tr><th>Quando</th><th>A</th><th>B</th><th>Partite</th><th>V – P – S di A</th><th>Verdetto</th></tr></thead>
+        <tbody id="series-history"></tbody>
+      </table>
+    </div>
     <div class="grid two">
       <div class="card">
         <h2>Partite giocate</h2>
