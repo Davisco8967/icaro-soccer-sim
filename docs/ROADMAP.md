@@ -22,10 +22,14 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   squadra possono avere sketch, robot e camera diversi (`match.py --yellow2 ...`, app Partita);
   esempi `sketches/esempio_portiere` ed `esempio_squadra` (ruolo da `robotNumber()`), mondo
   `test_goalie`.
-- **Fasi 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da prendere per
-  chi arriva adesso.
+- **Fase 17**: finita (PR "Fase 17 — Serie di partite e statistiche"). `scripts/series.py` e
+  il riquadro "Serie di partite" dell'app giocano molte partite veloci tra due versioni e
+  dicono se una è davvero migliore (`scripts/stats.py`); l'arbitro scrive `poses.csv`,
+  `match.py --seed N`.
+- **Fase 18**: libera, non tocca il Teensy virtuale. È la più facile da prendere per chi arriva
+  adesso.
 - **Fase 15**: libera, è la prossima del Teensy virtuale.
-- **Fasi 19, 20**: aspettano le loro dipendenze (tabella più sotto).
+- **Fase 19**: libera (la 17, da cui dipende, è finita). **Fase 20**: aspetta la 15 e la 19.
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -100,7 +104,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
 | 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
-| 17 | Serie di partite e statistiche | — | tutte | da fare | |
+| 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | da fare | |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
 | 20 | Pacchetto unico | 15, 19 | — | da fare | |
@@ -358,16 +362,16 @@ Molte partite con semi diversi per capire se una versione dello sketch è davver
 **Dipende da**: —. **Parallela con**: tutte. **Branch**: `fase-17-serie`.
 **File principali**: `scripts/match.py` (`--seed`), nuovi `scripts/series.py` e
 `scripts/stats.py`, `controllers/referee/referee.py` (`poses.csv`), `app/` (Partita).
-- [ ] `match.py --seed N` (`noiseSeed` = 10·N + k; il default resta com'è)
-- [ ] L'arbitro scrive `poses.csv` a 10 Hz (palla e robot: x, y, yaw, stato)
-- [ ] `series.py`: N partite veloci, `--parallel K`, riassunto in `logs/series_<data>/`.
-  Attenzione: oggi `match.new_stamp()` ha la risoluzione del secondo, e due partite avviate
-  nello stesso secondo scrivono nella stessa `logs/match_<data>/` (visto nella fase 16):
-  serve un nome unico per partita
-- [ ] `stats.py` (puro): per partita gol, falli, possesso; sulla serie V/P/S, differenza reti con
+- [x] `match.py --seed N` (`noiseSeed` = 10·N + k; il default resta com'è)
+- [x] L'arbitro scrive `poses.csv` a 10 Hz (palla e robot: x, y, yaw, stato)
+- [x] `series.py`: N partite veloci, `--parallel K`, riassunto in `logs/series_<data>/`.
+  Le cartelle delle partite hanno un nome unico (`match.reserve_stamp()`: `<data>_2` per la
+  seconda nello stesso secondo) e ogni partita ha il suo mondo temporaneo
+- [x] `stats.py` (puro): per partita gol, falli, possesso; sulla serie V/P/S, differenza reti con
   intervallo al 95%, intervallo di Wilson, verdetto in parole ("A è meglio", "gioca più
   partite", "pari")
-- [ ] App: modo "Serie" (avanzamento, tabella, grafici SVG), "Confronta due versioni"
+- [x] App: modo "Serie" (avanzamento, tabella, grafici SVG), "Confronta due versioni": riquadro
+  "Serie di partite" della scheda Partita, A = impostazioni dei Gialli, B = dei Blu
 - **Accettazione**: `test_stats` (eventi e pose finti), semi nel mondo, `test_app`; selftest con
   una serie da 2 partite brevi
 

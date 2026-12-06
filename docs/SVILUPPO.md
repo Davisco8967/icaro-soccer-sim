@@ -52,10 +52,31 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   `--yellow esempio_squadra` (stesso sketch, ruolo da `robotNumber()`).
 - `--light {normale,scarsa,forte,finestra}`, `--flicker 0..1`, `--audience`: luce, sfarfallio
   e pubblico della sala (SPEC §4.6).
+- `--seed N`: un altro seme del rumore dei sensori, quindi un'altra partita (stesso seme,
+  stessa partita).
 - Ogni partita ha la sua cartella `logs/match_<data>/`: `info.json` (squadre, impostazioni,
-  risultato), `events.jsonl` (log dell'arbitro), `replay.html` (`--record`) e
-  `telemetry_<robot>.csv` (`--telemetry`). L'app apre il replay con un clic; da terminale
-  serve un server web: `python3 -m http.server` in quella cartella.
+  risultato), `events.jsonl` (log dell'arbitro), `poses.csv` (palla e robot 10 volte al
+  secondo), `replay.html` (`--record`) e `telemetry_<robot>.csv` (`--telemetry`). L'app apre il
+  replay con un clic; da terminale serve un server web: `python3 -m http.server` in quella
+  cartella. `python3 scripts/stats.py logs/match_<data>` stampa gol, falli e possesso.
+
+## Serie: la versione nuova è davvero migliore?
+
+Una partita sola dice poco. Una serie gioca molte partite veloci tra due versioni, ognuna con
+un seme diverso, e dice se la differenza è vera (SPEC §7):
+
+```sh
+python3 scripts/series.py --a mio_sketch --b esempio_attaccante --matches 20 --half 60 --parallel 2
+```
+
+- A gioca gialla nelle partite dispari e blu nelle pari; `--a2` / `--b2` danno uno sketch
+  diverso al robot 2, `--a-robot` / `--b-robot` una configurazione di `robots/`.
+- `--parallel K`: K partite insieme, una per core del processore (in più rallentano tutte).
+- Alla fine: vinte, pari e perse di A, differenza reti media con l'intervallo al 95%, partite
+  decise vinte con l'intervallo di Wilson, falli, possesso e il verdetto ("A è meglio",
+  "B è meglio", "pari", "gioca più partite"). Tutto in `logs/series_<data>/`; di nuovo con
+  `python3 scripts/stats.py logs/series_<data>`.
+- Nell'app: scheda Partita, riquadro "Serie di partite". A sono i Gialli, B i Blu.
 
 Si può anche aprire `worlds/match_2v2.wbt` in Webots e premere play: lo sketch di una squadra è
 il campo `controller` dei suoi due robot, la durata è `--half` nei `controllerArgs`
