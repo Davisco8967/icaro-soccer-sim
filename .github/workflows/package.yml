@@ -30,9 +30,9 @@ env:
 
 jobs:
   mac:
-    # Apple Silicon runner. Webots R2025a is universal (arm64 and x86_64), its Makefile builds
-    # the controllers for both.
-    runs-on: macos-14
+    # Apple Silicon runner (macOS 15; macos-14 is no longer offered). Webots R2025a is universal
+    # (arm64 and x86_64), its Makefile builds the controllers for both.
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
