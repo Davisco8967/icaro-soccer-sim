@@ -25,6 +25,16 @@ NEUTRAL_SPOTS = [(0.0, 0.0), (0.645, 0.40), (0.645, -0.40), (-0.645, 0.40), (-0.
 BALL_R = 0.0427 / 2
 
 TEAMS = ("yellow", "blue")
+
+
+def field_geometry():
+    """The field as the app draws it (docs/ROADMAP.md fase 19), metres: from the constants
+    above, so the drawing and the referee agree."""
+    return {"hx": HX, "hy": HY, "goal_mouth": GOAL_MOUTH, "goal_back": GOAL_BACK, "goal_half_w": GOAL_HALF_W,
+            "area_front": AREA_FRONT, "area_half_w": AREA_HALF_W, "area_r": AREA_R, "circle_r": CIRCLE_R,
+            "neutral_spots": [list(p) for p in NEUTRAL_SPOTS], "ball_r": BALL_R}
+
+
 PUSHED_OUT_NUDGE = 0.12  # m towards the centre for a robot pushed out by an opponent
 
 # ---- Referee knobs (docs/SPEC.md §6): the defaults, overridable from referee.py --
@@ -354,6 +364,23 @@ class Match:
         if robot is None or name in self.penalties or self.phase in ("start", "finished"):
             return [], []
         return self._damage(t, robot, "referee")
+
+    # ---- What the app shows ---------------------------------------------------
+    def clock(self, t):
+        """Seconds left in the half; the clock stops during a pause."""
+        if self.phase == "start":
+            return self.cfg["half_length"]
+        now = self.pause_at if self.phase == "paused" else t
+        return max(0.0, self.cfg["half_length"] - (now - self.half_start))
+
+    def snapshot(self, t, ball):
+        """The state of the match for the app's live view (referee.py --live, fase 19)."""
+        return {"t": round(t, 3), "half": self.half, "phase": self.phase, "clock": round(self.clock(t), 1),
+                "score": dict(self.score), "ball": [round(ball.x, 4), round(ball.y, 4)],
+                "robots": [{"name": r.name, "team": r.team, "x": round(r.x, 4), "y": round(r.y, 4),
+                            "yaw": round(r.yaw, 3), "radius": r.radius, "out": r.name in self.penalties,
+                            "damaged": r.name in self.damaged}
+                           for r in self.robots.values()]}
 
     # ---- Main step ----------------------------------------------------------
     def _clock(self, t):

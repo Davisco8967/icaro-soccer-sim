@@ -601,6 +601,44 @@ class HumanRefereeTest(unittest.TestCase):
         self.assertEqual(m.step(5.5, Ball())[1], [{"do": "signal", "value": "start"}])
 
 
+class LiveViewTest(unittest.TestCase):
+    """What the app draws while a match runs (referee.py --live, ROADMAP fase 19)."""
+
+    def test_clock(self):
+        m = new_match(half_length=60.0)
+        self.assertEqual(m.clock(0.0), 60.0)
+        apply(m, m.step(0.0, Ball())[1])
+        m.step(1.5, Ball())
+        self.assertAlmostEqual(m.clock(11.5), 48.5)
+        m.pause(11.5)
+        self.assertAlmostEqual(m.clock(20.0), 48.5)  # stopped during a pause
+        m.resume(20.0)
+        self.assertAlmostEqual(m.clock(21.0), 47.5)
+        self.assertEqual(m.clock(500.0), 0.0)
+
+    def test_snapshot(self):
+        m = started(still_time=1000.0)
+        m.robots["Y1"].x, m.robots["Y1"].y = 0.5, -0.25
+        m.deem_damaged(3.0, "B2")
+        snap = m.snapshot(3.0, Ball(0.1, 0.2))
+        self.assertEqual((snap["t"], snap["half"], snap["phase"]), (3.0, 1, "play"))
+        self.assertEqual(snap["ball"], [0.1, 0.2])
+        self.assertEqual(snap["score"], {"yellow": 0, "blue": 0})
+        robots = {r["name"]: r for r in snap["robots"]}
+        self.assertEqual(sorted(robots), ["B1", "B2", "Y1", "Y2"])
+        self.assertEqual((robots["Y1"]["x"], robots["Y1"]["y"], robots["Y1"]["team"]), (0.5, -0.25, "yellow"))
+        self.assertTrue(robots["B2"]["out"] and robots["B2"]["damaged"])
+        self.assertFalse(robots["Y1"]["out"] or robots["Y1"]["damaged"])
+        self.assertEqual(robots["Y1"]["radius"], R)
+
+    def test_field_geometry(self):
+        g = rules.field_geometry()
+        self.assertEqual((g["hx"], g["hy"]), (rules.HX, rules.HY))
+        self.assertLess(g["goal_mouth"], g["goal_back"])
+        self.assertLess(g["goal_back"], g["hx"])
+        self.assertEqual(len(g["neutral_spots"]), 5)
+
+
 class ConfigTest(unittest.TestCase):
     def test_unknown_setting(self):
         with self.assertRaises(ValueError):

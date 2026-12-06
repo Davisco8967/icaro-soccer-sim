@@ -18,6 +18,9 @@ controllerArgs (all optional):
                                 <name>_y, <name>_yaw and <name>_state (in: on the field, out:
                                 out of play)
   --seed N                      coin toss of the first kick-off (default: yellow kicks off)
+  --live PATH.json              the state of the match for the app's 2D view (fase 19): ball,
+                                robots, score, clock, phase; rewritten at most every
+                                LIVE_PERIOD s of real time, whatever the speed of the simulation
   --control PATH.json           the human referee (the app, fase 18): {"commands": [{"id": 1,
                                 "do": "pause" | "resume" | "neutral_kickoff" | "damaged",
                                 "robot": "Y1"}, ...]}, read every CONTROL_PERIOD s; each id once
@@ -33,6 +36,7 @@ import json
 import math
 import os
 import sys
+import time
 
 from controller import Supervisor
 
@@ -41,6 +45,7 @@ import rcj_rules as rules
 PARK_Y = rules.HY + 0.4  # robots out of play wait beside the field
 POSES_PERIOD = 0.1       # s between two rows of poses.csv (10 Hz)
 CONTROL_PERIOD = 0.2     # s of simulated time between two looks at control.json
+LIVE_PERIOD = 0.1        # s of real time between two writes of live.json
 
 
 def parse_args(argv):
@@ -57,7 +62,21 @@ def parse_args(argv):
     p.add_argument("--poses", default=None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--control", default=None)
+    p.add_argument("--live", default=None)
     return p.parse_args(argv)
+
+
+def write_json_atomic(path, data):
+    """Writes path whole or not at all (a reader never sees half a file); False if the file
+    is busy (Windows: the app is reading it), the next write will do."""
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, separators=(",", ":"))
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        return False
 
 
 def default_log_path():
@@ -106,6 +125,9 @@ class Referee:
             for name in self.nodes:
                 header += [name + "_x", name + "_y", name + "_yaw", name + "_state"]
             self.poses.writerow(header)
+        self.live, self.next_live = args.live, 0.0
+        if self.live:
+            os.makedirs(os.path.dirname(os.path.abspath(self.live)), exist_ok=True)
         self.recording = False
         if args.record:
             os.makedirs(os.path.dirname(os.path.abspath(args.record)), exist_ok=True)
@@ -194,6 +216,20 @@ class Referee:
         if int(t) != int(t - POSES_PERIOD):  # flushed once a second: readable while the match runs
             self.poses_file.flush()
 
+    def write_live(self, t, ball, force=False):
+        """live.json for the app (fase 19): the match as the referee sees it, at most every
+        LIVE_PERIOD of real time (a fast match runs many steps in that time)."""
+        if not self.live:
+            return
+        now = time.monotonic()
+        if now < self.next_live and not force:
+            return
+        self.next_live = now + LIVE_PERIOD
+        state = self.match.snapshot(t, ball)
+        state["signal"] = self.signal
+        state["banner"] = self.banner if t < self.banner_until else ""
+        write_json_atomic(self.live, state)
+
     def send_signal(self):
         message = "\n".join([self.signal] + [self.names[name] for name in sorted(self.parked)])
         for channel in sorted(self.channels):
@@ -236,10 +272,7 @@ class Referee:
 
     def show(self, t):
         m = self.match
-        now = m.pause_at if m.phase == "paused" else t  # the clock stops during a pause
-        half_time = m.cfg["half_length"]
-        if m.phase != "start":
-            half_time = max(0.0, half_time - (now - m.half_start))
+        half_time = m.clock(t)
         self._label(0, "Yellow %d - %d Blue" % (m.score["yellow"], m.score["blue"]), 0.02, 0.09, 0xFFFFFF)
         state = {"paused": "PAUSE", "waiting": "WAIT"}.get(m.phase, "" if self.signal == "start" else "STOP")
         self._label(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60, state),
@@ -280,6 +313,7 @@ class Referee:
             self.hold_parked()
             self.send_signal()
             self.show(t)
+            self.write_live(t, ball, force=self.match.phase == "finished")
             if self.match.phase == "finished":
                 self.log.close()
                 if self.poses_file is not None:
