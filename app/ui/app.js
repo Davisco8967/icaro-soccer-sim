@@ -132,6 +132,18 @@ function renderChips(st) {
   chips.push(st.compiler.ok
     ? el("span", { class: "chip ok" }, el("i", { class: "dot" }), "Compilatore pronto")
     : el("span", { class: "chip bad", title: st.compiler.hint }, el("i", { class: "dot" }), st.compiler.hint));
+  if (!st.compiler.ok && st.compiler.install) {
+    const b = el("button", { class: "btn small", id: "install-tools" }, "Installa i Command Line Tools");
+    b.addEventListener("click", async () => {
+      const res = await act(() => api("POST", "/api/compilatore/installa", {}));
+      if (res) toast(res.message, "ok");
+    });
+    chips.push(b);
+  }
+  if (st.package) {
+    chips.push(el("span", { class: "chip ok", title: "Pacchetto unico: Webots " + st.package.webots + " dentro" },
+      el("i", { class: "dot" }), "Pacchetto " + st.package.versione));
+  }
   $("chips").replaceChildren(...chips);
 }
 
