@@ -1,0 +1,71 @@
+name: diag-mac
+
+# Temporary: why Webots, started with the connect fix, plays no match on the macOS runner.
+
+on:
+  push:
+    branches: [claude/fase-20-pacchetto]
+    paths: [.github/workflows/diag-mac.yml]
+
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Webots
+        run: |
+          sw_vers
+          python3 scripts/package.py fetch --system mac --dest "$RUNNER_TEMP/dl"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/dl/webots-R2025a.dmg"
+          ditto "$RUNNER_TEMP/dmg/Webots.app" webots/Webots.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+      - name: Build
+        run: make build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -50 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Runs
+        run: |
+          W="$PWD/webots/Webots.app/Contents/MacOS/webots"
+          LIB=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import match; print(match.mac_connect_fix())")
+          echo "fix: $LIB"
+          mkdir -p diag
+          watch() {
+            name=$1; limit=$2; shift 2
+            echo "######## $name: $*"
+            "$@" > "diag/$name.log" 2>&1 &
+            pid=$!
+            for i in $(seq 1 "$limit"); do sleep 1; kill -0 $pid 2>/dev/null || break; done
+            if kill -0 $pid 2>/dev/null; then
+              echo "still running after $limit s"
+              ps -ax -o pid,ppid,stat,etime,command | grep -v grep | grep -i "webots\|controller\|referee\|esempio\|test_smoke\|ir_ball\|python" | cut -c1-220
+              screencapture -x "diag/$name.png" || true
+              for p in $(pgrep -x webots); do
+                sample "$p" 3 -file "diag/$name-$p.txt" > /dev/null 2>&1 || true
+                echo "--- sample of webots $p (main thread)"
+                awk '/Call graph:/{on=1} on{print} /Total number in stack/{exit}' "diag/$name-$p.txt" | head -120 | cut -c1-200
+              done
+              pkill -9 -x webots || true
+              sleep 2
+              pkill -9 -f "$PWD/controllers/" || true
+            else
+              st=0; wait $pid || st=$?; echo "exit status $st"
+            fi
+            echo "--- output"
+            head -c 6000 "diag/$name.log"
+          }
+          SMOKE="--batch --mode=fast --no-rendering --minimize --stdout --stderr worlds/test_smoke.wbt"
+          watch smoke_fix 90 /usr/bin/env DYLD_INSERT_LIBRARIES="$LIB" "$W" $SMOKE
+          watch smoke_nofix 60 "$W" $SMOKE
+          watch smoke_fix_render 90 /usr/bin/env DYLD_INSERT_LIBRARIES="$LIB" "$W" --batch --mode=fast --stdout --stderr worlds/test_smoke.wbt
+          watch match 180 python3 scripts/match.py --fast --half 5
+          echo "######## crash reports"
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -10
+          log show --last 10m --style compact --predicate 'process == "webots"' 2>/dev/null | tail -60 | cut -c1-220 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-${{ matrix.os }}
+          path: diag
