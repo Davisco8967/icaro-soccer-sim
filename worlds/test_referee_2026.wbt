@@ -1,0 +1,154 @@
+#VRML_SIM R2025a utf8
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+RCJWorldInfo {
+  info [
+    "test_referee_2026: the referee and the 2026 rules with four hal_probe robots (docs/ROADMAP.md fase 18):"
+    "a robot turned over is damaged and comes back upright; only the robot out of play sees stop;"
+    "a ball on the goal roof is no goal; an early start is damaged; pause and resume from control.json."
+  ]
+  title "I.C.A.RO Soccer Sim - test_referee_2026"
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+}
+DEF Y1 IcaroRobot {
+  translation -0.25 0 0
+  rotation 0 0 1 0
+  name "yellow 1"
+  controller "hal_probe"
+  noiseSeed 1
+  teamChannel 1
+  robotNumber 1
+  teamColor 1 0.82 0.1
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 11
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 21
+    }
+  ]
+}
+DEF Y2 IcaroRobot {
+  translation -0.75 0 0
+  rotation 0 0 1 0
+  name "yellow 2"
+  controller "hal_probe"
+  noiseSeed 2
+  teamChannel 1
+  robotNumber 2
+  teamColor 1 0.82 0.1
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 12
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 22
+    }
+  ]
+}
+DEF B1 IcaroRobot {
+  translation 0.46 0 0
+  rotation 0 0 1 3.14159
+  name "blue 1"
+  controller "hal_probe"
+  noiseSeed 3
+  teamChannel 2
+  robotNumber 1
+  teamColor 0.15 0.4 1
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 13
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 23
+    }
+  ]
+}
+DEF B2 IcaroRobot {
+  translation 0.75 0 0
+  rotation 0 0 1 3.14159
+  name "blue 2"
+  controller "hal_probe"
+  noiseSeed 4
+  teamChannel 2
+  robotNumber 2
+  teamColor 0.15 0.4 1
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 14
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 24
+    }
+  ]
+}
+Robot {
+  children [
+    Emitter {
+      name "referee emitter"
+    }
+  ]
+  name "referee"
+  controller "referee"
+  controllerArgs [
+    "--half"
+    "60"
+    "--penalty"
+    "6"
+    "--lop-time"
+    "1000"
+    "--log"
+    "../../build/test_referee_2026.jsonl"
+    "--control"
+    "../../build/test_referee_2026_control.json"
+  ]
+  supervisor TRUE
+}
+Robot {
+  children [
+    Emitter {
+      name "command emitter"
+    }
+    Receiver {
+      name "telemetry Y1"
+      channel 21
+    }
+    Receiver {
+      name "telemetry Y2"
+      channel 22
+    }
+    Receiver {
+      name "telemetry B1"
+      channel 23
+    }
+    Receiver {
+      name "telemetry B2"
+      channel 24
+    }
+  ]
+  name "test_referee_2026"
+  controller "test_referee_2026"
+  supervisor TRUE
+}
