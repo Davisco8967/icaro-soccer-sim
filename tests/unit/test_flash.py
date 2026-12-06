@@ -70,17 +70,12 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(flash.webots_port_of({}), 1234)
 
     def test_extern_announced(self):
-        # Webots --extern-urls (R2025a, worlds/campo_prova.wbt), and its INFO line.
+        # Webots R2025a --extern-urls (worlds/campo_prova.wbt, and a match after half time).
         self.assertEqual(flash.extern_announced("ipc://1290/giallo1"), (1290, "giallo1"))
-        self.assertEqual(flash.extern_announced("ipc://1234/yellow 1\r"), (1234, "yellow 1"))
+        self.assertEqual(flash.extern_announced("ipc://1234/yellow%201\r"), (1234, "yellow 1"))
         self.assertIsNone(flash.extern_announced("tcp://<ip_address>:1290/giallo1"))
-        self.assertEqual(flash.extern_announced("INFO: 'giallo1' extern controller: Waiting for local or remote "
-                                                "connection on port 1251 targeting robot named 'giallo1'."),
-                         (1251, "giallo1"))
-        self.assertEqual(flash.extern_announced("INFO: 'yellow 1' extern controller: Waiting for local or remote "
-                                                "connection on port 1234 targeting robot named 'yellow 1' (yellow%201)."),
-                         (1234, "yellow 1"))
-        self.assertIsNone(flash.extern_announced("INFO: ir_ball: Starting controller"))
+        self.assertIsNone(flash.extern_announced("INFO: 'giallo1' extern controller: Waiting for local or remote "
+                                                 "connection on port 1251 targeting robot named 'giallo1'."))
 
 
 class UsbPortTest(unittest.TestCase):

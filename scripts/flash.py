@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 USB_PORT_BASE = 8650  # [knob] TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651).
 ROBOTS = ("giallo1", "giallo2", "blu1", "blu2")
@@ -30,12 +31,11 @@ PORT_CLOSED = b"\xff\x00"
 HISTORY = 64 * 1024   # bytes of output kept for the app's Serial view
 STDERR_LINES = 200    # lines of the program's stderr kept for the app
 SEND_TIMEOUT_S = 2.0  # a Serial Monitor that does not read for this long is dropped
-# Webots, for each "<extern>" robot without a program: its port and the robot name. With
-# --extern-urls it prints the URL on stdout (window or not); the INFO line may go only to its
-# console when it has a window.
+# Webots --extern-urls, for each "<extern>" robot waiting for a program (at the start, and
+# again when its program ended or the referee restarted it): its port and the robot name,
+# URL-encoded ("ipc://1234/yellow%201"). On stdout with or without a window; the INFO line
+# that says the same may go only to the console of the window.
 EXTERN_URL = re.compile(r"^ipc://(\d+)/(.+?)\s*$")
-EXTERN_WAITING = re.compile(r"extern controller: Waiting for local or remote connection on port (\d+) "
-                            r"targeting robot named '(.*?)'")
 DEFAULT_WEBOTS_PORT = 1234
 USB_ENV = "ICARO_USB_SERIAL"  # "stdio": Serial is the USB port on stdin and stdout (usb_link.cpp)
 
@@ -106,8 +106,8 @@ def controller_env(home, webots_port, robot, base=None, platform=sys.platform):
 
 def extern_announced(line):
     """(Webots port, robot name) if Webots waits for a program on that robot, else None."""
-    m = EXTERN_URL.match(line) or EXTERN_WAITING.search(line)
-    return (int(m.group(1)), m.group(2)) if m else None
+    m = EXTERN_URL.match(line)
+    return (int(m.group(1)), urllib.parse.unquote(m.group(2))) if m else None
 
 
 def webots_port_of(env=None):
@@ -331,14 +331,17 @@ class Program:
 
 
 class Board:
-    """One robot of a Webots with "<extern>" robots: its USB port and the program it runs."""
+    """One robot of a Webots with "<extern>" robots: its USB port and the program it runs.
+    `usb`: a UsbPort the board shares (the app's, which outlives a Webots); otherwise its own
+    on `usb_number` (usb_port(robot) by default), closed with the board."""
 
-    def __init__(self, robot, home, webots_port, cwd, usb_number=None):
+    def __init__(self, robot, home, webots_port, cwd, usb_number=None, usb=None):
         self.robot = robot
         self.home = home
         self.webots_port = webots_port
         self.cwd = cwd
-        self.usb = UsbPort(usb_port(robot) if usb_number is None else usb_number)
+        self.own_usb = usb is None
+        self.usb = UsbPort(usb_port(robot) if usb_number is None else usb_number) if usb is None else usb
         self.program = None
         self.flashes = 0
 
@@ -358,7 +361,8 @@ class Board:
 
     def close(self):
         self.stop()
-        self.usb.close()
+        if self.own_usb:
+            self.usb.close()
 
     def state(self):
         p = self.program
