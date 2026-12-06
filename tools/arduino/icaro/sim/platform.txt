@@ -1,0 +1,72 @@
+# ICARO Sim: the virtual Teensy of the simulator in the Arduino IDE 2 and in Arduino CLI
+# (docs/TEENSY_VIRTUALE.md §5, ROADMAP fase 15). A program built here runs on a robot of
+# ICARO Sim, not on a Teensy: Upload sends it to the app, the Serial Monitor opens the robot's
+# USB port.
+#
+# The app installs this folder in the sketchbook as hardware/icaro/sim/ (FQBN icaro:sim:teensy41)
+# and writes there, for that computer (tools/arduino/icaro_arduino.py):
+#   boards.txt          the boards of libraries/arduino_sim/boards.h
+#   cores/icaro/        one file per source of the simulated core (libraries/arduino_sim/sketch.mk),
+#                       compiled from the simulator folder
+#   platform.local.txt  icaro.sim (the simulator), icaro.python, icaro.cc / icaro.cxx / icaro.ar
+#                       (the compilers: on Windows those of Webots), icaro.cflags (include
+#                       folders), icaro.ldflags (the controller library of Webots), icaro.exe
+# Install it again from the app after moving the simulator or Webots.
+
+name=ICARO Sim (robot simulati)
+version=1.0.0
+
+# ---- Compiler -------------------------------------------------------------------------------
+# File > Preferences > Compiler warnings, and the debug build of the Arduino IDE.
+compiler.warning_flags=-w
+compiler.warning_flags.none=-w
+compiler.warning_flags.default=
+compiler.warning_flags.more=-Wall
+compiler.warning_flags.all=-Wall -Wextra
+compiler.optimization_flags=-O2
+compiler.optimization_flags.release=-O2
+compiler.optimization_flags.debug=-Og -g
+
+compiler.c.flags=-c {compiler.warning_flags} {compiler.optimization_flags} -MMD
+compiler.cpp.flags=-c {compiler.warning_flags} {compiler.optimization_flags} -std=gnu++17 -MMD
+compiler.S.flags=-c -x assembler-with-cpp -MMD
+compiler.c.extra_flags=
+compiler.cpp.extra_flags=
+compiler.S.extra_flags=
+compiler.ar.flags=rcs
+compiler.c.elf.extra_flags=
+compiler.libraries.ldflags=
+build.extra_flags=
+
+# The board (boards.txt build.icaro_board) and the macros of the real core, before any
+# #include of every file (as libraries/arduino_sim/sketch.mk does).
+icaro.defines=-DARDUINO_SIM_BOARD_{build.icaro_board} -include "{icaro.sim}/libraries/arduino_sim/core_macros.h"
+
+recipe.c.o.pattern={icaro.cc} {compiler.c.flags} {icaro.defines} {compiler.c.extra_flags} {build.extra_flags} {icaro.cflags} {includes} "{source_file}" -o "{object_file}"
+recipe.cpp.o.pattern={icaro.cxx} {compiler.cpp.flags} {icaro.defines} {compiler.cpp.extra_flags} {build.extra_flags} {icaro.cflags} {includes} "{source_file}" -o "{object_file}"
+recipe.S.o.pattern={icaro.cc} {compiler.S.flags} {icaro.defines} {compiler.S.extra_flags} {build.extra_flags} {icaro.cflags} {includes} "{source_file}" -o "{object_file}"
+recipe.ar.pattern={icaro.ar} {compiler.ar.flags} "{archive_file_path}" "{object_file}"
+
+# The whole core goes in the program, as with make (main() is in the core).
+recipe.c.combine.pattern={icaro.cxx} {compiler.c.elf.extra_flags} -o "{build.path}/{build.project_name}{icaro.exe}" {object_files} -Wl,--whole-archive "{archive_file_path}" -Wl,--no-whole-archive {compiler.libraries.ldflags} {icaro.ldflags}
+recipe.c.combine.pattern.macosx={icaro.cxx} {compiler.c.elf.extra_flags} -o "{build.path}/{build.project_name}{icaro.exe}" {object_files} "-Wl,-force_load,{archive_file_path}" {compiler.libraries.ldflags} {icaro.ldflags}
+
+# Library discovery and prototypes: the preprocessor with the same flags.
+preproc.macros.flags=-w -x c++ -E -CC
+recipe.preproc.macros={icaro.cxx} {compiler.cpp.flags} {preproc.macros.flags} {icaro.defines} {compiler.cpp.extra_flags} {build.extra_flags} {icaro.cflags} {includes} "{source_file}" -o "{preprocessed_file_path}"
+
+# Size: a program of this computer, no flash or RAM of a Teensy to fill.
+recipe.advanced_size.pattern={icaro.python} "{icaro.sim}/tools/arduino/icaro_arduino.py" size "{build.path}/{build.project_name}{icaro.exe}"
+
+# Sketch > Export compiled Binary
+recipe.output.tmp_file={build.project_name}{icaro.exe}
+recipe.output.save_file={build.project_name}.icaro_sim{icaro.exe}
+
+# ---- Upload: to the app, on the robot of the port ----------------------------------------------
+tools.icaro_upload.upload.params.verbose=
+tools.icaro_upload.upload.params.quiet=
+tools.icaro_upload.upload.pattern={icaro.python} "{icaro.sim}/tools/icaro_upload.py" --robot "{upload.port.address}" --label "{build.project_name}" "{build.path}/{build.project_name}{icaro.exe}"
+
+# ---- Ports and Serial Monitor: the robots of the app, no driver --------------------------------
+pluggable_discovery.icaro.pattern={icaro.python} "{icaro.sim}/tools/arduino/icaro_discovery.py"
+pluggable_monitor.pattern.icaro={icaro.python} "{icaro.sim}/tools/arduino/icaro_monitor.py"

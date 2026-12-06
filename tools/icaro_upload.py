@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Uploads a program to a robot of the simulator, as an upload to a Teensy over USB
 (docs/TEENSY_VIRTUALE.md §4-§5, ROADMAP fase 14). Common to the editors: PlatformIO
-(tools/platformio/icaro_sim.py, upload_protocol = custom) and the Arduino IDE (fase 15).
+(tools/platformio/icaro_sim.py, upload_protocol = custom) and the Arduino IDE
+(tools/arduino/icaro/sim/platform.txt, fase 15).
 
   python3 tools/icaro_upload.py --robot giallo1 .pio/build/sim/program
 
@@ -65,6 +66,8 @@ def upload(program, robot, label=None, contact=None, timeout=TIMEOUT_S):
         raise UploadError("non trovo il programma %s: la compilazione è riuscita?" % program)
     info = read_contact(contact or contact_path())
     label = label or os.path.splitext(os.path.basename(program))[0]
+    if label.endswith(".ino"):  # the Arduino IDE's build.project_name: sketch.ino
+        label = label[:-len(".ino")]
     url = "%s/api/flash/%s?%s" % (info["url"], urllib.parse.quote(robot), urllib.parse.urlencode({"label": label}))
     port = urllib.parse.urlsplit(info["url"]).port
     req = urllib.request.Request(url, data=data, method="POST", headers={
