@@ -27,6 +27,7 @@ class Discovery:
         self.started = False
         self.sync = None  # threading.Event that stops the events thread
         self.reported = set()
+        self.lock = threading.Lock()  # events mode: the thread's updates and STOP, one at a time
 
     def ports(self):
         return [pluggable.port(r) for r in pluggable.flash.ROBOTS] if self.is_open() else []
@@ -67,25 +68,29 @@ class Discovery:
             send({"eventType": "command_error", "error": True, "message": "Unknown command %s" % cmd})
         return True
 
-    def update(self):
-        """add and remove events for what changed since the last report."""
-        now = {p["address"]: p for p in self.ports()}
-        for address in sorted(self.reported - set(now)):
-            self.channel.send({"eventType": "remove", "port": {"address": address, "protocol": pluggable.PROTOCOL}})
-        for address in pluggable.flash.ROBOTS:
-            if address in now and address not in self.reported:
-                self.channel.send({"eventType": "add", "port": now[address]})
-        self.reported = set(now)
+    def update(self, stop=None):
+        """add and remove events for what changed since the last report (none once `stop`)."""
+        with self.lock:
+            if stop is not None and stop.is_set():
+                return
+            now = {p["address"]: p for p in self.ports()}
+            for address in sorted(self.reported - set(now)):
+                self.channel.send({"eventType": "remove", "port": {"address": address, "protocol": pluggable.PROTOCOL}})
+            for address in pluggable.flash.ROBOTS:
+                if address in now and address not in self.reported:
+                    self.channel.send({"eventType": "add", "port": now[address]})
+            self.reported = set(now)
 
     def _watch(self, stop):
         while not stop.wait(self.poll):
-            self.update()
+            self.update(stop)
 
     def stop_sync(self):
-        if self.sync is not None:
-            self.sync.set()
-            self.sync = None
-        self.reported = set()
+        with self.lock:
+            if self.sync is not None:
+                self.sync.set()
+                self.sync = None
+            self.reported = set()
 
 
 def main(stdin=None, stdout=None):

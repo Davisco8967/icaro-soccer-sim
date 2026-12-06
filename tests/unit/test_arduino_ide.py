@@ -356,6 +356,10 @@ class DiscoveryTest(unittest.TestCase):
         self.d.command("START_SYNC")
         self.assertTrue(self.out.messages()[-1]["error"])
         self.d.command("STOP")
+        count = len(self.out.messages())
+        self.open = False
+        time.sleep(0.1)  # several polls: after STOP no event comes
+        self.assertEqual(len(self.out.messages()), count)
         self.assertTrue(self.d.command("NOPE"))
         self.assertFalse(self.d.command("QUIT"))
         msgs = self.out.messages()
@@ -431,6 +435,14 @@ class MonitorTest(unittest.TestCase):
         self.m.command("CLOSE")
         self.assertEqual(self.out.messages()[-1], {"eventType": "close", "message": "OK"})
         self.assertIsNone(self.m.session)
+
+    def test_open_again_after_the_app_went_away(self):
+        board, client = self.open()
+        board.close()
+        self.assertTrue(wait_for(lambda: self.out.messages()[-1]["eventType"] == "port_closed"))
+        board, client = self.open()  # no CLOSE in between: the port opens again
+        board.sendall(b"di nuovo\n")
+        self.assertEqual(client.recv(100), b"di nuovo\n")
 
     def test_open_errors(self):
         self.m.command("OPEN 127.0.0.1:1 rosso1")

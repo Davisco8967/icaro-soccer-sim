@@ -134,7 +134,7 @@ class Monitor:
         return {"eventType": "configure", "message": "OK"}
 
     def open(self, rest):
-        if self.session is not None:
+        if self.session is not None and not self.session.closed:
             return {"eventType": "open", "error": True, "message": "port already opened"}
         client_address, _, robot = rest.strip().partition(" ")
         robot = robot.strip()
@@ -161,7 +161,7 @@ class Monitor:
         return {"eventType": "close", "message": "OK"}
 
     def _closed(self, by_board):
-        """The session ended by itself; the next CLOSE still answers OK."""
+        """The session ended by itself: the next CLOSE still answers OK, OPEN opens again."""
         if by_board:
             self.channel.send({"eventType": "port_closed", "message": "ICARO Sim è stato chiuso"})
 
