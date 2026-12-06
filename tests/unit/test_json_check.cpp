@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <string>
 
 using simtest::jsonValid;
 
@@ -22,6 +23,12 @@ int main() {
 break"})"));
   assert(!jsonValid(R"({"t": 1)"));
   assert(!jsonValid(R"(["\x"])"));
+  // Fields of a referee log line.
+  const std::string line = R"({"t": 4.012, "half": 1, "event": "damaged", "robot": "Y2", "until": 10.0})";
+  assert(simtest::jsonField(line, "t") == "4.012");
+  assert(simtest::jsonField(line, "robot") == "Y2");
+  assert(simtest::jsonField(line, "until") == "10.0");
+  assert(simtest::jsonField(line, "reason").empty());
   std::printf("PASS test_json_check\n");
   return 0;
 }

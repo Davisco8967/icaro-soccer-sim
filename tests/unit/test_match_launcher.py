@@ -61,6 +61,9 @@ class MakeWorldTest(unittest.TestCase):
         self.assertIn('"%s"' % match.world_path(os.path.join(folder, "events.jsonl")), world)
         self.assertIn('"%s"' % match.world_path(os.path.join(folder, "replay.html")), world)
         self.assertIn('"--poses"\n    "%s"' % match.world_path(os.path.join(folder, "poses.csv")), world)
+        # Fase 18: the human referee's commands; no coin toss without a seed.
+        self.assertIn('"--control"\n    "%s"' % match.world_path(os.path.join(folder, "control.json")), world)
+        self.assertNotIn('"--seed"', world)
 
     def test_seed(self):
         """Fase 17: --seed N gives the robots the noise seeds 10 N + 1 .. 4; without it, those of
@@ -73,6 +76,7 @@ class MakeWorldTest(unittest.TestCase):
         self.assertEqual(seeds(match.prepare_match(self.base, "a", "b", 60, "f", seed=0)), [1, 2, 3, 4])
         world = match.prepare_match(self.base, "a", "b", 60, "f", seed=7)
         self.assertEqual(seeds(world), [71, 72, 73, 74])
+        self.assertIn('"--seed"\n    "7"', world)  # fase 18: the coin toss of the first kick-off
         self.assertEqual(world.count("noiseSeed"), 4)
         self.assertEqual(match.parser().parse_args(["--seed", "3"]).seed, 3)
         self.assertIsNone(match.parser().parse_args([]).seed)
@@ -350,6 +354,58 @@ class FolderTest(unittest.TestCase):
         for stamp in stamps:
             self.assertTrue(os.path.isdir(match.match_folder(stamp, self.root)))
         self.assertEqual(match.reserve_stamp(self.root, now, prefix="series_"), "20261206_101500")
+
+
+class RefereeCommandTest(unittest.TestCase):
+    """Fase 18: the human referee's commands in control.json."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.folder)
+
+    def read(self):
+        with open(os.path.join(self.folder, "control.json"), encoding="utf-8") as f:
+            return json.load(f)["commands"]
+
+    def test_commands_add_up(self):
+        self.assertEqual(match.referee_command(self.folder, "pause"), {"id": 1, "do": "pause"})
+        self.assertEqual(match.referee_command(self.folder, "damaged", "B2"), {"id": 2, "do": "damaged", "robot": "B2"})
+        match.referee_command(self.folder, "resume", "B2")  # a robot only for "damaged"
+        self.assertEqual(self.read(), [{"id": 1, "do": "pause"}, {"id": 2, "do": "damaged", "robot": "B2"},
+                                       {"id": 3, "do": "resume"}])
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "control.json.tmp")))
+
+    def test_bad_commands(self):
+        self.assertRaises(ValueError, match.referee_command, self.folder, "kick")
+        self.assertRaises(ValueError, match.referee_command, self.folder, "damaged", "X9")
+        self.assertRaises(ValueError, match.referee_command, self.folder, "damaged")
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "control.json")))
+
+    def test_broken_file_starts_again(self):
+        with open(os.path.join(self.folder, "control.json"), "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.assertEqual(match.referee_command(self.folder, "neutral_kickoff")["id"], 1)
+
+    def test_write_while_read(self):
+        """On Windows the file cannot be replaced while the referee has it open: try again."""
+        real, failures = os.replace, []
+
+        def replace(src, dst):
+            if len(failures) < 2:
+                failures.append(dst)
+                raise PermissionError(13, "in use", dst)
+            real(src, dst)
+
+        os.replace = replace
+        try:
+            match.write_json(os.path.join(self.folder, "x.json"), {"a": 1})
+        finally:
+            os.replace = real
+        self.assertEqual(len(failures), 2)
+        with open(os.path.join(self.folder, "x.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"a": 1})
 
 
 class SpeedTest(unittest.TestCase):

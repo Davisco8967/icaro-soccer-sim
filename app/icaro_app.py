@@ -377,15 +377,21 @@ def live_state(events):
 
 
 def rules_result(lines, robot=RULES_ROBOTS[0]):
-    """{ok, diameter, height, mass, problems} from the output of test_rules_robot."""
-    out = {"ok": False, "diameter": None, "height": None, "mass": None, "problems": []}
-    measured = re.compile(r"^INFO %s: .*diameter ([\d.]+) m, height ([\d.]+) m, mass ([\d.]+) kg" % robot)
+    """{ok, diameter, height, mass, capture, problems, warnings} from the output of
+    test_rules_robot (capture: how deep the ball enters the convex hull, m)."""
+    out = {"ok": False, "diameter": None, "height": None, "mass": None, "capture": None, "problems": [],
+           "warnings": []}
+    measured = re.compile(r"^INFO %s: .*diameter ([\d.]+) m, height ([\d.]+) m, mass ([\d.]+) kg"
+                          r"(?:, capture zone (-?[\d.]+) m)?" % robot)
     for line in lines:
         m = measured.match(line)
         if m:
-            out["diameter"], out["height"], out["mass"] = (float(x) for x in m.groups())
+            out["diameter"], out["height"], out["mass"] = (float(x) for x in m.groups()[:3])
+            out["capture"] = float(m.group(4)) if m.group(4) else None
         elif line.startswith("FAIL %s:" % robot):
             out["problems"].append(line[5:])
+        elif line.startswith("WARN %s:" % robot):
+            out["warnings"].append(line[5:])
         elif line.startswith("PASS test_rules_robot"):
             out["ok"] = True
     out["ok"] = out["ok"] and not out["problems"] and out["mass"] is not None
@@ -729,6 +735,18 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
         return self.jobs.start("series", "Serie %s contro %s" % (a, b), work)
 
+    def referee_command(self, query, body):
+        """The human referee during a match (fase 18): {"do": "pause" | "resume" |
+        "neutral_kickoff" | "damaged", "robot": "Y1"}. The command goes to control.json in the
+        match folder; the referee reads it within CONTROL_PERIOD of simulated time."""
+        job = self.jobs.current
+        if job is None or job.kind != "match" or job.state != "running" or not job.events_path:
+            raise UserError("nessuna partita in corso")
+        try:
+            return match.referee_command(os.path.dirname(job.events_path), body.get("do"), body.get("robot"))
+        except ValueError as e:
+            raise UserError("comando dell'arbitro non valido: %s" % e) from None
+
     def series_detail(self, query, body):
         sid = (query.get("id") or [""])[0]
         data = series_view(os.path.join(self.root, "logs", sid)) if SERIES_ID.match(sid) else None
@@ -996,6 +1014,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("GET", "/api/match"): "match_detail",
         ("POST", "/api/series"): "series_job",
         ("GET", "/api/series"): "series_detail",
+        ("POST", "/api/referee"): "referee_command",
         ("POST", "/api/demo"): "open_demo",
         ("POST", "/api/sketch/new"): "new_sketch",
         ("POST", "/api/sketch/folder"): "open_sketch_folder",
@@ -1409,8 +1428,10 @@ def selftest():
         status, job = client.call("POST", "/api/robot/check", {"name": "tre_ruote"})
         job = client.wait()
         res = job["result"] or {}
-        expect(job["state"] == "done" and res.get("ok") and abs((res.get("mass") or 0) - 1.35) < 1e-6,
-               "rules check: ok, mass %s kg, diameter %s m" % (res.get("mass"), res.get("diameter")))
+        expect(job["state"] == "done" and res.get("ok") and abs((res.get("mass") or 0) - 1.35) < 1e-6
+               and 0 < (res.get("capture") or 0) <= 0.015,
+               "rules check: ok, mass %s kg, diameter %s m, capture zone %s m" % (
+                   res.get("mass"), res.get("diameter"), res.get("capture")))
         selftest_camera(client, app, st, expect)
         # The programs the team has on the robots stay out of the way, then go back.
         loaded = dict(app.loaded_programs())

@@ -590,7 +590,9 @@ Implementazione (fase 7):
   ripartono (come un robot riacceso: `setup()` di nuovo, heading 0 verso la nuova porta).
 - Calcio d'inizio: l'arbitro manda "stop", mette palla e robot in formazione nella propria
   metà, rivolti alla porta avversaria (chi non batte fuori dal cerchio), e dopo 1 s manda
-  "start". I robot fuori gioco rientrano.
+  "start". I robot fuori gioco rientrano (i danneggiati solo se già "riparati", fase 18). Il
+  primo calcio d'inizio è sorteggiato dal seme della partita (`--seed`), senza seme lo batte il
+  giallo.
 - Fuori (muro toccato o tutti i 12 vertici del corpo dentro un'area): 1 minuto fuori dal
   campo, poi sul punto neutro libero più lontano dalla palla, rivolto alla propria porta. Se
   il robot tocca un avversario in quel momento è "pushed out": niente penalità, viene
@@ -602,7 +604,10 @@ Implementazione (fase 7):
   Palla fuori dai muri o sopra: l'ultimo robot che l'ha toccata è danneggiato (1 minuto).
   Punteggio finale con al massimo 10 gol di differenza.
 - Segnale start/stop: stringhe "start"/"stop" via radio sul canale `refereeChannel` dei
-  robot (99), ripetute a ogni passo. HAL: `startSignal()` (vero se non c'è arbitro).
+  robot (99), ripetute a ogni passo. HAL: `startSignal()` (vero se non c'è arbitro). Dalla
+  fase 18 dopo la prima riga c'è una riga per ogni robot fuori gioco, con il suo `name` di
+  Webots: quel robot vede "stop" anche se gli altri giocano (`libraries/sim_models/referee_signal.h`),
+  come il Communication Module ufficiale che spegne solo i motori del robot tolto.
 - Radio di squadra: `teamSend` / `teamReceive`, al massimo 32 byte per messaggio, sul canale
   `teamChannel` (1 gialli, 2 blu nei mondi). Un robot non riceve i propri messaggi.
 - Numero del robot nella squadra (fase 16): `robotNumber()` dà 1 o 2, dal campo `robotNumber`
@@ -618,6 +623,48 @@ Implementazione (fase 7):
   riga con `t`, `half`, `phase` (`start`, `kickoff`, `play`), `ball_x`, `ball_y` e per ogni
   robot `<nome>_x`, `<nome>_y`, `<nome>_yaw` (rad) e `<nome>_state` (`in` in campo, `out`
   fuori gioco). Le legge `scripts/stats.py`.
+
+Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (elenco in
+`docs/KNOBS.md`), prove in `tests/unit/test_referee_rules.py` e nel mondo `test_referee_2026`:
+- **Robot danneggiato** (evento `damaged` con `reason`): ribaltato, cioè inclinato oltre
+  `flip_angle` (45°) per `flip_time` (1 s) (`flipped`); fermo, cioè spostato meno di
+  `still_distance` (2 cm) e girato meno di `still_turn` (10°) per `still_time` (20 s) senza
+  toccare un altro robot (`still`); partito prima del via (`early_start`, sotto); fuori campo o
+  in difesa multipla `repeat_count` (3) volte in `repeat_window` (60 s) (`repeated_out_of_bounds`,
+  `repeated_multiple_defense`); ultimo a toccare la palla uscita (`ball_out`); deciso
+  dall'arbitro umano (`referee`). Esce come un fuori campo per `penalty_time`, ma rientra a un
+  kick-off solo dopo `repair_time` (60 s) dal danno. Scelta di modello: il regolamento chiede
+  che sia riparato e la simulazione non ripara, quindi conta un minuto fisso. All'intervallo
+  tutti i robot rientrano riparati e i conteggi dei falli ripetuti ripartono da zero.
+- **Stop al solo robot tolto**: il segnale porta i nomi dei robot fuori gioco (sopra).
+- **Partenza anticipata**: tra il posizionamento del kick-off e lo "start" un robot che si
+  sposta più di `early_start_distance` (5 cm) o gira più di `early_start_turn` (30°) è
+  danneggiato.
+- **Gol solo sotto il tetto**: la palla deve toccare il fondo con il centro sotto `GOAL_H`
+  (10 cm, l'altezza interna delle porte); una palla sul tetto non è gol.
+- **Squadra tutta danneggiata**: se a un kick-off nessun robot di una squadra può rientrare, il
+  gioco aspetta (fase `waiting`) e l'altra squadra segna un gol ogni `team_damaged_goal`
+  (30 s), finché un robot torna riparato (evento `team_damaged`, gol con `reason`
+  `team_damaged`).
+- **Robot incastrati**: due robot a contatto, fermi (entro `still_distance`) per `unstick_time`
+  (5 s) e con la palla a più di `unstick_ball` (30 cm) da entrambi, vengono allontanati quanto
+  basta per lasciare `unstick_gap` (2 cm) tra loro (evento `unstuck`). Nessuna penalità.
+- **Sorteggio**: `match_start` ha `first_kickoff`, scelto con `random.Random(seed)` dal seme
+  della partita (`--seed` dell'arbitro, che `match.py --seed N` passa); senza seme il giallo.
+- **Arbitro umano**: `--control percorso.json` (da `match.py` e dall'app: `control.json` nella
+  cartella della partita). L'arbitro lo rilegge ogni `CONTROL_PERIOD` (0,2 s di simulazione)
+  se è cambiato ed esegue una volta sola ogni comando nuovo (`id`):
+  `{"commands": [{"id": 1, "do": "pause"}, {"id": 2, "do": "damaged", "robot": "Y1"}]}`.
+  Comandi: `pause` (tutti "stop", orologio e penalità fermi: evento `paused`), `resume`
+  (riprende da dove si era fermato: `resumed`), `neutral_kickoff` (kick-off neutro, anche
+  per uscire da una pausa), `damaged` (il robot indicato è danneggiato). Un file rimasto da
+  una partita precedente viene cancellato all'avvio.
+- **Zona di cattura** (regolamento: al massimo 1,5 cm): `test_rules_robot` la misura su ogni
+  configurazione come profondità della rientranza davanti, cioè la distanza tra l'involucro
+  convesso del robot visto dall'alto e il fronte della piastra del kicker sull'asse x. Il
+  robot standard misura 1,4 cm (`mouthDepth`). Lo stesso test avvisa (`WARN`, non fallisce)
+  se un LED è rosso o arancione: il regolamento chiede di coprire le luci che una camera
+  avversaria può scambiare per la palla. L'app mostra entrambi nella scheda Robot.
 
 ## 6bis. Strumenti (fase 8)
 
@@ -671,7 +718,7 @@ Implementazione (fase 7):
 - **Serie e statistiche** (fase 17): una partita sola dice poco (pochi gol, molto caso).
   `scripts/series.py --a <sketch> --b <sketch> --matches N [--half 60] [--parallel K]` gioca N
   partite veloci A contro B, partita i con il seme `--first-seed` + i − 1, A gialla nelle
-  dispari e blu nelle pari (i lati non sono uguali: i gialli battono il primo calcio d'inizio),
+  dispari e blu nelle pari (il seme sorteggia chi batte il primo calcio d'inizio, fase 18),
   K insieme (una per core). Tutto in `logs/series_<data>/`: `series.json` (impostazioni,
   partite, riassunto) e `match_01/` … come le scrive `match.py`. `scripts/stats.py` (puro,
   `tests/unit/test_stats.py`): per partita gol, falli (fuori campo e difese multiple) e

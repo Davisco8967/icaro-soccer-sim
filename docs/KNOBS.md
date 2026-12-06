@@ -169,6 +169,20 @@ File: `controllers/referee/rcj_rules.py`
 |---|---|---|---|
 | `half_length` | `600.0` | s | Simulazione e arbitro |
 | `lop_time` | `10.0` | s without progress before lack of progress | Simulazione e arbitro |
+| `flip_angle` | `45.0` | deg of tilt beyond which a robot is turned over | Misure del robot |
+| `flip_time` | `1.0` | s turned over before it is damaged | Misure del robot |
+| `still_time` | `20.0` | s without moving (not stuck to a robot) before it is damaged | Misure del robot |
+| `still_distance` | `0.02` | m: moving less is not moving | Misure del robot |
+| `still_turn` | `10.0` | deg: turning less is not moving | Misure del robot |
+| `repeat_count` | `3` | out of bounds (or multiple defenses) in repeat_window: damaged | Misure del robot |
+| `repeat_window` | `60.0` | s of repeat_count | Misure del robot |
+| `repair_time` | `60.0` | s a damaged robot needs before it may come back at a kick-off | Misure del robot |
+| `early_start_distance` | `0.05` | m a robot may move before the start signal of a kick-off | Misure del robot |
+| `early_start_turn` | `30.0` | deg a robot may turn before the start signal of a kick-off | Misure del robot |
+| `unstick_time` | `5.0` | s two robots stay stuck together before the referee parts them | Misure del robot |
+| `unstick_ball` | `0.30` | m: robots stuck with the ball this close are not parted | Misure del robot |
+| `unstick_gap` | `0.02` | m left between two robots parted | Misure del robot |
+| `team_damaged_goal` | `30.0` | s for each goal while a whole team is damaged at a kick-off | Misure del robot |
 
 ## Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)
 
@@ -248,4 +262,4 @@ File: `scripts/flash.py`
 |---|---|---|---|
 | `USB_PORT_BASE` | `8650` | TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651). | Simulazione e arbitro |
 
-Totale: 160 knob.
+Totale: 174 knob.

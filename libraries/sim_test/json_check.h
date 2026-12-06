@@ -136,6 +136,21 @@ class JsonChecker {
 
 inline bool jsonValid(const std::string &text) { return JsonChecker(text).valid(); }
 
+// Value of "key" in a flat JSON line written by Python's json.dumps (strings without their
+// quotes, other values as written), or "" if the key is not there.
+inline std::string jsonField(const std::string &line, const std::string &key) {
+  const std::string tag = "\"" + key + "\": ";
+  const size_t p = line.find(tag);
+  if (p == std::string::npos) return "";
+  size_t a = p + tag.size(), b = a;
+  if (a < line.size() && line[a] == '"') {
+    b = line.find('"', a + 1);
+    return line.substr(a + 1, b == std::string::npos ? std::string::npos : b - a - 1);
+  }
+  while (b < line.size() && line[b] != ',' && line[b] != '}') b++;
+  return line.substr(a, b - a);
+}
+
 }  // namespace simtest
 
 #endif

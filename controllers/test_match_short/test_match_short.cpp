@@ -82,20 +82,6 @@ long fileSize(const std::string &path) {
   return f.good() ? static_cast<long>(f.tellg()) : -1;
 }
 
-// Value of "key" in a flat JSON line written by Python's json.dumps.
-std::string field(const std::string &line, const std::string &key) {
-  const std::string tag = "\"" + key + "\": ";
-  const size_t p = line.find(tag);
-  if (p == std::string::npos) return "";
-  size_t a = p + tag.size(), b = a;
-  if (line[a] == '"') {
-    b = line.find('"', a + 1);
-    return line.substr(a + 1, b - a - 1);
-  }
-  while (b < line.size() && line[b] != ',' && line[b] != '}') b++;
-  return line.substr(a, b - a);
-}
-
 }  // namespace
 
 int main() {
@@ -122,7 +108,7 @@ int main() {
     lines++;
     check(simtest::jsonValid(line) && !line.empty() && line[0] == '{', "line %d is not a JSON object: %s", lines,
           line.c_str());
-    const std::string event = field(line, "event"), t = field(line, "t");
+    const std::string event = simtest::jsonField(line, "event"), t = simtest::jsonField(line, "t");
     check(!event.empty() && !t.empty(), "line %d has no \"t\" or \"event\"", lines);
     const double tv = std::atof(t.c_str());
     check(tv >= lastT, "line %d: time goes backwards (%.3f after %.3f)", lines, tv, lastT);

@@ -236,6 +236,11 @@ const FROM_FIELD = "@campo";
 const TEAM_ROBOTS = { yellow: ["giallo1", "giallo2"], blue: ["blu1", "blu2"] };
 const TEAMS = ["yellow", "blue"];
 const robotName = (r) => ROBOT_NAMES[r] || r || "?";
+// Why the referee deemed a robot damaged (controllers/referee/rcj_rules.py).
+const DAMAGE_TEXT = {
+  flipped: "ribaltato", still: "fermo da troppo", early_start: "partito prima del via", ball_out: "palla fuori dal campo",
+  repeated_out_of_bounds: "troppe uscite", repeated_multiple_defense: "troppe difese multiple", referee: "deciso dall'arbitro",
+};
 
 function eventText(e) {
   switch (e.event) {
@@ -244,7 +249,11 @@ function eventText(e) {
     case "match_end": return "Fine della partita";
     case "out_of_bounds": return "Fuori campo: " + robotName(e.robot);
     case "pushed_out": return "Spinto fuori: " + robotName(e.robot) + (e.by ? " (da " + robotName(e.by) + ")" : "");
-    case "damaged": return "Robot danneggiato: " + robotName(e.robot);
+    case "damaged": return "Robot danneggiato: " + robotName(e.robot) + (DAMAGE_TEXT[e.reason] ? " (" + DAMAGE_TEXT[e.reason] + ")" : "");
+    case "team_damaged": return "Squadra dei " + (TEAM_NAMES[e.team] || e.team) + " tutta danneggiata: un gol agli altri ogni " + (e.every || 30) + " s";
+    case "unstuck": return "Robot incastrati staccati: " + (e.robots || []).map(robotName).join(" e ");
+    case "paused": return "Partita in pausa (arbitro)";
+    case "resumed": return "Si riprende";
     case "multiple_defense": return "Difesa multipla: " + robotName(e.robot);
     case "pushing": return "Spinta tra " + (e.robots || []).map(robotName).join(" e ");
     case "lack_of_progress": return "Mancanza di progresso: palla al punto neutro";
@@ -269,6 +278,15 @@ const matchTab = {
     for (const id of ["record", "telemetry"]) {
       $(id).checked = store.get(id, false);
       $(id).addEventListener("change", () => store.set(id, $(id).checked));
+    }
+    // The human referee (app/icaro_app.py referee_command): only while a match runs.
+    for (const b of $("sb-referee").querySelectorAll("button[data-do]")) {
+      b.addEventListener("click", () => act(async () => {
+        const body = { do: b.dataset.do };
+        if (body.do === "damaged") body.robot = $("sb-robot").value;
+        await api("POST", "/api/referee", body);
+        toast("Arbitro: " + b.textContent + (body.robot ? " · " + robotName(body.robot) : ""));
+      }));
     }
     for (const id of ["yellow-sketch", "blue-sketch", "yellow-robot", "blue-robot", "try-robot", "trial-robot",
       "yellow-camera", "blue-camera", "yellow2-sketch", "blue2-sketch", "yellow2-robot", "blue2-robot",
@@ -363,6 +381,7 @@ const matchTab = {
   },
 
   live(live, running) {
+    $("sb-referee").classList.toggle("hidden", !running || !!live.ended);
     $("sb-y").textContent = live.score.yellow;
     $("sb-b").textContent = live.score.blue;
     $("sb-mid").textContent = live.ended ? "Finale" : running
@@ -1181,9 +1200,11 @@ const robotTab = {
     $("rules").replaceChildren(
       tile("Diametro", r.diameter === null ? null : num(r.diameter * 100, 1) + " cm", "diameter"),
       tile("Altezza", r.height === null ? null : num(r.height * 100, 1) + " cm", "height"),
-      tile("Massa", r.mass === null ? null : num(r.mass, 3) + " kg", "mass"));
+      tile("Massa", r.mass === null ? null : num(r.mass, 3) + " kg", "mass"),
+      tile("Zona di cattura", r.capture == null ? null : num(r.capture * 1000, 1) + " mm", "capture"));
     $("rules").classList.remove("hidden");
-    $("rules-problems").replaceChildren(...r.problems.map((p) => el("li", null, p)));
+    $("rules-problems").replaceChildren(...r.problems.map((p) => el("li", null, p)),
+      ...(r.warnings || []).map((w) => el("li", { class: "warn" }, w)));
     toast(r.ok ? "Il robot rispetta il regolamento" : "Il robot non rispetta il regolamento", r.ok ? "ok" : "bad");
   },
 };
