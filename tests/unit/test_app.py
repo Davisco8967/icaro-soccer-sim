@@ -140,6 +140,22 @@ TRIAL = "esempio: ready\n" + "".join("CSV,%s\n" % r for r in ["t_ms,trial,enc0,h
                                      ["%d,1,%d,0" % (1000 + 10 * i, 5 * i) for i in range(100)]) + "CSV_END\n"
 
 
+class PosesViewTest(unittest.TestCase):
+    def test_half_written_row_and_missing_file(self):
+        """Fase 19: a row being written while the match runs is skipped."""
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, "poses.csv")
+            self.assertIsNone(app.poses_view(path))
+            write(path, "t,half,phase,ball_x,ball_y,B1_x,B1_y,B1_yaw,B1_state\n"
+                        "1.000,2,play,0.1,0.2,0.3,0.4,0.5,in\n1.100,2,play,0.1,0.")
+            view = app.poses_view(path)
+            self.assertEqual((view["t"], view["half"]), ([1.0], [2]))
+            self.assertEqual(view["robots"]["B1"]["out"], [0])
+        finally:
+            shutil.rmtree(folder)
+
+
 class CsvTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
@@ -327,11 +343,12 @@ class ApiTest(unittest.TestCase):
         calls = []
 
         def play(yellow, blue, half, fast, record, telemetry, configs, names, webots, **kw):
-            calls.append({"sketches": (yellow, blue), "configs": configs, "names": names, "cameras": kw["cameras"]})
+            calls.append({"sketches": (yellow, blue), "configs": configs, "names": names, "cameras": kw["cameras"],
+                          "field_only": kw["field_only"]})
             return {"stamp": kw["stamp"], "score": {"yellow": 0, "blue": 0}}
 
-        def run(body):
-            status, snap = self.client.call("POST", "/api/match", dict(body, half=10, fast=True))
+        def run(body, fast=True):
+            status, snap = self.client.call("POST", "/api/match", dict(body, half=10, fast=fast))
             self.assertEqual(status, 200, snap)
             end = time.monotonic() + 10
             while self.app.jobs.current.state == "running" and time.monotonic() < end:
@@ -351,7 +368,11 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(two["names"], {"yellow": ("standard", "leggero"), "blue": ("standard", "standard")})
             self.assertEqual(two["configs"]["yellow"], ({}, {"mass": 1.2}))
             self.assertEqual(two["cameras"], {"yellow": (None, "cam"), "blue": ("cam", None)})
-        self.assertIn("esempio / portiere", self.app.jobs.current.snapshot()["title"])
+            self.assertIn("esempio / portiere", self.app.jobs.current.snapshot()["title"])
+            # Fase 19: "Solo il campo" only with the 3D window.
+            self.assertFalse(same["field_only"])
+            self.assertFalse(run({"yellow": "esempio", "blue": "esempio", "field_only": True})["field_only"])
+            self.assertTrue(run({"yellow": "esempio", "blue": "esempio", "field_only": True}, fast=False)["field_only"])
         for body in ({"yellow2": "nessuno"}, {"yellow2_robot": "nessuno"}, {"yellow2_camera": "nessuna"},
                      {"yellow2": flash_app.FROM_FIELD}):
             status, res = self.client.call("POST", "/api/match", dict(body, yellow="esempio", blue="esempio"))
@@ -384,6 +405,61 @@ class ApiTest(unittest.TestCase):
             release.set()
         with open(os.path.join(folder, "control.json"), encoding="utf-8") as f:
             self.assertEqual([c["do"] for c in json.load(f)["commands"]], ["pause", "damaged"])
+
+    def test_match_live(self):
+        """The 2D view of the match being played (fase 19): live.json of its folder."""
+        self.assertEqual(self.client.call("GET", "/api/match/live"), (200, {"live": None, "running": False}))
+        folder = os.path.join(self.root, "logs", "match_20260101_120000")
+        os.makedirs(folder)
+        release = threading.Event()
+
+        def work(job):
+            job.events_path = os.path.join(folder, "events.jsonl")
+            release.wait(10)
+
+        self.app.jobs.start("match", "Partita", work)
+        try:
+            end = time.monotonic() + 5
+            while self.app.jobs.current.events_path is None and time.monotonic() < end:
+                time.sleep(0.01)
+            status, res = self.client.call("GET", "/api/match/live")
+            self.assertEqual((status, res["live"], res["running"]), (200, None, True))  # not written yet
+            write(os.path.join(folder, "live.json"), json.dumps({"t": 2.5, "ball": [0.1, 0.2], "robots": []}))
+            status, res = self.client.call("GET", "/api/match/live")
+            self.assertEqual((status, res["live"]["t"], res["live"]["ball"]), (200, 2.5, [0.1, 0.2]))
+        finally:
+            release.set()
+
+    def test_match_poses(self):
+        """The 2D replay of a match (fase 19): poses.csv by column, events, telemetry files."""
+        folder = os.path.join(self.root, "logs", "match_20260101_120000")
+        write(os.path.join(folder, "poses.csv"),
+              "t,half,phase,ball_x,ball_y,Y1_x,Y1_y,Y1_yaw,Y1_state\n"
+              "0.000,1,start,0.0000,0.0000,-0.3000,0.0000,0.0000,in\n"
+              "0.100,1,play,0.0500,-0.0100,-0.2900,0.0100,0.1000,out\n")
+        write(os.path.join(folder, "events.jsonl"),
+              '{"t": 0.05, "half": 1, "event": "out_of_bounds", "robot": "Y1"}\n{"t": 0.0, "event": "kickoff"}\n')
+        write(os.path.join(folder, "telemetry_Y1.csv"), "t,heading\n0,0\n")
+        status, res = self.client.call("GET", "/api/match/poses?id=match_20260101_120000")
+        self.assertEqual(status, 200, res)
+        self.assertEqual((res["t"], res["half"], res["phase"]), ([0.0, 0.1], [1, 1], ["start", "play"]))
+        self.assertEqual(res["ball"], [[0.0, 0.05], [0.0, -0.01]])
+        self.assertEqual(res["robots"]["Y1"], {"x": [-0.3, -0.29], "y": [0.0, 0.01], "yaw": [0.0, 0.1], "out": [0, 1]})
+        self.assertEqual([e["event"] for e in res["events"]], ["out_of_bounds"])  # only the shown ones
+        self.assertEqual(res["telemetry"], ["telemetry_Y1.csv"])
+        self.assertEqual(self.client.call("GET", "/api/match/poses?id=../x")[0], 400)
+        os.makedirs(os.path.join(self.root, "logs", "match_20250101_120000"))
+        self.assertEqual(self.client.call("GET", "/api/match/poses?id=match_20250101_120000")[0], 400)
+
+    def test_field_for_the_2d_view(self):
+        """Fase 19: the geometry of the field in the status and its lines as an image."""
+        field = self.client.call("GET", "/api/status")[1]["field"]
+        self.assertEqual(field["hx"], app.rcj_rules.HX)
+        cookie = {"Cookie": "icaro_%d=%s" % (self.port, self.app.token)}
+        req = urllib.request.Request("http://127.0.0.1:%d/field.png" % self.port, headers=cookie)
+        with self.plain.open(req, timeout=10) as resp:
+            self.assertEqual(resp.headers["Content-Type"], "image/png")
+            self.assertEqual(resp.read(8), b"\x89PNG\r\n\x1a\n")
 
     def test_series(self):
         """A series (fase 17): A with the yellow settings, B with the blue ones; its progress in

@@ -61,6 +61,10 @@ class WiredRobot : public PinBus {
   // Wiring errors and devices the robot does not have, one message each.
   const std::vector<std::string> &problems() const { return problems_; }
   const simmodels::Wiring &wiring() const { return wiring_; }
+  // The pins in use at time t, as a JSON array for the app's test field (docs/ROADMAP.md
+  // fase 19): pin, what the wiring puts there, mode, what the sketch drives and what an
+  // input reads.
+  std::string pinsJson(uint64_t t);
 
   int level(int pin, uint64_t t) override;
   double analog(int pin, uint64_t t) override;
@@ -112,6 +116,7 @@ class WiredRobot : public PinBus {
   std::vector<std::vector<Input>> muxChannels_;
   PinOutput outs_[kMaxPins];
   std::vector<int> actuatorsOf_[kMaxPins];  // wiring_.items driven by each pin
+  std::string uses_[kMaxPins];              // what the wiring puts on each pin, for pinsJson()
 
   uint64_t stepStart_ = 0, stepNs_ = 1;
   std::vector<double> ir_, line_;

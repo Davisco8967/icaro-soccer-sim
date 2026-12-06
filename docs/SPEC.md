@@ -623,6 +623,13 @@ Implementazione (fase 7):
   riga con `t`, `half`, `phase` (`start`, `kickoff`, `play`), `ball_x`, `ball_y` e per ogni
   robot `<nome>_x`, `<nome>_y`, `<nome>_yaw` (rad) e `<nome>_state` (`in` in campo, `out`
   fuori gioco). Le legge `scripts/stats.py`.
+- Vista dal vivo (fase 19): con `--live percorso.json` (sempre da `match.py` e dall'app, nella
+  cartella della partita: `live.json`) l'arbitro riscrive il file al massimo ogni
+  `LIVE_PERIOD` (0,1 s di tempo reale, a qualunque velocità della simulazione) e un'ultima
+  volta a fine partita, sempre intero (file temporaneo e rinomina): `t`, `half`, `phase`,
+  `clock` (secondi che restano del tempo), `score`, `ball` `[x, y]`, `robots` (per ognuno
+  `name`, `team`, `x`, `y`, `yaw` in rad, `radius`, `out` fuori gioco, `damaged`), `signal`
+  (`start`/`stop`) e `banner` (l'ultimo evento, per 3 s).
 
 Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (elenco in
 `docs/KNOBS.md`), prove in `tests/unit/test_referee_rules.py` e nel mondo `test_referee_2026`:
@@ -696,6 +703,32 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   cupole sul retro del piano superiore che si accendono nel loro colore; HAL `ledCount()`,
   `setLed(i, on)`. Lo sketch di esempio accende il rosso con la palla in bocca e il verde
   quando l'arbitro dà il via. Nel robot vero `hal_<scheda>.cpp` li collega ai suoi pin.
+
+- **Webots dentro l'app (fase 19)**:
+  - *Vista 2D dal vivo*: la scheda Partita disegna il campo in SVG (texture vera, porte,
+    robot con il muso, palla, fuori gioco e danneggiati) da `live.json`, 4 volte al secondo,
+    anche in "Veloce".
+  - *Replay 2D*: per una partita dello storico, da `poses.csv`: barra del tempo con i segni
+    degli eventi (un clic su un evento salta lì), play a 1×, 4× o 16×, scie degli ultimi 3 s
+    (solo nella stessa fase di gioco), mappa di calore della palla o di un robot nel tempo
+    scelto, e un cursore condiviso con il grafico della Telemetria (scegli il file del robot).
+  - *Guarda in 3D*: Webots parte con `--batch` (nessuna finestra di benvenuto o di
+    aggiornamento) e `--mode=realtime`; "solo campo" aggiunge `--fullscreen` (solo la vista
+    3D, Esc per uscire). Prima di aprirlo `scripts/webots_prefs.py` mette nelle preferenze di
+    Webots R2025a `General/checkWebotsUpdateOnStartup` e `Internal/firstLaunch` a falso, e
+    tema e telemetria solo se mancano (Linux: `~/.config/Cyberbotics/Webots-R2025a.conf`;
+    macOS: `defaults` del dominio `com.cyberbotics.Webots-R2025a`; Windows: registro
+    `HKCU\Software\Cyberbotics\Webots-R2025a`). `ICARO_NO_WEBOTS_PREFS=1` lo salta;
+    `python3 scripts/webots_prefs.py --show` dice cosa cambierebbe.
+  - *Sensori e pin dal vivo*: se la variabile d'ambiente `ICARO_LIVE` (`flash.LIVE_ENV`) nomina
+    un file, la HAL lo riscrive al massimo ogni 0,25 s di tempo reale (`kLivePeriod` in
+    `hal_webots.cpp`) con `robot`, `t`, `playing`, `battery`, `heading`, `gyro`, `mouth`,
+    `kicker_ready`, `motors` (`duty`, `speed` in rad/s, `encoder`), `dribbler`, `buzzer`, `ir`,
+    `line`, `us`, `leds` e `pins`: con il Teensy virtuale i pin in uso (`pin`, `use` dal
+    cablaggio, `mode`; un'uscita ha `out` 0..1 e se serve `servo_us` o `tone_hz`, un ingresso
+    `in` e `analog` come frazione del riferimento, oppure `free` se niente lo pilota), `null`
+    per uno sketch scritto con l'HAL. Il Campo di prova dà a ogni robot
+    `logs/campo/dal_vivo/live_<robot>.json` e lo mostra nel riquadro "Sensori e pin dal vivo".
 
 ## 7. Prestazioni e test
 

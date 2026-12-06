@@ -64,6 +64,8 @@ class MakeWorldTest(unittest.TestCase):
         # Fase 18: the human referee's commands; no coin toss without a seed.
         self.assertIn('"--control"\n    "%s"' % match.world_path(os.path.join(folder, "control.json")), world)
         self.assertNotIn('"--seed"', world)
+        # Fase 19: the state of the match for the app's 2D view.
+        self.assertIn('"--live"\n    "%s"' % match.world_path(os.path.join(folder, "live.json")), world)
 
     def test_seed(self):
         """Fase 17: --seed N gives the robots the noise seeds 10 N + 1 .. 4; without it, those of
@@ -239,6 +241,16 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(cmd[-1], "w.wbt")
         self.assertIn("--mode=realtime", match.webots_command("/opt/webots", "w.wbt", fast=False))
 
+    def test_window_is_clean(self):
+        """Fase 19: a window without blocking dialogs; field only: the 3D view in full screen."""
+        cmd = match.webots_command("/opt/webots", "w.wbt", fast=False)
+        self.assertIn("--batch", cmd)
+        self.assertNotIn("--fullscreen", cmd)
+        cmd = match.webots_command("/opt/webots", "w.wbt", fast=False, field_only=True)
+        self.assertEqual(cmd[-1], "w.wbt")
+        self.assertIn("--fullscreen", cmd)
+        self.assertNotIn("--fullscreen", match.webots_command("/opt/webots", "w.wbt", fast=True, field_only=True))
+
 
 class FindWebotsTest(unittest.TestCase):
     WIN_ALL = os.path.join(r"C:\Program Files", "Webots", "msys64", "mingw64", "bin", "webots.exe")
@@ -382,6 +394,17 @@ class RefereeCommandTest(unittest.TestCase):
         self.assertRaises(ValueError, match.referee_command, self.folder, "damaged", "X9")
         self.assertRaises(ValueError, match.referee_command, self.folder, "damaged")
         self.assertFalse(os.path.exists(os.path.join(self.folder, "control.json")))
+
+    def test_read_live(self):
+        """Fase 19: the app reads live.json of the match folder; None if missing or broken."""
+        self.assertIsNone(match.read_live(self.folder))
+        path = os.path.join(self.folder, "live.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"t": 1.5, "ball": [0, 0]')
+        self.assertIsNone(match.read_live(self.folder))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"t": 1.5, "ball": [0, 0]}')
+        self.assertEqual(match.read_live(self.folder), {"t": 1.5, "ball": [0, 0]})
 
     def test_broken_file_starts_again(self):
         with open(os.path.join(self.folder, "control.json"), "w", encoding="utf-8") as f:

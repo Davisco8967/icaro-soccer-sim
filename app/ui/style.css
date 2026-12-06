@@ -165,6 +165,38 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 .score .y .goals { color: var(--yellow); }
 .score .b .goals { color: var(--blue); }
 .score .mid { font-size: 14px; color: var(--muted); font-weight: 600; }
+/* Campo 2D (fase 19) */
+.pitch-box { margin-top: 12px; }
+.pitch { width: 100%; height: auto; display: block; max-height: 520px; }
+.pitch .carpet { fill: #2f8a3c; }
+.pitch .walls { fill: none; stroke: #1c2330; stroke-width: 0.02; }
+.pitch .goal.yellow { fill: var(--yellow); }
+.pitch .goal.blue { fill: var(--blue); }
+.pitch .bench { fill: var(--panel-2); stroke: var(--line); stroke-width: 0.004; }
+.pitch .bench-label { fill: var(--muted); font-size: 0.055px; font-family: system-ui, sans-serif; }
+.pitch .robot circle { stroke: #1c2330; stroke-width: 0.008; }
+.pitch .robot.yellow circle { fill: var(--yellow); }
+.pitch .robot.blue circle { fill: var(--blue); }
+.pitch .robot .front { fill: none; stroke: #1c2330; stroke-width: 0.014; stroke-linecap: round; stroke-linejoin: round; }
+.pitch .robot .num { fill: #1c2330; font-size: 0.08px; font-weight: 700; text-anchor: middle; font-family: system-ui, sans-serif; }
+.pitch .robot.out { opacity: .45; }
+.pitch .robot.damaged circle { stroke: var(--bad); stroke-width: 0.018; }
+.pitch .ball { fill: #ff7a00; stroke: #ffffff; stroke-width: 0.006; }
+.pitch .trail { fill: none; stroke-width: 0.012; stroke-linejoin: round; stroke-linecap: round; opacity: .7; }
+.pitch .trail.ball { stroke: #ff7a00; }
+.pitch .trail.yellow { stroke: var(--yellow); }
+.pitch .trail.blue { stroke: var(--blue); }
+.pitch .heat { fill: #ff3d00; }
+.pitch-info { margin-top: 4px; min-height: 1.2em; }
+.replay { margin-top: 6px; }
+.rp-bar { position: relative; padding-top: 12px; }
+.rp-bar input { width: 100%; margin: 0; }
+.rp-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 10px; }
+.rp-marks i { position: absolute; top: 0; width: 3px; height: 10px; margin-left: -1px; background: var(--muted); border-radius: 1px; cursor: pointer; }
+.rp-marks i.goal { background: var(--ok); width: 5px; margin-left: -2px; }
+.rp-marks i.half { background: var(--text); }
+.chart .mark { stroke: var(--accent); stroke-width: 1.5; }
+.events li[title] { cursor: pointer; }
 .events { list-style: none; padding: 0; margin: 12px 0 0; max-height: 220px; overflow: auto; }
 .events li { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .events .t { font-family: var(--mono); color: var(--muted); min-width: 58px; text-align: right; }
@@ -280,6 +312,18 @@ label.field.inline { grid-auto-flow: column; align-items: center; gap: 6px; }
 .env input[type=number] { width: 80px; }
 .omni-view { display: grid; grid-template-columns: auto 1fr; gap: 16px; margin-top: 14px; align-items: start; }
 @media (max-width: 1000px) { .omni-view { grid-template-columns: 1fr; } }
+/* Test field: sensors and pins of a robot, live */
+.io-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; align-items: start; }
+@media (max-width: 1000px) { .io-grid { grid-template-columns: 1fr; } }
+.io-grid .rules { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); margin-top: 0; }
+.io-grid .rules .m b { font-size: 17px; }
+.io-bars { margin-top: 12px; }
+.io-strip { display: grid; gap: 3px; margin-top: 4px; }
+.io-col { display: grid; gap: 2px; text-align: center; font: 10.5px var(--mono); color: var(--muted); min-width: 0; }
+.io-well { height: 48px; background: var(--panel-2); border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; }
+.io-fill { width: 100%; background: var(--accent); }
+.io-pins { max-height: 420px; overflow: auto; }
+.io-pins td.drive { color: var(--ok); font-weight: 600; }
 .omni-img canvas, img.omni-frame { display: block; max-width: 100%; border-radius: 8px; background: #000; image-rendering: pixelated; }
 img.omni-frame { width: 640px; }
 canvas.drag { cursor: crosshair; }

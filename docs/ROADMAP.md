@@ -4,7 +4,7 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (6 dicembre 2026)**: fasi 0-8, 10-14 e 16-18 complete. La fase 9 si chiude solo con le
+**Stato (6 dicembre 2026)**: fasi 0-8, 10-14 e 16-19 complete. La fase 9 si chiude solo con le
 misure sul robot vero (prove registrate e camera); nella 13 resta solo l'elenco dei
 dispositivi del codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
@@ -31,8 +31,12 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   solo robot tolto, niente gol dal tetto della porta, sorteggio del primo calcio d'inizio,
   squadra tutta danneggiata, robot incastrati staccati; zona di cattura e LED rossi nel
   controllo del robot; arbitro manuale nell'app. Mondo `test_referee_2026`.
-- **Fase 15**: libera, è la prossima del Teensy virtuale.
-- **Fase 19**: libera (la 17, da cui dipende, è finita). **Fase 20**: aspetta la 15 e la 19.
+- **Fase 19**: finita (PR "Fase 19 — Webots dentro l'app"). Nella Partita il campo 2D dal
+  vivo (`live.json` dall'arbitro) e il replay 2D delle partite (`poses.csv`) con eventi, scie,
+  mappa di calore e cursore condiviso con la Telemetria; "Guarda in 3D" senza finestre di
+  benvenuto (`--batch`, `scripts/webots_prefs.py`) e "solo campo"; nel Campo di prova i
+  sensori e i pin di ogni robot dal vivo (`ICARO_LIVE`).
+- **Fase 15**: libera, è la prossima del Teensy virtuale. **Fase 20**: aspetta la 15.
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -44,8 +48,8 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Se sei l'unico al lavoro: la 19 (indipendente dal Teensy virtuale) o la 15
-   (la prossima della catena del Teensy).
+   "parallela"). Se sei l'unico al lavoro: la 15 (la prossima della catena del Teensy); la
+   20 aspetta la 15.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
    titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
@@ -109,7 +113,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
-| 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
+| 19 | Webots dentro l'app | 17 | 12-16, 18 | ✅ | Claude di TheFireGaming88 |
 | 20 | Pacchetto unico | 15, 19 | — | da fare | |
 
 ```
@@ -401,12 +405,17 @@ config di `Match` (SPEC §6).
 **Dipende da**: 17. **Parallela con**: 12-16, 18. **Branch**: `fase-19-vista`.
 **File principali**: `app/` (Partita, Telemetria, Campo di prova), `controllers/referee/referee.py`
 (`live.json`), nuovo `scripts/webots_prefs.py`.
-- [ ] Vista 2D dal vivo (SVG) da `live.json`, anche in "Veloce"
-- [ ] Replay 2D da `poses.csv`: barra del tempo, eventi, traiettorie, mappa di calore, cursore
+- [x] Vista 2D dal vivo (SVG) da `live.json`, anche in "Veloce"
+- [x] Replay 2D da `poses.csv`: barra del tempo, eventi, traiettorie, mappa di calore, cursore
   condiviso con la Telemetria
-- [ ] "Guarda in 3D" pulito: `--batch` (niente benvenuto), opzione "solo campo"
+- [x] "Guarda in 3D" pulito: `--batch` (niente benvenuto), opzione "solo campo"
   (`--fullscreen`), `webots_prefs.py` (conf su Linux, plist su macOS, registro su Windows)
-- [ ] Sensori e pin dal vivo nel Campo di prova
+- [x] Sensori e pin dal vivo nel Campo di prova (`ICARO_LIVE`, `GET /api/campo/live`)
+- **Fatto**: formati e scelte in SPEC §6 (`live.json`) e §6bis ("Webots dentro l'app"), uso in
+  `docs/SVILUPPO.md`. Prove: `test_referee_rules` (`snapshot`, `clock`), `test_match_launcher`
+  (`--live`, finestra pulita), `test_webots_prefs`, `test_app` (vista e replay, route),
+  `test_flash_app` (file dal vivo), `test_live_json` e `test_pins` (`pinsJson`) in C++; il
+  selftest controlla la vista dal vivo, il replay e i pin di `prova_flash` nel Campo di prova.
 - **Accettazione**: `test_app` (route, file live), `test_webots_prefs` (percorsi finti dei 3
   sistemi); il selftest controlla `live.json` e `poses.csv`
 

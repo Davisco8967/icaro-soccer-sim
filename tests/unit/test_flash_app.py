@@ -57,6 +57,11 @@ for line in sys.stdin:
         state["robot"][cmd["robot"]] = [-0.25, 0.0, 0.0]
     print(json.dumps(state), flush=True)
 """
+# A program that writes its live state where the app said (flash.LIVE_ENV), as the HAL does.
+LIVE = ("import json, os, sys\npath = os.environ['ICARO_LIVE']\n"
+        "with open(path + '.tmp', 'w', encoding='utf-8') as f:\n"
+        "    json.dump({'robot': sys.argv[-1], 'ir': [1, 2], 'pins': [{'pin': 2, 'use': 'motor 0 pwm'}]}, f)\n"
+        "os.replace(path + '.tmp', path)\nsys.stdin.buffer.read()\n")
 # Bytes, as a sketch writes them (print would send "\r\n" on Windows).
 HELLO = ("import sys\nsys.stdout.buffer.write(b'ciao da ' + sys.argv[-1].encode() + b'\\n')\nsys.stdout.flush()\n"
          "sys.stdin.buffer.read()\n")
@@ -198,6 +203,23 @@ class FieldTest(unittest.TestCase):
         self.assertTrue(robot["acceso"])
         # The team's program again, not the empty one (it ends again at once: the program returned).
         self.assertEqual(self.field.restart("blu2").label, "rotto")
+
+    def test_programs_get_their_live_file(self):
+        board = self.field.boards["blu1"]
+        self.assertEqual(board.live, os.path.join(self.folder, "logs", "campo", "dal_vivo", "live_blu1.json"))
+        self.field.flash("blu1", [sys.executable, "-c", LIVE, "blu1"], "dal vivo")
+        self.assertTrue(wait_for(lambda: os.path.isfile(board.live)))
+        with open(board.live, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["robot"], "blu1")
+        # The environment of a program names its own file, never one the app inherited.
+        lone, env = flash.Board("giallo2", "/opt/webots", 1299, self.folder, usb=mock.Mock()), {}
+        with mock.patch.dict(os.environ, {flash.LIVE_ENV: "altro.json"}), \
+                mock.patch.object(flash, "Program", lambda argv, full, cwd, usb, label: env.update(full)):
+            lone.flash([sys.executable, "-c", ""], "x")
+            self.assertNotIn(flash.LIVE_ENV, env)
+            lone.live = "giallo2.json"
+            lone.flash([sys.executable, "-c", ""], "x")
+            self.assertEqual(env[flash.LIVE_ENV], "giallo2.json")
 
     def test_place_goes_to_the_supervisor(self):
         self.assertTrue(wait_for(lambda: self.field.state()["palla"] is not None))
@@ -377,6 +399,25 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.call("GET", "/api/status")[1]["campo"], {"acceso": True})
         self.assertEqual(self.client.call("POST", "/api/campo/stop", {})[0], 200)
         self.assertFalse(field.running)
+
+    def test_live_sensors_and_pins(self):
+        code, res = self.client.call("GET", "/api/campo/live?robot=giallo1")
+        self.assertEqual((code, res["acceso"], res["live"]), (200, False, None))
+        field = self.open()
+        # A field of before leaves nothing: its file goes when the field starts again.
+        self.assertFalse(os.path.exists(field.boards["giallo1"].live))
+        code, res = self.client.call("GET", "/api/campo/live?robot=giallo1")
+        self.assertEqual((code, res["acceso"], res["live"], res["age"]), (200, True, None, None))
+        field.flash("giallo1", [sys.executable, "-c", LIVE, "giallo1"], "dal vivo")
+        self.assertTrue(wait_for(lambda: self.client.call("GET", "/api/campo/live?robot=giallo1")[1]["live"]))
+        code, res = self.client.call("GET", "/api/campo/live?robot=giallo1")
+        self.assertEqual(res["live"]["pins"], [{"pin": 2, "use": "motor 0 pwm"}])
+        self.assertGreaterEqual(res["age"], 0)
+        self.assertEqual(self.client.call("GET", "/api/campo/live?robot=rosso")[0], 400)
+        # Half a file (a writer without the atomic rename): nothing, no error.
+        with open(field.boards["blu2"].live, "w", encoding="utf-8") as f:
+            f.write('{"robot": ')
+        self.assertEqual(self.client.call("GET", "/api/campo/live?robot=blu2")[1]["live"], None)
 
     def test_programs_are_remembered(self):
         field = self.open()

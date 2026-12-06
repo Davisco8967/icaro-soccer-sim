@@ -45,6 +45,7 @@ import time
 
 import openmv_scripts
 import robots as robot_configs
+import webots_prefs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_WORLD = os.path.join(ROOT, "worlds", "match_2v2.wbt")
@@ -61,6 +62,9 @@ SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defe
 # The human referee (the app) writes its commands here, in the match folder; the referee
 # reads them (controllers/referee/referee.py --control).
 CONTROL_FILE = "control.json"
+# The referee rewrites this in the match folder ten times a second (real time) for the app's
+# 2D view (controllers/referee/referee.py --live, docs/ROADMAP.md fase 19).
+LIVE_FILE = "live.json"
 
 
 def write_json(path, data, attempts=20):
@@ -77,6 +81,16 @@ def write_json(path, data, attempts=20):
             if attempt == attempts - 1:
                 raise
             time.sleep(0.05)
+
+
+def read_live(folder):
+    """The last live.json of a match folder (the referee replaces it whole), or None."""
+    try:
+        with open(os.path.join(folder, LIVE_FILE), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None  # not there yet, or (Windows) being replaced
+    return data if isinstance(data, dict) else None
 
 
 REFEREE_COMMANDS = ("pause", "resume", "neutral_kickoff", "damaged")
@@ -247,14 +261,19 @@ def headless_prefix():
     return []
 
 
-def webots_command(webots, world, fast):
+def webots_command(webots, world, fast, field_only=False):
     """Command line of Webots for `world`. The controllers' prints always come out on the
-    standard output (the app shows them); --fast: no window, as fast as possible."""
+    standard output (the app shows them); --fast: no window, as fast as possible. With a
+    window (fase 19) Webots opens on the world without blocking dialogs (--batch), and the
+    first time the preferences that show the welcome dialog, the guided tour and the update
+    check are set (scripts/webots_prefs.py: also Webots opened by hand starts clean);
+    field_only: only the 3D view, full screen (Esc leaves it)."""
     cmd = [webots]
     if fast:
         cmd = headless_prefix() + cmd + ["--batch", "--mode=fast", "--no-rendering", "--minimize"]
     else:
-        cmd += ["--mode=realtime"]
+        webots_prefs.prepare(webots)
+        cmd += ["--batch", "--mode=realtime"] + (["--fullscreen"] if field_only else [])
     return cmd + ["--stdout", "--stderr", world]
 
 
@@ -339,7 +358,8 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
     (robot 1, robot 2)."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
                     "--poses", world_path(os.path.join(folder, "poses.csv")),
-                    "--control", world_path(os.path.join(folder, CONTROL_FILE)), "--quit-at-end"]
+                    "--control", world_path(os.path.join(folder, CONTROL_FILE)),
+                    "--live", world_path(os.path.join(folder, LIVE_FILE)), "--quit-at-end"]
     if seed is not None:
         referee_args += ["--seed", "%d" % int(seed)]  # coin toss of the first kick-off
     if record:
@@ -414,7 +434,7 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None):
+         labels=None, seed=None, folder=None, field_only=False):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -424,7 +444,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     Sketches, robots, robot_names and cameras: per team one value for both robots or a pair
     (robot 1, robot 2). A team's sketch EXTERN: its robots wait for programs (the caller
     starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
-    info calls it}."""
+    info calls it}; field_only: with a window, only the 3D view in full screen."""
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
@@ -465,7 +485,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     proc = None
     try:
         # Own process group (macOS, Linux; ignored on Windows): run_trial.stop() ends it all.
-        cmd = webots_command(webots, path, fast)
+        cmd = webots_command(webots, path, fast, field_only)
         if EXTERN in sketches["yellow"] + sketches["blue"]:
             cmd[-1:-1] = ["--extern-urls"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
@@ -525,6 +545,8 @@ def parser():
                    help="ripple of the lights, 0 steady .. 1 (only the omni camera sees it)")
     p.add_argument("--audience", action="store_true", help="people around the field (RCJAudience)")
     p.add_argument("--webots", default=None, help="path of the webots executable")
+    p.add_argument("--field-only", action="store_true",
+                   help="only the 3D view of the field, full screen (Esc leaves it); not with --fast")
     p.add_argument("--seed", type=int, default=None,
                    help="noise seed: the robots get 10 N + 1 .. 4 (default: those of the world)")
     for team in TEAMS:
@@ -557,7 +579,7 @@ def main(argv=None):
     try:
         info = play(sketches["yellow"], sketches["blue"], args.half, args.fast, args.record, args.telemetry, robots,
                     names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall,
-                    seed=args.seed)
+                    seed=args.seed, field_only=args.field_only)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])
