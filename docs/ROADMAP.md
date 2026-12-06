@@ -4,17 +4,21 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (4 dicembre 2026)**: fasi 0-8, 10, 11 e 12 complete. La fase 9 si chiude solo con le
-misure sul robot vero (prove registrate e camera). Le fasi 12-20 sono il lavoro nuovo: il
+**Stato (5 dicembre 2026)**: fasi 0-8 e 10-13 complete. La fase 9 si chiude solo con le
+misure sul robot vero (prove registrate e camera); nella 13 resta solo l'elenco dei
+dispositivi del codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
 scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 
 - **Fase 12**: finita (PR "Fase 12 — Pin e core Teensy"). Uno sketch scritto con i pin del
   Teensy 4.1 o 4.0 gira sul robot simulato; esempio `sketches/esempio_teensy`.
-- **Fase 13**: libera appena la 12 è su `main`; continua la catena del Teensy virtuale.
+- **Fase 13**: finita (PR "Fase 13 — Wire, I2C, BNO055 e librerie"). La BNO055 dei
+  collegamenti si legge dai registri con `Wire` o con le librerie Adafruit vere; le librerie
+  Arduino vanno in `librerie/`. Esempio `sketches/prova_bno055`, mondo `test_bno055`.
+- **Fase 14**: libera appena la 13 è su `main`; continua la catena del Teensy virtuale.
 - **Fasi 16, 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da
   prendere per chi arriva adesso.
-- **Fasi 14, 15, 19, 20**: aspettano le loro dipendenze (tabella più sotto).
+- **Fasi 15, 19, 20**: aspettano le loro dipendenze (tabella più sotto).
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -27,7 +31,7 @@ lavorato prima. In ordine:
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
    "parallela"). Se sei l'unico al lavoro: 16 o 17 (piccole, indipendenti); 18 subito dopo la
-   17. Per la catena del Teensy: la 13.
+   17. Per la catena del Teensy: la 14.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
    titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
@@ -85,7 +89,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | Fase | Cosa | Dipende da | Parallela con | Stato | Chi |
 |---|---|---|---|---|---|
 | 12 | Pin e core Teensy | — | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
-| 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | da fare | |
+| 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | da fare | |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
 | 16 | Squadra: due robot, due ruoli | — | tutte | da fare | |
@@ -255,12 +259,15 @@ Le librerie Arduino che il codice vero usa (per esempio Adafruit BNO055) compila
 funzionano. **Dipende da**: 12. **Parallela con**: 16, 17, 18. **Branch**: `fase-13-wire`.
 **File principali**: `libraries/arduino_sim/` (`Wire.h`, `SPI.h`), `libraries/sim_models/`
 (dispositivi I2C), `scripts/sketches.py` (librerie), `.github/workflows/ci.yml`.
-- [ ] `Wire`, `Wire1`, `Wire2` con registro dei dispositivi per indirizzo e tempo del bus;
+- [x] `Wire`, `Wire1`, `Wire2` con registro dei dispositivi per indirizzo e tempo del bus;
   `SPI.h` minima
-- [ ] BNO055 simulata (registri veri: chip id, modi, Eulero, quaternione, giroscopio,
+- [x] BNO055 simulata (registri veri: chip id, modi, Eulero, quaternione, giroscopio,
   accelerazioni, calibrazione) con la riga di collegamento `imu = bno055 i2c=0x28`
-- [ ] Cartella `librerie/` (come la sketchbook di Arduino), trovate dagli `#include`
-- [ ] Dispositivi del codice vero del team: elenco qui appena il repository è disponibile
+- [x] Cartella `librerie/` (come la sketchbook di Arduino), trovate dagli `#include`
+- [ ] Dispositivi del codice vero del team: elenco qui appena il repository è disponibile.
+  Un dispositivo I2C nuovo = una classe come `Bno055` in `libraries/sim_models/`, una riga
+  dei collegamenti in `pin_wiring.h` (e nel gemello `scripts/boards.py`) e il suo posto in
+  `WiredRobot` (`TEENSY_VIRTUALE.md` §3.6)
 - **Accettazione**: unità (registri, tempi I2C, ricerca librerie); mondo `test_bno055`; nella CI
   le librerie Adafruit vere (BNO055, BusIO, Unified Sensor, a tag fissati, solo CI) compilano
   e l'esempio `esempio_bno055` legge la direzione uguale a `headingDeg()`

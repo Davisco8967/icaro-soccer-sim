@@ -9,6 +9,7 @@
 // on the direction and strength (1/r^2) of the infra-red Receiver at the centre.
 #include "icaro_hal/icaro_hal.h"
 
+#include <webots/Accelerometer.hpp>
 #include <webots/Camera.hpp>
 #include <webots/DistanceSensor.hpp>
 #include <webots/Emitter.hpp>
@@ -79,8 +80,11 @@ webots::InertialUnit *imu = nullptr;
 webots::Gyro *gyro = nullptr;
 simmodels::ImuParams imuParams;
 bool headingReferenceSet = false;
-double yawReference = 0, headingTimeReference = 0;
+double yawReference = 0, headingTimeReference = 0, imuStartTime = 0;
 double headingValue = 0, gyroValue = 0;
+// For the I2C IMU of the virtual Teensy (halSimImu): attitude with the yaw error, rates, forces.
+webots::Accelerometer *accelerometer = nullptr;
+double imuRot[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}, imuRates[3] = {0, 0, 0}, imuAccel[3] = {0, 0, 9.80665};
 std::vector<webots::DistanceSensor *> ultrasonics;
 std::vector<double> ultrasonicAngles;
 std::vector<double> ultrasonicValues;
@@ -161,6 +165,33 @@ void readIr() {
   irValues = simmodels::irPulses(irParams, visible, ball, &rng);
 }
 
+// Attitude for halSimImu: the InertialUnit quaternion (x, y, z, w) as a matrix, turned about
+// the world's z by the yaw error of headingDeg() counted from the first step (resetHeading()
+// moves the reference of headingDeg(), not the error).
+void readImuMotion(double noiseDeg) {
+  const double *q = imu->getQuaternion();
+  const double x = q[0], y = q[1], z = q[2], w = q[3];
+  const double r[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - w * z),     2 * (x * z + w * y),
+                       2 * (x * y + w * z),     1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                       2 * (x * z - w * y),     2 * (y * z + w * x),     1 - 2 * (x * x + y * y)};
+  const double err = (imuParams.driftDegPerMin * (robot->getTime() - imuStartTime) / 60.0 + noiseDeg) /
+                     simmodels::kRadToDeg;
+  const double c = std::cos(err), s = std::sin(err);
+  for (int j = 0; j < 3; j++) {
+    imuRot[j] = c * r[j] - s * r[3 + j];
+    imuRot[3 + j] = s * r[j] + c * r[3 + j];
+    imuRot[6 + j] = r[6 + j];
+  }
+  const double *g = gyro->getValues();
+  imuRates[0] = g[0];
+  imuRates[1] = g[1];
+  imuRates[2] = gyroValue / simmodels::kRadToDeg;
+  if (accelerometer) {
+    const double *a = accelerometer->getValues();
+    for (int k = 0; k < 3; k++) imuAccel[k] = a[k];
+  }
+}
+
 void readSensors() {
   readEncoders();
   readIr();
@@ -171,11 +202,13 @@ void readSensors() {
   const double yaw = imu->getRollPitchYaw()[2];
   if (!headingReferenceSet) {
     yawReference = yaw;
-    headingTimeReference = robot->getTime();
+    headingTimeReference = imuStartTime = robot->getTime();
     headingReferenceSet = true;
   }
-  headingValue = simmodels::imuHeading(imuParams, yaw, yawReference, robot->getTime() - headingTimeReference, &rng);
+  const double noise = simmodels::imuNoiseDeg(imuParams, &rng);
+  headingValue = simmodels::imuHeading(imuParams, yaw, yawReference, robot->getTime() - headingTimeReference, noise);
   gyroValue = simmodels::gyroZDps(imuParams, gyro->getValues()[2], &rng);
+  readImuMotion(noise);
   for (size_t i = 0; i < ultrasonics.size(); i++) ultrasonicValues[i] = ultrasonics[i]->getValue();
   mouthValue = mouth->getValue() < mouthThreshold;
   while (refereeReceiver->getQueueLength() > 0) {
@@ -315,6 +348,8 @@ void halBegin() {
   imu->enable(stepMs);
   gyro = device(robot->getGyro("gyro"), "gyro");
   gyro->enable(stepMs);
+  accelerometer = device(robot->getAccelerometer("accelerometer"), "accelerometer");
+  accelerometer->enable(stepMs);
   imuParams.headingNoiseDeg = params.number("imu_heading_noise", imuParams.headingNoiseDeg);
   imuParams.driftDegPerMin = params.number("imu_drift", imuParams.driftDegPerMin);
   imuParams.gyroNoiseDps = params.number("gyro_noise", imuParams.gyroNoiseDps);
@@ -523,6 +558,12 @@ const char *halSimDataDir() {
 }
 
 void halSimTone(float hz) { buzzerHz = hz; }
+
+void halSimImu(double rot[9], double rates[3], double accel[3]) {
+  std::memcpy(rot, imuRot, sizeof imuRot);
+  std::memcpy(rates, imuRates, sizeof imuRates);
+  std::memcpy(accel, imuAccel, sizeof imuAccel);
+}
 
 webots::Robot &halRobot() {
   ensureBegun();

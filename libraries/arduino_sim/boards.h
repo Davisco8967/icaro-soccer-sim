@@ -1,7 +1,7 @@
 // Boards the simulated Arduino core can be (docs/TEENSY_VIRTUALE.md §3.1). The board is a
 // build choice, as on the real hardware: -DARDUINO_SIM_BOARD_TEENSY41 (or _TEENSY40)
-// defines the macros of the real core (TEENSYDUINO, ARDUINO_TEENSY41, __IMXRT1062__, F_CPU),
-// the pin names (A0...) and the table of the board: pins, resolutions, serial ports, EEPROM
+// selects the macros of the real build (core_macros.h: TEENSYDUINO, ARDUINO_TEENSY41,
+// __IMXRT1062__, F_CPU), the pin names (A0...) and the table of the board: pins, resolutions, serial ports, EEPROM
 // and the CPU time of every core call. With a real board loop() runs continuously and the
 // calls cost time; without one, the "generic" core of the icaro_hal examples: calls cost
 // nothing and loop() runs once per simulation step.
@@ -13,31 +13,17 @@
 
 #include <initializer_list>
 
-#if defined(ARDUINO_SIM_BOARD_TEENSY41) || defined(ARDUINO_SIM_BOARD_TEENSY40)
-#define ARDUINO_SIM_TEENSY4 1
-#define ARDUINO_SIM_REAL_BOARD 1
-#ifndef ARDUINO
-#define ARDUINO 10819
-#endif
-#define TEENSYDUINO 159
-#define __IMXRT1062__ 1
-#define CORE_TEENSY 1
-#define USB_SERIAL 1
-#ifndef F_CPU
-#define F_CPU 600000000
-#endif
+#include "core_macros.h"
+
+#ifdef ARDUINO_SIM_TEENSY4
 #define F_CPU_ACTUAL F_CPU
 #define F_BUS_ACTUAL 150000000
-#elif defined(ARDUINO_SIM_BOARD)
-#error "unknown ARDUINO_SIM_BOARD: see libraries/arduino_sim/boards.h"
 #endif
 
 #if defined(ARDUINO_SIM_BOARD_TEENSY41)
-#define ARDUINO_TEENSY41 1
 #define NUM_DIGITAL_PINS 55
 #define NUM_ANALOG_INPUTS 18
 #elif defined(ARDUINO_SIM_BOARD_TEENSY40)
-#define ARDUINO_TEENSY40 1
 #define NUM_DIGITAL_PINS 40
 #define NUM_ANALOG_INPUTS 14
 #else
@@ -110,6 +96,13 @@ constexpr uint32_t yieldNs = 100;         // [knob] yield(), also run after ever
 constexpr uint32_t interruptNs = 150;     // [knob] entering and leaving an interrupt handler.
 }  // namespace imxrt1062
 
+// SDA/SCL pins of an I2C bus: Wire (wire 0), Wire1, Wire2. The first pair of a bus is the
+// one begin() uses; the others are the alternatives of setSDA()/setSCL(). From the Wire
+// library of Teensyduino (WireIMXRT.cpp).
+struct I2cPins {
+  int wire, sda, scl;
+};
+
 struct BoardInfo {
   const char *id;     // as in the FQBN: "teensy41"
   const char *title;  // "Teensy 4.1"
@@ -123,6 +116,8 @@ struct BoardInfo {
   int serialPorts;
   int eepromBytes;
   CpuCosts costs;
+  const I2cPins *i2c;
+  int i2cCount;
 };
 
 namespace boarddetail {
@@ -148,19 +143,29 @@ inline const BoardInfo &board() {
   using namespace boarddetail;
 #if defined(ARDUINO_SIM_BOARD_TEENSY41)
   static const uint8_t analog[] = {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 38, 39, 40, 41};
+  static const I2cPins i2c[] = {{0, 18, 19}, {1, 17, 16}, {1, 44, 45}, {2, 25, 24}};
   static const BoardInfo b = {"teensy41", "Teensy 4.1", true, 55, analog, 18,
                               range(0, 15) | bits({18, 19, 22, 23, 24, 25, 28, 29, 33, 36, 37, 51, 54}) | range(42, 47),
-                              10, 8, 4, 3.3, 8, 4284, kImxrt1062};
+                              10, 8, 4, 3.3, 8, 4284, kImxrt1062, i2c, 4};
 #elif defined(ARDUINO_SIM_BOARD_TEENSY40)
   static const uint8_t analog[] = {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27};
+  static const I2cPins i2c[] = {{0, 18, 19}, {1, 17, 16}, {1, 36, 37}, {2, 25, 24}};
   static const BoardInfo b = {"teensy40", "Teensy 4.0", true, 40, analog, 14,
                               range(0, 15) | bits({18, 19, 22, 23, 24, 25, 28, 29, 33}) | range(34, 39),
-                              10, 8, 4, 3.3, 7, 1080, kImxrt1062};
+                              10, 8, 4, 3.3, 7, 1080, kImxrt1062, i2c, 4};
 #else
   static const uint8_t analog[] = {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29};
-  static const BoardInfo b = {"generic", "generica", false, 64, analog, 16, ~0ULL, 10, 8, 1, 3.3, 8, 4096, kFree};
+  static const I2cPins i2c[] = {{0, 18, 19}, {1, 17, 16}, {2, 25, 24}};
+  static const BoardInfo b = {"generic", "generica", false, 64, analog, 16, ~0ULL, 10, 8, 1, 3.3, 8, 4096, kFree, i2c, 3};
 #endif
   return b;
+}
+
+// Wire bus (0 = Wire, 1 = Wire1...) whose SDA/SCL can be these two pins, or -1.
+inline int i2cWireOf(int sda, int scl) {
+  for (int k = 0; k < board().i2cCount; k++)
+    if (board().i2c[k].sda == sda && board().i2c[k].scl == scl) return board().i2c[k].wire;
+  return -1;
 }
 
 // Pin of analog input n (A<n>), or -1.

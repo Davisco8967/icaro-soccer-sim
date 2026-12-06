@@ -312,6 +312,10 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual((t41["macro"], t41["title"], t41["digital_pins"]), ("TEENSY41", "Teensy 4.1", 55))
         self.assertEqual((t41["analog_pins"][0], t41["analog_pins"][14], len(t41["analog_pins"])), (14, 38, 18))
         self.assertEqual((t40["digital_pins"], len(t40["analog_pins"])), (40, 14))
+        # I2C pins (WireIMXRT.cpp): Wire1 has alternative pins, different on the two boards.
+        pairs = lambda b: [(p["wire"], p["sda"], p["scl"]) for p in b["i2c"]]
+        self.assertEqual(pairs(t41), [(0, 18, 19), (1, 17, 16), (1, 44, 45), (2, 25, 24)])
+        self.assertEqual(pairs(t40), [(0, 18, 19), (1, 17, 16), (1, 36, 37), (2, 25, 24)])
 
     def test_macros_for_make_unit(self):
         out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "boards.py"), "--macros"],
@@ -395,8 +399,116 @@ class SketchBoardTest(TempRoot):
         # make unit: scripts/sketches.py --flags sketches/<name>/<name>.ino, for every sketch.
         for name in sketches.list_sketches():
             out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "sketches.py"), "--flags",
-                                  "sketches/%s/%s.ino" % (name, name)], capture_output=True, text=True, check=True)
-            self.assertEqual(out.stdout.strip(), sketches.board_flags(name), name)
+                                  "sketches/%s/%s.ino" % (name, name)], capture_output=True, text=True, check=True,
+                                 cwd=ROOT)
+            self.assertEqual(out.stdout.strip(), sketches.sketch_flags(name, base=ROOT), name)
+            self.assertTrue(out.stdout.startswith(sketches.board_flags(name)), name)
+
+
+def write(path, text=""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class LibrariesTest(TempRoot):
+    """Libraries of librerie/ and ICARO_LIBRERIE found from the #include lines of a sketch."""
+
+    def setUp(self):
+        super().setUp()
+        lib = os.path.join(self.root, "librerie")
+        # 1.5 layout: headers in src/, every source under it; examples are never built.
+        write(os.path.join(lib, "Foo", "library.properties"), "name=Foo\n")
+        write(os.path.join(lib, "Foo", "src", "Foo.h"), '#include <Bar.h>\n#include "Foo.h"\n')
+        write(os.path.join(lib, "Foo", "src", "Foo.cpp"), '#include "Foo.h"\n#include <Only.h>\n')  # sources count
+        write(os.path.join(lib, "Only", "Only.h"))
+        write(os.path.join(lib, "Foo", "src", "deep", "more.c"), "")
+        write(os.path.join(lib, "Foo", "examples", "uso", "uso.cpp"), "#include <Unused.h>\n")
+        # 1.0 layout: the folder and utility/; extras are never built.
+        write(os.path.join(lib, "Bar", "Bar.h"), '#include "utility/inner.h"\n')
+        write(os.path.join(lib, "Bar", "Bar.cpp"), "#include <Bar.h>\n")
+        write(os.path.join(lib, "Bar", "utility", "inner.h"), "#include <Deep.h>\n")
+        write(os.path.join(lib, "Bar", "utility", "inner.cpp"), "")
+        write(os.path.join(lib, "Bar", "extras", "tool.cpp"), "")
+        write(os.path.join(lib, "Deep", "Deep.h"))
+        write(os.path.join(lib, "Unused", "Unused.h"))
+        write(os.path.join(lib, "Unused", "Unused.cpp"))
+        # A header in two libraries: the one named like it wins.
+        write(os.path.join(lib, "Alt", "Foo.h"))
+        # A core header in a library: the core's is used.
+        write(os.path.join(lib, "Wire", "Wire.h"))
+        write(os.path.join(lib, "Wire", "Wire.cpp"))
+        write(os.path.join(self.root, "libraries", "arduino_sim", "Wire.h"))
+        self.extra = os.path.join(self.root, "altre")
+        write(os.path.join(self.extra, "Extra", "Extra.h"))
+        write(os.path.join(self.extra, "Extra", "Extra.cpp"))
+        self.sketch('#include <Wire.h>\n#include "Foo.h"\n// #include <Unused.h>\n/*\n#include <Unused.h>\n */\n'
+                    'const char *s = "/*";\n#include <math.h>\n')
+
+    def sketch(self, text):
+        write(os.path.join(self.root, "sketches", "esempio", "esempio.ino"), text)
+
+    def names(self, env=None, notes=None):
+        return [lib.name for lib in sketches.sketch_libraries("esempio", self.root, env or {}, notes)]
+
+    def test_found_from_the_includes(self):
+        notes = []
+        self.assertEqual(self.names(notes=notes), ["Foo", "Only", "Bar", "Deep"])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Foo.h", notes[0])
+
+    def test_build_paths_from_the_controller(self):
+        base = os.path.join(self.root, "controllers", "esempio")
+        includes, sources = sketches.library_build("esempio", self.root, {}, base)
+        self.assertEqual(includes, ["../../librerie/Foo/src", "../../librerie/Only", "../../librerie/Bar",
+                                    "../../librerie/Deep"])
+        self.assertEqual(sources, ["../../librerie/Foo/src/Foo.cpp", "../../librerie/Foo/src/deep/more.c",
+                                   "../../librerie/Bar/Bar.cpp", "../../librerie/Bar/utility/inner.cpp"])
+
+    def test_more_folders_from_the_environment(self):
+        self.sketch("#include <Extra.h>\n")
+        self.assertEqual(self.names(), [])
+        env = {sketches.LIBRARIES_ENV: os.pathsep.join(["", self.extra])}
+        self.assertEqual(self.names(env), ["Extra"])
+        # librerie/ comes first.
+        write(os.path.join(self.root, "librerie", "Extra", "Extra.h"))
+        libs = sketches.sketch_libraries("esempio", self.root, env)
+        self.assertEqual(libs[0].folder, os.path.join(self.root, "librerie", "Extra"))
+
+    def test_sketch_headers_win(self):
+        write(os.path.join(self.root, "sketches", "esempio", "Foo.h"))
+        self.sketch('#include "Foo.h"\n')
+        self.assertEqual(self.names(), [])
+
+    def test_path_make_cannot_take(self):
+        spaced = os.path.join(self.root, "con spazi")
+        write(os.path.join(spaced, "Extra", "Extra.h"))
+        self.sketch("#include <Extra.h>\n")
+        with self.assertRaises(UserError):
+            sketches.library_build("esempio", self.root, {sketches.LIBRARIES_ENV: spaced}, self.root)
+        with self.assertRaises(UserError):
+            sketches.library_build("nessuno", self.root, {}, self.root)
+
+    def test_flags_for_make_unit(self):
+        write(os.path.join(self.root, "sketches", "esempio", "sketch.yaml"), "default_fqbn: teensy:avr:teensy41\n")
+        self.assertEqual(sketches.sketch_flags("esempio", self.root, {}, self.root),
+                         "-DARDUINO_SIM_BOARD_TEENSY41 -isystem librerie/Foo/src -isystem librerie/Only "
+                         "-isystem librerie/Bar -isystem librerie/Deep")
+        self.sketch("void setup() {}\n")
+        self.assertEqual(sketches.sketch_flags("esempio", self.root, {}, self.root), "-DARDUINO_SIM_BOARD_TEENSY41")
+
+    def test_command_line_for_sketch_mk(self):
+        script = os.path.join(ROOT, "scripts", "sketches.py")
+        env = dict(os.environ)
+        env.pop(sketches.LIBRARIES_ENV, None)
+        out = subprocess.run([sys.executable, script, "--libraries", "prova_bno055"], capture_output=True, text=True,
+                             cwd=os.path.join(ROOT, "controllers", "prova_bno055"), env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.split()[0], sketches.LIBRARY_OUTPUT)
+        out = subprocess.run([sys.executable, script, "--libraries", "nessuno"], capture_output=True, text=True,
+                             env=env)
+        self.assertEqual((out.returncode, out.stdout.strip()), (1, sketches.LIBRARY_ERROR))
+        self.assertIn("nessuno", out.stderr)
 
 
 class WiringFieldTest(unittest.TestCase):

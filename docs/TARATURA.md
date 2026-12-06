@@ -84,6 +84,14 @@ cambia il verde, `lineSensorHeight` l'altezza vera, `lineSensorNoise` il rumore.
 Robot fermo 5 minuti: deriva dell'heading in gradi al minuto → `imuDrift`; deviazione
 standard di heading e gyro a robot fermo → `imuHeadingNoise`, `gyroNoise`. Verifica: `test_imu`.
 
+BNO055 degli sketch con i pin (`libraries/sim_models/bno055.h`), solo per i modi assoluti
+(COMPASS, NDOF): sul campo della gara, BNO055 in NDOF calibrata, robot fermo con il muso
+verso la porta blu (+X, SPEC §1): l'heading letto è `bno055::northDeg` (con il chip montato
+come dice `mount` nei collegamenti; predefinito P1, il suo +Y in avanti). `magHorizontalUt` e
+`magDownUt` sono il campo della Terra (componente orizzontale e verso il basso, µT) del
+luogo: il valore di partenza è il modello WMM2025 a Napoli; per un'altra città si legge
+dal calcolatore del modello WMM (BGS o NOAA). Verifica: `test_bno055`.
+
 ## Ultrasuoni
 
 Muro a 20 / 50 / 100 / 150 cm, robot dritto e poi girato di 15° e 30°: oltre l'angolo in cui

@@ -229,4 +229,15 @@ File: `libraries/arduino_sim/wired_robot.h`
 | `kSonarEchoDelayUs` | `450` | HC-SR04: end of the trigger pulse to the start of the echo. | Ultrasuoni |
 | `kButtonPressS` | `0.2` | how long the "start" button is pressed at each start. | Simulazione e arbitro |
 
-Totale: 155 knob.
+## Teensy virtuale: BNO055 sull'I2C (`bno055.h`)
+
+File: `libraries/sim_models/bno055.h`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `bno055::magHorizontalUt` | `25.2` | uT, horizontal component of the Earth's field. | IMU |
+| `bno055::magDownUt` | `39.3` | uT, vertical component (downwards). | IMU |
+| `bno055::northDeg` | `90` | magnetic north on the field, degrees CCW from +X (90 = +Y). | IMU |
+| `bno055::temperatureC` | `25` | degC, temperature of the chip (TEMP register). | IMU |
+
+Totale: 159 knob.

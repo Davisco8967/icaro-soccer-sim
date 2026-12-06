@@ -13,7 +13,8 @@
 //   led 0 = 13
 //   buzzer = 43
 //   battery = A1 ratio=0.2
-//   imu = bno055 i2c=0x28                           (I2C devices: ROADMAP fase 13)
+//   imu = bno055 i2c=0x28 [sda=18 scl=19] [mount=p1] on the pins of an I2C bus (default
+//                                                   Wire); mount: placement P0..P7 (sim_models/bno055.h)
 //
 // A pin is a number or A<n>; '#' starts a comment. scripts/robots.py checks the same
 // syntax for the app (check_wiring). Pure C++.
@@ -37,8 +38,8 @@ struct WiringItem {
   int pin = -1;                          // the device's own pin, or the signal pin of its mux
   int mux = -1;                          // Wiring::muxes index, -1 = on its own pin
   int channel = -1;                      // mux channel
-  std::map<std::string, int> pins;       // named pins: pwm, dir, in1, in2, trig, echo, a, b, servo
-  std::map<std::string, double> values;  // ratio, present, absent, min, max, i2c
+  std::map<std::string, int> pins;       // named pins: pwm, dir, in1, in2, trig, echo, a, b, servo, sda, scl
+  std::map<std::string, double> values;  // ratio, present, absent, min, max, i2c, mount
   std::set<std::string> flags;           // invert, start, switch, active_low, active_high, bno055
   int line = 0;                          // line of the wiring text, for messages
 
@@ -101,10 +102,19 @@ inline const std::set<std::string> &wiringSingleKinds() {
   return k;
 }
 
+// I2C devices and their addresses (7 bits).
+inline bool wiringI2cAddressOk(const std::string &kind, long address) {
+  return kind == "imu" && (address == 0x28 || address == 0x29);  // BNO055: COM3 low or high
+}
+constexpr int kWiringDefaultSda = 18, kWiringDefaultScl = 19;  // Wire on the Teensy 4
+
 // Parses the wiring. `analogPin(n)` is the pin of A<n> on the board (-1 if none) and
 // `pinCount` the number of digital pins; `boardName` is used in the messages.
+// `i2cBus(sda, scl)` is the I2C bus (0 Wire, 1 Wire1...) on those pins, -1 if none; without
+// it any pair is accepted as bus 0.
 inline Wiring parseWiring(const std::string &text, const std::function<int(int)> &analogPin, int pinCount,
-                          const std::string &boardName = "the board") {
+                          const std::string &boardName = "the board",
+                          const std::function<int(int, int)> &i2cBus = nullptr) {
   using namespace wiringdetail;
   Wiring w;
   std::vector<std::string> lines;
@@ -239,9 +249,9 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
     base.kind = kind;
     base.line = lineNo;
     std::map<std::string, int> namedPins;
-    const std::set<std::string> pinNames = {"pwm", "dir", "in1", "in2", "trig", "echo", "a", "b", "servo",
-                                            "sig", "s0", "s1", "s2", "s3", "pin"};
-    const std::set<std::string> valueNames = {"ratio", "present", "absent", "min", "max", "ch", "i2c"};
+    const std::set<std::string> pinNames = {"pwm", "dir", "in1", "in2", "trig", "echo", "a",  "b",
+                                            "servo", "sig", "s0", "s1", "s2", "s3", "pin", "sda", "scl"};
+    const std::set<std::string> valueNames = {"ratio", "present", "absent", "min", "max", "ch", "i2c", "mount"};
     for (const auto &kv : named) {
       if (pinNames.count(kv.first)) {
         int p = -1;
@@ -253,7 +263,11 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
       } else if (valueNames.count(kv.first)) {
         double v = 0;
         long iv = 0;
-        if (integer(kv.second, &iv)) {
+        // mount=p3 (the datasheet's name) or mount=3.
+        const bool placement = kv.first == "mount" && !kv.second.empty() && (kv.second[0] == 'p' || kv.second[0] == 'P');
+        if (placement && integer(kv.second.substr(1), &iv)) {
+          v = static_cast<double>(iv);
+        } else if (integer(kv.second, &iv)) {
           v = static_cast<double>(iv);
         } else if (!number(kv.second, &v)) {
           error("bad value \"" + kv.second + "\" for " + kv.first);
@@ -396,10 +410,49 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
         continue;
       }
     } else if (kind == "imu") {
-      if (!base.flags.count("bno055") || !base.values.count("i2c") || !barePins.empty() || !namedPins.empty()) {
-        error("imu: only \"bno055 i2c=0x28\" (or 0x29) for now");
+      if (!base.flags.count("bno055") || !base.values.count("i2c") || !barePins.empty()) {
+        error("imu needs \"bno055 i2c=0x28\" (or 0x29)");
         continue;
       }
+      if (!onlyPins({"sda", "scl"})) continue;
+      const double address = it.value("i2c", -1);
+      if (!wiringI2cAddressOk(kind, static_cast<long>(address)) || address != static_cast<long>(address)) {
+        error("the BNO055 answers at i2c=0x28 or i2c=0x29");
+        continue;
+      }
+      const double mount = it.value("mount", 1);
+      if (mount < 0 || mount > 7 || mount != static_cast<int>(mount)) {
+        error("mount is the placement of the chip, p0..p7");
+        continue;
+      }
+      if (it.has("sda") != it.has("scl")) {
+        error("sda= and scl= go together");
+        continue;
+      }
+      if (!it.has("sda")) {
+        it.pins["sda"] = kWiringDefaultSda;
+        it.pins["scl"] = kWiringDefaultScl;
+      }
+      const int sda = it.pinOf("sda"), scl = it.pinOf("scl");
+      const int bus = i2cBus ? i2cBus(sda, scl) : 0;
+      if (bus < 0) {
+        error("sda=" + std::to_string(sda) + " scl=" + std::to_string(scl) + " are not the pins of an I2C bus of " +
+              boardName);
+        continue;
+      }
+      bool taken = false;
+      for (const WiringItem &other : w.items)
+        taken = taken || (other.pinOf("sda") == sda && other.pinOf("scl") == scl &&
+                          other.value("i2c", -1) == address);
+      if (taken) {
+        error("another device answers at this address on these pins");
+        continue;
+      }
+      // Devices on the same bus share its pins.
+      const std::string wire = bus == 0 ? "Wire" : "Wire" + std::to_string(bus);
+      claim(sda, wire + " SDA");
+      claim(scl, wire + " SCL");
+      if (!ok) continue;
       w.items.push_back(it);
       continue;
     } else {

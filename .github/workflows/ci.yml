@@ -26,6 +26,34 @@ jobs:
       - name: World tests
         run: make test
 
+  # Fase 13: the real Adafruit libraries (pinned commits, only here) build for the virtual
+  # Teensy from librerie/, and tests/adafruit/esempio_bno055 reads the heading of the BNO055
+  # as headingDeg() (docs/TEENSY_VIRTUALE.md §3.7).
+  adafruit:
+    runs-on: ubuntu-latest
+    container: cyberbotics/webots:R2025a-ubuntu22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: command -v g++ && command -v make && command -v xvfb-run && command -v python3 && command -v git || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3 git)
+      - name: Adafruit libraries into librerie/, the example into sketches/
+        run: |
+          for lib in "Adafruit_BNO055 1.6.4 1b1af096747d74d7a7b79b751cd70eefeee5813e" \
+                     "Adafruit_BusIO 1.17.4 3b8364267c3ee6e16bad91bc2101aefbd5b5915f" \
+                     "Adafruit_Sensor 1.1.15 0a9127a1e886ff1adb4c1b6f5958b24108d55aa6"; do
+            set -- $lib
+            git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/adafruit/$1.git" "librerie/$1"
+            test "$(git -C "librerie/$1" rev-parse HEAD)" = "$3" || { echo "$1 $2 is not commit $3"; exit 1; }
+          done
+          cp -r tests/adafruit/esempio_bno055 sketches/
+      - name: Build
+        run: make build CONTROLLERS="controllers/esempio_bno055/ controllers/prova_bno055/ controllers/test_bno055/"
+      - name: test_bno055 with the Adafruit example
+        env:
+          ICARO_ADAFRUIT: "1"
+        run: python3 scripts/run_worlds.py --webots 'xvfb-run -a /usr/local/webots/webots' --flags '--batch --mode=fast --no-rendering --stdout --stderr --minimize' worlds/test_bno055.wbt
+
   # Same steps a team member runs on a Windows PC (README): Webots for Windows ships make,
   # sh and g++, make.cmd uses them. The runner has no GPU: Mesa gives Webots software OpenGL,
   # as in the Webots CI for Windows.

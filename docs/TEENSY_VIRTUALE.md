@@ -51,9 +51,12 @@ Limiti che restano (da scrivere anche nel README quando la fase 14 è finita):
 La scheda è una scelta **di compilazione**, come sul vero:
 
 - `ARDUINO_SIM_BOARD_<NOME>` (es. `ARDUINO_SIM_BOARD_TEENSY41`) seleziona la tabella della
-  scheda in `libraries/arduino_sim/boards.h` e le macro del core vero (`TEENSYDUINO`,
-  `ARDUINO_TEENSY41`, `__IMXRT1062__`, `F_CPU`, `ARDUINO`), così il codice con `#ifdef` per
-  scheda prende la strada giusta;
+  scheda in `libraries/arduino_sim/boards.h` e le macro che il build vero passa con `-D` a
+  ogni file (`arduino_sim/core_macros.h`: `ARDUINO`, `TEENSYDUINO`, `CORE_TEENSY`, `F_CPU`,
+  `USB_SERIAL`, `LAYOUT_US_ENGLISH`, `__IMXRT1062__`, `ARDUINO_TEENSY41`), così il codice
+  con `#ifdef` per scheda prende la strada giusta. `sketch.mk` include `core_macros.h` per
+  primo in ogni sorgente (`-include`): anche i file di una libreria le vedono prima del loro
+  primo `#include`, come sul vero;
 - senza scheda resta il core "generico" di prima (gli sketch di esempio con `icaro_hal.h`
   non cambiano);
 - chi sceglie la scheda: per gli sketch in `sketches/`, il file `sketch.yaml` della cartella
@@ -103,7 +106,8 @@ button = 12 start   (start: premuto 0,2 s a ogni via dell'arbitro; switch: segue
 led 0 = 13
 buzzer = 14
 battery = A9 ratio=0.25                              partitore: V_pin = ratio × V_batt
-imu = bno055 i2c=0x28                                (fase 13)
+imu = bno055 i2c=0x28                                BNO055 su Wire (pin 18 e 19)
+imu = bno055 i2c=0x29 sda=17 scl=16 mount=p4         su Wire1, chip montato capovolto
 ```
 
 ### 3.3 Segnali (dai modelli che esistono già)
@@ -119,6 +123,7 @@ imu = bno055 i2c=0x28                                (fase 13)
 | Encoder | conteggi di `encoderCount(i)` → fronti su A e B in quadratura, con gli interrupt |
 | Kicker, dribbler | fronte HIGH → `kick(1)`; PWM o impulso servo → `setDribbler(duty)` |
 | LED, buzzer, pulsante | `setLed`, frequenza di `tone()` (telemetria), pulsante dal segnale dell'arbitro |
+| IMU (`imu`) | una BNO055 sul bus I2C dei suoi pin: i registri del datasheet, con l'orientamento, la deriva e il rumore dell'IMU del simulatore (§3.6) |
 
 ### 3.4 Interrupt e timer
 
@@ -146,8 +151,44 @@ imu = bno055 i2c=0x28                                (fase 13)
 `elapsedMillis`/`elapsedMicros`, `IntervalTimer`, `EEPROM.h` (un file per robot in `logs/`,
 resta tra una prova e l'altra), `Servo.h`, `String` completa (`indexOf`, `substring`,
 `trim`...), classi base `Print`/`Stream` (le librerie che prendono uno `Stream&` compilano),
-`Serial` che riceve input. Fase 13: `Wire`/`Wire1`/`Wire2` con dispositivi I2C simulati
-(BNO055) e `SPI.h` minima.
+`Serial` che riceve input. Gli header del core Teensy che le librerie includono da soli
+(`Print.h`, `Stream.h`, `WString.h`, `WProgram.h`, `avr/pgmspace.h`...) rimandano ad
+`Arduino.h`.
+
+**I2C** (`libraries/arduino_sim/Wire.h`, `wire_spi.cpp`): `Wire`, `Wire1`, `Wire2` con
+l'interfaccia di `WireIMXRT` del Teensy (buffer di 136 byte, `setClock` a 100 k, 400 k o
+1 MHz, `endTransmission` che dà 0, 2 per il NACK, 4 se il bus non è pronto, `requestFrom`
+anche con indirizzo interno) sui pin I2C della scheda (`boards.h`, tabella `i2c`; `setSDA`
+e `setSCL` accettano i pin alternativi). Ogni transazione costa il suo tempo sul bus: 1 bit
+di start, 9 per byte (indirizzo compreso), 1 di stop. I dispositivi si trovano con
+`PinBus::i2c(sda, scl, indirizzo)`: `WiredRobot` ci mette quelli dei collegamenti. `SPI.h`
+ha le impostazioni e `transfer` (legge 0, costa il suo tempo): niente dispositivi SPI.
+
+**BNO055** (`libraries/sim_models/bno055.h`, dal datasheet BST-BNO055-DS000): registri delle
+pagine 0 e 1 con i valori di reset, avvio in 400 ms e reset in 650 ms senza ACK, modi con i
+tempi di cambio (19 ms verso CONFIG, 7 ms dagli altri), scritture permesse solo in CONFIG
+come sul chip, unità (`UNIT_SEL`), rimappatura (`AXIS_MAP_CONFIG`/`SIGN`, montaggi P0-P7),
+frequenze delle uscite (tabella 3-14 nei modi di fusione, configurazione dei sensori negli
+altri), ognuna calcolata con il moto del passo in cui cade il suo istante, Eulero,
+quaternione, gravità, accelerazione lineare, temperatura. Le letture a raffica vedono un solo
+campione (registri "shadow"). L'orientamento è quello dell'`InertialUnit` girato dell'errore
+di yaw di `headingDeg()` (deriva e rumore dello stesso passo), il giroscopio z è `gyroZ()`,
+l'accelerazione dall'`Accelerometer`: nei modi relativi chip heading (orario) +
+`headingDeg()` (antiorario) è costante. `resetHeading()` riazzera la deriva solo di
+`headingDeg()`: quella del chip continua, come sul vero. Nord e campo della Terra sono **[knob]**
+(`TARATURA.md`, IMU).
+
+### 3.7 Librerie Arduino
+
+Come nella sketchbook dell'Arduino IDE: una cartella per libreria in `librerie/` (più le
+cartelle di `ICARO_LIBRERIE`). `scripts/sketches.py` trova quelle che servono seguendo gli
+`#include` (sketch, header raggiunti, sorgenti delle librerie trovate) e `sketch.mk` le
+compila nel controller; `make unit` le passa con `-isystem` (i loro avvisi non sono del
+team). Formato 1.5 (`library.properties` e `src/`, con le sottocartelle) o 1.0 (cartella e
+`utility/`). Gli header del core e dello sketch vincono; tra due librerie con lo stesso
+header vince quella che ha il suo nome. Nell'app: elenco delle librerie di ogni sketch e
+"Apri librerie" (scheda Sketch). Prova: `tests/adafruit/esempio_bno055` con Adafruit
+BNO055, BusIO e Unified Sensor vere (job `adafruit` della CI).
 
 ## 4. Flash: caricare un programma sul robot simulato (fase 14)
 
@@ -243,6 +284,25 @@ Scelte fatte finendo la fase 12:
   `delayMicroseconds`: un'attesa attiva con `micros()` funziona, ma ogni giro costa tempo
   vero del computer (il calcolo è gratis nel tempo simulato, non nel tempo della CPU).
 
+Scelte della fase 13:
+
+- **Il chip segue l'IMU del simulatore.** La BNO055 non ha un rumore suo: ruota con l'errore
+  di yaw di `headingDeg()` dello stesso passo e il suo giroscopio è `gyroZ()`. Così uno
+  sketch con la BNO055 e uno con `icaro_hal.h` vedono la stessa direzione, e `test_bno055`
+  può controllare l'heading al sedicesimo di grado. La taratura di rumore e deriva resta
+  una sola (`imuHeadingNoise`, `imuDrift`).
+- **Uscite all'istante giusto.** Ogni uscita (ogni 10 ms in IMU e NDOF) usa il moto del passo
+  in cui cade, anche se lo sketch la legge più tardi: all'inizio di un passo l'ultima uscita
+  viene da uno degli ultimi quattro passi, come su un chip vero che non si legge a ogni
+  istante.
+- **Calibrazione e fusione ideali.** `CALIB_STAT` è pieno appena il modo usa un sensore:
+  calibrare il chip vero è un lavoro sul campo, non da simulare.
+- **Header del core prima delle librerie.** Una copia di `Wire` o `SPI` in `librerie/` non
+  si usa: quella del Teensy parla con i registri e qui non compilerebbe.
+- **Niente preprocessore per trovare le librerie.** Un `#include` dentro un `#if` per un'altra
+  scheda conta lo stesso: in `librerie/` di solito non ci sono librerie inutili, e trovarne
+  una in più costa solo tempo di compilazione.
+
 ## 7. Stato e lavoro rimasto
 
 | Passo | Cosa | Stato |
@@ -254,12 +314,17 @@ Scelte fatte finendo la fase 12:
 | 12.5 | Interrupt, encoder, `IntervalTimer`, `elapsedMillis`, `EEPROM`, `Servo`, `String`, `Print`/`Stream`, input di `Serial` | fatto (`c0c0ba6`) |
 | 12.6 | Test: `test_pins.cpp`; portabilità; mondo `test_pins` + `prova_pin`; `esempio_teensy` in `test_striker` | fatto (`a9cb8a7`, `88e2627`, `909c7e7`) |
 | 12.7 | `misura_tempi` + `TARATURA.md`; app: Collegamenti (Robot), scheda dello sketch (Sketch); documenti | fatto (`d73bec1`, `c954f5b`, `36f855f`, documenti nel commit "docs: phase 12 done") |
-| 13.x | `Wire`, BNO055, `SPI.h`, `librerie/`, job CI con le librerie Adafruit | da fare |
+| 13.1 | `Wire`/`Wire1`/`Wire2` con tempo del bus, `SPI.h`, tabella I2C delle schede, `test_wire` | fatto (`b60910e`) |
+| 13.2 | BNO055 dai registri del datasheet, riga `imu` dei collegamenti, `Accelerometer` nel PROTO, `test_bno055` (unità e mondo con `prova_bno055`) | fatto (`a5fc59e`, `fe64396`, `16db561`) |
+| 13.3 | `librerie/` e `ICARO_LIBRERIE`, `core_macros.h`, header del core Teensy; app (librerie dello sketch, "Apri librerie") | fatto (`4c2cb1e`, `ed29720`, documenti nel commit "docs: phase 13 done") |
+| 13.4 | Job CI `adafruit` con `esempio_bno055` e le librerie Adafruit vere | fatto (`e50c451`) |
+| 13.5 | Dispositivi del codice vero del team (ROADMAP): appena il repository è disponibile | da fare |
 | 14.x | Prova extern, campo di prova, flash, Serial su TCP, `icaro_upload`, PlatformIO, `test_flash`, job CI | da fare |
 | 15.x | Piattaforma Arduino IDE, discovery, monitor, installazione, job CI Arduino CLI | da fare |
 
-Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. La fase
-12 è finita; la prossima della catena è la 13 (ROADMAP).
+Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. Le fasi
+12 e 13 sono finite (resta 13.5, che aspetta il codice del team); la prossima della catena è
+la 14 (ROADMAP).
 
 ## 8. Insidie da ricordare
 
@@ -285,3 +350,13 @@ Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROA
 - Il core generico e quello Teensy sono due build diverse dello stesso codice: `make unit`
   compila ogni sketch con i flag della sua scheda e il core anche con
   `-DARDUINO_SIM_BOARD_TEENSY41`; un errore che esce solo su una scheda lo vede lì.
+- Due letture I2C separate possono stare a cavallo di un'uscita nuova della BNO055, come sul
+  chip vero: heading e giroscopio letti in due transazioni possono venire da uscite diverse.
+  Per valori coerenti si legge a raffica (GYR_DATA ed EUL_DATA sono vicini: 12 byte da
+  0x14), come fa `prova_bno055`.
+- Il `Makefile.include` di Webots compila gli oggetti in un'unica cartella con il nome del
+  file: due sorgenti con lo stesso nome (di una libreria e del core, o di due librerie) si
+  sovrascriverebbero. `sketch.mk` si ferma prima e dice quali.
+- Un file di libreria che usa `ARDUINO` prima di includere `Arduino.h` (Adafruit_Sensor.h lo
+  fa) vede le macro solo perché `sketch.mk` le dà a ogni sorgente con `-include
+  core_macros.h`: le macro del build vanno lì, non in `boards.h`.

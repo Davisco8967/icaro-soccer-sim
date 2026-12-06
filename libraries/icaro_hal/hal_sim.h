@@ -16,5 +16,10 @@ const char *halSimWiring();
 const char *halSimDataDir();
 // Buzzer frequency for the telemetry (0 = silent, 1 = on without tone()).
 void halSimTone(float hz);
+// The robot for an I2C IMU (BNO055) of the virtual Teensy, at the last step: rotation from
+// the robot frame to the world (ENU, row-major 3x3) with the yaw error of headingDeg()
+// (drift and noise), angular rate in rad/s (z with the noise of gyroZ()) and specific force
+// in m/s^2 (+9.81 up at rest), both in the robot frame.
+void halSimImu(double rot[9], double gyro[3], double accel[3]);
 
 #endif

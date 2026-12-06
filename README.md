@@ -49,8 +49,14 @@ vero; queste cose no:
   e `asm` non compilano: usa `digitalReadFast`/`digitalWriteFast`. `ARM_DWT_CYCCNT` c'è.
 - **Memoria.** Il limite di RAM e flash del Teensy non c'è; `DMAMEM`, `EXTMEM` e `FLASHMEM`
   non fanno niente. Controlla la memoria compilando per il Teensy vero.
-- **Librerie.** Per ora solo quelle del core (`EEPROM`, `Servo`, `IntervalTimer`); `Wire` e
-  la BNO055 arrivano con la fase 13 della ROADMAP.
+- **Librerie.** Vanno nella cartella `librerie/` (pulsante "Apri librerie" nella scheda
+  Sketch), una cartella per libreria come nella cartella `libraries` dell'Arduino IDE.
+  Compilano se usano le funzioni di Arduino (`Wire`, `SPI`, `Serial`...), non se parlano con i
+  registri del chip. Sul bus I2C risponde solo la BNO055 dei collegamenti: un altro
+  dispositivo dà NACK, come se non fosse collegato.
+- **BNO055.** È calibrata da subito e la fusione è ideale (stessa deriva e rumore di
+  `headingDeg()`); niente pin INT, modi di risparmio, rumore su rollio, beccheggio e assi x/y,
+  disturbi magnetici del robot.
 
 ## Per saperne di più
 

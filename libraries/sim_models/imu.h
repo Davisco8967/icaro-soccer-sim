@@ -32,11 +32,18 @@ struct ImuParams {
   double gyroNoiseDps = 0.5;      // standard deviation, deg/s
 };
 
-// Heading seen by the firmware: true yaw since the reference, plus drift and noise.
+// One draw of the heading noise (deg); 0 without a generator or noise.
+inline double imuNoiseDeg(const ImuParams &p, Rng *rng) {
+  return rng && p.headingNoiseDeg > 0 ? p.headingNoiseDeg * rng->gaussian() : 0.0;
+}
+
+// Heading seen by the firmware: true yaw since the reference, plus drift and the noise draw.
+inline double imuHeading(const ImuParams &p, double yawRad, double yawRefRad, double seconds, double noiseDeg) {
+  return wrap360((yawRad - yawRefRad) * kRadToDeg + p.driftDegPerMin * seconds / 60.0 + noiseDeg);
+}
+
 inline double imuHeading(const ImuParams &p, double yawRad, double yawRefRad, double seconds, Rng *rng) {
-  double deg = (yawRad - yawRefRad) * kRadToDeg + p.driftDegPerMin * seconds / 60.0;
-  if (rng && p.headingNoiseDeg > 0) deg += p.headingNoiseDeg * rng->gaussian();
-  return wrap360(deg);
+  return imuHeading(p, yawRad, yawRefRad, seconds, imuNoiseDeg(p, rng));
 }
 
 inline double gyroZDps(const ImuParams &p, double rateRadPerS, Rng *rng) {

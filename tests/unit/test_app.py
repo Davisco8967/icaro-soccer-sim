@@ -349,6 +349,32 @@ class ApiTest(unittest.TestCase):
         status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 33"]}})
         self.assertEqual((status, res["config"]), (200, {"wiring": ["kicker = 33"]}))
 
+    def test_sketch_libraries(self):
+        # Scheda Sketch: the libraries of librerie/ a sketch includes; a newer library file
+        # means the sketch needs a new build.
+        write(os.path.join(self.root, "librerie", "Sensore", "Sensore.h"), "")
+        write(os.path.join(self.root, "librerie", "Sensore", "Sensore.cpp"), "")
+        write(os.path.join(self.root, "sketches", "esempio", "esempio.ino"), "#include <Sensore.h>\nvoid setup() {}\n")
+        with mock.patch.dict(os.environ, {"ICARO_LIBRERIE": ""}):
+            sketch = self.client.call("GET", "/api/status")[1]["sketches"][0]
+            self.assertEqual(sketch["libraries"], ["Sensore"])
+            exe = os.path.join(self.root, "controllers", "esempio", "esempio" + (".exe" if self.app.windows else ""))
+            write(exe, "")
+            old = time.time() - 100
+            for path in (os.path.join(self.root, "sketches", "esempio", "esempio.ino"),
+                         os.path.join(self.root, "librerie", "Sensore", "Sensore.h"),
+                         os.path.join(self.root, "librerie", "Sensore", "Sensore.cpp")):
+                os.utime(path, (old, old))
+            self.assertEqual(self.client.call("GET", "/api/status")[1]["sketches"][0]["state"], "pronto")
+            os.utime(os.path.join(self.root, "librerie", "Sensore", "Sensore.cpp"), (old + 200, old + 200))
+            self.assertEqual(self.client.call("GET", "/api/status")[1]["sketches"][0]["state"], "da compilare")
+        opened = []
+        self.app.open_folder = opened.append
+        shutil.rmtree(os.path.join(self.root, "librerie"))
+        status, res = self.client.call("POST", "/api/libraries/folder", {})
+        self.assertEqual((status, opened), (200, [os.path.join(self.root, "librerie")]))
+        self.assertTrue(os.path.isdir(opened[0]))
+
     def test_sketch_board(self):
         # Scheda Sketch: the board of a sketch goes into its sketch.yaml; the controller follows.
         st = self.client.call("GET", "/api/status")[1]
