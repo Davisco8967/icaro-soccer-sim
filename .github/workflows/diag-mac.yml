@@ -85,16 +85,46 @@ jobs:
               except OSError as e:
                   print(port, 'python:', e)
           "
-      - name: Webots alone, default port and --port=23456
+      - name: Signature of Webots
         run: |
-          W="$RUNNER_TEMP/Webots.app/Contents/MacOS/webots"
-          for args in "" "--port=23456"; do
-            echo "=== webots $args"
-            "$W" --batch --mode=fast --no-rendering --minimize --stdout --stderr $args > "$RUNNER_TEMP/w.log" 2>&1 &
+          codesign -dv --verbose=4 "$RUNNER_TEMP/Webots.app/Contents/MacOS/webots" 2>&1 | grep -v "^Hash\|CandidateCDHash" || true
+          codesign -d --entitlements - "$RUNNER_TEMP/Webots.app/Contents/MacOS/webots" 2>&1 || true
+          nm -u "$RUNNER_TEMP/Webots.app/Contents/Frameworks/QtNetwork.framework/QtNetwork" 2>/dev/null | grep -i "connect" || true
+      - name: The connect fix with DYLD_INSERT_LIBRARIES
+        run: |
+          cat > "$RUNNER_TEMP/fix.c" <<'EOF'
+          #include <errno.h>
+          #include <sys/socket.h>
+          struct interpose { const void *replacement; const void *original; };
+          static int icaro_connect(int s, const struct sockaddr *addr, socklen_t len) {
+            int r = connect(s, addr, len);
+            if (r == -1 && errno == EISCONN) {
+              int err = 0;
+              socklen_t n = sizeof err;
+              struct sockaddr_storage peer;
+              socklen_t pn = sizeof peer;
+              if (getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &n) == 0 && err != 0) { errno = err; return -1; }
+              if (getpeername(s, (struct sockaddr *)&peer, &pn) == -1) { errno = ECONNREFUSED; return -1; }
+              errno = EISCONN;
+            }
+            return r;
+          }
+          __attribute__((used, section("__DATA,__interpose"))) static const struct interpose interposers[] = {
+            {(const void *)icaro_connect, (const void *)connect}};
+          EOF
+          clang -dynamiclib -arch arm64 -arch x86_64 -o "$RUNNER_TEMP/libfix.dylib" "$RUNNER_TEMP/fix.c"
+          codesign --force --sign - "$RUNNER_TEMP/libfix.dylib"
+          run() {
+            echo "=== $1"
+            DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/libfix.dylib" "$2/Contents/MacOS/webots" --batch --mode=fast --no-rendering --minimize --stdout --stderr > "$RUNNER_TEMP/w.log" 2>&1 &
             pid=$!
-            sleep 20
+            sleep 25
             sudo lsof -nP -a -p $pid -iTCP || true
             kill $pid 2>/dev/null || true
             wait $pid 2>/dev/null || true
-            head -40 "$RUNNER_TEMP/w.log"
-          done
+            head -30 "$RUNNER_TEMP/w.log"
+          }
+          run "Webots as signed by Cyberbotics" "$RUNNER_TEMP/Webots.app"
+          ditto "$RUNNER_TEMP/Webots.app" "$RUNNER_TEMP/adhoc/Webots.app"
+          codesign --force --deep --sign - "$RUNNER_TEMP/adhoc/Webots.app" 2>&1 | tail -3
+          run "Webots signed again ad hoc" "$RUNNER_TEMP/adhoc/Webots.app"
