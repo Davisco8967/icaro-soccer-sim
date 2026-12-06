@@ -6,10 +6,9 @@ robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
 ## Lavoro in corso (leggi subito)
-Le fasi 15-20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md`, sezione
+Le fasi 15 e 20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
-- **Libere adesso**: 15 (Arduino IDE), 19 (Webots dentro l'app); la 19 è indipendente dal
-  Teensy virtuale.
+- **Libera adesso**: 15 (Arduino IDE). La 20 (pacchetto unico) aspetta la 15.
 - **Fase 12 finita**: uno sketch scritto con i pin del Teensy gira sul robot simulato
   (`sketches/esempio_teensy`, mondo `test_pins`). Scelte e insidie:
   `docs/TEENSY_VIRTUALE.md` §6-§8.
@@ -31,6 +30,11 @@ Le fasi 15-20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md
   `DEFAULTS`): robot danneggiati, stop al solo robot tolto (HAL), gol solo sotto il tetto,
   sorteggio dal seme, arbitro manuale dall'app (`control.json`); zona di cattura e LED rossi in
   `test_rules_robot`. Regole e scelte di modello: SPEC §6, mondo `test_referee_2026`.
+- **Fase 19 finita**: nella Partita il campo 2D dal vivo (`live.json` dall'arbitro, `--live`)
+  e il replay 2D (`poses.csv`) con cursore condiviso con la Telemetria; "Guarda in 3D" con
+  `--batch` e preferenze di Webots sistemate (`scripts/webots_prefs.py`), "solo campo"
+  (`--fullscreen`); nel Campo di prova sensori e pin dal vivo (`ICARO_LIVE`,
+  `libraries/sim_models/live_json.h`). Formati: SPEC §6 e §6bis.
 - La catena del **Teensy virtuale** (12 → 13 → 14 → 15: caricare il codice dall'Arduino IDE o
   da PlatformIO sul robot simulato, come su un Teensy via USB) ha il suo progetto in
   `docs/TEENSY_VIRTUALE.md`.

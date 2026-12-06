@@ -26,7 +26,8 @@ PowerShell `.\make build`). Negli script scrivi `python` al posto di `python3`.
 Un test di mondo passa solo se Webots esce con 0 **e** stampa `PASS test_<nome>`; anche un
 warning di Webots lo fa fallire. Lo schema da copiare è `controllers/test_smoke/`.
 `python3 app/icaro_app.py --selftest` gioca una partita breve attraverso l'app (robot a 3 ruote
-contro quello standard, con telemetria) e controlla punteggio, CSV e regolamento; poi fa
+contro quello standard, con telemetria) e controlla punteggio, CSV, regolamento, la vista 2D dal
+vivo (`live.json`) e il replay 2D (`poses.csv`); poi fa
 un'anteprima della camera omnidirezionale e ci fa girare `icaro_base`, che deve vedere la palla
 dove è.
 
@@ -60,6 +61,15 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   secondo), `replay.html` (`--record`) e `telemetry_<robot>.csv` (`--telemetry`). L'app apre il
   replay con un clic; da terminale serve un server web: `python3 -m http.server` in quella
   cartella. `python3 scripts/stats.py logs/match_<data>` stampa gol, falli e possesso.
+- Vista dall'app (fase 19, SPEC §6bis): durante la partita l'arbitro scrive `live.json` nella
+  cartella (`--live`) e la scheda Partita disegna il campo 2D da lì (`GET /api/match/live`);
+  per una partita finita il replay 2D legge `poses.csv` (`GET /api/match/poses?id=`, che dà
+  anche eventi e file di telemetria) e condivide il cursore con la scheda Telemetria.
+- Finestra di Webots pulita: senza `--fast` Webots parte con `--batch --mode=realtime`;
+  `--field-only` (casella "solo campo") aggiunge `--fullscreen`. Prima,
+  `scripts/webots_prefs.py` toglie dalle preferenze di Webots la ricerca degli aggiornamenti
+  e il tour del primo avvio (`--show` per vedere cosa cambia; `ICARO_NO_WEBOTS_PREFS=1` per
+  non toccarle).
 - Arbitro manuale (fase 18): i pulsanti dell'app (pausa, ripresa, kick-off neutro, robot
   danneggiato) scrivono `control.json` nella cartella della partita, che l'arbitro automatico
   legge ogni 0,2 s di simulazione. Da terminale, durante una partita:
@@ -172,7 +182,8 @@ carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'
 - **Dall'app**: scheda "Campo di prova", "Accendi" (con la finestra o veloce). Per ogni robot
   "Carica" compila uno sketch del progetto e lo carica; "Riavvia" è il tasto reset,
   "Svuota" lo ferma, "Rimetti a posto" riporta il robot al suo posto. La vista Serial apre la
-  porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti).
+  porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti). Il riquadro
+  "Sensori e pin dal vivo" mostra cosa il programma del robot scelto legge e comanda.
 - **Da PlatformIO**: nella stessa scheda, "Collega PlatformIO" con la cartella del progetto
   (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie l'ambiente `env:sim`,
   Upload e Monitor. L'app deve essere aperta: se il campo è spento, l'upload lo accende.
@@ -187,6 +198,11 @@ carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'
 - **In partita**: nella scheda Partita, come sketch di una squadra, "Programmi caricati su
   giallo1 e giallo2" (o blu1 e blu2). I programmi caricati restano anche chiudendo l'app
   (`logs/campo/programmi/caricati.json`).
+- **Dal vivo** (fase 19): ogni robot del campo riceve `ICARO_LIVE` (`flash.LIVE_ENV`) con il
+  percorso di `logs/campo/dal_vivo/live_<robot>.json`; la HAL lo riscrive 4 volte al secondo
+  (`libraries/sim_models/live_json.h`, i pin da `WiredRobot::pinsJson`), `GET
+  /api/campo/live?robot=` lo legge. Un controller lanciato a mano con la stessa variabile
+  scrive lo stesso file. Formato in SPEC §6bis.
 - **Codice**: `scripts/flash.py` (porte USB, programmi, ambiente del controller extern),
   `app/flash_app.py` (campo, partita, rotte `/api/campo/*` e `/api/flash/<robot>`),
   `libraries/arduino_sim/usb_link.*` (il `Serial` del programma su stdin e stdout),
