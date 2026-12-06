@@ -454,3 +454,8 @@ catena è la 15 (ROADMAP): l'Arduino IDE riusa il flash, le porte USB e `icaro_u
   (`INPUT`) si scontrerebbero con `winuser.h`.
 - Un programma copiato in `logs/campo/programmi/` può essere ancora in uso su Windows (il file
   non si cancella mentre gira): `keep_program()` lo lascia e lo toglie la volta dopo.
+- Su Windows, se alla fine di `test_flash` il programma veniva ucciso prima di
+  `simulationQuit`, alla chiusura Webots stampava `Warning: QWindowsPipeWriter: write failed.
+  (The pipe has been ended.)` e il mondo falliva anche con il PASS. Ora il test fa uscire
+  Webots con il programma ancora collegato: Webots lo chiude come all'intervallo e la scheda
+  si chiude dopo.

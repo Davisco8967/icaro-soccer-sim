@@ -157,11 +157,12 @@ if failures:
 else:
     print("PASS test_flash (%d checks, t=%.3f s)" % (checks, sup.getTime()), flush=True)
 # stdout is a pipe that Webots reads while stepping, and the simulation steps only while giallo1
-# has a program: step with one, then stop it and quit.
+# has a program: step with one, then quit. Webots ends the program, as at half time: killed
+# while Webots runs, it would leave Webots writing into its closed pipe (a warning on Windows).
 if board.program is None or not board.program.running:
     board.flash(*program("teensy_vuoto"))
 for _ in range(5):
     sup.step(step)
-board.close()
 sup.simulationQuit(1 if failures else 0)
 sup.step(step)
+board.close()
