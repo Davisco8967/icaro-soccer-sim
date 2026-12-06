@@ -4,7 +4,7 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (6 dicembre 2026)**: fasi 0-8 e 10-14 complete. La fase 9 si chiude solo con le
+**Stato (6 dicembre 2026)**: fasi 0-8, 10-14 e 16-18 complete. La fase 9 si chiude solo con le
 misure sul robot vero (prove registrate e camera); nella 13 resta solo l'elenco dei
 dispositivi del codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
@@ -26,8 +26,11 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   il riquadro "Serie di partite" dell'app giocano molte partite veloci tra due versioni e
   dicono se una è davvero migliore (`scripts/stats.py`); l'arbitro scrive `poses.csv`,
   `match.py --seed N`.
-- **Fase 18**: libera, non tocca il Teensy virtuale. È la più facile da prendere per chi arriva
-  adesso.
+- **Fase 18**: finita (PR "Fase 18 — Arbitro fedele al regolamento 2026"). Robot danneggiati
+  (ribaltato, fermo, partito prima del via, fuori o in difesa multipla troppe volte), stop al
+  solo robot tolto, niente gol dal tetto della porta, sorteggio del primo calcio d'inizio,
+  squadra tutta danneggiata, robot incastrati staccati; zona di cattura e LED rossi nel
+  controllo del robot; arbitro manuale nell'app. Mondo `test_referee_2026`.
 - **Fase 15**: libera, è la prossima del Teensy virtuale.
 - **Fase 19**: libera (la 17, da cui dipende, è finita). **Fase 20**: aspetta la 15 e la 19.
 
@@ -41,8 +44,8 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Se sei l'unico al lavoro: 16 o 17 (piccole, indipendenti); 18 subito dopo la
-   17. Per la catena del Teensy: la 15.
+   "parallela"). Se sei l'unico al lavoro: la 19 (indipendente dal Teensy virtuale) o la 15
+   (la prossima della catena del Teensy).
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
    titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
@@ -105,7 +108,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
 | 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
-| 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | da fare | |
+| 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
 | 20 | Pacchetto unico | 15, 19 | — | da fare | |
 
@@ -381,15 +384,15 @@ Molte partite con semi diversi per capire se una versione dello sketch è davver
 `controllers/referee/referee.py`, `libraries/icaro_hal/hal_webots.cpp` (stop per robot),
 `controllers/test_rules_robot/`, `app/` (pulsanti arbitro). Ogni soglia è un **[knob]** nella
 config di `Match` (SPEC §6).
-- [ ] Danneggiato: ribaltato (> 45° per 1 s), fermo (< 2 cm e < 10° in 20 s, non se incastrato),
-  3 out of bounds in 60 s, multiple defense ripetuta; ritorno al kick-off sul punto neutro
-  più lontano
-- [ ] Stop per robot (il robot tolto vede stop in `startSignal()`); partenza anticipata
-- [ ] Gol solo sotto il tetto della porta
-- [ ] Kick-off neutro, interruzione e ripresa; due robot danneggiati al kick-off → 1 gol ogni
+- [x] Danneggiato: ribaltato (> 45° per 1 s), fermo (< 2 cm e < 10° in 20 s, non se incastrato),
+  3 out of bounds in 60 s, multiple defense ripetuta (3 in 60 s); rientra dopo il minuto sul
+  punto neutro libero più lontano, o a un kick-off se riparato (`repair_time`)
+- [x] Stop per robot (il robot tolto vede stop in `startSignal()`); partenza anticipata
+- [x] Gol solo sotto il tetto della porta
+- [x] Kick-off neutro, interruzione e ripresa; due robot danneggiati al kick-off → 1 gol ogni
   30 s; robot incastrati staccati; sorteggio del primo kick-off dal seme
-- [ ] Controlli: zona di cattura ≤ 1,5 cm in `test_rules_robot` e nell'app, avviso LED rossi
-- [ ] Arbitro manuale dall'app (Pausa, Riprendi, Kick-off neutro, Robot danneggiato) con
+- [x] Controlli: zona di cattura ≤ 1,5 cm in `test_rules_robot` e nell'app, avviso LED rossi
+- [x] Arbitro manuale dall'app (Pausa, Riprendi, Kick-off neutro, Robot danneggiato) con
   `control.json`
 - **Accettazione**: un test unitario per ogni regola nuova; mondo `test_referee_2026`
   (ribaltato → damaged e ritorno; stop solo al robot tolto; palla sul tetto → niente gol)

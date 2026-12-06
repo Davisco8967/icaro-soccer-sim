@@ -53,12 +53,22 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
 - `--light {normale,scarsa,forte,finestra}`, `--flicker 0..1`, `--audience`: luce, sfarfallio
   e pubblico della sala (SPEC §4.6).
 - `--seed N`: un altro seme del rumore dei sensori, quindi un'altra partita (stesso seme,
-  stessa partita).
+  stessa partita); dal seme viene anche il sorteggio del primo calcio d'inizio (fase 18:
+  senza seme batte sempre il giallo).
 - Ogni partita ha la sua cartella `logs/match_<data>/`: `info.json` (squadre, impostazioni,
   risultato), `events.jsonl` (log dell'arbitro), `poses.csv` (palla e robot 10 volte al
   secondo), `replay.html` (`--record`) e `telemetry_<robot>.csv` (`--telemetry`). L'app apre il
   replay con un clic; da terminale serve un server web: `python3 -m http.server` in quella
   cartella. `python3 scripts/stats.py logs/match_<data>` stampa gol, falli e possesso.
+- Arbitro manuale (fase 18): i pulsanti dell'app (pausa, ripresa, kick-off neutro, robot
+  danneggiato) scrivono `control.json` nella cartella della partita, che l'arbitro automatico
+  legge ogni 0,2 s di simulazione. Da terminale, durante una partita:
+  `python3 -c "import sys; sys.path.insert(0, 'scripts'); import match; match.referee_command('logs/match_<data>', 'pause')"`.
+- Regole dell'arbitro (SPEC §6, fase 18): oltre a fuori, difesa multipla, spinta e mancanza
+  di progresso, l'arbitro chiama **danneggiato** un robot ribaltato, fermo da 20 s, partito
+  prima del via, o fuori (o in difesa multipla) 3 volte in un minuto: resta fuori un minuto e
+  non rientra al kick-off finché non è "riparato". Il robot tolto vede `startSignal()` falso.
+  Le soglie sono in `controllers/referee/rcj_rules.py` (`DEFAULTS`, elenco in `docs/KNOBS.md`).
 
 ## Serie: la versione nuova è davvero migliore?
 
