@@ -433,6 +433,11 @@ Implementazione (fase 5):
   fa il portiere. Prova: mondo `test_goalie` (tre tiri a porta vuota devono entrare, poi ogni
   portiere ne para almeno 2 su 3 e in 30 s non commette falli); `esempio_squadra` come robot 1
   segna dalle 4 partenze di `test_striker`.
+  Misura (partite da 2 × 300 s, modo veloce): `esempio_attaccante` contro sé stesso 5 robot
+  fuori (3 per un muro, 2 del tutto nella propria area in una mischia davanti alla porta);
+  `esempio_squadra` contro `esempio_attaccante` 4 fuori per un muro, 1 difesa multipla.
+  Limiti noti: in mischia un robot può finire spinto o lanciato oltre i margini; i margini
+  (`insideMargin`, `areaMargin`, `braking`) vanno tarati con molte partite (fase 17).
 - Build: ogni file `.d` delle dipendenze si rifà anche quando cambia un header di `libraries/`
   o un file dello sketch (Webots lo rifà solo col sorgente), così un header nuovo incluso da un
   altro header fa ricompilare il controller quando cambia.
