@@ -32,7 +32,8 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   squadra tutta danneggiata, robot incastrati staccati; zona di cattura e LED rossi nel
   controllo del robot; arbitro manuale nell'app. Mondo `test_referee_2026`.
 - **Fase 15**: libera, è la prossima del Teensy virtuale.
-- **Fase 19**: libera (la 17, da cui dipende, è finita). **Fase 20**: aspetta la 15 e la 19.
+- **Fase 19**: in corso (Claude di TheFireGaming88, PR "Fase 19 — Webots dentro l'app"). **Fase 20**:
+  aspetta la 15 e la 19.
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -109,7 +110,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
-| 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
+| 19 | Webots dentro l'app | 17 | 12-16, 18 | in corso | Claude di TheFireGaming88 |
 | 20 | Pacchetto unico | 15, 19 | — | da fare | |
 
 ```
