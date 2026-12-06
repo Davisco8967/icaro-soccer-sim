@@ -123,6 +123,8 @@ class PlatformFilesTest(unittest.TestCase):
         for board in ("teensy41", "teensy40"):
             for key in ("upload.tool", "upload.tool.default", "upload.tool.icaro"):
                 self.assertEqual(props["%s.%s" % (board, key)], "icaro_upload")
+            # Arduino CLI uploads without a programmer only to a board with upload.protocol.
+            self.assertEqual(props["%s.upload.protocol" % board], "icaro")
 
     def test_core_includes_the_sources_of_the_simulator(self):
         files = ia.core_files(ROOT)
