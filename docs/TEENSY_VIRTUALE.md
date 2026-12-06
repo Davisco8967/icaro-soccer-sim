@@ -496,6 +496,10 @@ catena del Teensy virtuale è completa, dall'app, da PlatformIO e dall'Arduino I
 - Su Windows `g++` di Webots trova `cc1plus` e le sue DLL solo con le cartelle di MinGW nel
   PATH: per questo le ricette chiamano `icaro_arduino.py run <Webots> g++ ...` invece del
   compilatore direttamente (come `make.cmd` e PlatformIO).
+- `sketch.mk` cerca le librerie solo per un controller che fa girare uno sketch di `sketches/`:
+  `teensy_vuoto` ha il suo `.cpp` e nessuno sketch, e con una libreria in `librerie/` il suo
+  `make` si fermava ("sketch sconosciuto"). Sul Mac bastava `librerie/README.md`: il make 3.81
+  di Apple con `librerie/*/` trovava anche i file; `librerie/*/.` trova solo le cartelle.
 - Ogni scheda di `boards.txt` vuole `upload.protocol` (qui `icaro`) oltre a `upload.tool`:
   senza, Arduino CLI rifiuta Carica con "A programmer is required to upload" e chiede un
   programmatore (lo ha trovato il primo giro del job CI `arduino`).
