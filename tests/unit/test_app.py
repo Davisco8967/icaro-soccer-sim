@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(ROOT, "app"))
 import flash_app  # noqa: E402
 import icaro_app as app  # noqa: E402
 import omni_app  # noqa: E402
+import series  # noqa: E402
 from sketches import UserError  # noqa: E402
 
 
@@ -350,6 +351,55 @@ class ApiTest(unittest.TestCase):
         for body in ({"yellow2": "nessuno"}, {"yellow2_robot": "nessuno"}, {"yellow2_camera": "nessuna"},
                      {"yellow2": flash_app.FROM_FIELD}):
             status, res = self.client.call("POST", "/api/match", dict(body, yellow="esempio", blue="esempio"))
+            self.assertEqual(status, 400, (body, res))
+            self.assertNotIn("Webots", res["error"], body)  # refused before looking for Webots
+
+    def test_series(self):
+        """A series (fase 17): A with the yellow settings, B with the blue ones; its progress in
+        the job, its folder in the status and in /api/series."""
+        write(os.path.join(self.root, "sketches", "nuovo", "nuovo.ino"), "void setup() {}\nvoid loop() {}\n")
+        calls = []
+
+        def run_series(a, b, n, half, parallel, robots=None, robot_names=None, webots=None, root=None, stamp=None,
+                       on_start=None, on_match=None, stopped=None, cameras=None):
+            calls.append({"a": a, "b": b, "n": n, "half": half, "parallel": parallel, "names": robot_names})
+            folder = series.series_folder(stamp, root)
+            row = {"number": 1, "seed": 1, "a_team": "yellow", "state": "finished", "result": "W", "for": 2,
+                   "against": 0, "fouls_a": 0, "fouls_b": 1, "possession_a": 0.5}
+            data = {"stamp": stamp, "a": "nuovo", "b": "esempio", "planned": n, "half": half, "state": "finished",
+                    "matches": [row], "summary": app.stats.series_stats([row])}
+            series.write_series(folder, data)
+            on_match(data, data["matches"][0])
+            return dict(data, id=os.path.basename(folder))
+
+        with mock.patch.object(app.series, "run_series", run_series), \
+                mock.patch.object(self.app, "require_webots", lambda: "w"), \
+                mock.patch.object(self.app, "build", lambda job, names: None):
+            status, snap = self.client.call("POST", "/api/series", {"yellow": "nuovo", "blue": "esempio",
+                                                                     "blue2": "nuovo", "matches": 4, "parallel": 2,
+                                                                     "half": 30})
+            self.assertEqual(status, 200, snap)
+            end = time.monotonic() + 10
+            while self.app.jobs.current.state == "running" and time.monotonic() < end:
+                time.sleep(0.02)
+            job = self.app.jobs.current.snapshot()
+        self.assertEqual(job["state"], "done", job)
+        self.assertEqual(calls, [{"a": ("nuovo", "nuovo"), "b": ("esempio", "nuovo"), "n": 4, "half": 30.0,
+                                  "parallel": 2, "names": {"a": ("standard", "standard"),
+                                                           "b": ("standard", "standard")}}])
+        self.assertEqual(job["series"]["matches"][0]["for"], 2)  # progress while it runs
+        self.assertTrue(any("partita 1 (seme 1, A gialla)" in line for line in job["lines"]))
+        sid = job["result"]["id"]
+        status, st = self.client.call("GET", "/api/status")
+        self.assertEqual([(r["id"], r["played"]) for r in st["series"]], [(sid, 1)])
+        self.assertNotIn("matches", st["series"][0])
+        status, data = self.client.call("GET", "/api/series?id=" + sid)
+        self.assertEqual((status, data["summary"]["wins"]), (200, 1))
+        self.assertEqual(self.client.call("GET", "/api/series?id=../x")[0], 400)
+        self.assertEqual(self.client.call("GET", "/api/series?id=series_20990101_000000")[0], 400)
+        for body in ({"matches": 1}, {"matches": "x"}, {"parallel": 0}, {"half": 2}, {"yellow": flash_app.FROM_FIELD},
+                     {"blue": "nessuno"}):
+            status, res = self.client.call("POST", "/api/series", dict({"yellow": "nuovo", "blue": "esempio"}, **body))
             self.assertEqual(status, 400, (body, res))
             self.assertNotIn("Webots", res["error"], body)  # refused before looking for Webots
 

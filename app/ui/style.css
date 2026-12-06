@@ -170,6 +170,24 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 .events .t { font-family: var(--mono); color: var(--muted); min-width: 58px; text-align: right; }
 .events .goal { font-weight: 700; }
 
+/* Series */
+.series-head { margin-top: 14px; }
+.verdict { font-weight: 700; padding: 4px 10px; border-radius: 8px; background: var(--panel-2); }
+.verdict.a { background: var(--ok-soft); color: var(--ok); }
+.verdict.b { background: var(--bad-soft); color: var(--bad); }
+.verdict.more { background: var(--warn-soft); color: var(--warn); }
+.series-numbers { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.series-numbers b { font-variant-numeric: tabular-nums; }
+.series-chart svg { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
+.series-legend { margin: 0 0 10px; }
+.series-chart .win { fill: var(--ok); }
+.series-chart .loss { fill: var(--bad); }
+.series-chart .draw { fill: var(--muted); }
+.series-chart .band { fill: var(--accent); opacity: .15; }
+.series-chart .mean { stroke: var(--accent); stroke-width: 2; fill: none; }
+.series-chart .zero { stroke: var(--line); }
+.series-chart text { fill: var(--muted); font-size: 11px; }
+
 /* Tables and lists */
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12.5px; padding: 6px 8px; border-bottom: 1px solid var(--line); }

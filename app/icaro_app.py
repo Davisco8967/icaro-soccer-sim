@@ -49,7 +49,9 @@ import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
 import robots  # noqa: E402
 import run_trial  # noqa: E402
+import series  # noqa: E402
 import sketches  # noqa: E402
+import stats  # noqa: E402
 from sketches import UserError  # noqa: E402
 
 UI_DIR = os.path.join(APP_DIR, "ui")
@@ -69,7 +71,10 @@ SOLO_WORLD = os.path.join(WORLDS, "striker_demo.wbt")
 RULES_WORLD = os.path.join(WORLDS, "test_rules_robot.wbt")
 RULES_ROBOTS = ("ROBOT4", "ROBOT3")
 TRIAL_SKETCH = "prova_taratura"
-MATCH_ID = re.compile(r"^match_\d{8}_\d{6}$")
+MATCH_ID = re.compile(r"^match_\d{8}_\d{6}(_\d+)?$")
+SERIES_ID = re.compile(r"^series_\d{8}_\d{6}(_\d+)?$")
+SERIES_MATCHES = (2, 200)    # matches in a series from the app
+SERIES_PARALLEL = (1, 8)     # matches at the same time
 COMPILER_LINE = re.compile(r"^(.+?):(\d+):(?:(\d+):)? (fatal error|error|warning): (.*)$")
 UPLOAD_NAME = re.compile(r"[^A-Za-z0-9._-]")
 MAX_JSON = 1 << 20
@@ -181,7 +186,7 @@ def csv_files(logs=LOGS):
     for folder, dirs, names in os.walk(logs):
         dirs[:] = [d for d in dirs if d != "textures"]
         for name in names:
-            if not name.lower().endswith((".csv", ".txt")):
+            if not name.lower().endswith((".csv", ".txt")) or name == "poses.csv":  # poses: scripts/stats.py
                 continue
             path = os.path.join(folder, name)
             rel = rel_log(path, logs)
@@ -330,6 +335,32 @@ def open_folder(path, platform=sys.platform, popen=subprocess.Popen):
               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def int_in(value, bounds, what):
+    """`value` as an int within bounds (low, high); UserError otherwise."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise UserError("%s: numero non valido" % what)
+    if not bounds[0] <= number <= bounds[1]:
+        raise UserError("%s: da %d a %d" % (what, bounds[0], bounds[1]))
+    return number
+
+
+def series_view(folder):
+    """series.json of a series folder with its "id" (None before it is written)."""
+    data = series.read_series(folder)
+    if data is not None:
+        data["id"] = os.path.basename(folder)
+    return data
+
+
+def series_row(data):
+    """A series in the list of the Partita tab: its settings and summary, not its matches."""
+    row = {k: v for k, v in data.items() if k != "matches"}
+    row["played"] = len(data.get("matches") or [])
+    return row
+
+
 def live_state(events):
     """What the page shows while a match runs: score, half, simulated time, shown events."""
     state = {"score": {"yellow": 0, "blue": 0}, "half": 1, "t": 0.0, "events": [], "ended": False}
@@ -368,8 +399,9 @@ class Job:
         self.id, self.kind, self.title = number, kind, title
         self.state, self.error, self.result = "running", None, None
         self.lines, self.dropped = [], 0
-        self.proc, self.stopping = None, False
+        self.proc, self.procs, self.stopping = None, [], False  # procs: all (a series plays several at once)
         self.events_path = None  # referee log of the match, for the live score
+        self.series_folder = None  # folder of a series, for its progress
         self.started = time.time()
         self.lock = threading.Lock()
 
@@ -386,15 +418,19 @@ class Job:
             return list(self.lines)
 
     def attach(self, proc):
-        self.proc = proc
+        with self.lock:
+            self.proc = proc
+            self.procs = [p for p in self.procs if p.poll() is None] + [proc]
         if self.stopping:
             run_trial.stop(proc)
 
     def stop(self):
         self.stopping = True
-        proc = self.proc
-        if proc is not None and proc.poll() is None:
-            threading.Thread(target=run_trial.stop, args=(proc,), daemon=True).start()
+        with self.lock:
+            procs = list(self.procs)
+        for proc in procs:
+            if proc.poll() is None:
+                threading.Thread(target=run_trial.stop, args=(proc,), daemon=True).start()
 
     def snapshot(self, since=0):
         with self.lock:
@@ -404,6 +440,8 @@ class Job:
                     "next": self.dropped + len(self.lines), "elapsed": round(time.time() - self.started, 1)}
         if self.events_path:
             snap["live"] = live_state(match.read_events(self.events_path))
+        if self.series_folder:
+            snap["series"] = series_view(self.series_folder)
         return snap
 
 
@@ -517,6 +555,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             "robots": robots.list_configs(self.robots_folder),
             "demos": DEMOS,
             "matches": match.list_matches(self.root, limit=30),
+            "series": [series_row(s) for s in series.list_series(self.root, limit=20)],
             "omni": self.omni_status(),
             "campo": {"acceso": self.field is not None and self.field.running},
             "job": job.snapshot(since=10 ** 9) if job else None,
@@ -567,15 +606,19 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         title = "Compila " + (", ".join(names) if names else "tutto")
         return self.jobs.start("build", title, lambda job: (self.build(job, names), {"built": names or "tutto"})[1])
 
-    def match_job(self, query, body):
-        """A match. A team's sketch FROM_FIELD: it plays with the programs loaded on its robots
-        (test field or Upload from an editor), which the app starts as on the test field.
-        Robot 2 of a team ("yellow2", "yellow2_robot", "yellow2_camera"): as robot 1 when the
-        key is missing; a null camera is no camera."""
+    def team_settings(self, body, loaded=True):
+        """Sketches, robot configuration names and camera scripts of the two teams of a request,
+        as pairs (robot 1, robot 2). A team's sketch FROM_FIELD (only if `loaded`): it plays
+        with the programs loaded on its robots, match.EXTERN. Robot 2 of a team ("yellow2",
+        "yellow2_robot", "yellow2_camera"): as robot 1 when the key is missing; a null camera
+        is no camera."""
         sketches, names, cameras = {}, {}, {}
         for team in match.TEAMS:
             first = body.get(team)
             if first == flash_app.FROM_FIELD:
+                if not loaded:
+                    raise UserError("una serie gioca più partite insieme: non può usare i programmi caricati sui "
+                                    "robot, scegli uno sketch")
                 pair = (match.EXTERN, match.EXTERN)
             else:
                 second = body.get(team + "2") or first
@@ -592,16 +635,27 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                 cameras[team] = (script, self.check_camera_script(second) if second else None)
             else:
                 cameras[team] = (script, script)
-        loaded = [team for team in match.TEAMS if sketches[team][0] == match.EXTERN]
-        programs, labels = self.team_programs(loaded)
-        configs = {team: tuple(robots.load_config(n, self.fields, self.robots_folder) for n in pair)
-                   for team, pair in names.items()}
+        return sketches, names, cameras
+
+    def half_of(self, body, default=120):
         try:
-            half = float(body.get("half", 120))
+            half = float(body.get("half", default))
         except (TypeError, ValueError):
             raise UserError("durata non valida")
         if not 5 <= half <= 1200:
             raise UserError("la durata di un tempo va da 5 secondi a 20 minuti")
+        return half
+
+    def match_job(self, query, body):
+        """A match. A team's sketch FROM_FIELD: it plays with the programs loaded on its robots
+        (test field or Upload from an editor), which the app starts as on the test field.
+        Robot 2 of a team: see team_settings()."""
+        sketches, names, cameras = self.team_settings(body)
+        loaded = [team for team in match.TEAMS if sketches[team][0] == match.EXTERN]
+        programs, labels = self.team_programs(loaded)
+        configs = {team: tuple(robots.load_config(n, self.fields, self.robots_folder) for n in pair)
+                   for team, pair in names.items()}
+        half = self.half_of(body)
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
         hall = omni_app.hall_options(body, self.light_choices())
         webots = self.require_webots()
@@ -613,7 +667,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             needed = ({s for pair in sketches.values() for s in pair if s != match.EXTERN}
                       | ({flash_app.EMPTY} if loaded else set()))
             self.build(job, sorted(needed))
-            stamp = match.new_stamp()
+            stamp = match.reserve_stamp(self.root)
             job.events_path = os.path.join(match.match_folder(stamp, self.root), "events.jsonl")
             job.log("== partita: gialli %s, blu %s" % (shown["yellow"], shown["blue"]))
             for team, scripts in cameras.items():
@@ -637,6 +691,50 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             return info
 
         return self.jobs.start("match", "Partita %s contro %s" % (shown["yellow"], shown["blue"]), work)
+
+    def series_job(self, query, body):
+        """A series of fast matches (scripts/series.py) to compare two versions: A plays with
+        the settings of the yellow team, B with those of the blue one (see team_settings());
+        "matches", "parallel" (matches at the same time), "half". A is yellow in the odd
+        matches and blue in the even ones."""
+        sketches, names, cameras = self.team_settings(body, loaded=False)
+        configs = {team: tuple(robots.load_config(n, self.fields, self.robots_folder) for n in pair)
+                   for team, pair in names.items()}
+        half = self.half_of(body, 60)
+        n = int_in(body.get("matches", 10), SERIES_MATCHES, "partite della serie")
+        parallel = int_in(body.get("parallel", 1), SERIES_PARALLEL, "partite insieme")
+        webots = self.require_webots()
+        a, b = match.team_text(sketches["yellow"]), match.team_text(sketches["blue"])
+
+        def work(job):
+            self.build(job, sorted({s for pair in sketches.values() for s in pair}))
+            stamp = match.reserve_stamp(self.root, prefix="series_")
+            job.series_folder = series.series_folder(stamp, self.root)
+            job.log("== serie: A %s, B %s, %d partite da 2 x %g s, %d insieme" % (a, b, n, half, parallel))
+
+            def done(data, row):
+                score = row.get("score") or {}
+                job.log("partita %d (seme %d, A %s): gialli %s - %s blu" % (
+                    row["number"], row["seed"], "gialla" if row["a_team"] == "yellow" else "blu",
+                    score.get("yellow", "-"), score.get("blue", "-")))
+
+            data = series.run_series(sketches["yellow"], sketches["blue"], n, half, parallel,
+                                     robots={"a": configs["yellow"], "b": configs["blue"]},
+                                     robot_names={"a": names["yellow"], "b": names["blue"]}, webots=webots,
+                                     root=self.root, stamp=stamp, on_start=job.attach, on_match=done,
+                                     stopped=lambda: job.stopping, cameras={"a": cameras["yellow"], "b": cameras["blue"]})
+            if data["summary"]:
+                job.log(stats.series_text(data["summary"], "A (%s)" % a, "B (%s)" % b))
+            return data
+
+        return self.jobs.start("series", "Serie %s contro %s" % (a, b), work)
+
+    def series_detail(self, query, body):
+        sid = (query.get("id") or [""])[0]
+        data = series_view(os.path.join(self.root, "logs", sid)) if SERIES_ID.match(sid) else None
+        if data is None:
+            raise UserError("serie sconosciuta")
+        return data
 
     def match_detail(self, query, body):
         mid = (query.get("id") or [""])[0]
@@ -896,6 +994,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/build"): "build_job",
         ("POST", "/api/match"): "match_job",
         ("GET", "/api/match"): "match_detail",
+        ("POST", "/api/series"): "series_job",
+        ("GET", "/api/series"): "series_detail",
         ("POST", "/api/demo"): "open_demo",
         ("POST", "/api/sketch/new"): "new_sketch",
         ("POST", "/api/sketch/folder"): "open_sketch_folder",
@@ -1240,7 +1340,7 @@ def selftest_loaded_match(client, app, expect):
 def selftest():
     """Plays a short fast match through the HTTP API, yellow with a 3 wheel robot 1 and a
     standard robot 2 with another sketch, then checks score, teams, telemetry (3 motors against
-    4) and the rules check; then the
+    4) and the rules check; a series of 2 short matches at once (fase 17); then the
     omni camera: a preview and the base OpenMV script on its image, which must find the ball
     where it is (SELFTEST_POSE, SELFTEST_BALL); then the test field (selftest_field) and a
     match with the programs loaded on the robots (selftest_loaded_match)."""
@@ -1292,6 +1392,20 @@ def selftest():
         # The referee restarts the controllers at half time: the log must keep the first half.
         span = data.get("range", [None, None])
         expect(span[0] is not None and span[0] < 1 and span[1] > 29, "telemetry covers both halves: %s s" % span)
+        # A series of 2 short matches at the same time (fase 17): seeds, sides, poses, summary.
+        status, job = client.call("POST", "/api/series", {"yellow": "esempio_squadra", "blue": "esempio_attaccante",
+                                                          "matches": 2, "parallel": 2, "half": 10})
+        expect(status == 200, "series started")
+        job = client.wait()
+        res = job["result"] or {}
+        played = res.get("matches") or []
+        expect(job["state"] == "done" and res.get("state") == "finished" and len(played) == 2,
+               "series finished: %s %s, %d matches" % (job["state"], job.get("error") or "", len(played)))
+        expect([(m.get("seed"), m.get("a_team")) for m in played] == [(1, "yellow"), (2, "blue")],
+               "series seeds and sides: %s" % [(m.get("seed"), m.get("a_team")) for m in played])
+        expect(all(m.get("possession_a") is not None for m in played), "possession from the poses of each match")
+        expect(bool(res.get("summary")) and res["summary"].get("matches") == 2,
+               "series summary: %s" % (res.get("summary") or {}).get("verdict_text"))
         status, job = client.call("POST", "/api/robot/check", {"name": "tre_ruote"})
         job = client.wait()
         res = job["result"] or {}
