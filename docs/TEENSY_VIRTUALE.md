@@ -192,37 +192,85 @@ BNO055, BusIO e Unified Sensor vere (job `adafruit` della CI).
 
 ## 4. Flash: caricare un programma sul robot simulato (fase 14)
 
-- **Campo di prova sempre acceso**: l'app apre Webots con un mondo i cui robot hanno
-  controller `<extern>`. Ogni robot è una "porta": `giallo1`, `giallo2`, `blu1`, `blu2`.
-- **Flash** = l'app riceve il programma compilato (`POST /api/flash/<robot>`), chiude quello
-  vecchio e lancia `webots-controller --robot-name=<robot> <programma>` (IPC, solo su questo
-  computer). La simulazione non si ferma; il robot riparte da `setup()`.
-- **Serial USB su TCP**: il `Serial` del Teensy simulato va a un socket dell'app, una porta
-  TCP fissa per robot **[knob]**. Gli editor si collegano lì (PlatformIO:
-  `monitor_port = socket://localhost:<porta>`; Arduino IDE: pluggable monitor, fase 15).
-  La velocità non conta, come sulla USB del Teensy; `while (!Serial)` aspetta che un monitor
-  sia collegato, come sul vero.
-- **File di contatto** `~/.icaro-sim/app.json` (porta e codice dell'app): lo leggono
-  `tools/icaro_upload.py` e gli strumenti dell'Arduino IDE. Solo `127.0.0.1`.
-- Prova tecnica da fare per prima: un controller extern che finisce e uno nuovo che si
-  collega allo stesso robot mentre Webots gira. Se R2025a non lo accetta, il flash passa a un
-  controller "caricatore" e `wb_supervisor_node_restart_controller`.
+- **Campo di prova.** L'app (scheda "Campo di prova") apre `worlds/campo_prova.wbt` con
+  `--extern-urls`: quattro robot con controller `<extern>`, uno per "porta" (`giallo1`,
+  `giallo2`, `blu1`, `blu2`), e il supervisore `campo` (`controllers/campo_prova`) che rimette
+  a posto palla e robot e dice all'app dove sono. Si accende con la finestra o veloce senza.
+  Appena Webots annuncia un robot, l'app ci mette il programma che aveva l'ultima volta, o il
+  **Teensy vuoto** (`controllers/teensy_vuoto`: `setup()` e `loop()` vuoti) se non ne ha.
+- **Flash** = l'app riceve il programma compilato (`POST /api/flash/<robot>` da
+  `tools/icaro_upload.py`, oppure "Carica" con uno sketch del progetto), ferma quello vecchio
+  e lancia il nuovo con le variabili d'ambiente che imposterebbe `webots-controller`
+  (`WEBOTS_CONTROLLER_URL=ipc://<porta di Webots>/<robot>`, percorso della libreria dei
+  controller) e `ICARO_USB_SERIAL=stdio`. La simulazione aspetta, ferma, finché il programma
+  nuovo si collega; il robot riparte da `setup()` dove si trova, con `millis()` da zero come
+  un Teensy dopo il reset (`halMicros()` conta da `halBegin()`).
+- **Programma che finisce da solo** (crash, errore nei collegamenti): al suo posto il Teensy
+  vuoto, così la simulazione va avanti, e la pagina dice perché (codice d'uscita, ultime righe
+  di errore). Un programma che esce entro 1 s dal flash lo dice anche `icaro_upload.py`. Se il
+  Teensy vuoto stesso esce entro 5 s dall'avvio per 3 volte di fila (`SANE_S` e `RETRIES` in
+  `flash_app.py`), il robot aspetta un flash.
+- **Serial USB su TCP.** Con `ICARO_USB_SERIAL=stdio` il `Serial` del programma è il suo
+  stdin e stdout (`libraries/arduino_sim/usb_link.h`); l'app li passa a un server TCP su
+  `127.0.0.1`, uno per robot, porta `USB_PORT_BASE + n` **[knob]** (`scripts/flash.py`:
+  8651 `giallo1` … 8654 `blu2`). Gli editor si collegano lì (PlatformIO:
+  `monitor_port = socket://localhost:<porta>`); anche la vista Serial della pagina. Verso il
+  programma i byte sono incorniciati: `FF 01` porta aperta (un monitor collegato), `FF 00`
+  chiusa, `FF FF` il byte 0xFF. `while (!Serial)` aspetta un monitor, come sul vero; la
+  velocità non conta, come sulla USB del Teensy. Le porte sono dell'app, non del programma
+  né del campo: il monitor resta collegato tra un upload e l'altro, e tra campo e partita.
+- **File di contatto** `~/.icaro-sim/app.json` (porta e codice dell'app, leggibile solo
+  dall'utente; `ICARO_SIM_APP` per un altro percorso): lo legge `tools/icaro_upload.py`.
+- **Programmi ricordati.** L'app copia ogni programma in `logs/campo/programmi/<robot>-<n>`
+  (gli ultimi 4 per robot: il build dello sketch può continuare mentre gira) e scrive in
+  `caricati.json` quello che ogni robot ha; "Svuota" lo toglie.
+- **In partita.** Nella scheda Partita una squadra può giocare con "Programmi caricati su
+  giallo1 e giallo2" (o blu1 e blu2): i suoi robot hanno controller `<extern>` e l'app ci
+  mette quei programmi (il Teensy vuoto su un robot senza programma). All'intervallo
+  l'arbitro riavvia i controller: il programma extern esce con codice 0, Webots riannuncia il
+  robot e l'app rilancia lo stesso programma. Un programma che esce da solo riparte; dopo 3
+  uscite rapide di fila il robot passa al Teensy vuoto e la scheda Campo di prova dice
+  perché. Un upload durante la partita va al robot della
+  partita; il campo di prova si spegne quando la partita parte (stessi robot, stesse porte).
+- **Prova tecnica (fatta, R2025a).** Un controller extern che finisce e uno nuovo che si
+  collega allo stesso robot mentre Webots gira funziona: Webots lo riannuncia
+  (`ipc://<porta>/<robot>` su stdout con `--extern-urls`) e aspetta. Il controller
+  "caricatore" con `restartController` non serve. Mondo `test_flash`: due programmi caricati
+  uno dopo l'altro, il robot cambia comportamento senza riavviare Webots.
 
 ## 5. Gli editor (fasi 14-15)
 
-- **PlatformIO**: il pulsante "Collega PlatformIO" dell'app aggiunge al `platformio.ini` del
-  progetto un ambiente `[env:sim]` (`platform = native`, `lib_compat_mode = off`,
-  `extra_scripts = pre:<simulatore>/tools/platformio/icaro_sim.py`, `upload_protocol =
-  custom`, `upload_port = giallo1`, `monitor_port = socket://...`). Lo script aggiunge il core
-  simulato, include e libreria dei controller di Webots, e il compilatore giusto (g++ di
-  Webots su Windows, clang su Mac). Si sceglie `env:sim` nella barra di PlatformIO e si preme
-  Upload; le `lib_deps` si compilano con il core simulato.
-- **Arduino IDE 2 / Arduino CLI** (anche l'estensione Arduino di VS Code): piattaforma
-  `icaro:sim` installata dall'app in `<sketchbook>/hardware/icaro/sim/`, con `boards.txt`,
-  `platform.txt` (ricette per il compilatore del computer) e `platform.local.txt` (percorsi
-  di quel computer). Porte virtuali con "pluggable discovery", Serial Monitor e Plotter con
-  "pluggable monitor": niente driver. Le librerie del Library Manager compilano con il core
-  simulato.
+- **PlatformIO** (fatto). Il pulsante "Collega PlatformIO" della scheda Campo di prova
+  aggiunge (o riscrive) nel `platformio.ini` del progetto l'ambiente `[env:sim]`; la prima
+  volta salva il file com'era in `platformio.ini.prima_di_icaro`. Le righe
+  (`tools/platformio/icaro_sim.py`, `platformio_env()`):
+
+  ```ini
+  [env:sim]
+  platform = native@1.2.1
+  lib_compat_mode = off
+  extra_scripts = pre:<simulatore>/tools/platformio/icaro_sim.py
+  custom_icaro_sim = <simulatore>
+  custom_icaro_webots = <cartella di Webots>
+  custom_icaro_board = TEENSY41          ; dalla riga board = teensy41/teensy40 del progetto
+  upload_port = giallo1
+  monitor_port = socket://localhost:8651
+  ```
+
+  Lo script aggiunge il core simulato (gli stessi sorgenti di `sketch.mk`), le sue cartelle
+  di include, la libreria dei controller di Webots e la macro della scheda; converte i `.ino`
+  come il framework Arduino; su Windows mette prima nel PATH il g++ di Webots (sugli altri
+  sistemi il compilatore del computer). Upload, che sulla piattaforma native eseguirebbe il
+  programma, lo manda invece all'app con `tools/icaro_upload.py` (nome nell'app: la cartella
+  del progetto). Si sceglie `env:sim` nella barra di PlatformIO, Upload e poi Monitor; le
+  `lib_deps` del progetto si compilano con il core simulato.
+- **Arduino IDE 2 / Arduino CLI** (fase 15, da fare; anche l'estensione Arduino di VS Code):
+  piattaforma `icaro:sim` installata dall'app in `<sketchbook>/hardware/icaro/sim/`, con
+  `boards.txt`, `platform.txt` (ricette per il compilatore del computer) e
+  `platform.local.txt` (percorsi di quel computer). Porte virtuali con "pluggable discovery",
+  Serial Monitor e Plotter con "pluggable monitor": niente driver. Le librerie del Library
+  Manager compilano con il core simulato. Il caricamento può riusare `icaro_upload.py` e la
+  porta TCP del robot, come PlatformIO.
 
 ## 6. Scelte fatte (e perché)
 
@@ -303,6 +351,30 @@ Scelte della fase 13:
   scheda conta lo stesso: in `librerie/` di solito non ci sono librerie inutili, e trovarne
   una in più costa solo tempo di compilazione.
 
+Scelte della fase 14:
+
+- **Variabili d'ambiente invece di `webots-controller`.** L'app lancia il programma da sé con
+  le variabili che imposterebbe il lanciatore di Webots: stdin e stdout restano suoi (sono la
+  porta USB), e codice d'uscita ed errori arrivano direttamente. `flash.controller_env()` le
+  calcola per macOS, Linux e Windows.
+- **`--extern-urls`.** Webots dice su stdout quali robot aspettano un programma, con o senza
+  finestra; la riga INFO che dice lo stesso con la finestra può finire solo nella sua console.
+- **Porte USB dell'app.** Restano aperte da quando servono la prima volta alla chiusura
+  dell'app: il monitor di PlatformIO non si scollega a ogni upload né quando i robot passano
+  dal campo alla partita. La vista Serial della pagina è un monitor come gli altri.
+- **Il Teensy vuoto dopo un crash, sul campo.** Un robot senza programma non ferma la
+  simulazione degli altri tre. In partita invece riparte il programma della squadra, come un
+  Teensy che si resetta, finché non esce 3 volte di fila appena partito.
+- **Tempo da `halBegin()`.** `millis()` e `micros()` partono da zero a ogni avvio del
+  programma, come dopo il reset di un Teensy; prima seguivano il tempo della simulazione, che
+  al secondo programma caricato non è più zero.
+- **Upload di PlatformIO.** La piattaforma native non ha un upload: lo script sostituisce
+  `env.Alias` per il solo alias `upload` (`env.AddMethod`), così il resto del build di
+  PlatformIO resta quello standard. `native@1.2.1` è la versione provata dal job CI
+  `platformio` (con PlatformIO 6.2.0).
+- **Etichetta del programma.** L'app mostra il nome che arriva con l'upload: lo sketch per
+  "Carica", la cartella del progetto per PlatformIO (il file è sempre `.pio/build/sim/program`).
+
 ## 7. Stato e lavoro rimasto
 
 | Passo | Cosa | Stato |
@@ -319,12 +391,16 @@ Scelte della fase 13:
 | 13.3 | `librerie/` e `ICARO_LIBRERIE`, `core_macros.h`, header del core Teensy; app (librerie dello sketch, "Apri librerie") | fatto (`4c2cb1e`, `ed29720`, documenti nel commit "docs: phase 13 done") |
 | 13.4 | Job CI `adafruit` con `esempio_bno055` e le librerie Adafruit vere | fatto (`e50c451`) |
 | 13.5 | Dispositivi del codice vero del team (ROADMAP): appena il repository è disponibile | da fare |
-| 14.x | Prova extern, campo di prova, flash, Serial su TCP, `icaro_upload`, PlatformIO, `test_flash`, job CI | da fare |
+| 14.1 | Prova tecnica: controller extern sostituito mentre Webots gira; mondo `test_flash` | fatto (`2eac9fe`, `e6a81a0`) |
+| 14.2 | `Serial` sulla porta USB dell'app (`usb_link`), `while (!Serial)`, porte TCP e programmi (`scripts/flash.py`) | fatto (`74ac585`, `8d68edf`, `28e838d`) |
+| 14.3 | Campo di prova (`campo_prova.wbt`, supervisore `campo`, Teensy vuoto), flash dall'app, scheda "Campo di prova", tempo da `halBegin()` | fatto (`076cb13`, `0c81d41`, `b341b12`, `317b1d3`) |
+| 14.4 | `tools/icaro_upload.py`, `[env:sim]` di PlatformIO, job CI `platformio` | fatto (`b341b12`, `1077e3f`, `d6941eb`) |
+| 14.5 | Partita con i programmi caricati sui robot; programmi ricordati; selftest | fatto (`1a0befa`, `d737962`) |
 | 15.x | Piattaforma Arduino IDE, discovery, monitor, installazione, job CI Arduino CLI | da fare |
 
 Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. Le fasi
-12 e 13 sono finite (resta 13.5, che aspetta il codice del team); la prossima della catena è
-la 14 (ROADMAP).
+12, 13 e 14 sono finite (resta 13.5, che aspetta il codice del team); la prossima della
+catena è la 15 (ROADMAP): l'Arduino IDE riusa il flash, le porte USB e `icaro_upload.py`.
 
 ## 8. Insidie da ricordare
 
@@ -360,3 +436,21 @@ la 14 (ROADMAP).
 - Un file di libreria che usa `ARDUINO` prima di includere `Arduino.h` (Adafruit_Sensor.h lo
   fa) vede le macro solo perché `sketch.mk` le dà a ogni sorgente con `-include
   core_macros.h`: le macro del build vanno lì, non in `boards.h`.
+- `--extern-urls` scrive il nome del robot codificato come in un URL (`ipc://1234/yellow%201`):
+  va decodificato (`flash.extern_announced`). Nella variabile `WEBOTS_CONTROLLER_URL` il nome
+  con lo spazio va bene così com'è (provato con una partita).
+- Webots annuncia un robot a ogni avvio, dopo ogni fine del suo programma e dopo il riavvio
+  dell'arbitro, e la riga INFO "Waiting for local or remote connection" dice la stessa cosa:
+  si leggono solo le righe `ipc://` e non si contano gli annunci.
+- Un programma extern lanciato quando Webots non lo aspetta ancora riprova per circa 50 s
+  ("Cannot connect to Webots instance, retrying"): per questo il riavvio all'intervallo non
+  ha bisogno di aspettare l'annuncio.
+- `pio device monitor` vuole un terminale vero: con l'input da una pipe si chiude subito. Il
+  job CI lo lancia dentro `script -qec "<comando>" /dev/null`.
+- Webots con la finestra non parte nella sessione cloud (xvfb: "X11 connection broke"): le
+  prove automatiche usano Webots veloce senza finestra; la finestra si guarda su macOS.
+- Su Windows `usb_link.cpp` include `windows.h`: con `NOUSER` e `NOGDI` e senza le macro
+  `near` e `far`, perché `test_pins.cpp` compila tutto il core in un file e i nomi di Arduino
+  (`INPUT`) si scontrerebbero con `winuser.h`.
+- Un programma copiato in `logs/campo/programmi/` può essere ancora in uso su Windows (il file
+  non si cancella mentre gira): `keep_program()` lo lascia e lo toglie la volta dopo.
