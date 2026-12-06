@@ -45,6 +45,7 @@ DEF Y2 IcaroRobot {
   controller "esempio_attaccante"
   noiseSeed 2
   teamChannel 1
+  robotNumber 2
   teamColor 1 0.82 0.1
 }
 DEF B1 IcaroRobot {
@@ -63,6 +64,7 @@ DEF B2 IcaroRobot {
   controller "esempio_attaccante"
   noiseSeed 4
   teamChannel 2
+  robotNumber 2
   teamColor 0.15 0.4 1
 }
 Robot {

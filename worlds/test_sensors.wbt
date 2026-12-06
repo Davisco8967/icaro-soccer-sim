@@ -19,6 +19,7 @@ RCJInfraredField {
 DEF ROBOT IcaroRobot {
   name "probed robot"
   controller "hal_probe"
+  robotNumber 2
   extensionSlot [
     Receiver {
       name "command receiver"

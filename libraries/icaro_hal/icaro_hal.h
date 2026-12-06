@@ -100,6 +100,9 @@ static const int kTeamMessageMax = 32;
 bool teamSend(const void *data, int length);
 // Oldest message received from the team mate copied into buf; its length, or 0 if none.
 int teamReceive(void *buf, int maxLength);
+// Which robot of the team this is: 1 or 2, so that one sketch can play two roles (on the
+// real robot a switch or a jumper; in the simulator the match sets it).
+int robotNumber();
 
 // ---- LEDs (SPEC §5) ----------------------------------------------------------
 // LEDs on the robot, to show what the sketch is doing (robot parameter: how many and

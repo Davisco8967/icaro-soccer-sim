@@ -418,7 +418,7 @@ Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 `lineAngleDeg`, `lineRadius`, `lineRead`), IMU (`headingDeg`, `resetHeading`, `gyroZ`),
 ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth`,
 kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6), partita (`startSignal`,
-`teamSend`, `teamReceive`, fase 7), camera opzionale (`cameraWidth`, `cameraHeight`,
+`teamSend`, `teamReceive`, fase 7; `robotNumber`, fase 16), camera opzionale (`cameraWidth`, `cameraHeight`,
 `cameraPixel`, fase 8), LED (`ledCount`, `setLed`) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
@@ -575,6 +575,11 @@ Implementazione (fase 7):
   robot (99), ripetute a ogni passo. HAL: `startSignal()` (vero se non c'è arbitro).
 - Radio di squadra: `teamSend` / `teamReceive`, al massimo 32 byte per messaggio, sul canale
   `teamChannel` (1 gialli, 2 blu nei mondi). Un robot non riceve i propri messaggi.
+- Numero del robot nella squadra (fase 16): `robotNumber()` dà 1 o 2, dal campo `robotNumber`
+  di `IcaroRobot` (default 1). Nei mondi della partita e nel campo di prova vale 2 per giallo 2
+  e blu 2. Non è un parametro del robot: l'app non lo mostra tra i campi configurabili. Così
+  uno stesso sketch può fare due ruoli; sul robot vero il numero viene da un interruttore o
+  da un ponticello letto dall'HAL della squadra.
 - Log: una riga JSON per evento con `t` e `half`, in `logs/match_<data>/events.jsonl` per le
   partite lanciate dall'app o da `match.py`, in `logs/match_<data>.jsonl` se il mondo si apre a mano.
 

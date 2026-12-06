@@ -4,7 +4,8 @@
 // - ballInMouth() is true with the ball against the kicker plate, false a few cm away;
 // - spinning on the spot, every encoder counts up by wheel turns x counts per turn
 //   (±10%);
-// - batteryVolts() reads the batteryVoltage field.
+// - batteryVolts() reads the batteryVoltage field;
+// - robotNumber() reads the robotNumber field (2 in this world, 1 by default).
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -113,5 +114,9 @@ int main() {
   const double battery = probe.value("battery");
   check(std::fabs(battery - number(robot, "batteryVoltage")) < 0.01, "batteryVolts() %.3f V, field %.3f V", battery,
         number(robot, "batteryVoltage"));
+
+  const double robotNumber = probe.value("number");
+  check(robotNumber == fieldOf(robot, "robotNumber")->getSFInt32() && robotNumber == 2,
+        "robotNumber() %.0f, field %d", robotNumber, fieldOf(robot, "robotNumber")->getSFInt32());
   return simtest::finish(sup, "test_sensors");
 }

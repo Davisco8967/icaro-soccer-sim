@@ -142,8 +142,10 @@ class ProtoTest(unittest.TestCase):
         allowed = robots.configurable(robots.proto_fields())
         for name in ("mass", "wheelAngles", "kickerForce", "irSensorAngles", "camera"):
             self.assertIn(name, allowed)
-        for name in ("translation", "name", "controller", "teamColor", "telemetry", "extensionSlot", "supervisor"):
+        for name in ("translation", "name", "controller", "teamColor", "telemetry", "extensionSlot", "supervisor",
+                     "robotNumber"):  # the match sets which robot of the team it is (fase 16)
             self.assertNotIn(name, allowed)
+        self.assertEqual((fields["robotNumber"]["type"], fields["robotNumber"]["default"]), ("SFInt32", 1))
 
 
 class FormatTest(unittest.TestCase):

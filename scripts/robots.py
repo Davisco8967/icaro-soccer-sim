@@ -27,7 +27,7 @@ FIELD = re.compile(r"^\s*field\s+(\w+)(\{[^}]*\})?\s+(\w+)\s+(.*)$")
 # an MFString only if it has a check in CHECKS (the wiring).
 TYPES = ("SFFloat", "SFInt32", "SFBool", "SFColor", "MFFloat", "MFColor", "SFString", "MFString")
 NOT_CONFIGURABLE = ("supervisor", "synchronization", "teamChannel", "refereeChannel", "teamColor", "noiseSeed",
-                    "telemetry", "omniScript", "controllerArgs")
+                    "telemetry", "omniScript", "controllerArgs", "robotNumber")
 # A free SFString written into a world (e.g. omniScript): a plain name, nothing to escape.
 PLAIN_TEXT = re.compile(r"^[A-Za-z0-9_.\- ]{0,64}$")
 # One line of an MFString written into a world: nothing to escape in VRML (no '"' or '\\'),
