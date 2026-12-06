@@ -24,6 +24,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import boards  # noqa: E402
 import compare_runs  # noqa: E402
+import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
 import robots  # noqa: E402
@@ -436,7 +438,7 @@ class Jobs:
 
 # ---- The app ------------------------------------------------------------------------------
 
-class App(omni_app.OmniMixin):
+class App(omni_app.OmniMixin, flash_app.FieldMixin):
     def __init__(self, root=ROOT, robots_folder=None, webots=None, windows=os.name == "nt"):
         self.root, self.windows = root, windows
         self.robots_folder = robots_folder or os.path.join(root, "robots")
@@ -515,6 +517,7 @@ class App(omni_app.OmniMixin):
             "demos": DEMOS,
             "matches": match.list_matches(self.root, limit=30),
             "omni": self.omni_status(),
+            "campo": {"acceso": self.field is not None and self.field.running},
             "job": job.snapshot(since=10 ** 9) if job else None,
         }
 
@@ -841,6 +844,7 @@ class App(omni_app.OmniMixin):
         job = self.jobs.current
         if job is not None and job.state == "running":
             job.stop()
+        threading.Thread(target=self.field_shutdown, daemon=True).start()
         if self.server is not None:
             threading.Thread(target=self.server.shutdown, daemon=True).start()
         return {"bye": True}
@@ -872,7 +876,9 @@ class App(omni_app.OmniMixin):
         ("POST", "/api/trial/compare"): "trial_compare",
         ("POST", "/api/quit"): "quit",
         **omni_app.ROUTES,
+        **flash_app.ROUTES,
     }
+    RAW_BODY = ("/api/upload",) + flash_app.RAW_BODY
 
 
 # ---- HTTP ---------------------------------------------------------------------------------
@@ -976,11 +982,14 @@ class Handler(BaseHTTPRequestHandler):
         token = self.headers.get("X-Icaro-Token") or ""
         if not secrets.compare_digest(token, self.app.token):
             return self.send_json(403, {"error": "chiave mancante"})
+        if path.startswith("/api/flash/"):  # /api/flash/<robot> (tools/icaro_upload.py)
+            query["robot"] = [urllib.parse.unquote(path[len("/api/flash/"):])]
+            path = "/api/flash"
         handler = App.ROUTES.get((method, path))
         if handler is None:
             return self.send_json(404, {"error": "richiesta sconosciuta"})
         try:
-            if path == "/api/upload":
+            if path in App.RAW_BODY:
                 body = self.read_body(MAX_UPLOAD)
             else:
                 raw = self.read_body(MAX_JSON)
@@ -1025,7 +1034,8 @@ class Client:
     """Talks to a running app like the page does (tests and --selftest)."""
 
     def __init__(self, server, app):
-        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        self.port = server.server_address[1]
+        self.base = "http://127.0.0.1:%d" % self.port
         self.headers = {"X-Icaro-Token": app.token,
                         "Cookie": "icaro_%d=%s" % (server.server_address[1], app.token)}
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
@@ -1102,11 +1112,69 @@ def selftest_camera(client, app, status, expect):
            % (script, ball.get("angle"), ball.get("cm"), angle, cm, off.get("errors") or ""))
 
 
+SELFTEST_ROBOT = "blu1"  # starts at (0.46, 0) in worlds/campo_prova.wbt
+
+
+def selftest_field(client, app, folder, expect):
+    """Part of selftest(): the test field without a window. prova_flash goes on blu1 through
+    tools/icaro_upload.py (as the editors upload), the page's Serial view opens its USB port
+    and gets the hello, "g" turns the robot, "Rimetti tutto a posto" brings it back; then the
+    empty Teensy and the field off."""
+    sys.path.insert(0, os.path.join(app.root, "tools"))
+    import icaro_upload
+    robot = SELFTEST_ROBOT
+
+    def pose():
+        return next(r for r in client.call("GET", "/api/campo")[1]["robot"] if r["robot"] == robot)["posa"]
+
+    def until(check, timeout):
+        end = time.monotonic() + timeout
+        while not check() and time.monotonic() < end:
+            time.sleep(0.2)
+        return check()
+
+    client.call("POST", "/api/campo/start", {"fast": True})
+    job = client.wait(quiet=True)
+    expect(job["state"] == "done", "test field on: %s" % (job.get("error") or job["state"]))
+    if job["state"] != "done":
+        return
+    try:
+        contact = flash_app.write_contact(client.port, app.token, app.root, os.path.join(folder, "app.json"))
+        program = os.path.join(app.root, "controllers", "prova_flash", "prova_flash" + (".exe" if app.windows else ""))
+        try:
+            res = icaro_upload.upload(program, robot, "prova_flash", contact=contact)
+        except icaro_upload.UploadError as e:
+            res = {"error": str(e)}
+        expect(res.get("robot") == robot and res.get("programma") == "prova_flash", "upload on %s: %s" % (robot, res))
+        client.call("POST", "/api/campo/monitor", {"robot": robot, "open": True})
+        text = {"t": "", "next": 0}
+
+        def serial(what):
+            res = client.call("GET", "/api/campo/serial?robot=%s&since=%d" % (robot, text["next"]))[1]
+            text["t"] += res.get("text", "")
+            text["next"] = res.get("next", text["next"])
+            return what in text["t"]
+
+        expect(until(lambda: serial("prova_flash: pronto"), 20), "the page's Serial view gets the hello")
+        start = pose()
+        client.call("POST", "/api/campo/serial", {"robot": robot, "text": "g"})
+        expect(until(lambda: serial("gira"), 10), "the answer to g")
+        expect(until(lambda: abs((pose()[2] - start[2] + 180) % 360 - 180) > 10, 20), "%s turns" % robot)
+        code, _ = client.call("POST", "/api/campo/posto", {"cosa": "tutto"})
+        expect(code == 200 and until(lambda: math.hypot(pose()[0] - 0.46, pose()[1]) < 0.05, 10),
+               "every robot back in place: %s at %s" % (robot, pose()))
+        code, res = client.call("POST", "/api/campo/svuota", {"robot": robot})
+        expect(code == 200 and res.get("programma") == flash_app.EMPTY, "the empty Teensy on %s" % robot)
+    finally:
+        code, _ = client.call("POST", "/api/campo/stop", {})
+        expect(code == 200 and not client.call("GET", "/api/campo")[1]["acceso"], "test field off")
+
+
 def selftest():
     """Plays a short fast match with a 3 wheel robot against the standard one through the
     HTTP API, then checks score, telemetry (3 motors against 4) and the rules check; then the
     omni camera: a preview and the base OpenMV script on its image, which must find the ball
-    where it is (SELFTEST_POSE, SELFTEST_BALL)."""
+    where it is (SELFTEST_POSE, SELFTEST_BALL); then the test field (selftest_field)."""
     folder = tempfile.mkdtemp()
     app = App(robots_folder=folder)
     server = serve(app, port=0)
@@ -1155,7 +1223,9 @@ def selftest():
         expect(job["state"] == "done" and res.get("ok") and abs((res.get("mass") or 0) - 1.35) < 1e-6,
                "rules check: ok, mass %s kg, diameter %s m" % (res.get("mass"), res.get("diameter")))
         selftest_camera(client, app, st, expect)
+        selftest_field(client, app, folder, expect)
     finally:
+        app.field_shutdown()
         server.shutdown()
         shutil.rmtree(folder)
     if problems:
@@ -1163,6 +1233,14 @@ def selftest():
         return 1
     print("PASS app selftest")
     return 0
+
+
+def exit_on_signals():
+    """Closing the terminal window (SIGHUP) or a kill (SIGTERM) ends the app as Ctrl+C does:
+    main() then stops the test field and its programs and removes the contact file."""
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *args: sys.exit(0))
 
 
 def main(argv=None):
@@ -1176,18 +1254,25 @@ def main(argv=None):
     app = App()
     server = serve(app, args.port)
     url = url_of(server, app)
+    try:
+        flash_app.write_contact(server.server_address[1], app.token, app.root)
+    except OSError as e:  # the editors' upload will not find the app; the rest works
+        print("non riesco a scrivere %s: %s" % (flash_app.contact_path(), e))
     print("ICARO Sim: %s" % url)
     print("Lascia aperta questa finestra mentre usi l'app; chiudila (o premi Ctrl+C) per uscire.", flush=True)
+    exit_on_signals()
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, [url]).start()
     try:
         server.serve_forever()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         pass
     finally:
         job = app.jobs.current
         if job is not None and job.state == "running":
             job.stop()
+        app.field_shutdown()
+        flash_app.remove_contact()
         server.server_close()
     return 0
 

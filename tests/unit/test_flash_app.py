@@ -1,0 +1,373 @@
+"""Unit tests of the test field and of the flash (app/flash_app.py, tools/icaro_upload.py),
+without Webots: a fake Webots announces the robots as Webots --extern-urls does, the empty
+Teensy and the supervisor are small Python programs, the programs loaded are Python too."""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "app"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import icaro_app as app  # noqa: E402  (puts scripts/ on the path)
+import flash  # noqa: E402
+import flash_app  # noqa: E402
+import icaro_upload  # noqa: E402
+from sketches import UserError  # noqa: E402
+
+# Webots with campo_prova.wbt and --extern-urls: one URL per "<extern>" robot, then it runs
+# until it is stopped.
+FAKE_WEBOTS = r"""
+import sys, time
+for name in ("giallo1", "giallo2", "blu1", "blu2", "campo"):
+    print("ipc://1299/%s" % name)
+    print("tcp://<ip_address>:1299/%s" % name)
+sys.stdout.flush()
+time.sleep(600)
+"""
+# The board with no program: waits for its end.
+FAKE_EMPTY = r"""
+import sys
+sys.stdin.buffer.read()
+"""
+# controllers/campo_prova: answers each command with a state line.
+FAKE_SUPERVISOR = r"""
+import json, sys
+state = {"t": 0.0, "palla": [0.3, 0.2], "robot": {"giallo1": [1.0, 0.0, 0.0]}}
+print(json.dumps(state), flush=True)
+for line in sys.stdin:
+    cmd = json.loads(line)
+    state["t"] += 0.1
+    if cmd.get("tutto"):
+        state["palla"], state["robot"]["giallo1"] = [0.0, 0.0], [-0.25, 0.0, 0.0]
+    elif "palla" in cmd:
+        state["palla"] = cmd["palla"]
+    elif "robot" in cmd:
+        state["robot"][cmd["robot"]] = [-0.25, 0.0, 0.0]
+    print(json.dumps(state), flush=True)
+"""
+HELLO = "import sys\nprint('ciao da', sys.argv[-1], flush=True)\nsys.stdin.buffer.read()\n"
+
+
+def wait_for(check, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if check():
+            return True
+        time.sleep(0.02)
+    return check()
+
+
+def write(path, text, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    if mode:
+        os.chmod(path, mode)
+    return path
+
+
+class Fakes:
+    """The fake programs in a temporary folder, and a Field that runs them."""
+
+    def __init__(self, folder, webots=FAKE_WEBOTS, empty=FAKE_EMPTY):
+        self.folder = folder
+        self.webots = write(os.path.join(folder, "webots.py"), webots)
+        self.empty = write(os.path.join(folder, "teensy_vuoto", "teensy_vuoto.py"), empty)
+        self.supervisor = write(os.path.join(folder, "campo_prova", "campo_prova.py"), FAKE_SUPERVISOR)
+
+    def field(self, root=None):
+        return flash_app.Field([sys.executable, self.webots], "/opt/webots", root or self.folder,
+                               [sys.executable, self.empty], [sys.executable, self.supervisor],
+                               usb_numbers={r: 0 for r in flash.ROBOTS})
+
+
+class ContactTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.path = os.path.join(self.folder, "sub", "app.json")
+
+    def test_write_read_remove(self):
+        flash_app.write_contact(8642, "abc", "/progetto", self.path)
+        with open(self.path, encoding="utf-8") as f:
+            info = json.load(f)
+        self.assertEqual((info["url"], info["porta"], info["token"], info["pid"], info["root"]),
+                         ("http://127.0.0.1:8642", 8642, "abc", os.getpid(), "/progetto"))
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)  # the key is in it
+        self.assertEqual(icaro_upload.read_contact(self.path)["token"], "abc")
+        flash_app.remove_contact(self.path)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_another_app_keeps_its_file(self):
+        write(self.path, json.dumps({"url": "http://127.0.0.1:8643", "token": "x", "pid": os.getpid() + 1}))
+        flash_app.remove_contact(self.path)
+        self.assertTrue(os.path.exists(self.path))
+
+    def test_path_from_environment(self):
+        self.assertEqual(flash_app.contact_path({"ICARO_SIM_APP": "/x/app.json"}), "/x/app.json")
+        self.assertTrue(flash_app.contact_path({}).endswith(os.path.join(".icaro-sim", "app.json")))
+        self.assertEqual(icaro_upload.contact_path({"ICARO_SIM_APP": "/x/app.json"}), "/x/app.json")
+
+    def test_tool_agrees_with_the_app(self):
+        self.assertEqual(icaro_upload.ROBOTS, flash.ROBOTS)
+        self.assertEqual(icaro_upload.CONTACT_ENV, flash_app.CONTACT_ENV)
+
+    def test_helpers(self):
+        self.assertEqual(flash_app.clean_label("main<script>", "x"), "mainscript")
+        self.assertEqual(flash_app.clean_label("", "programma"), "programma")
+        self.assertEqual(flash_app.exe_name("a", windows=True), "a.exe")
+        self.assertEqual(flash_app.exe_name("a", windows=False), "a")
+
+
+class FieldTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.fakes = Fakes(self.folder)
+        self.field = self.fakes.field()
+        self.addCleanup(self.field.stop)
+        self.field.start()
+        self.assertTrue(self.field.wait_ready(10))
+
+    def test_every_robot_gets_the_empty_teensy(self):
+        state = self.field.state()
+        self.assertTrue(state["acceso"] and state["pronto"])
+        self.assertEqual([r["robot"] for r in state["robot"]], list(flash.ROBOTS))
+        for r in state["robot"]:
+            self.assertEqual((r["programma"], r["acceso"], r["collegato"]), (flash_app.EMPTY, True, True))
+            self.assertNotEqual(r["porta"], 0)
+        self.assertIn("ipc://1299/campo", state["webots"])
+        self.assertEqual(self.field.boards["blu1"].webots_port, 1299)
+        self.assertTrue(wait_for(lambda: self.field.state()["palla"] == [0.3, 0.2]))  # the supervisor talks
+
+    def test_flash_restart_and_empty(self):
+        board = self.field.boards["giallo1"]
+        p = self.field.flash("giallo1", [sys.executable, "-c", HELLO, "uno"], "saluto")
+        self.assertTrue(wait_for(lambda: board.usb.read(0)[0].endswith(b"ciao da uno\n")))
+        self.assertEqual(self.field.state()["robot"][0]["caricato"], "saluto")
+        self.field.restart("giallo1")  # the reset button: the same program from the start
+        self.assertFalse(p.running)
+        self.assertTrue(wait_for(lambda: board.usb.read(0)[0].count(b"ciao da uno") == 2))
+        self.assertEqual(board.flashes, 3)
+        self.field.empty("giallo1")
+        self.assertEqual((board.program.label, self.field.state()["robot"][0]["caricato"]), (flash_app.EMPTY, None))
+        with self.assertRaises(UserError):
+            self.field.flash("rosso1", [sys.executable, "-c", HELLO], "x")
+        with self.assertRaises(UserError):
+            self.field.flash("giallo2", [os.path.join(self.folder, "non_esiste")], "x")
+
+    def test_program_that_ends_leaves_the_empty_teensy(self):
+        code = "import sys\nsys.stderr.write('pin 40 non esiste\\n')\nsys.exit(3)\n"
+        self.field.flash("blu2", [sys.executable, "-c", code], "rotto")
+        self.assertTrue(wait_for(lambda: self.field.boards["blu2"].program.label == flash_app.EMPTY))
+        robot = self.field.state()["robot"][3]
+        self.assertEqual((robot["fine"]["programma"], robot["fine"]["uscita"], robot["fine"]["errori"]),
+                         ("rotto", 3, ["pin 40 non esiste"]))
+        self.assertTrue(robot["acceso"])
+        self.field.restart("blu2")  # the team's program again, not the empty one
+        self.assertEqual(self.field.boards["blu2"].program.label, "rotto")
+
+    def test_place_goes_to_the_supervisor(self):
+        self.assertTrue(wait_for(lambda: self.field.state()["palla"] is not None))
+        self.field.place({"palla": [0.5, -0.1]})
+        self.assertTrue(wait_for(lambda: self.field.state()["palla"] == [0.5, -0.1]))
+        self.field.place({"tutto": True})
+        self.assertTrue(wait_for(lambda: self.field.state()["robot"][0]["posa"] == [-0.25, 0.0, 0.0]))
+
+    def test_supervisor_starts_again(self):
+        first = self.field.supervisor
+        first.proc.kill()
+        self.assertTrue(wait_for(lambda: self.field.supervisor is not first and self.field.supervisor.running))
+
+    def test_stop(self):
+        programs = [b.program for b in self.field.boards.values()]
+        self.field.stop()
+        self.assertFalse(self.field.running)
+        self.assertTrue(all(not p.running for p in programs))
+        self.assertEqual(self.field.state()["fine"], "spento dall'app")
+        with self.assertRaises(UserError):
+            self.field.flash("giallo1", [sys.executable, "-c", HELLO], "x")
+
+
+class FieldEndsTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+
+    def test_webots_closed_stops_everything(self):
+        field = Fakes(self.folder).field()
+        self.addCleanup(field.stop)
+        field.start()
+        self.assertTrue(field.wait_ready(10))
+        programs = [b.program for b in field.boards.values()]
+        field.proc.kill()  # the team closed the Webots window
+        self.assertTrue(wait_for(lambda: not field.running and all(not p.running for p in programs)))
+        self.assertEqual(field.state()["fine"], "Webots è stato chiuso")
+
+    def test_broken_empty_teensy_is_not_restarted_forever(self):
+        fakes = Fakes(self.folder, empty="import sys\nsys.stderr.write('manca libController\\n')\nsys.exit(1)\n")
+        field = fakes.field()
+        self.addCleanup(field.stop)
+        field.start()
+        self.assertTrue(field.wait_ready(10))
+        board = field.boards["giallo1"]
+        self.assertTrue(wait_for(lambda: field.failures.get("giallo1") == flash_app.EMPTY_RETRIES))
+        flashes = board.flashes
+        time.sleep(4 * flash_app.GUARD_S)
+        self.assertEqual(board.flashes, flashes)
+        end = field.state()["robot"][0]["fine"]
+        self.assertEqual((end["programma"], end["errori"]), (flash_app.EMPTY, ["manca libController"]))
+
+    def test_usb_port_taken(self):
+        fakes = Fakes(self.folder)
+        first = flash_app.Field([sys.executable, fakes.webots], "/opt/webots", self.folder, [sys.executable, fakes.empty],
+                                [sys.executable, fakes.supervisor], usb_numbers={r: 0 for r in flash.ROBOTS})
+        first.boards["giallo1"].usb.listen()
+        self.addCleanup(first.close)
+        taken = first.boards["giallo1"].usb.number
+        second = flash_app.Field([sys.executable, fakes.webots], "/opt/webots", self.folder,
+                                 [sys.executable, fakes.empty], [sys.executable, fakes.supervisor],
+                                 usb_numbers={"giallo1": 0, "giallo2": taken, "blu1": 0, "blu2": 0})
+        with self.assertRaises(UserError) as e:
+            second.start()
+        self.assertIn("giallo2", str(e.exception))
+        self.assertIsNone(second.proc)  # Webots not started
+
+
+class ApiTest(unittest.TestCase):
+    """The routes of the test field and POST /api/flash/<robot>, through HTTP."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.root = os.path.join(self.folder, "progetto")
+        os.makedirs(os.path.join(self.root, "logs"))
+        self.fakes = Fakes(self.folder)
+        self.app = app.App(root=self.root)
+        self.app.new_field = lambda fast=False: self.fakes.field(self.root)
+        self.server = app.serve(self.app, port=0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.app.field_shutdown)
+        self.client = app.Client(self.server, self.app)
+
+    def test_field_off(self):
+        code, state = self.client.call("GET", "/api/campo")
+        self.assertEqual((code, state["acceso"], state["porte"]["blu2"]), (200, False, 8654))
+        for path, body in (("/api/campo/riavvia", {"robot": "giallo1"}), ("/api/campo/posto", {"cosa": "tutto"}),
+                           ("/api/campo/stop", {})):
+            code, res = self.client.call("POST", path, body)
+            self.assertEqual(code, 400)
+            self.assertIn("spento", res["error"])
+        code, st = self.client.call("GET", "/api/status")
+        self.assertEqual(st["campo"], {"acceso": False})
+
+    def open(self):
+        field = self.app.open_field()
+        self.assertTrue(field.wait_ready(10))
+        return field
+
+    def test_serial_monitor_and_place(self):
+        field = self.open()
+        field.flash("giallo2", [sys.executable, "-c", "import sys\nfor l in sys.stdin.buffer: "
+                                "sys.stdout.buffer.write(b'<' + l + b'>'); sys.stdout.flush()"], "eco")
+        code, res = self.client.call("POST", "/api/campo/monitor", {"robot": "giallo2", "open": True})
+        self.assertEqual((code, res["monitor"]), (200, True))
+        self.client.call("POST", "/api/campo/monitor", {"robot": "giallo2", "open": True})  # twice: still one
+        self.assertEqual(field.boards["giallo2"].usb.monitors, 1)
+        # FF 01 (port open), then the typed line
+        self.assertEqual(self.client.call("POST", "/api/campo/serial", {"robot": "giallo2", "text": "ciao\n"})[0], 200)
+        self.assertTrue(wait_for(lambda: b"ciao" in field.boards["giallo2"].usb.read(0)[0]))
+        code, res = self.client.call("GET", "/api/campo/serial?robot=giallo2&since=0")
+        self.assertEqual(code, 200)
+        self.assertTrue(res["text"].endswith("ciao\n>"), res)
+        code, more = self.client.call("GET", "/api/campo/serial?robot=giallo2&since=%d" % res["next"])
+        self.assertEqual(more["text"], "")
+        self.client.call("POST", "/api/campo/monitor", {"robot": "giallo2", "open": False})
+        self.assertFalse(field.boards["giallo2"].usb.is_open)
+        code, res = self.client.call("POST", "/api/campo/posto", {"cosa": "palla", "pos": [0.1, 0.2]})
+        self.assertEqual((code, res), (200, {"palla": [0.1, 0.2]}))
+        self.assertTrue(wait_for(lambda: self.client.call("GET", "/api/campo")[1]["palla"] == [0.1, 0.2]))
+        self.assertEqual(self.client.call("POST", "/api/campo/posto", {"cosa": "robot", "robot": "blu1"})[0], 200)
+        self.assertEqual(self.client.call("POST", "/api/campo/posto", {"cosa": "porta"})[0], 400)
+        self.assertEqual(self.client.call("GET", "/api/campo/serial?robot=rosso")[0], 400)
+        code, res = self.client.call("POST", "/api/campo/svuota", {"robot": "giallo2"})
+        self.assertEqual((code, res["programma"]), (200, flash_app.EMPTY))
+        self.assertEqual(self.client.call("GET", "/api/status")[1]["campo"], {"acceso": True})
+        self.assertEqual(self.client.call("POST", "/api/campo/stop", {})[0], 200)
+        self.assertFalse(field.running)
+
+    def test_kept_programs(self):
+        self.app.windows = False
+        paths = [self.app.keep_program("blu1", data=b"%d" % i) for i in range(6)]
+        folder = os.path.join(self.root, "logs", flash_app.PROGRAMS)
+        self.assertEqual(sorted(os.listdir(folder)), ["blu1-3", "blu1-4", "blu1-5", "blu1-6"])
+        self.assertEqual(os.path.basename(paths[-1]), "blu1-6")
+        if os.name != "nt":
+            self.assertTrue(os.access(paths[-1], os.X_OK))
+
+    @unittest.skipIf(os.name == "nt", "the uploaded program is a Python script with #!: not a Windows program")
+    def test_upload_with_the_tool(self):
+        program = write(os.path.join(self.folder, "build", "programma"),
+                        "#!%s\n%s" % (sys.executable, HELLO), 0o755)
+        contact = flash_app.write_contact(self.server.server_address[1], self.app.token, self.root,
+                                          os.path.join(self.folder, "app.json"))
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"ICARO_SIM_APP": contact}), contextlib.redirect_stdout(out):
+            status = icaro_upload.main(["--robot", "blu1", "--label", "attaccante", program])
+        self.assertEqual(status, 0)
+        field = self.app.field  # the field opened for the upload
+        self.assertIn("attaccante gira su blu1. Serial Monitor: socket://localhost:%d" % field.boards["blu1"].usb.number,
+                      out.getvalue())
+        self.assertTrue(wait_for(lambda: b"ciao da" in field.boards["blu1"].usb.read(0)[0]))
+        self.assertEqual(field.state()["robot"][2]["programma"], "attaccante")
+        # A program that ends at once: the tool says why.
+        broken = write(os.path.join(self.folder, "build", "rotto"),
+                       "#!%s\nimport sys\nsys.stderr.write('wiring: pin 99\\n')\nsys.exit(2)\n" % sys.executable, 0o755)
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"ICARO_SIM_APP": contact}), contextlib.redirect_stderr(err):
+            self.assertEqual(icaro_upload.main(["--robot", "blu1", broken]), 1)
+        self.assertIn("rotto è uscito subito (codice 2): wiring: pin 99", err.getvalue())
+
+    def test_upload_errors(self):
+        contact = flash_app.write_contact(self.server.server_address[1], self.app.token, self.root,
+                                          os.path.join(self.folder, "app.json"))
+        program = write(os.path.join(self.folder, "p"), "x")
+        with self.assertRaises(icaro_upload.UploadError) as e:
+            icaro_upload.upload(program, "rosso1", contact=contact)
+        self.assertIn("giallo1, giallo2, blu1, blu2", str(e.exception))
+        with self.assertRaises(icaro_upload.UploadError) as e:
+            icaro_upload.upload(os.path.join(self.folder, "manca"), "giallo1", contact=contact)
+        self.assertIn("la compilazione è riuscita?", str(e.exception))
+        with self.assertRaises(icaro_upload.UploadError) as e:
+            icaro_upload.upload(program, "giallo1", contact=os.path.join(self.folder, "nessuna.json"))
+        self.assertIn("ICARO Sim non è aperta", str(e.exception))
+        empty = write(os.path.join(self.folder, "vuoto"), "")
+        with self.assertRaises(icaro_upload.UploadError) as e:
+            icaro_upload.upload(empty, "giallo1", contact=contact)
+        self.assertIn("il programma è vuoto", str(e.exception))
+        code, res = self.client.call("POST", "/api/flash/rosso1", raw=b"x")
+        self.assertEqual(code, 400)
+        self.assertIn("robot sconosciuto", res["error"])
+        self.assertIsNone(self.app.field)  # nothing opened for a bad upload
+        stale = flash_app.write_contact(1, "x", self.root, os.path.join(self.folder, "vecchio.json"))
+        with self.assertRaises(icaro_upload.UploadError) as e:
+            icaro_upload.upload(program, "giallo1", contact=stale, timeout=5)
+        self.assertIn("non risponde", str(e.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

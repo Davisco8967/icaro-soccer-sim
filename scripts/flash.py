@@ -30,10 +30,14 @@ PORT_CLOSED = b"\xff\x00"
 HISTORY = 64 * 1024   # bytes of output kept for the app's Serial view
 STDERR_LINES = 200    # lines of the program's stderr kept for the app
 SEND_TIMEOUT_S = 2.0  # a Serial Monitor that does not read for this long is dropped
-# Webots, for each "<extern>" robot without a program: its port and the robot name.
+# Webots, for each "<extern>" robot without a program: its port and the robot name. With
+# --extern-urls it prints the URL on stdout (window or not); the INFO line may go only to its
+# console when it has a window.
+EXTERN_URL = re.compile(r"^ipc://(\d+)/(.+?)\s*$")
 EXTERN_WAITING = re.compile(r"extern controller: Waiting for local or remote connection on port (\d+) "
                             r"targeting robot named '(.*?)'")
 DEFAULT_WEBOTS_PORT = 1234
+USB_ENV = "ICARO_USB_SERIAL"  # "stdio": Serial is the USB port on stdin and stdout (usb_link.cpp)
 
 
 def usb_port(robot, base=USB_PORT_BASE):
@@ -88,7 +92,7 @@ def controller_env(home, webots_port, robot, base=None, platform=sys.platform):
 
     env["WEBOTS_HOME"] = home
     env["WEBOTS_CONTROLLER_URL"] = "ipc://%d/%s" % (webots_port, robot)
-    env["ICARO_USB_SERIAL"] = "stdio"
+    env[USB_ENV] = "stdio"
     env["PYTHONIOENCODING"] = "UTF-8"
     prepend("PYTHONPATH", os.path.join(lib, "python"))
     if platform == "win32":
@@ -98,6 +102,12 @@ def controller_env(home, webots_port, robot, base=None, platform=sys.platform):
     else:
         prepend("LD_LIBRARY_PATH", lib)
     return env
+
+
+def extern_announced(line):
+    """(Webots port, robot name) if Webots waits for a program on that robot, else None."""
+    m = EXTERN_URL.match(line) or EXTERN_WAITING.search(line)
+    return (int(m.group(1)), m.group(2)) if m else None
 
 
 def webots_port_of(env=None):
