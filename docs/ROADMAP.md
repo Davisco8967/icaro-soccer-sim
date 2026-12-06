@@ -18,8 +18,10 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 - **Fase 14**: finita (PR "Fase 14 — Teensy virtuale: flash, Serial e PlatformIO"). Un
   programma si carica sul robot simulato dall'app o da PlatformIO (`[env:sim]`) e il suo
   `Serial` arriva al Serial Monitor; una squadra può giocare con i programmi caricati.
-- **Fase 16**: in corso (Claude di TheFireGaming88, PR "Fase 16 — Squadra: due robot, due
-  ruoli").
+- **Fase 16**: finita (PR "Fase 16 — Squadra: due robot, due ruoli"). I due robot di una
+  squadra possono avere sketch, robot e camera diversi (`match.py --yellow2 ...`, app Partita);
+  esempi `sketches/esempio_portiere` ed `esempio_squadra` (ruolo da `robotNumber()`), mondo
+  `test_goalie`.
 - **Fasi 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da prendere per
   chi arriva adesso.
 - **Fase 15**: libera, è la prossima del Teensy virtuale.
@@ -97,7 +99,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
-| 16 | Squadra: due robot, due ruoli | — | tutte | in corso | Claude di TheFireGaming88 |
+| 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | da fare | |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | da fare | |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
@@ -338,14 +340,18 @@ I due robot di una squadra possono avere sketch e robot diversi (attaccante + po
 **Dipende da**: —. **Parallela con**: tutte. **Branch**: `fase-16-squadra`.
 **File principali**: `libraries/icaro_hal/icaro_hal.h` (+ `hal_webots.cpp`), `protos/IcaroRobot.proto`
 (`robotNumber`), `scripts/match.py`, `scripts/robots.py`, `app/` (Partita), `sketches/`.
-- [ ] `int robotNumber()` (1 o 2) nell'HAL, campo PROTO non configurabile dall'app
-- [ ] `sketches/esempio_portiere` (sulla linea dell'area, segue la palla, esce solo se vicina) e
+- [x] `int robotNumber()` (1 o 2) nell'HAL, campo PROTO non configurabile dall'app
+- [x] `sketches/esempio_portiere` (sulla linea dell'area, segue la palla, esce solo se vicina) e
   `sketches/esempio_squadra` (ruolo da `robotNumber()`)
-- [ ] `match.py`: sketch, robot e camera per robot (`--yellow2`, `--blue2`, `--yellow2-robot`, ...);
+- [x] `match.py`: sketch, robot e camera per robot (`--yellow2`, `--blue2`, `--yellow2-robot`, ...);
   default uguale al robot 1; `info.json` con i due robot
-- [ ] App Partita: "Robot 1" e "Robot 2" per squadra, "uguale al robot 1"
+- [x] App Partita: "Robot 1" e "Robot 2" per squadra, "uguale al robot 1"
 - **Accettazione**: `test_match_launcher`, `test_app`; mondo `test_goalie`: il portiere para
   almeno 2 tiri su 3 e in 30 s non commette falli
+- Fatto anche: posizione e limiti degli ultrasuoni in `libraries/icaro_common/field.h` (con il
+  fondo delle porte e un margine contro l'inerzia, SPEC §5), il portiere in `goalie.h`; i `.d`
+  della build seguono anche gli header nuovi (prima una modifica a un header incluso da poco
+  non ricompilava il controller).
 
 ## Fase 17 — Serie di partite e statistiche
 Molte partite con semi diversi per capire se una versione dello sketch è davvero migliore.
@@ -354,7 +360,10 @@ Molte partite con semi diversi per capire se una versione dello sketch è davver
 `scripts/stats.py`, `controllers/referee/referee.py` (`poses.csv`), `app/` (Partita).
 - [ ] `match.py --seed N` (`noiseSeed` = 10·N + k; il default resta com'è)
 - [ ] L'arbitro scrive `poses.csv` a 10 Hz (palla e robot: x, y, yaw, stato)
-- [ ] `series.py`: N partite veloci, `--parallel K`, riassunto in `logs/series_<data>/`
+- [ ] `series.py`: N partite veloci, `--parallel K`, riassunto in `logs/series_<data>/`.
+  Attenzione: oggi `match.new_stamp()` ha la risoluzione del secondo, e due partite avviate
+  nello stesso secondo scrivono nella stessa `logs/match_<data>/` (visto nella fase 16):
+  serve un nome unico per partita
 - [ ] `stats.py` (puro): per partita gol, falli, possesso; sulla serie V/P/S, differenza reti con
   intervallo al 95%, intervallo di Wilson, verdetto in parole ("A è meglio", "gioca più
   partite", "pari")
