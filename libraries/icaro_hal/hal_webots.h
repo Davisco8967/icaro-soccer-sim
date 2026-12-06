@@ -17,5 +17,8 @@ double halMotorTorque(int i);
 double halWheelSpeed(int i);
 // Dribbler roller speed (rad/s) measured over the last step.
 double halDribblerSpeed();
+// Seconds of simulation since halBegin(): the clock of halMicros() and of the sketch's core,
+// which the devices that talk to the sketch in time (the omni camera on a UART) must share.
+double halBootSeconds();
 
 #endif

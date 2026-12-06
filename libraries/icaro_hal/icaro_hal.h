@@ -31,6 +31,8 @@ void halBegin();
 void halStep();
 
 // ---- Time ------------------------------------------------------------------
+// Since halBegin(), as the clock of a board since it booted: a program the app loads on a
+// robot while the simulation runs starts from 0 (simulator), like millis() after a reset.
 uint32_t halMicros();
 uint32_t halMillis();
 // Simulator: advances the simulation by at least `ms` (whole control periods).

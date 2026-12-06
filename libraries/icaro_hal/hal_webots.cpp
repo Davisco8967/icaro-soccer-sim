@@ -63,6 +63,7 @@ simmodels::Params params;
 simmodels::DcMotorParams motor;
 std::vector<Wheel> wheels;
 int stepMs = 4;
+double bootTime = 0;  // simulation time of halBegin(): halMicros() counts from there
 double battery = 12;
 double batteryDrop = 0;  // V per minute
 double encoderCountsPerTurn = 0;
@@ -297,6 +298,7 @@ void halBegin() {
   // A Supervisor object works in any robot; tools (worlds/omni_preview.wbt) use its functions
   // when the robot node has supervisor TRUE.
   robot = new webots::Supervisor();
+  bootTime = robot->getTime();
   stepMs = static_cast<int>(robot->getBasicTimeStep());
   params = simmodels::Params(robot->getCustomData());
   if (!params.has("wheels")) fatal("Robot.customData has no robot parameters: use protos/IcaroRobot.proto");
@@ -412,13 +414,13 @@ void halStep() {
   }
   readSensors();
   // The camera script runs over the same step; its bytes reach SerialN before the sketch reads.
-  icarohal::omniAfterStep(robot->getTime(), gyro->getValues()[2]);
+  icarohal::omniAfterStep(halBootSeconds(), gyro->getValues()[2]);
   if (telemetryLog.isOpen()) writeTelemetry();
 }
 
 uint32_t halMicros() {
   ensureBegun();
-  return static_cast<uint32_t>(static_cast<uint64_t>(std::llround(robot->getTime() * 1e6)));
+  return static_cast<uint32_t>(static_cast<uint64_t>(std::llround(halBootSeconds() * 1e6)));
 }
 
 uint32_t halMillis() { return halMicros() / 1000; }
@@ -568,6 +570,11 @@ void halSimImu(double rot[9], double rates[3], double accel[3]) {
 webots::Robot &halRobot() {
   ensureBegun();
   return *robot;
+}
+
+double halBootSeconds() {
+  ensureBegun();
+  return robot->getTime() - bootTime;
 }
 
 const simmodels::Params &halParams() { return params; }

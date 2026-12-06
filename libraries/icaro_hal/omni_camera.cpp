@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "icaro_hal/child_process.h"
+#include "icaro_hal/hal_webots.h"
 #include "sim_models/hall.h"
 #include "sim_models/uart.h"
 
@@ -348,7 +349,7 @@ class ScriptCamera {
     if (native.size() != 2) return fail("HELO without the sensor size");
     pipe_.setSensor(static_cast<int>(native[0]), static_cast<int>(native[1]), toNumber(hello, "pitch", 6e-6),
                     toNumber(hello, "full_well", 6000), toNumber(hello, "read_noise", 8));
-    start_ = robot->getTime();
+    start_ = halBootSeconds();  // the sketch's clock (its UART), not the simulation's
     running_ = true;
     stats_.running = true;
     std::printf("[camera %s] %s, script %s\n", robot->getName().c_str(), config_.model.c_str(),
