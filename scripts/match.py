@@ -222,10 +222,12 @@ def make_world(base, yellow, blue, referee_args):
     return set_referee_args(world, referee_args)
 
 
-def webots_candidates(env):
-    """Where Webots R2025a may be, WEBOTS_HOME first: the default install folders of macOS,
-    Linux and Windows (for all users or only for the current one)."""
-    homes = [env["WEBOTS_HOME"]] if env.get("WEBOTS_HOME") else []
+def webots_candidates(env, root=ROOT):
+    """Where Webots R2025a may be: first the Webots of the single package (webots/ next to
+    the project, scripts/package.py), then WEBOTS_HOME, then the default install folders of
+    macOS, Linux and Windows (for all users or only for the current one)."""
+    homes = [os.path.join(root, "webots", "Webots.app"), os.path.join(root, "webots")]
+    homes += [env["WEBOTS_HOME"]] if env.get("WEBOTS_HOME") else []
     homes += ["/Applications/Webots.app", "/usr/local/webots"]
     if env.get("ProgramFiles"):
         homes.append(os.path.join(env["ProgramFiles"], "Webots"))

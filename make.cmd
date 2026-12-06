@@ -5,6 +5,9 @@ rem It runs the Makefile with the make, sh and g++ that ship with Webots R2025a 
 rem folder), so the only other thing to install is Python 3 from python.org, with
 rem "Add python.exe to PATH" ticked (Webots needs it too, for the referee).
 setlocal
+rem The single package (scripts/package.py) has its own Webots and Python: they come first.
+if exist "%~dp0webots\msys64\usr\bin\make.exe" set "WEBOTS_HOME=%~dp0webots"
+if exist "%~dp0python\python.exe" set "PATH=%~dp0python;%PATH%"
 if not defined WEBOTS_HOME if exist "%ProgramFiles%\Webots\msys64\usr\bin\make.exe" set "WEBOTS_HOME=%ProgramFiles%\Webots"
 if not defined WEBOTS_HOME if exist "%LOCALAPPDATA%\Programs\Webots\msys64\usr\bin\make.exe" set "WEBOTS_HOME=%LOCALAPPDATA%\Programs\Webots"
 if not exist "%WEBOTS_HOME%\msys64\usr\bin\make.exe" (

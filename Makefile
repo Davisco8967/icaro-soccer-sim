@@ -24,7 +24,11 @@ ifeq ($(OS),Windows_NT)
   # libstdc++-6.dll found on PATH.
   UNIT_LDFLAGS := -static
 else ifeq ($(shell uname),Darwin)
-  # On macOS headers live in Webots.app/Contents, so the two variables differ.
+  # On macOS headers live in Webots.app/Contents, so the two variables differ. The Webots
+  # of the single package (webots/Webots.app, scripts/package.py) comes first.
+  ifneq ($(wildcard webots/Webots.app/Contents/MacOS/webots),)
+    WEBOTS_HOME ?= $(CURDIR)/webots/Webots.app
+  endif
   WEBOTS_HOME ?= /Applications/Webots.app
   WEBOTS_HOME_PATH ?= $(WEBOTS_HOME)/Contents
   WEBOTS ?= "$(WEBOTS_HOME)/Contents/MacOS/webots"
