@@ -368,6 +368,9 @@ Insidie:
   Webots e i controller. Il lanciatore la toglie al primo avvio (`xattr -r -d
   com.apple.quarantine`); Webots.app viene copiato e compresso con `ditto`, che tiene firma e
   collegamenti simbolici.
+- **Prima partita più lenta**: il pacchetto ha i programmi dei controller ma non gli oggetti
+  di `build/` (i loro file `.d` hanno i percorsi del computer che l'ha fatto), così il primo
+  `make` di uno sketch lo ricompila con il compilatore di chi lo usa; dalla volta dopo no.
 - **Percorsi lunghi** (Windows): "Estrai tutto" di Esplora file si ferma a 259 caratteri,
   cartella di destinazione compresa. `package.py build` stampa il percorso più lungo del
   pacchetto.
