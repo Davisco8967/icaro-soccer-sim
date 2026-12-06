@@ -6,6 +6,7 @@
 #include "arduino_sim/pins.cpp"
 #include "arduino_sim/wired_robot.cpp"
 #include "arduino_sim/wire_spi.cpp"
+#include "arduino_sim/usb_link.cpp"
 
 #include <cassert>
 #include <cmath>
@@ -516,6 +517,77 @@ static void testPrintAndSerialInput() {
   assert(Serial && Serial.dtr());
 }
 
+// ---- USB port of the app (usb_link.h) -----------------------------------------------------
+struct FakeHost : arduinosim::UsbHost {
+  std::string in, out, sent;  // in: from the app; out: written; sent: flushed to the app
+  size_t read(uint8_t *buf, size_t cap) override {
+    const size_t n = std::min(cap, in.size());
+    std::memcpy(buf, in.data(), n);
+    in.erase(0, n);
+    return n;
+  }
+  void write(const uint8_t *data, size_t n) override { out.append(reinterpret_cast<const char *>(data), n); }
+  void flush() override {
+    sent += out;
+    out.clear();
+  }
+};
+
+static void testUsbFrames() {
+  std::string data;
+  std::string ports;
+  arduinosim::UsbFrameDecoder d;
+  auto feed = [&](const std::string &bytes) {
+    d.feed(
+        reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size(), [&](uint8_t c) { data += static_cast<char>(c); },
+        [&](bool open) { ports += open ? 'o' : 'c'; });
+  };
+  feed(std::string("a\xFF\xFF", 3));
+  feed(std::string("\xFF\x01" "b\xFF", 4));  // a command split across two reads
+  feed(std::string("\x00\xFF\x07z", 4));     // unknown command 7: ignored
+  assert(data == std::string("a\xFF" "bz", 4) && ports == "oc");
+}
+
+static void testUsbPort() {
+  FakeHost host;
+  arduinosim::setUsbHost(&host);
+  // No Serial Monitor: Serial is false and waiting on it costs yield(), as on the Teensy.
+  uint64_t t0 = arduinosim::nowNs();
+  assert(!Serial && !Serial.dtr());
+  assert(arduinosim::nowNs() - t0 == arduinosim::board().costs.yieldNs);
+  t0 = arduinosim::nowNs();
+  assert(Serial.available() == 0 && arduinosim::nowNs() - t0 == arduinosim::board().costs.yieldNs);
+  // The monitor opens the port: true 15 ms after the step that brings the news.
+  host.in = std::string("\xFF\x01", 2);
+  const unsigned long start = millis();
+  int checks = 0;
+  while (!Serial) checks++;
+  const unsigned long waited = millis() - start;
+  assert(Serial.dtr() && waited >= 15 && waited <= 15 + 4 + 1 && checks > 1000);
+  // Bytes go out as written ('\r' too), at the next step.
+  host.sent.clear();
+  Serial.println("pronto");
+  assert(host.sent.empty() && host.out == "pronto\r\n");
+  delay(4);
+  assert(host.sent == "pronto\r\n" && host.out.empty());
+  Serial.print('x');
+  Serial.flush();
+  assert(host.sent == "pronto\r\nx");
+  // Typed bytes arrive at a step boundary, 0xFF unescaped.
+  host.in = std::string("a\xFF\xFF" "b", 4);
+  assert(Serial.available() == 0);
+  delay(4);
+  assert(Serial.available() == 3 && Serial.read() == 'a' && Serial.read() == 0xFF && Serial.read() == 'b');
+  // The monitor closes the port.
+  host.in = std::string("\xFF\x00", 2);
+  delay(4);
+  assert(!Serial.dtr() && !Serial);
+  // Back to the Webots console: always open, no time spent.
+  arduinosim::setUsbHost(nullptr);
+  t0 = arduinosim::nowNs();
+  assert(Serial && Serial.dtr() && arduinosim::nowNs() == t0);
+}
+
 int main() {
   arduinosim::setStepUs(4000);
   halStep();  // halBegin() runs one step
@@ -542,6 +614,8 @@ int main() {
   testEeprom();
   testString();
   testPrintAndSerialInput();
+  testUsbFrames();
+  testUsbPort();
   std::printf("PASS test_pins\n");
   return 0;
 }

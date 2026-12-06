@@ -240,4 +240,12 @@ File: `libraries/sim_models/bno055.h`
 | `bno055::northDeg` | `90` | magnetic north on the field, degrees CCW from +X (90 = +Y). | IMU |
 | `bno055::temperatureC` | `25` | degC, temperature of the chip (TEMP register). | IMU |
 
-Totale: 159 knob.
+## Teensy virtuale: porta USB dei robot (`flash.py`)
+
+File: `scripts/flash.py`
+
+| Knob | Default | Note | Taratura |
+|---|---|---|---|
+| `USB_PORT_BASE` | `8650` | TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651). | Simulazione e arbitro |
+
+Totale: 160 knob.

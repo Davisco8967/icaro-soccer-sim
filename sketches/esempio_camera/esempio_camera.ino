@@ -10,7 +10,10 @@
 // - aim: the opponent goal as the camera sees it, no position needed. Which of the two goals
 //   is the opponent's comes from the gyro: at the start the robot faces it (heading 0), so it
 //   is the goal nearer to the direction of heading 0. Without the goal in sight, the gyro;
-// - get behind the ball as esempio_attaccante does, push it, kick facing the goal;
+// - get behind the ball as esempio_attaccante does, push it, kick facing the goal. Going
+//   round it the robot stays near it (the camera gives the distance): a wide circle would
+//   take it into its own penalty area when the ball is in front of it. A ball just off the
+//   front in the blind zone is not pushed but walked round, or it would roll off sideways;
 // - lines: the line sensors, escape away from the white (2026 rules: never touch a wall,
 //   never completely inside a penalty area). The direction is the one of the first contact,
 //   kept until the line is behind: halfway across, "away from the white" would be forwards;
@@ -37,11 +40,13 @@ const unsigned long ESCAPE_MS = 220;
 const float TURN_GAIN = 0.012f;      // per degree of aiming error
 const float TURN_MAX = 0.35f;
 const float FRONT_DEG = 12.0f;       // ball this close to straight ahead = in front
+const float BLIND_PAST_DEG = 45.0f;  // ball in the blind zone, beside: move at least this far past it
+const float ORBIT_CM = 28.0f;        // camera: go round the ball along this circle, no wider
 const float FAR_CM = 70.0f;          // camera: ball farther than this = closeness 0
 const float NEAR_CM = 30.0f;         // camera: ball this near = closeness 1 (nearer, the mirror hides it)
 const float NEAR_PULSE = 300.0f;     // IR pulse (us) where circling starts to widen
 const float CLOSE_PULSE = 470.0f;    // IR pulse (us) of a ball touching the front
-const float IR_TAKES_OVER = 0.85f;   // IR closeness above which the IR ring is trusted more
+const float BLIND_CLOSENESS = 0.85f; // IR closeness of a ball the camera does not see: blind zone
 const float KICK_POWER = 0.3f;       // legal power: passes the 2026 kicker test
 const float KICK_AIM_DEG = 10.0f;    // goal this close to straight ahead: shoot
 const float KICK_MAX_CM = 170.0f;    // goal nearer than this
@@ -89,10 +94,13 @@ void setup() {
 }
 
 // The ball as the robot knows it: direction (robot frame) and how close, 0 far .. 1 touching.
+// The IR ring cannot tell 40 cm from touching; nearer than about 30 cm the camera loses the
+// ball in the mirror: there the ball is in the blind zone.
 struct Ball {
   bool seen;
   float angleDeg, closeness;
-  bool fromCamera;
+  bool fromCamera, blind;
+  float cm;  // camera distance, 0 if unknown
 };
 
 Ball findBall(bool cameraFresh) {
@@ -102,11 +110,12 @@ Ball findBall(bool cameraFresh) {
   const icaro::BallReading byIr = icaro::ballFromPulses(ir, irAngles, nIr);
   const float irCloseness = constrain((byIr.pulseUs - NEAR_PULSE) / (CLOSE_PULSE - NEAR_PULSE), 0.0f, 1.0f);
   const icaro::OmniTarget &byCamera = camera.packet().ball;
-  if (cameraFresh && byCamera.seen && !(byIr.seen && irCloseness > IR_TAKES_OVER)) {
+  if (cameraFresh && byCamera.seen) {
     const float c = constrain((FAR_CM - byCamera.distanceCm) / (FAR_CM - NEAR_CM), 0.0f, 1.0f);
-    return {true, byCamera.angleDeg, c, true};
+    return {true, byCamera.angleDeg, c, true, false, byCamera.distanceCm};
   }
-  return {byIr.seen, byIr.angleDeg, irCloseness, false};
+  const bool blind = cameraFresh && !byCamera.seen && byIr.seen && irCloseness > BLIND_CLOSENESS;
+  return {byIr.seen, byIr.angleDeg, irCloseness, false, blind, 0};
 }
 
 // The goal seen nearer to a direction (robot frame): heading 0 (the opponent's) is at
@@ -141,9 +150,15 @@ bool chaseBall(const Ball &ball, float *dirDeg, float *duty) {
     *duty = ball.closeness > 0.9f ? PUSH_DUTY : CHASE_DUTY;
     return true;
   }
-  // Beside or behind: aim past the ball so that the robot ends up behind it.
+  // Beside or behind: aim past the ball so that the robot ends up behind it. In the blind
+  // zone a ball just off the front is touching or nearly: moving at it would push it
+  // sideways, and the robot would follow it into a corner. With the distance from the
+  // camera, no further past than the tangent to the circle of ORBIT_CM round the ball.
   const float side = ball.angleDeg >= 0 ? 1.0f : -1.0f;
-  *dirDeg = ball.angleDeg + side * min(fabsf(ball.angleDeg), 90.0f) * (0.3f + 0.9f * ball.closeness);
+  float past = min(fabsf(ball.angleDeg), 90.0f) * (0.3f + 0.9f * ball.closeness);
+  if (ball.blind) past = max(past, BLIND_PAST_DEG);
+  if (ball.cm > ORBIT_CM) past = min(past, asinf(ORBIT_CM / ball.cm) / icaro::kDegToRad);
+  *dirDeg = ball.angleDeg + side * past;
   *duty = ball.closeness > 0.5f ? ORBIT_DUTY : CHASE_DUTY;
   return true;
 }

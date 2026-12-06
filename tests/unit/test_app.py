@@ -24,6 +24,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 
+import flash_app  # noqa: E402
 import icaro_app as app  # noqa: E402
 import omni_app  # noqa: E402
 from sketches import UserError  # noqa: E402
@@ -733,7 +734,7 @@ class PageTest(unittest.TestCase):
         routes = {path for _, path in app.App.ROUTES}
         self.assertTrue(used)
         self.assertEqual(used - routes, set(), "unknown routes in app.js")
-        self.assertEqual(routes - used, set(), "routes the page never uses")
+        self.assertEqual(routes - used - set(flash_app.TOOL_ROUTES), set(), "routes the page never uses")
 
     def test_offline(self):
         for name in ("index.html", "app.js", "style.css"):

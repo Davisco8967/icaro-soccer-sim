@@ -195,6 +195,8 @@ vero. `wedgeRise`: altezza del cuneo del campo della gara (1–3 cm).
 
 `basicTimeStep` (4 ms) non va cambiato se non serve: kicker e dribbler sono tarati a 4 ms.
 `randomSeed` e `noiseSeed`: stesso seme, stessa partita. Arbitro: `--half`, `--lop-time`.
+`USB_PORT_BASE` (`scripts/flash.py`): le porte TCP dei Serial Monitor sul campo di prova (8651-8654);
+si cambia solo se un altro programma del computer le usa già.
 
 ## Le tre prove registrate
 

@@ -509,6 +509,15 @@ scelte in §6.
 - **HAL nel simulatore.** `icaro_hal.h` mette le sue funzioni nel namespace `icarohal` (con
   `using namespace`), così uno sketch solo con pin può chiamare `setMotor` o `kick` le sue
   funzioni; sul microcontrollore restano globali.
+- **Flash e porta USB (fase 14).** Un robot con controller `<extern>` (campo di prova,
+  `worlds/campo_prova.wbt`, o una squadra in partita con i programmi caricati) riceve il
+  programma dall'app mentre Webots gira e riparte da `setup()`; `millis()` e `micros()`
+  contano da `halBegin()`, come dopo il reset. Il `Serial` del programma è la porta USB:
+  un server TCP dell'app su `127.0.0.1`, porta `USB_PORT_BASE` **[knob]** (8650) + n
+  (`giallo1` 1 … `blu2` 4, `scripts/flash.py`), per il Serial Monitor degli editor. Senza
+  l'app (controller normale) `Serial` resta la console di Webots. `while (!Serial)` aspetta
+  che un monitor apra la porta; la velocità di `Serial.begin` non conta. Progetto in
+  `docs/TEENSY_VIRTUALE.md` §4.
 - **Prove.** `tests/unit/test_pins.cpp` (core, parser, segnali con un robot finto); mondo
   `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
   HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);

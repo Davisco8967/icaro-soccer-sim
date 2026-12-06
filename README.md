@@ -25,6 +25,7 @@ La finestra del terminale che si apre insieme alla pagina è l'app: lasciala ape
 | **Partita** | Sketch e robot di ogni squadra (con lo script della camera, se il robot ce l'ha), durata, "Guarda in 3D" (Webots in tempo reale) o "Veloce" (solo il risultato), luce della sala e pubblico. Punteggio in diretta, replay e telemetria a un clic, storico delle partite |
 | **Sketch** | Crea uno sketch nuovo con un clic, aprilo con il tuo editor (Arduino IDE, VS Code), poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
 | **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento. Con la camera omnidirezionale, l'anteprima di cosa vede |
+| **Campo di prova** | Un campo sempre acceso con quattro robot: carica uno sketch su un robot (o fai Upload da PlatformIO con "Collega PlatformIO"), apri il suo Serial come il Serial Monitor, riavvialo, rimetti palla e robot a posto. I programmi caricati possono poi giocare nella Partita |
 | **Camera** | Gli script della OpenMV (in `openmv/`): provali su una foto, anche della camera vera, e guarda i pacchetti che mandano; trova le soglie LAB trascinando un riquadro sulla palla; guarda la camera in campo e salva le sue foto |
 | **Telemetria** | Grafici di sensori e comandi di ogni robot, con zoom, dalle partite o da un CSV caricato |
 | **Taratura** | Le prove di `prova_taratura` in simulazione e sul robot vero, poi il confronto: verde ok, rosso da tarare |
@@ -57,6 +58,10 @@ vero; queste cose no:
 - **BNO055.** È calibrata da subito e la fusione è ideale (stessa deriva e rumore di
   `headingDeg()`); niente pin INT, modi di risparmio, rumore su rollio, beccheggio e assi x/y,
   disturbi magnetici del robot.
+- **Upload e Serial Monitor.** Da PlatformIO (ambiente `env:sim`, pulsante "Collega
+  PlatformIO" nella scheda Campo di prova) e dall'app; dall'Arduino IDE arriverà con la fase
+  15. Il programma va sul robot simulato solo con l'app aperta, e le porte del monitor sono
+  `socket://localhost:8651`…`8654`, non porte COM.
 
 ## Per saperne di più
 

@@ -71,6 +71,12 @@ def open_check_copy(world):
     return os.path.join(folder, ".open_" + base)
 
 
+def open_check_text(text):
+    """The world with the open-check supervisor. Robots with controller "<extern>" (the test
+    field: the app starts their programs) get none, or the simulation would wait for them."""
+    return text.replace('controller "<extern>"', 'controller "<none>"').rstrip("\n") + "\n" + OPEN_CHECK_NODE
+
+
 def passed(output, name):
     return any(line.startswith("PASS " + name) for line in output.splitlines())
 
@@ -134,7 +140,7 @@ def run(webots, flags, world):
     if name == OPEN_CHECK:
         path = open_check_copy(world)
         with open(world, encoding="utf-8") as src, open(path, "w", encoding="utf-8") as dst:
-            dst.write(src.read().rstrip("\n") + "\n" + OPEN_CHECK_NODE)
+            dst.write(open_check_text(src.read()))
     timeout = timeout_of(world)
     try:
         output, status = launch(webots, flags, path, timeout)

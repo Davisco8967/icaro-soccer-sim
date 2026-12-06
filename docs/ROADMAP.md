@@ -4,7 +4,7 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (5 dicembre 2026)**: fasi 0-8 e 10-13 complete. La fase 9 si chiude solo con le
+**Stato (6 dicembre 2026)**: fasi 0-8 e 10-14 complete. La fase 9 si chiude solo con le
 misure sul robot vero (prove registrate e camera); nella 13 resta solo l'elenco dei
 dispositivi del codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
@@ -15,10 +15,13 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 - **Fase 13**: finita (PR "Fase 13 — Wire, I2C, BNO055 e librerie"). La BNO055 dei
   collegamenti si legge dai registri con `Wire` o con le librerie Adafruit vere; le librerie
   Arduino vanno in `librerie/`. Esempio `sketches/prova_bno055`, mondo `test_bno055`.
-- **Fase 14**: libera appena la 13 è su `main`; continua la catena del Teensy virtuale.
+- **Fase 14**: finita (PR "Fase 14 — Teensy virtuale: flash, Serial e PlatformIO"). Un
+  programma si carica sul robot simulato dall'app o da PlatformIO (`[env:sim]`) e il suo
+  `Serial` arriva al Serial Monitor; una squadra può giocare con i programmi caricati.
 - **Fasi 16, 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da
   prendere per chi arriva adesso.
-- **Fasi 15, 19, 20**: aspettano le loro dipendenze (tabella più sotto).
+- **Fase 15**: libera, è la prossima del Teensy virtuale.
+- **Fasi 19, 20**: aspettano le loro dipendenze (tabella più sotto).
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -31,7 +34,7 @@ lavorato prima. In ordine:
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
    "parallela"). Se sei l'unico al lavoro: 16 o 17 (piccole, indipendenti); 18 subito dopo la
-   17. Per la catena del Teensy: la 14.
+   17. Per la catena del Teensy: la 15.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
    titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
@@ -90,7 +93,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 |---|---|---|---|---|---|
 | 12 | Pin e core Teensy | — | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
-| 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | da fare | |
+| 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
 | 16 | Squadra: due robot, due ruoli | — | tutte | da fare | |
 | 17 | Serie di partite e statistiche | — | tutte | da fare | |
@@ -272,26 +275,43 @@ funzionano. **Dipende da**: 12. **Parallela con**: 16, 17, 18. **Branch**: `fase
   le librerie Adafruit vere (BNO055, BusIO, Unified Sensor, a tag fissati, solo CI) compilano
   e l'esempio `esempio_bno055` legge la direzione uguale a `headingDeg()`
 
-## Fase 14 — Teensy virtuale: flash, Serial e PlatformIO
+## Fase 14 — Teensy virtuale: flash, Serial e PlatformIO ✅
 Da VS Code + PlatformIO: Upload sul robot simulato come su un Teensy via USB, Serial Monitor
 sul robot simulato. **Dipende da**: 13. **Parallela con**: 16, 17, 18.
 **Branch**: `fase-14-flash`. Progetto in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §4-§5.
 **File principali**: `app/` (nuovo `flash_app.py`, scheda "Campo di prova"), `tools/`
 (`icaro_upload.py`, `platformio/`), `libraries/arduino_sim/` (Serial su TCP), `worlds/`.
-- [ ] Prova tecnica: controller extern sostituito mentre Webots gira (altrimenti un controller
+- [x] Prova tecnica: controller extern sostituito mentre Webots gira (altrimenti un controller
   "caricatore" con `restartController`); risultato scritto in `TEENSY_VIRTUALE.md`
-- [ ] Campo di prova sempre acceso: robot con controller `<extern>`, stato per robot, reset,
+- [x] Campo di prova sempre acceso: robot con controller `<extern>`, stato per robot, reset,
   rimetti palla e robot; lo stesso nella Partita
-- [ ] Flash: `POST /api/flash/<robot>`, il programma parte con `webots-controller
-  --robot-name`; Serial USB su una porta TCP per robot **[knob]**; `while (!Serial)` come sul
-  Teensy; file di contatto `~/.icaro-sim/app.json`
-- [ ] `tools/icaro_upload.py` (comune ai due editor) con messaggi chiari
-- [ ] PlatformIO: pulsante "Collega PlatformIO" che aggiunge `[env:sim]` (native, script
+- [x] Flash: `POST /api/flash/<robot>`, il programma parte con le variabili d'ambiente di
+  `webots-controller`; Serial USB su una porta TCP per robot **[knob]**; `while (!Serial)`
+  come sul Teensy; file di contatto `~/.icaro-sim/app.json`
+- [x] `tools/icaro_upload.py` (comune ai due editor) con messaggi chiari
+- [x] PlatformIO: pulsante "Collega PlatformIO" che aggiunge `[env:sim]` (native, script
   `tools/platformio/icaro_sim.py`, upload custom, `monitor_port = socket://...`)
 - **Accettazione**: unità (env generato, protocollo di flash, Serial su TCP, extern
   sostituito); mondo `test_flash` (due programmi caricati uno dopo l'altro, il robot cambia
   comportamento senza riavviare Webots); job CI con PlatformIO: `pio run -e sim -t upload`
   sull'esempio, il robot si muove, `pio device monitor` riceve le stampe
+
+### Chiusura (6 dicembre 2026)
+
+Commit per passo in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) §7, come funziona in §4-§5,
+scelte in §6 e insidie in §8. Uso in `SVILUPPO.md` ("Campo di prova e flash"); porta USB in
+SPEC §5; limiti nel README.
+- Unità: `test_pins.cpp` (cornici della porta USB, `while (!Serial)`), `test_flash.py`
+  (porte, ambiente del programma, annunci di Webots), `test_flash_app.py` (campo, flash,
+  Teensy vuoto dopo un crash, partita con i programmi caricati, intervallo, upload con lo
+  strumento), `test_platformio.py` (`[env:sim]`, "Collega PlatformIO").
+- Mondo `test_flash`: due programmi caricati uno dopo l'altro su un robot mentre Webots gira.
+- Selftest dell'app (`make test`): campo di prova veloce, upload di `prova_flash` con
+  `icaro_upload.py`, vista Serial, comando "g" che fa girare il robot, rimetti a posto; poi
+  una partita in cui i gialli giocano con il programma caricato su `giallo1` (si ricollega
+  dopo l'intervallo, telemetria dei due tempi).
+- Job CI `platformio`: PlatformIO 6.2.0 vero, `pio run -e sim -t upload` di un progetto con
+  `prova_flash.ino`, `pio device monitor` riceve il saluto e la risposta a "g", il robot gira.
 
 ## Fase 15 — Teensy virtuale nell'Arduino IDE
 Dall'Arduino IDE 2 (e Arduino CLI, e l'estensione Arduino di VS Code): scheda "ICARO Sim ·

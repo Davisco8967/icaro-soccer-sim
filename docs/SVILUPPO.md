@@ -126,6 +126,42 @@ python3 scripts/sketches.py --flags sketches/esempio_bno055/esempio_bno055.ino  
   per provarla in locale, copia le tre librerie in `librerie/` e l'esempio in `sketches/`,
   poi `make build` e `ICARO_ADAFRUIT=1` con il mondo `test_bno055` (non vanno nel commit).
 
+## Campo di prova e flash
+
+Il Teensy virtuale (fase 14, `docs/TEENSY_VIRTUALE.md` §4-§5): un programma compilato si
+carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'editor.
+
+- **Dall'app**: scheda "Campo di prova", "Accendi" (con la finestra o veloce). Per ogni robot
+  "Carica" compila uno sketch del progetto e lo carica; "Riavvia" è il tasto reset,
+  "Svuota" lo ferma, "Rimetti a posto" riporta il robot al suo posto. La vista Serial apre la
+  porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti).
+- **Da PlatformIO**: nella stessa scheda, "Collega PlatformIO" con la cartella del progetto
+  (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie l'ambiente `env:sim`,
+  Upload e Monitor. L'app deve essere aperta: se il campo è spento, l'upload lo accende.
+- **Da terminale**, con un programma già compilato per il simulatore:
+
+  ```sh
+  python3 tools/icaro_upload.py --robot blu1 --label prova controllers/prova_flash/prova_flash
+  ```
+
+  Le porte USB sono `socket://localhost:8651` (`giallo1`) … `8654` (`blu2`), `USB_PORT_BASE`
+  in `scripts/flash.py`.
+- **In partita**: nella scheda Partita, come sketch di una squadra, "Programmi caricati su
+  giallo1 e giallo2" (o blu1 e blu2). I programmi caricati restano anche chiudendo l'app
+  (`logs/campo/programmi/caricati.json`).
+- **Codice**: `scripts/flash.py` (porte USB, programmi, ambiente del controller extern),
+  `app/flash_app.py` (campo, partita, rotte `/api/campo/*` e `/api/flash/<robot>`),
+  `libraries/arduino_sim/usb_link.*` (il `Serial` del programma su stdin e stdout),
+  `controllers/campo_prova` (supervisore del campo), `controllers/teensy_vuoto`,
+  `tools/icaro_upload.py`, `tools/platformio/icaro_sim.py`.
+- **Prove**: unità in `tests/unit/test_flash*.py` e `test_platformio.py`; mondo `test_flash`;
+  il selftest dell'app (`make test`) accende il campo e gioca una partita con un programma
+  caricato. Il job CI `platformio` usa PlatformIO vero; in locale, con PlatformIO installato:
+
+  ```sh
+  ICARO_PIO=pio python3 tests/platformio/check_platformio.py   # Linux: usa `script` per il monitor
+  ```
+
 ## Configurazioni del robot
 
 `robots/<nome>.json` contiene solo i campi cambiati rispetto ai default di
@@ -201,6 +237,10 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
   `app.js` esista nel server.
+- Campo di prova, flash e partite con i programmi caricati stanno in `app/flash_app.py`
+  (classe `FieldMixin` e le sue `ROUTES`; `/api/flash/<robot>` riceve il programma come corpo
+  della richiesta e la usa solo `icaro_upload.py`, `TOOL_ROUTES`). All'avvio l'app scrive il
+  file di contatto `~/.icaro-sim/app.json` e lo toglie alla chiusura.
 - Le funzioni della camera omnidirezionale stanno in `app/omni_app.py` (classe `OmniMixin`, che
   `App` eredita, e le sue `ROUTES`): script, foto, soglie LAB e blob (con la stessa libreria
   immagine degli script), script su foto senza Webots, anteprima e camera in campo (lavori).

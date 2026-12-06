@@ -32,6 +32,13 @@ class MakeWorldTest(unittest.TestCase):
         # Nothing else changes.
         self.assertEqual(len(world.splitlines()), len(self.base.splitlines()) + 1)
 
+    def test_team_with_extern_robots(self):
+        world = match.make_world(self.base, match.EXTERN, "altro", [])
+        self.assertEqual(world.count('controller "<extern>"'), 2)
+        for code, name in match.ROBOT_NAMES.items():  # the names Webots announces (app/flash_app.py)
+            block = world[world.index("DEF %s IcaroRobot" % code):]
+            self.assertIn('\n  name "%s"\n' % name, block[:block.index("\n}")])
+
     def test_missing_robot(self):
         with self.assertRaises(ValueError):
             match.set_controller("Robot {\n}\n", "Y1", "x")

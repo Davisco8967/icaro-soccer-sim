@@ -22,6 +22,7 @@
   <nav id="tabs">
     <button data-tab="partita" class="active">Partita</button>
     <button data-tab="sketch">Sketch</button>
+    <button data-tab="campo">Campo di prova</button>
     <button data-tab="robot">Robot</button>
     <button data-tab="camera">Camera</button>
     <button data-tab="telemetria">Telemetria</button>
@@ -124,6 +125,61 @@
           le stampe di <b>Serial</b> compaiono nella console in basso.</p>
         <div id="sketch-list"></div>
         <ul class="errors" id="build-errors"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Campo di prova ======================= -->
+  <section id="tab-campo" class="hidden">
+    <div class="card">
+      <div class="row">
+        <h2 style="margin:0">Campo di prova</h2>
+        <span class="badge" id="field-badge">spento</span>
+        <span class="muted small" id="field-time"></span>
+        <span class="spacer"></span>
+        <label class="check small" title="Senza finestra, il più veloce possibile"><input type="checkbox" id="field-fast"> Veloce</label>
+        <button class="btn primary" id="field-start" data-act="1">Accendi</button>
+        <button class="btn" id="field-ball" title="La palla ferma al centro del campo">Palla al centro</button>
+        <button class="btn" id="field-all" title="La palla al centro e i robot dove sono partiti">Rimetti tutto a posto</button>
+        <button class="btn danger" id="field-stop">Spegni</button>
+      </div>
+      <p class="note small" style="margin:12px 0 0">Webots apre il campo con quattro robot: ognuno è un
+        <b>Teensy collegato via USB</b>. Carica uno sketch da qui, oppure dal tuo editor con <b>Upload</b>
+        (PlatformIO, sotto): il robot riparte da <b>setup()</b> e Webots non si chiude. Ogni robot ha la sua
+        <b>porta USB</b> per il Serial Monitor; <b>while (!Serial)</b> aspetta che un monitor sia aperto, come sul
+        robot vero. Un robot senza programma (o il cui programma si è fermato) resta fermo.</p>
+    </div>
+    <div class="grid two" id="field-robots" style="margin-top:16px"></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card">
+        <div class="row">
+          <h3 style="margin:0">Serial</h3>
+          <label class="field" style="grid-auto-flow:column;align-items:center">Robot <select id="serial-robot"></select></label>
+          <span class="spacer"></span>
+          <label class="check small"><input type="checkbox" id="serial-open"> Porta aperta</label>
+          <button class="btn small" id="serial-clear">Pulisci</button>
+        </div>
+        <pre class="omni-prints" id="serial-text" style="min-height:180px;max-height:320px"></pre>
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="serial-input" style="flex:1" placeholder="testo da mandare al robot (Invio)">
+          <label class="check small"><input type="checkbox" id="serial-newline" checked> a capo</label>
+          <button class="btn small" id="serial-send">Invia</button>
+        </div>
+        <p class="muted small" id="serial-note" style="margin:8px 0 0">Con <b>Porta aperta</b> la pagina fa da Serial Monitor.</p>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">PlatformIO (VS Code)</h3>
+        <p class="note small" style="margin:0">Collega il progetto PlatformIO del robot: l'app aggiunge al suo
+          <b>platformio.ini</b> l'ambiente <b>sim</b>. In VS Code scegli <b>env:sim</b> nella barra in basso e premi
+          <b>Upload</b>: il programma va sul robot scelto qui. <b>Monitor</b> apre il Serial di quel robot.</p>
+        <label class="field" style="margin-top:10px"><span>Cartella del progetto (quella con platformio.ini)</span>
+          <input type="text" id="pio-folder" placeholder="es. /Users/squadra/Documents/robot_2026"></label>
+        <div class="row" style="margin-top:10px">
+          <label class="field" style="grid-auto-flow:column;align-items:center">Robot <select id="pio-robot"></select></label>
+          <span class="spacer"></span>
+          <button class="btn primary" id="pio-link">Collega PlatformIO</button>
+        </div>
+        <pre class="omni-prints" id="pio-result"></pre>
       </div>
     </div>
   </section>

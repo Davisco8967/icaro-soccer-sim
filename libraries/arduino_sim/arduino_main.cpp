@@ -1,6 +1,7 @@
 // main() of a sketch in the simulator (docs/SPEC.md §5, docs/TEENSY_VIRTUALE.md §3):
 // halBegin(), the pins wired to the robot (IcaroRobot field `wiring`), setup() once, then
-// loop() over and over.
+// loop() over and over. Serial is the Webots console, or the app's USB port when the app
+// started the program (arduino_sim/usb_link.h).
 // - Real board (Teensy): loop() runs continuously, as on the board; every call to the core
 //   costs its CPU time and time moves on with it (yield() after every loop()).
 // - Generic board: a loop() that does not advance time itself (delay, halStep) takes one
@@ -11,9 +12,11 @@
 #include "Arduino.h"
 #include "arduino_sim/hal_robot_io.h"
 #include "arduino_sim/pin_bus.h"
+#include "arduino_sim/usb_link.h"
 #include "icaro_hal.h"
 
 int main() {
+  arduinosim::setUsbHost(arduinosim::stdioUsbHost());  // before anything is printed
   halBegin();
   arduinosim::setStepUs(halSimStepUs());
   static arduinosim::HalRobotIo io;

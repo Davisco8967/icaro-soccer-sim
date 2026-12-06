@@ -29,6 +29,7 @@ SOURCES = [
      "Tempi del Teensy"),
     ("libraries/arduino_sim/wired_robot.h", "Teensy virtuale: segnali sui pin (`wired_robot.h`)"),
     ("libraries/sim_models/bno055.h", "Teensy virtuale: BNO055 sull'I2C (`bno055.h`)", "IMU"),
+    ("scripts/flash.py", "Teensy virtuale: porta USB dei robot (`flash.py`)", "Simulazione e arbitro"),
 ]
 
 PROTO_FIELD = re.compile(r"^\s*field\s+\w+(?:\{[^}]*\})?\s+(\w+)\s+(.+?)\s+#\s*\[knob\]\s*(.*)$")

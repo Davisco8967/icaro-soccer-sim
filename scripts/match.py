@@ -39,6 +39,10 @@ BASE_WORLD = os.path.join(ROOT, "worlds", "match_2v2.wbt")
 HALL_PROTO = os.path.join(ROOT, "protos", "RCJHall.proto")
 AUDIENCE_PROTO = 'EXTERNPROTO "../protos/RCJAudience.proto"'
 TEAMS = {"yellow": ("Y1", "Y2"), "blue": ("B1", "B2")}
+ROBOT_NAMES = {"Y1": "yellow 1", "Y2": "yellow 2", "B1": "blue 1", "B2": "blue 2"}  # name fields of match_2v2.wbt
+# A team whose robots run programs the app loads on them (the editors' Upload, app/flash_app.py):
+# controller "<extern>", and Webots says on stdout which robots wait for a program.
+EXTERN = "<extern>"
 # Events worth showing (the others are kick-offs, starts and stops).
 SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
                 "lack_of_progress", "ball_out", "half_time")
@@ -305,16 +309,19 @@ def list_matches(root=ROOT, limit=50):
 
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
-         webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None):
+         webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
+         labels=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     on_start(proc) gets the Webots process (to stop it), on_line(text) every output line.
-    cameras: {"yellow": OpenMV script or None, "blue": ...}; hall: see prepare_match()."""
+    cameras: {"yellow": OpenMV script or None, "blue": ...}; hall: see prepare_match().
+    A team's sketch EXTERN: its robots wait for programs (the caller starts them when
+    on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the info calls it}."""
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
     for sketch in (yellow, blue):
-        if not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
+        if sketch != EXTERN and not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
             raise RuntimeError("no controller for sketch '%s' (controllers/%s): make build" % (sketch, sketch))
     cameras = {team: script for team, script in (cameras or {}).items() if script}
     for script in cameras.values():
@@ -330,9 +337,10 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
                               cameras=cameras, hall=hall)
     names = robot_names or {}
     info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry,
-            "yellow": {"sketch": yellow, "robot": names.get("yellow", robot_configs.STANDARD),
+            "yellow": {"sketch": (labels or {}).get("yellow", yellow), "robot": names.get("yellow", robot_configs.STANDARD),
                        "camera": cameras.get("yellow")},
-            "blue": {"sketch": blue, "robot": names.get("blue", robot_configs.STANDARD), "camera": cameras.get("blue")},
+            "blue": {"sketch": (labels or {}).get("blue", blue), "robot": names.get("blue", robot_configs.STANDARD),
+                     "camera": cameras.get("blue")},
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
     write_info(folder, info)
@@ -341,8 +349,10 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     proc = None
     try:
         # Own process group (macOS, Linux; ignored on Windows): run_trial.stop() ends it all.
-        proc = subprocess.Popen(webots_command(webots, path, fast), stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, start_new_session=True)
+        cmd = webots_command(webots, path, fast)
+        if EXTERN in (yellow, blue):
+            cmd[-1:-1] = ["--extern-urls"]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         if on_start:
             on_start(proc)
         for raw in proc.stdout:

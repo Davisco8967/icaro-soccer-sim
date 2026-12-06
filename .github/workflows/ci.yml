@@ -54,6 +54,25 @@ jobs:
           ICARO_ADAFRUIT: "1"
         run: python3 scripts/run_worlds.py --webots 'xvfb-run -a /usr/local/webots/webots' --flags '--batch --mode=fast --no-rendering --stdout --stderr --minimize' worlds/test_bno055.wbt
 
+  # Fase 14: VS Code + PlatformIO, the editors' way (docs/TEENSY_VIRTUALE.md §5): the app
+  # links a PlatformIO project ([env:sim]), `pio run -e sim -t upload` puts the example on a
+  # robot of the test field, `pio device monitor` gets its prints, the robot turns.
+  # PlatformIO is installed only here, pinned.
+  platformio:
+    runs-on: ubuntu-latest
+    container: cyberbotics/webots:R2025a-ubuntu22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain and PlatformIO
+        run: |
+          command -v g++ && command -v make && command -v xvfb-run && command -v script && python3 -m pip --version || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3 python3-pip bsdutils)
+          python3 -m pip install -q platformio==6.2.0
+      - name: Build the controllers of the test field
+        run: make build CONTROLLERS="controllers/teensy_vuoto/"
+      - name: Upload and Serial Monitor from PlatformIO
+        run: python3 tests/platformio/check_platformio.py
+
   # Same steps a team member runs on a Windows PC (README): Webots for Windows ships make,
   # sh and g++, make.cmd uses them. The runner has no GPU: Mesa gives Webots software OpenGL,
   # as in the Webots CI for Windows.

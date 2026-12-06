@@ -381,8 +381,8 @@ class Stream : public Print {
   unsigned long timeoutMs_ = 1000;
 };
 
-// ---- Serial: Serial is the USB port of the board (the Webots console; ROADMAP fase 14
-// brings it to the editor's Serial Monitor); Serial1..Serial8 are UART ports with
+// ---- Serial: Serial is the USB port of the board (the Webots console, or the editor's
+// Serial Monitor through the app: arduino_sim/usb_link.h); Serial1..Serial8 are UART ports with
 // baud-rate timing and a 64-byte receive buffer (sim_models/uart.h), wired to what the
 // robot has on them (e.g. the omni camera, IcaroRobot omniUartPort).
 class HardwareSerial : public Stream {
@@ -401,8 +401,9 @@ class HardwareSerial : public Stream {
   size_t write(const uint8_t *buf, size_t n) override;
   using Print::write;
   explicit operator bool() const;
-  // USB serial (Teensy): the host has the port open; baud set by the host.
-  bool dtr() const { return static_cast<bool>(*this); }
+  // USB serial (Teensy): true while a Serial Monitor has the port open (always with the
+  // Webots console); `if (Serial)` also waits 15 ms after it opens, as the Teensy core.
+  bool dtr() const;
   bool rts() const { return dtr(); }
   uint32_t baud() const { return baud_; }
 
@@ -416,7 +417,7 @@ extern HardwareSerial Serial1, Serial2, Serial3, Serial4, Serial5, Serial6, Seri
 typedef HardwareSerial usb_serial_class;
 
 namespace arduinosim {
-// Bytes typed into the USB serial port (the editor's Serial Monitor, ROADMAP fase 14).
+// Bytes typed into the USB serial port (tests; the app's port comes through usb_link.h).
 void usbSerialInput(const uint8_t *data, size_t n);
 }  // namespace arduinosim
 
