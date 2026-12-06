@@ -1,0 +1,30 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_flash: programs loaded on a robot while Webots runs, as from the editor onto a Teensy"
+    "on a USB cable (docs/ROADMAP.md fase 14). giallo1 has controller <extern>: the supervisor"
+    "loads sketches/prova_flash and the empty Teensy on it with scripts/flash.py and talks to its"
+    "USB port over TCP as a Serial Monitor."
+  ]
+}
+Viewpoint {
+  orientation -0.4247 0.4247 0.7996 1.7918
+  position 0 -1.0 1.25
+}
+RCJInfraredField {
+}
+DEF GIALLO1 IcaroRobot {
+  translation 0 0 0
+  name "giallo1"
+  controller "<extern>"
+}
+Robot {
+  name "test_flash"
+  controller "test_flash"
+  supervisor TRUE
+}
