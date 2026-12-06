@@ -1,6 +1,8 @@
 """The robot code must build for the microcontroller (CLAUDE.md, docs/SPEC.md §5):
-sketches/, icaro_hal.h, icaro_common and the Arduino shim never include Webots.
-`make unit` also builds every sketch without Webots on the include path."""
+sketches/, icaro_hal.h, icaro_common and the simulated Arduino core never include Webots.
+The virtual Teensy (docs/TEENSY_VIRTUALE.md §3.2) reaches the robot only through RobotIo
+and libraries/icaro_hal/hal_sim.h, so every file of libraries/arduino_sim/ is checked too.
+`make unit` also builds every sketch and the core without Webots on the include path."""
 
 import os
 import re
@@ -13,8 +15,9 @@ SOURCE = (".ino", ".h", ".hpp", ".c", ".cpp")
 
 def firmware_files():
     files = [os.path.join(ROOT, "libraries", "icaro_hal", "icaro_hal.h"),
-             os.path.join(ROOT, "libraries", "arduino_sim", "Arduino.h")]
-    for top in ("sketches", os.path.join("libraries", "icaro_common")):
+             os.path.join(ROOT, "libraries", "icaro_hal", "hal_sim.h"),
+             os.path.join(ROOT, "libraries", "sim_models", "pin_wiring.h")]
+    for top in ("sketches", os.path.join("libraries", "icaro_common"), os.path.join("libraries", "arduino_sim")):
         for folder, _, names in os.walk(os.path.join(ROOT, top)):
             files += [os.path.join(folder, n) for n in names if n.endswith(SOURCE)]
     return files
@@ -32,6 +35,13 @@ class FirmwarePortabilityTest(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 found = webots_includes(f.read())
             self.assertEqual(found, [], "%s includes Webots" % os.path.relpath(path, ROOT))
+
+    def test_the_whole_core_is_checked(self):
+        names = {os.path.relpath(f, ROOT).replace(os.sep, "/") for f in firmware_files()}
+        for must in ("libraries/arduino_sim/Arduino.h", "libraries/arduino_sim/pins.cpp",
+                     "libraries/arduino_sim/wired_robot.cpp", "libraries/arduino_sim/hal_robot_io.h",
+                     "libraries/arduino_sim/arduino_main.cpp", "libraries/icaro_hal/hal_sim.h"):
+            self.assertIn(must, names)
 
     def test_detector(self):
         self.assertTrue(webots_includes("#include <webots/Robot.hpp>\n"))

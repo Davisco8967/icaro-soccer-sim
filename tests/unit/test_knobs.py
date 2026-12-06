@@ -32,6 +32,24 @@ class KnobsTest(unittest.TestCase):
         self.assertEqual(float(proto["flicker"]), float(header["Flicker"]))
         self.assertEqual(float(proto["mainsHz"]), float(header["MainsHz"]))
 
+    def test_sections_exist_in_taratura(self):
+        """The last column of docs/KNOBS.md names a section of docs/TARATURA.md."""
+        with open(os.path.join(ROOT, "docs", "TARATURA.md"), encoding="utf-8") as f:
+            headings = set(re.findall(r"^## (.+?)\s*$", f.read(), re.M))
+        used = {title for _, title in knobs.SECTIONS} | {"Misure del robot"}
+        used |= {fixed[0] for _, _, *fixed in knobs.SOURCES if fixed}
+        self.assertEqual(used - headings, set(), "sections missing in docs/TARATURA.md")
+
+    def test_cpp_knobs(self):
+        found = dict((name, default) for name, default, _ in knobs.read_knobs("libraries/arduino_sim/boards.h"))
+        self.assertEqual(found["imxrt1062::analogReadNs"], "5000")
+        self.assertTrue(all(name.startswith("imxrt1062::") for name in found))
+        found = dict((name, default) for name, default, _ in knobs.read_knobs("libraries/arduino_sim/wired_robot.h"))
+        self.assertEqual(found["kSonarEchoDelayUs"], "450")
+        m = knobs.CPP_CONSTEXPR.match("constexpr double kX = 1.5e-3;   // [knob] a note.")
+        self.assertEqual(m.groups(), ("kX", "1.5e-3", "a note."))
+        self.assertEqual(knobs.section("kSonarEchoDelayUs"), "Ultrasuoni")
+
     def test_parsers(self):
         self.assertEqual(knobs.PROTO_FIELD.match('  field SFFloat  irRange  3.0  # [knob] m: range.').groups(),
                          ("irRange", "3.0", "m: range."))

@@ -11,22 +11,22 @@ namespace arduinosim {
 
 class HalRobotIo : public RobotIo {
  public:
-  int irCount() override { return ::irCount(); }
-  double irPulseUs(int i) override { return ::irPulseUs(i); }
-  int lineCount() override { return ::lineCount(); }
-  double lineRead(int i) override { return ::lineRead(i); }
-  int ultrasonicCount() override { return ::ultrasonicCount(); }
-  double ultrasonicCm(int i) override { return ::ultrasonicCm(i); }
-  int motorCount() override { return ::motorCount(); }
-  void setMotor(int i, double duty) override { ::setMotor(i, static_cast<float>(duty)); }
-  int32_t encoderCount(int i) override { return ::encoderCount(i); }
-  bool ballInMouth() override { return ::ballInMouth(); }
-  double batteryVolts() override { return ::batteryVolts(); }
-  bool startSignal() override { return ::startSignal(); }
-  void kick(double power) override { ::kick(static_cast<float>(power)); }
-  void setDribbler(double duty) override { ::setDribbler(static_cast<float>(duty)); }
-  int ledCount() override { return ::ledCount(); }
-  void setLed(int i, bool on) override { ::setLed(i, on); }
+  int irCount() override { return icarohal::irCount(); }
+  double irPulseUs(int i) override { return icarohal::irPulseUs(i); }
+  int lineCount() override { return icarohal::lineCount(); }
+  double lineRead(int i) override { return icarohal::lineRead(i); }
+  int ultrasonicCount() override { return icarohal::ultrasonicCount(); }
+  double ultrasonicCm(int i) override { return icarohal::ultrasonicCm(i); }
+  int motorCount() override { return icarohal::motorCount(); }
+  void setMotor(int i, double duty) override { icarohal::setMotor(i, static_cast<float>(duty)); }
+  int32_t encoderCount(int i) override { return icarohal::encoderCount(i); }
+  bool ballInMouth() override { return icarohal::ballInMouth(); }
+  double batteryVolts() override { return icarohal::batteryVolts(); }
+  bool startSignal() override { return icarohal::startSignal(); }
+  void kick(double power) override { icarohal::kick(static_cast<float>(power)); }
+  void setDribbler(double duty) override { icarohal::setDribbler(static_cast<float>(duty)); }
+  int ledCount() override { return icarohal::ledCount(); }
+  void setLed(int i, bool on) override { icarohal::setLed(i, on); }
   void tone(double hz) override { halSimTone(static_cast<float>(hz)); }
 };
 

@@ -16,9 +16,10 @@ CXX_SOURCES = $(SKETCH).cpp $(ROOT)/libraries/arduino_sim/arduino_sim.cpp $(ROOT
   $(wildcard $(SKETCH_DIR)/*.cpp)
 CXXFLAGS = -std=c++17
 # BOARD = TEENSY41 (written by scripts/sketches.py from sketches/<name>/sketch.yaml): the
-# virtual board of libraries/arduino_sim/boards.h. Without it, the generic core.
+# virtual board of libraries/arduino_sim/boards.h. Without it, the generic core. In CFLAGS:
+# Webots builds the dependency files (.d) with CFLAGS only, and they must see the board.
 ifneq ($(strip $(BOARD)),)
-CXXFLAGS += -DARDUINO_SIM_BOARD_$(strip $(BOARD))
+CFLAGS += -DARDUINO_SIM_BOARD_$(strip $(BOARD))
 endif
 INCLUDE = -I$(ROOT)/libraries -I$(ROOT)/libraries/arduino_sim -I$(ROOT)/libraries/icaro_hal \
   -I$(ROOT)/libraries/icaro_common -I$(SKETCH_DIR)

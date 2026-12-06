@@ -53,6 +53,7 @@ def list_sketches(root=ROOT):
 
 SKETCH_YAML = "sketch.yaml"
 FQBN_LINE = re.compile(r"^default_fqbn:\s*(\S*)\s*$", re.MULTILINE)
+YAML_HEADER = "# Board of the sketch (Arduino CLI format, docs/TEENSY_VIRTUALE.md 3.1).\n"
 
 
 def sketch_board(name, root=ROOT):
@@ -79,13 +80,11 @@ def set_board(name, board_id, root=ROOT):
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as f:
             text = f.read()
-    text = FQBN_LINE.sub("", text).strip("\n")
+    # What the file holds besides the board (e.g. Arduino CLI profiles) stays as it is.
+    text = FQBN_LINE.sub("", text.replace(YAML_HEADER, "")).strip("\n")
     if board_id:
-        line = "default_fqbn: teensy:avr:%s" % board_id
-        text = (line + "\n" + text).strip("\n")
+        text = (YAML_HEADER + "default_fqbn: teensy:avr:%s\n" % board_id + text).strip("\n")
     if text:
-        if not text.startswith("#"):
-            text = "# Board of the sketch (Arduino CLI format, docs/TEENSY_VIRTUALE.md 3.1).\n" + text
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text + "\n")
     elif os.path.isfile(path):

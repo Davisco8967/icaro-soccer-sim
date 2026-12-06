@@ -326,6 +326,50 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.call("POST", "/api/robot/delete", {"name": "leggero"})[0], 200)
         self.assertEqual(self.client.call("GET", "/api/robot?name=leggero")[0], 400)
 
+    def test_robot_wiring(self):
+        # Scheda Robot, "Collegamenti": the rows are checked while they are edited.
+        status, fields = self.client.call("GET", "/api/robot/fields")
+        wiring = [f for f in fields["fields"] if f["name"] == "wiring"][0]
+        self.assertEqual(wiring["type"], "MFString")
+        status, res = self.client.call("POST", "/api/robot/wiring", {"lines": wiring["default"], "config": {}})
+        self.assertEqual((status, res["errors"], res["board"]["title"]), (200, [], "Teensy 4.1"))
+        status, res = self.client.call("POST", "/api/robot/wiring",
+                                       {"lines": ["kicker = 99", "", "led 0 = 13"], "config": {"mass": 1.2}})
+        self.assertEqual(res["errors"], ["riga 1 (kicker = 99): il pin 99 non esiste sulla Teensy 4.1"])
+        # The robot's own devices: with 3 wheels there is no motor 3.
+        status, res = self.client.call("POST", "/api/robot/wiring",
+                                       {"lines": ["motor 3 = pwm=5 dir=9"], "config": {"wheelAngles": [0, 120, 240]}})
+        self.assertEqual(res["errors"], ["riga 1 (motor 3 = pwm=5 dir=9): il robot ha 3 motori (da 0 a 2)"])
+        for body in ({"lines": "kicker = 3"}, {"lines": ['a"b']}, {"lines": [], "config": {"mass": "x"}}):
+            self.assertEqual(self.client.call("POST", "/api/robot/wiring", body)[0], 400, body)
+        # A wrong wiring is never saved.
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 99"]}})
+        self.assertEqual(status, 400)
+        self.assertIn("riga 1", res["error"])
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 33"]}})
+        self.assertEqual((status, res["config"]), (200, {"wiring": ["kicker = 33"]}))
+
+    def test_sketch_board(self):
+        # Scheda Sketch: the board of a sketch goes into its sketch.yaml; the controller follows.
+        st = self.client.call("GET", "/api/status")[1]
+        self.assertEqual(st["sketches"][0]["board"], "generic")
+        self.assertEqual([b["id"] for b in st["boards"]], ["generic", "teensy41", "teensy40"])
+        self.assertEqual(st["boards"][1]["title"], "Teensy 4.1")
+        status, res = self.client.call("POST", "/api/sketch/board", {"name": "esempio", "board": "teensy41"})
+        self.assertEqual((status, res["board"], res["state"]), (200, "teensy41", "da compilare"))
+        yaml = os.path.join(self.root, "sketches", "esempio", "sketch.yaml")
+        with open(yaml, encoding="utf-8") as f:
+            self.assertIn("default_fqbn: teensy:avr:teensy41\n", f.read())
+        with open(os.path.join(self.root, "controllers", "esempio", "Makefile"), encoding="utf-8") as f:
+            self.assertIn("BOARD = TEENSY41\n", f.read())
+        self.assertEqual(self.client.call("GET", "/api/status")[1]["sketches"][0]["board"], "teensy41")
+        status, res = self.client.call("POST", "/api/sketch/board", {"name": "esempio", "board": "generic"})
+        self.assertEqual((status, res["board"]), (200, "generic"))
+        self.assertFalse(os.path.exists(yaml))
+        for body in ({"name": "esempio", "board": "uno"}, {"name": "esempio"}, {"name": "altro", "board": "teensy41"},
+                     {"name": "esempio", "board": ["teensy41"]}):
+            self.assertEqual(self.client.call("POST", "/api/sketch/board", body)[0], 400, body)
+
     def test_upload_telemetry_and_logs_files(self):
         status, res = self.client.call("POST", "/api/upload?name=../telemetria%20vera.csv", raw=TELEMETRY.encode("utf-8"),
                                        headers={"Content-Type": "text/csv"})

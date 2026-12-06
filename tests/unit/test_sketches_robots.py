@@ -284,3 +284,174 @@ class ConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---- Boards of the virtual core and wiring (docs/TEENSY_VIRTUALE.md §3.1-3.2) -------------
+import boards  # noqa: E402
+
+WIRING_CASES = os.path.join(ROOT, "tests", "unit", "data", "wiring_cases.txt")
+
+
+def wiring_cases():
+    """[(ok, [lines])] of tests/unit/data/wiring_cases.txt, shared with tests/unit/test_pins.cpp."""
+    out = []
+    with open(WIRING_CASES, encoding="utf-8") as f:
+        for raw in f:
+            if raw.startswith("#") or not raw.strip():
+                continue
+            want, text = raw.rstrip("\n").split("\t", 1)
+            out.append((want == "ok", [line.strip() for line in text.split("|")]))
+    return out
+
+
+class BoardsTest(unittest.TestCase):
+    def test_boards_from_the_header(self):
+        found = {b["id"]: b for b in boards.boards()}
+        self.assertEqual(sorted(found), ["teensy40", "teensy41"])
+        t41, t40 = found["teensy41"], found["teensy40"]
+        self.assertEqual((t41["macro"], t41["title"], t41["digital_pins"]), ("TEENSY41", "Teensy 4.1", 55))
+        self.assertEqual((t41["analog_pins"][0], t41["analog_pins"][14], len(t41["analog_pins"])), (14, 38, 18))
+        self.assertEqual((t40["digital_pins"], len(t40["analog_pins"])), (40, 14))
+
+    def test_macros_for_make_unit(self):
+        out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "boards.py"), "--macros"],
+                             capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out, [b["macro"] for b in boards.boards()])
+
+    def test_fqbn(self):
+        for fqbn, board_id in (("teensy:avr:teensy41", "teensy41"), ("icaro:sim:teensy40:usb=serial", "teensy40"),
+                               ("teensy41", "teensy41"), ("arduino:avr:uno", None), ("", None), (None, None)):
+            self.assertEqual(boards.board_of_fqbn(fqbn), board_id, fqbn)
+
+    def test_shared_cases_agree_with_the_cpp_parser(self):
+        cases = wiring_cases()
+        self.assertGreaterEqual(sum(1 for ok, _ in cases if not ok), 20)
+        for ok, lines in cases:
+            errors = boards.check_wiring(lines)
+            self.assertEqual(not errors, ok, "%s: %s" % (lines, errors))
+
+    def test_messages_and_board(self):
+        self.assertEqual(boards.check_wiring(["kicker = 60"]), ["riga 1 (kicker = 60): il pin 60 non esiste sulla Teensy 4.1"])
+        self.assertIn("già usato da led 0", boards.check_wiring(["led 0 = 13", "kicker = 13"])[0])
+        self.assertEqual(boards.check_wiring(["kicker = 45"]), [])
+        self.assertTrue(boards.check_wiring(["kicker = 45"], "teensy40"))
+        self.assertTrue(boards.check_wiring(["ball = A15"], "teensy40"))
+        self.assertEqual(boards.check_wiring([]), [])
+        self.assertEqual(boards.check_wiring(["kicker = 3"], "uno"), ["scheda sconosciuta: uno"])
+        self.assertTrue(boards.check_wiring(['kicker = 3"']))  # a quote would break the world file
+
+
+class SketchBoardTest(TempRoot):
+    def test_generic_without_sketch_yaml(self):
+        sketches.sync(self.root)
+        self.assertIsNone(sketches.sketch_board("esempio", self.root))
+        self.assertEqual(sketches.board_flags("esempio", self.root), "")
+        self.assertNotIn("BOARD", self.read("controllers", "esempio", "Makefile"))
+
+    def test_set_board_writes_sketch_yaml_and_rebuilds(self):
+        sketches.sync(self.root)
+        stale = os.path.join(self.root, "controllers", "esempio", "build", "release", "esempio.o")
+        os.makedirs(os.path.dirname(stale))
+        open(stale, "wb").close()
+        self.assertEqual(sketches.set_board("esempio", "teensy41", self.root), "teensy41")
+        self.assertIn("default_fqbn: teensy:avr:teensy41\n", self.read("sketches", "esempio", "sketch.yaml"))
+        self.assertEqual(sketches.sketch_board("esempio", self.root), "teensy41")
+        self.assertEqual(sketches.board_flags("esempio", self.root), "-DARDUINO_SIM_BOARD_TEENSY41")
+        self.assertEqual(self.read("controllers", "esempio", "Makefile"),
+                         "SKETCH = esempio\nBOARD = TEENSY41\ninclude ../../libraries/arduino_sim/sketch.mk\n")
+        self.assertFalse(os.path.exists(stale), "objects of the other board must be rebuilt")
+        self.assertFalse(sketches.ensure_controller("esempio", self.root))  # same board: nothing to do
+        self.assertEqual(sketches.set_board("esempio", "teensy40", self.root), "teensy40")
+        self.assertIn("BOARD = TEENSY40", self.read("controllers", "esempio", "Makefile"))
+
+    def test_copy_keeps_the_board(self):
+        # A sketch made from esempio_teensy in the app must stay on the Teensy.
+        sketches.set_board("esempio", "teensy41", self.root)
+        sketches.create_sketch("copia", "esempio", root=self.root)
+        self.assertEqual(sketches.sketch_board("copia", self.root), "teensy41")
+        self.assertIn("BOARD = TEENSY41", self.read("controllers", "copia", "Makefile"))
+
+    def test_back_to_generic_keeps_other_lines(self):
+        path = os.path.join(self.root, "sketches", "esempio", "sketch.yaml")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("profiles:\n  sim:\n    fqbn: teensy:avr:teensy41\n")
+        sketches.set_board("esempio", "teensy41", self.root)
+        self.assertIn("profiles:", self.read("sketches", "esempio", "sketch.yaml"))
+        self.assertEqual(sketches.set_board("esempio", "generic", self.root), "generic")
+        self.assertNotIn("default_fqbn", self.read("sketches", "esempio", "sketch.yaml"))
+        self.assertIn("profiles:", self.read("sketches", "esempio", "sketch.yaml"))
+        os.remove(path)
+        sketches.set_board("esempio", "teensy41", self.root)
+        sketches.set_board("esempio", None, self.root)
+        self.assertFalse(os.path.exists(path), "a sketch.yaml with only the board goes away with it")
+
+    def test_refused(self):
+        with self.assertRaises(UserError):
+            sketches.set_board("nessuno", "teensy41", self.root)
+        with self.assertRaises(UserError):
+            sketches.set_board("esempio", "uno", self.root)
+
+    def test_flags_from_the_command_line(self):
+        # make unit: scripts/sketches.py --flags sketches/<name>/<name>.ino, for every sketch.
+        for name in sketches.list_sketches():
+            out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "sketches.py"), "--flags",
+                                  "sketches/%s/%s.ino" % (name, name)], capture_output=True, text=True, check=True)
+            self.assertEqual(out.stdout.strip(), sketches.board_flags(name), name)
+
+
+class WiringFieldTest(unittest.TestCase):
+    def setUp(self):
+        self.fields = robots.proto_fields()
+
+    def test_configurable(self):
+        allowed = robots.configurable(self.fields)
+        self.assertEqual(allowed["wiring"]["type"], "MFString")
+        self.assertNotIn("controllerArgs", allowed)
+        default = allowed["wiring"]["default"]
+        self.assertGreater(len(default), 10)
+        self.assertTrue(all(isinstance(line, str) for line in default))
+        self.assertEqual(robots.wiring_problems(default, {}, self.fields), [])
+
+    def test_format(self):
+        self.assertEqual(robots.format_value("MFString", ["kicker = 17", "led 0 = 13 # rosso"]),
+                         '["kicker = 17" "led 0 = 13 # rosso"]')
+        self.assertEqual(robots.format_value("MFString", []), "[]")
+        for bad in ("kicker = 17", ["a\"b"], ["a;b"], ["a|b"], ["a\\b"], ["a\nb"], [3], ["x" * 201],
+                    ["k"] * (robots.MAX_LIST + 1)):
+            with self.assertRaises(UserError, msg=repr(bad)):
+                robots.format_value("MFString", bad)
+
+    def test_devices_the_robot_has(self):
+        problems = robots.wiring_problems(["encoder 3 = a=50 b=51", "led 1 = 42", "ir 0-15 = " + " ".join(
+            str(p) for p in range(24, 40))], {"wheelAngles": [0, 120, 240], "ledColors": [[1, 0, 0]]}, self.fields)
+        self.assertEqual(problems, ["riga 1 (encoder 3 = a=50 b=51): il robot ha 3 encoder (da 0 a 2)",
+                                    "riga 2 (led 1 = 42): il robot ha 1 LED (da 0 a 0)"])
+        self.assertEqual(robots.wiring_problems(["led 0 = 13"], {"ledColors": []}, self.fields),
+                         ["riga 1 (led 0 = 13): il robot non ha LED"])
+        # Syntax errors come first, alone.
+        self.assertEqual(len(robots.wiring_problems(["kicker = 99", "led 5 = 13"], {}, self.fields)), 1)
+
+    def test_check_config(self):
+        robots.check_config({"wiring": ["kicker = 33", "led 0 = 13"]}, self.fields)
+        with self.assertRaises(UserError) as e:
+            robots.check_config({"wiring": ["kicker = 99"]}, self.fields)
+        self.assertIn("wiring: riga 1", str(e.exception))
+        with self.assertRaises(UserError):
+            robots.check_config({"wiring": ["led 0 = 13"], "ledColors": []}, self.fields)
+        with self.assertRaises(UserError):
+            robots.check_config({"controllerArgs": ["x"]}, self.fields)
+
+    def test_written_into_a_world_and_read_back(self):
+        lines = ["kicker = 33", "dribbler = servo=36 # ESC", "button = 12 start"]
+        world = robots.set_fields(WORLD, {"wiring": lines}, self.fields, "Y1")
+        self.assertIn('  wiring ["kicker = 33" "dribbler = servo=36 # ESC" "button = 12 start"]', world)
+        line = [x for x in world.split("\n") if x.startswith("  wiring")][0]
+        self.assertEqual(robots.parse_value("MFString", robots._split_comment(line.split(None, 1)[1])[0]), lines)
+        # Set again: the old line is replaced, not repeated.
+        again = robots.set_fields(world, {"wiring": ["kicker = 17"]}, self.fields, "Y1")
+        self.assertEqual(again.count("  wiring"), 1)
+
+    def test_comment_after_a_quoted_hash(self):
+        self.assertEqual(robots._split_comment('["a # b" "c"]  # note'), ('["a # b" "c"]', "note"))
+        self.assertEqual(robots._split_comment("1.5  # [knob] kg"), ("1.5", "[knob] kg"))
+        self.assertEqual(robots._split_comment('"x"'), ('"x"', ""))

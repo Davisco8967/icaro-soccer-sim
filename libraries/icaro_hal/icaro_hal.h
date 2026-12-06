@@ -12,6 +12,17 @@
 
 #include <stdint.h>
 
+// Simulator: the functions live in the namespace icarohal, and the using-directive at the
+// end lets a sketch that includes this file call them as usual. A sketch written only with
+// pins for a virtual board (docs/TEENSY_VIRTUALE.md) does not include it and may have its
+// own setMotor(), kick(), resetHeading()...: as on the real robot, they do not clash with
+// the simulator's at link time. On the microcontroller (ARDUINO without ARDUINO_SIM) the
+// functions are global, as the robot's own implementation defines them.
+#if !defined(ARDUINO) || defined(ARDUINO_SIM)
+#define ICARO_HAL_NAMESPACE 1
+namespace icarohal {
+#endif
+
 // ---- Lifecycle -------------------------------------------------------------
 // Call once before anything else (Arduino: at the start of setup()).
 void halBegin();
@@ -103,5 +114,10 @@ uint32_t cameraPixel(int x, int y);
 
 // ---- Power -----------------------------------------------------------------
 float batteryVolts();
+
+#ifdef ICARO_HAL_NAMESPACE
+}  // namespace icarohal
+using namespace icarohal;
+#endif
 
 #endif

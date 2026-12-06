@@ -40,6 +40,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(APP_DIR)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import boards  # noqa: E402
 import compare_runs  # noqa: E402
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
@@ -443,6 +444,7 @@ class App(omni_app.OmniMixin):
         self.token = secrets.token_urlsafe(24)
         self.jobs, self.cache = Jobs(), ColumnCache()
         self.build_errors = {}  # controller -> errors of its last failed build
+        self._boards = None  # board_choices(), read once from boards.h
         self.fields = robots.proto_fields()
         self.server = None
 
@@ -488,8 +490,10 @@ class App(omni_app.OmniMixin):
             "webots_download": WEBOTS_DOWNLOAD, "compiler": compiler_status(webots),
             "python": sys.version.split()[0], "root": self.root,
             "sketches": [{"name": n, "state": self.sketch_state(n),
-                          "path": os.path.join(self.root, "sketches", n, n + ".ino")}
+                          "path": os.path.join(self.root, "sketches", n, n + ".ino"),
+                          "board": sketches.sketch_board(n, self.root) or boards.GENERIC}
                          for n in sketches.list_sketches(self.root)],
+            "boards": self.board_choices(),
             "templates": sketches.template_names(self.root),
             "robots": robots.list_configs(self.robots_folder),
             "demos": DEMOS,
@@ -616,6 +620,24 @@ class App(omni_app.OmniMixin):
         path = sketches.create_sketch(body.get("name"), body.get("template") or sketches.BASE, self.root)
         return {"name": body.get("name"), "path": path}
 
+    def board_choices(self):
+        """[{id, title}] of the boards a sketch can be built for: the generic core first."""
+        if self._boards is None:
+            self._boards = [{"id": boards.GENERIC, "title": "Generica (icaro_hal.h)"}] + [
+                {"id": b["id"], "title": b["title"]} for b in boards.boards()]
+        return self._boards
+
+    def set_sketch_board(self, query, body):
+        """Board of a sketch (Scheda Sketch): written into its sketch.yaml, as the Arduino IDE
+        and Arduino CLI read it; the controller follows and needs a new build."""
+        name = self.check_sketch(body.get("name"))
+        board = body.get("board")
+        if not isinstance(board, str):
+            raise UserError("scheda non valida")
+        result = sketches.set_board(name, board, self.root)
+        self.build_errors.pop(name, None)
+        return {"name": name, "board": result, "state": self.sketch_state(name)}
+
     def open_sketch_folder(self, query, body):
         name = self.check_sketch(body.get("name"))
         open_folder(os.path.join(self.root, "sketches", name))
@@ -656,6 +678,18 @@ class App(omni_app.OmniMixin):
         name = body.get("name")
         saved = robots.save_config(name, body.get("config", {}), self.fields, self.robots_folder)
         return {"name": name, "config": saved}
+
+    def robot_wiring(self, query, body):
+        """Errors of the wiring lines of a configuration being edited (scheda Robot,
+        "Collegamenti"), one message per wrong line, "riga N (...)" first."""
+        lines, config = body.get("lines"), body.get("config") or {}
+        if not isinstance(lines, list) or not isinstance(config, dict):
+            raise UserError("servono lines (lista di righe) e config")
+        robots.format_value("MFString", lines)
+        known = robots.configurable(self.fields)
+        config = {k: v for k, v in config.items() if k in known and k != "wiring"}
+        robots.check_config(config, self.fields)
+        return {"errors": robots.wiring_problems(lines, config, self.fields), "board": boards.board(boards.WIRING_BOARD)}
 
     def robot_delete(self, query, body):
         robots.delete_config(body.get("name"), self.robots_folder)
@@ -797,12 +831,14 @@ class App(omni_app.OmniMixin):
         ("POST", "/api/demo"): "open_demo",
         ("POST", "/api/sketch/new"): "new_sketch",
         ("POST", "/api/sketch/folder"): "open_sketch_folder",
+        ("POST", "/api/sketch/board"): "set_sketch_board",
         ("POST", "/api/sketch/try"): "try_sketch",
         ("GET", "/api/robot/fields"): "robot_fields",
         ("GET", "/api/robot"): "robot_get",
         ("POST", "/api/robot/save"): "robot_save",
         ("POST", "/api/robot/delete"): "robot_delete",
         ("POST", "/api/robot/check"): "robot_check",
+        ("POST", "/api/robot/wiring"): "robot_wiring",
         ("GET", "/api/telemetry/files"): "telemetry_files",
         ("GET", "/api/telemetry/columns"): "telemetry_columns",
         ("GET", "/api/telemetry/data"): "telemetry_data",
