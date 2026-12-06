@@ -897,9 +897,13 @@ const sketchTab = {
 // ---- Campo di prova ------------------------------------------------------------------------
 
 const FIELD_ROBOTS = { giallo1: "Giallo 1", giallo2: "Giallo 2", blu1: "Blu 1", blu2: "Blu 2" };
+const IO_PERIOD_MS = 250;  // the HAL rewrites the live file every 0.25 s of real time (hal_webots.cpp)
+const IO_STALE_S = 2;      // older than this: the program (or Webots) is not running
+const PIN_MODES = { in: "INPUT", out: "OUTPUT", in_pullup: "INPUT_PULLUP", in_pulldown: "INPUT_PULLDOWN",
+  out_od: "OUTPUT_OPENDRAIN", off: "spento" };
 
 const fieldTab = {
-  state: null, timer: null, serial: { robot: null, next: 0, timer: null },
+  state: null, timer: null, serial: { robot: null, next: 0, timer: null }, io: { timer: null, reading: false, max: {} },
 
   init() {
     $("field-fast").checked = store.get("field-fast", false);
@@ -911,6 +915,13 @@ const fieldTab = {
     const robots = Object.entries(FIELD_ROBOTS).map(([value, label]) => ({ value, label }));
     fill($("serial-robot"), robots, store.get("serial-robot", "giallo1"));
     fill($("pio-robot"), robots, store.get("pio-robot", "giallo1"));
+    fill($("io-robot"), robots, store.get("io-robot", "giallo1"));
+    $("io-robot").addEventListener("change", () => {
+      store.set("io-robot", $("io-robot").value);
+      this.io.max = {};
+      this.readIo();
+    });
+    this.renderIo(null);
     $("pio-folder").value = store.get("pio-folder", "");
     $("serial-robot").addEventListener("change", () => { store.set("serial-robot", $("serial-robot").value); this.serialRobot(); });
     $("pio-robot").addEventListener("change", () => store.set("pio-robot", $("pio-robot").value));
@@ -925,11 +936,14 @@ const fieldTab = {
     this.poll();
     if (!this.timer) this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, 1000);
     this.serialRobot();
+    if (!this.io.timer) this.io.timer = setInterval(() => { if (!document.hidden) this.readIo(); }, IO_PERIOD_MS);
   },
 
   hide() {
     clearInterval(this.timer);
     this.timer = null;
+    clearInterval(this.io.timer);
+    this.io.timer = null;
     clearInterval(this.serial.timer);
     this.serial.timer = null;
   },
@@ -1065,6 +1079,86 @@ const fieldTab = {
     if (!text) return;
     const res = await act(() => api("POST", "/api/campo/serial", { robot: $("serial-robot").value, text }));
     if (res) $("serial-input").value = "";
+  },
+
+  // Sensors, actuators and pins of one robot, as its program last wrote them (GET /api/campo/live).
+  async readIo() {
+    if (this.io.reading) return;
+    if (!this.state || !this.state.acceso) return this.renderIo(null);
+    this.io.reading = true;
+    try {
+      const robot = $("io-robot").value;
+      const res = await api("GET", `/api/campo/live?robot=${robot}`).catch(() => null);
+      if (res && res.robot === $("io-robot").value) this.renderIo(res);
+    } finally {
+      this.io.reading = false;
+    }
+  },
+
+  renderIo(res) {
+    const live = res && res.live;
+    $("io-age").textContent = !live ? "" : res.age > IO_STALE_S ? `fermo da ${num(res.age, 0)} s`
+      : `simulazione ${num(live.t, 1)} s`;
+    if (!live) {
+      $("io-body").replaceChildren(el("p", { class: "muted small", style: "margin:8px 0 0" }, !res || !res.acceso
+        ? "Accendi il campo di prova: qui compare quello che il programma del robot legge e comanda, 4 volte al secondo."
+        : "Il robot non ha ancora scritto niente: aspetta che il suo programma parta."));
+      return;
+    }
+    const tile = (label, value, cls) => el("div", { class: "m " + (cls || "") }, el("b", null, value), label);
+    const buzzer = live.buzzer > 1 ? `${num(live.buzzer, 0)} Hz` : live.buzzer ? "acceso" : "spento";
+    const tiles = el("div", { class: "rules" },
+      tile("arbitro", live.playing ? "gioca" : "fermo", live.playing ? "" : "bad"),
+      tile("batteria", `${num(live.battery, 2)} V`),
+      tile("bussola", `${num(live.heading, 1)}°`),
+      tile("giroscopio", `${num(live.gyro, 0)} °/s`),
+      tile("palla in bocca", live.mouth ? "sì" : "no", live.mouth ? "ok" : ""),
+      tile("kicker", live.kicker_ready ? "pronto" : "in carica"),
+      tile("dribbler", `${num(live.dribbler.duty * 100, 0)} %`),
+      tile("buzzer", buzzer),
+      ...live.leds.map((on, i) => tile("LED " + i, on ? "acceso" : "spento", on ? "ok" : "")));
+    const motors = el("table", { class: "compact", style: "margin-top:12px" },
+      el("tr", null, el("th", null, "Motore"), el("th", null, "Comando"), el("th", null, "Ruota"), el("th", null, "Encoder")),
+      ...live.motors.map((m, i) => el("tr", null, el("td", null, i), el("td", null, `${num(m.duty * 100, 0)} %`),
+        el("td", null, `${num(m.speed, 1)} rad/s`), el("td", { class: "mono" }, isFinite(m.encoder) ? String(Math.round(m.encoder)) : "—"))));
+    const left = el("div", null, tiles, motors,
+      this.ioBars("ir", "Sensori IR (larghezza dell'impulso, µs)", live.ir, "µs"),
+      this.ioBars("line", "Sensori di linea (lettura)", live.line, ""),
+      this.ioBars("us", "Ultrasuoni (cm)", live.us, "cm"));
+    $("io-body").replaceChildren(el("div", { class: "io-grid" }, left, this.ioPins(live.pins)));
+  },
+
+  // Bars on a scale that only grows (the largest value seen for this robot), the value below.
+  ioBars(key, title, values, unit) {
+    if (!values || !values.length) return null;
+    const max = this.io.max[key] = Math.max(this.io.max[key] || 0, ...values.filter((v) => isFinite(v)));
+    return el("div", { class: "io-bars" }, el("div", { class: "muted small" }, title),
+      el("div", { class: "io-strip", style: `grid-template-columns:repeat(${values.length},1fr)` },
+        ...values.map((v, i) => el("div", { class: "io-col", title: `${i}: ${num(v, 1)} ${unit}` },
+          el("div", { class: "io-well" }, el("div", { class: "io-fill",
+            style: `height:${max > 0 && isFinite(v) ? Math.round(100 * v / max) : 0}%` })),
+          num(v, 0)))));
+  },
+
+  ioPins(pins) {
+    if (!pins) {
+      return el("p", { class: "note small", style: "margin:0" }, "Questo programma non usa il Teensy virtuale ",
+        "(è scritto con le funzioni dell'HAL): non ha pin da mostrare.");
+    }
+    const value = (p) => {
+      if (p.out === undefined) {
+        return `${p.in ? "HIGH" : "LOW"} · ` + (p.free ? "nessun segnale" : `analogRead ${Math.round(p.analog * 1023)}`);
+      }
+      if (p.servo_us) return `servo ${num(p.servo_us, 0)} µs`;
+      if (p.tone_hz) return `tone ${num(p.tone_hz, 0)} Hz`;
+      return p.out === 0 || p.out === 1 ? (p.out ? "HIGH" : "LOW") : `PWM ${num(p.out * 100, 0)} %`;
+    };
+    return el("div", null, el("div", { class: "muted small" }, "Pin del Teensy virtuale (cablaggio del robot, campo wiring)"),
+      el("div", { class: "io-pins" }, el("table", { class: "compact" },
+        el("tr", null, el("th", null, "Pin"), el("th", null, "Collegato a"), el("th", null, "Modo"), el("th", null, "Valore")),
+        ...pins.map((p) => el("tr", null, el("td", { class: "mono" }, p.pin), el("td", null, p.use || "—"),
+          el("td", { class: "mono" }, PIN_MODES[p.mode] || p.mode),
+          el("td", { class: "mono" + (p.out !== undefined ? " drive" : "") }, value(p)))))));
   },
 
   async linkPlatformio() {

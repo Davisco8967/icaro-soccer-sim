@@ -312,6 +312,18 @@ label.field.inline { grid-auto-flow: column; align-items: center; gap: 6px; }
 .env input[type=number] { width: 80px; }
 .omni-view { display: grid; grid-template-columns: auto 1fr; gap: 16px; margin-top: 14px; align-items: start; }
 @media (max-width: 1000px) { .omni-view { grid-template-columns: 1fr; } }
+/* Test field: sensors and pins of a robot, live */
+.io-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; align-items: start; }
+@media (max-width: 1000px) { .io-grid { grid-template-columns: 1fr; } }
+.io-grid .rules { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); margin-top: 0; }
+.io-grid .rules .m b { font-size: 17px; }
+.io-bars { margin-top: 12px; }
+.io-strip { display: grid; gap: 3px; margin-top: 4px; }
+.io-col { display: grid; gap: 2px; text-align: center; font: 10.5px var(--mono); color: var(--muted); min-width: 0; }
+.io-well { height: 48px; background: var(--panel-2); border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; }
+.io-fill { width: 100%; background: var(--accent); }
+.io-pins { max-height: 420px; overflow: auto; }
+.io-pins td.drive { color: var(--ok); font-weight: 600; }
 .omni-img canvas, img.omni-frame { display: block; max-width: 100%; border-radius: 8px; background: #000; image-rendering: pixelated; }
 img.omni-frame { width: 640px; }
 canvas.drag { cursor: crosshair; }

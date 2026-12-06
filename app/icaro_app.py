@@ -1360,8 +1360,8 @@ SELFTEST_ROBOT = "blu1"  # starts at (0.46, 0) in worlds/campo_prova.wbt
 def selftest_field(client, app, folder, expect):
     """Part of selftest(): the test field without a window. prova_flash goes on blu1 through
     tools/icaro_upload.py (as the editors upload), the page's Serial view opens its USB port
-    and gets the hello, "g" turns the robot, "Rimetti tutto a posto" brings it back; then the
-    empty Teensy and the field off."""
+    and gets the hello, "g" turns the robot and the live view shows its PWM pin and motors,
+    "Rimetti tutto a posto" brings it back; then the empty Teensy and the field off."""
     sys.path.insert(0, os.path.join(app.root, "tools"))
     import icaro_upload
     robot = SELFTEST_ROBOT
@@ -1401,6 +1401,18 @@ def selftest_field(client, app, folder, expect):
         start = pose()
         client.call("POST", "/api/campo/serial", {"robot": robot, "text": "g"})
         expect(until(lambda: serial("gira"), 10), "the answer to g")
+
+        def live():
+            return client.call("GET", "/api/campo/live?robot=%s" % robot)[1].get("live") or {}
+
+        def pwm_pin_on():  # prova_flash: analogWrite(2, 77) on "motor 0 = pwm=2 dir=6"
+            pin = next((p for p in live().get("pins") or [] if p.get("pin") == 2), {})
+            return pin.get("use") == "motor 0 pwm" and abs(pin.get("out", 0) - 77 / 256) < 0.01
+
+        expect(until(pwm_pin_on, 10), "live pins of %s: %s" % (robot, live().get("pins")))
+        now = live()
+        expect(len(now.get("ir", [])) == 16 and abs(abs(now["motors"][0]["duty"]) - 77 / 256) < 0.01,
+               "live sensors and motors of %s: %s" % (robot, now))
         expect(until(lambda: abs((pose()[2] - start[2] + 180) % 360 - 180) > 10, 20), "%s turns" % robot)
         code, _ = client.call("POST", "/api/campo/posto", {"cosa": "tutto"})
         expect(code == 200 and until(lambda: math.hypot(pose()[0] - 0.46, pose()[1]) < 0.05, 10),

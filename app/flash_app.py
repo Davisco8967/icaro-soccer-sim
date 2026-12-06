@@ -51,6 +51,7 @@ FIELD_ROBOT = "campo"              # the supervisor robot of the world
 EMPTY = "teensy_vuoto"             # controllers/teensy_vuoto: the board with no program
 FROM_FIELD = "@campo"              # the "sketch" of a team that plays with the programs loaded on its robots
 PROGRAMS = os.path.join("campo", "programmi")  # in logs/: copies of the programs loaded
+LIVE_DIR = os.path.join("campo", "dal_vivo")  # in logs/: live_<robot>.json, what each program reads and drives
 LOADED_FILE = "caricati.json"      # in PROGRAMS: the program each robot has, across app restarts
 KEEP_PROGRAMS = 4                  # copies kept per robot (the loaded one among them)
 WEBOTS_LINES = 300                 # lines of Webots output kept for the page
@@ -285,10 +286,21 @@ class Field(Robots):
         self.world = {}      # the last state of the supervisor: t, palla, robot
         self.buffer = b""
         self.started = None
+        # Every program writes what it reads and drives (flash.LIVE_ENV, hal_webots.cpp).
+        self.live_dir = os.path.join(root, "logs", LIVE_DIR)
+        for name, board in self.boards.items():
+            board.live = os.path.join(self.live_dir, "live_%s.json" % name)
 
     # -- life
     def start(self):
         self.started = time.time()
+        os.makedirs(self.live_dir, exist_ok=True)
+        for board in self.boards.values():  # nothing from a field of before
+            for path in (board.live, board.live + ".tmp"):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
         try:
             self.proc = subprocess.Popen(self.cmd, cwd=self.root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, start_new_session=True)
@@ -764,6 +776,22 @@ class FieldMixin:
         data, offset = port.read(since)
         return {"robot": robot, "text": data.decode("utf-8", "replace"), "next": offset, "monitor": port.is_open}
 
+    def field_live(self, query, body):
+        """Sensors, actuators and pins of a robot of the test field as its program last wrote
+        them (flash.LIVE_ENV): live None while there is nothing yet, `age` seconds since then."""
+        robot = self.field_robot({"robot": (query.get("robot") or [""])[0]})
+        field = self.field
+        board = field.boards.get(robot) if field is not None and field.running else None
+        if board is None or not board.live:
+            return {"robot": robot, "acceso": False, "live": None, "age": None}
+        try:
+            with open(board.live, encoding="utf-8") as f:
+                live = json.load(f)
+            age = round(max(0.0, time.time() - os.path.getmtime(board.live)), 1)
+        except (OSError, ValueError):
+            live, age = None, None
+        return {"robot": robot, "acceso": True, "live": live, "age": age}
+
     def field_type(self, query, body):
         robot = self.field_robot(body)
         text = body.get("text")
@@ -821,6 +849,7 @@ ROUTES = {
     ("POST", "/api/campo/svuota"): "field_empty",
     ("POST", "/api/campo/posto"): "field_place",
     ("GET", "/api/campo/serial"): "field_serial",
+    ("GET", "/api/campo/live"): "field_live",
     ("POST", "/api/campo/serial"): "field_type",
     ("POST", "/api/campo/monitor"): "field_monitor",
     ("POST", "/api/campo/platformio"): "field_platformio",
