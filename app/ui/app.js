@@ -228,6 +228,9 @@ function openConsole(open) {
 
 const ROBOT_NAMES = { Y1: "Giallo 1", Y2: "Giallo 2", B1: "Blu 1", B2: "Blu 2" };
 const TEAM_NAMES = { yellow: "gialli", blue: "blu" };
+// The "sketch" of a team that plays with the programs loaded on its robots (app/flash_app.py FROM_FIELD).
+const FROM_FIELD = "@campo";
+const TEAM_ROBOTS = { yellow: ["giallo1", "giallo2"], blue: ["blu1", "blu2"] };
 const robotName = (r) => ROBOT_NAMES[r] || r || "?";
 
 function eventText(e) {
@@ -283,7 +286,11 @@ const matchTab = {
   render(st) {
     const options = st.sketches.map((s) => ({ value: s.name, label: s.name }));
     const fallback = st.sketches.some((s) => s.name === "esempio_attaccante") ? "esempio_attaccante" : (options[0] || {}).value;
-    for (const id of ["yellow-sketch", "blue-sketch"]) fill($(id), options, $(id).value || store.get(id, fallback));
+    for (const team of ["yellow", "blue"]) {
+      const id = team + "-sketch";
+      const loaded = { value: FROM_FIELD, label: "Programmi caricati su " + TEAM_ROBOTS[team].join(" e ") };
+      fill($(id), [...options, loaded], $(id).value || store.get(id, fallback));
+    }
     this.history(st.matches);
     $("demos").replaceChildren(...st.demos.map((d) => el("button", { class: "btn", onclick: () => act(async () => {
       await api("POST", "/api/demo", { id: d.id });
@@ -311,8 +318,9 @@ const matchTab = {
 
   started() {
     const t = this.teams || {};
-    $("sb-yellow").textContent = "Gialli · " + (t.yellow || "");
-    $("sb-blue").textContent = "Blu · " + (t.blue || "");
+    const shown = (v) => (v === FROM_FIELD ? "programmi caricati" : v || "");
+    $("sb-yellow").textContent = "Gialli · " + shown(t.yellow);
+    $("sb-blue").textContent = "Blu · " + shown(t.blue);
     $("sb-links").classList.add("hidden");
     this.live({ score: { yellow: 0, blue: 0 }, half: 1, t: 0, events: [] }, true);
   },
@@ -486,12 +494,15 @@ const fieldTab = {
     badge.textContent = st.pronto ? "acceso" : st.acceso ? "si accende…" : "spento";
     badge.className = "badge " + (st.pronto ? "ok" : st.acceso ? "warn" : "");
     $("field-time").textContent = st.acceso && st.t !== null && st.t !== undefined ? `simulazione ${num(st.t, 1)} s`
-      : (!st.acceso && st.fine ? st.fine : "");
+      : st.partita ? "i robot sono in partita con i programmi caricati: Serial qui sotto" : (!st.acceso && st.fine ? st.fine : "");
     $("field-stop").disabled = !st.acceso;
     $("field-ball").disabled = $("field-all").disabled = !st.pronto;
     const robots = st.robot.length ? st.robot : Object.keys(FIELD_ROBOTS).map((robot) => ({ robot, porta: st.porte[robot] }));
     $("field-robots").replaceChildren(...robots.map((r) => this.robotCard(r, st)));
   },
+
+  // The USB ports answer while the field is on or a match plays with the programs loaded.
+  usable() { return !!this.state && (this.state.acceso || !!this.state.partita); },
 
   robotCard(r, st) {
     const team = r.robot.startsWith("giallo") ? "yellow" : "blue";
@@ -500,7 +511,9 @@ const fieldTab = {
     fill(select, sketches, store.get("field-sketch-" + r.robot, (sketches[0] || {}).value));
     select.addEventListener("change", () => store.set("field-sketch-" + r.robot, select.value));
     const on = !!st.pronto;
-    const program = !st.acceso ? "—" : !r.collegato ? "aspetta Webots" : r.programma === "teensy_vuoto" ? "nessun programma" : r.programma;
+    const kept = (st.caricati || {})[r.robot];
+    const program = !st.acceso ? (kept ? "caricato: " + kept : "—") : !r.collegato ? "aspetta Webots"
+      : r.programma === "teensy_vuoto" ? "nessun programma" : r.programma;
     const end = r.fine;
     const pose = r.posa ? `x ${num(r.posa[0], 2)} m · y ${num(r.posa[1], 2)} m · ${num(r.posa[2], 0)}°` : "";
     return el("div", { class: "card team " + team },
@@ -572,12 +585,12 @@ const fieldTab = {
   },
 
   async monitor(open, robot) {
-    if (!this.state || !this.state.acceso) { if (open) { $("serial-open").checked = false; toast("Accendi prima il campo di prova", "bad"); } return; }
+    if (!this.usable()) { if (open) { $("serial-open").checked = false; toast("Accendi prima il campo di prova", "bad"); } return; }
     await act(() => api("POST", "/api/campo/monitor", { robot: robot || $("serial-robot").value, open }));
   },
 
   async readSerial() {
-    if (!this.state || !this.state.acceso || this.serial.reading) return;
+    if (!this.usable() || this.serial.reading) return;
     this.serial.reading = true;
     try {
       const robot = this.serial.robot;

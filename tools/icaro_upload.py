@@ -96,8 +96,8 @@ def main(argv=None):
     except UploadError as e:
         print("icaro_upload: %s" % e, file=sys.stderr)
         return 1
-    print("icaro_upload: %s gira su %s. Serial Monitor: socket://localhost:%s"
-          % (res.get("programma"), res.get("robot"), res.get("porta")))
+    print("icaro_upload: %s gira su %s%s. Serial Monitor: socket://localhost:%s"
+          % (res.get("programma"), res.get("robot"), " (in partita)" if res.get("partita") else "", res.get("porta")))
     return 0
 
 

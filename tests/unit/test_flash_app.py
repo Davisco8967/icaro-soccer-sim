@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -57,6 +58,8 @@ for line in sys.stdin:
     print(json.dumps(state), flush=True)
 """
 HELLO = "import sys\nprint('ciao da', sys.argv[-1], flush=True)\nsys.stdin.buffer.read()\n"
+# Webots of a match: its lines come to MatchRobots.feed() from the test.
+SLEEPER = [sys.executable, "-c", "import time\ntime.sleep(600)"]
 
 
 def wait_for(check, timeout=10.0):
@@ -86,10 +89,19 @@ class Fakes:
         self.empty = write(os.path.join(folder, "teensy_vuoto", "teensy_vuoto.py"), empty)
         self.supervisor = write(os.path.join(folder, "campo_prova", "campo_prova.py"), FAKE_SUPERVISOR)
 
-    def field(self, root=None):
+    def field(self, ports, root=None):
         return flash_app.Field([sys.executable, self.webots], "/opt/webots", root or self.folder,
-                               [sys.executable, self.empty], [sys.executable, self.supervisor],
-                               usb_numbers={r: 0 for r in flash.ROBOTS})
+                               [sys.executable, self.empty], [sys.executable, self.supervisor], ports)
+
+
+ANY_PORT = {r: 0 for r in flash.ROBOTS}
+
+
+def usb_ports(test):
+    """The USB ports of the robots on free TCP ports, closed at the end of the test."""
+    ports = flash_app.open_usb_ports(ANY_PORT)
+    test.addCleanup(lambda: [p.close() for p in ports.values()])
+    return ports
 
 
 class ContactTest(unittest.TestCase):
@@ -136,7 +148,7 @@ class FieldTest(unittest.TestCase):
         self.folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.folder, True)
         self.fakes = Fakes(self.folder)
-        self.field = self.fakes.field()
+        self.field = self.fakes.field(usb_ports(self))
         self.addCleanup(self.field.stop)
         self.field.start()
         self.assertTrue(self.field.wait_ready(10))
@@ -207,7 +219,7 @@ class FieldEndsTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, True)
 
     def test_webots_closed_stops_everything(self):
-        field = Fakes(self.folder).field()
+        field = Fakes(self.folder).field(usb_ports(self))
         self.addCleanup(field.stop)
         field.start()
         self.assertTrue(field.wait_ready(10))
@@ -218,12 +230,12 @@ class FieldEndsTest(unittest.TestCase):
 
     def test_broken_empty_teensy_is_not_restarted_forever(self):
         fakes = Fakes(self.folder, empty="import sys\nsys.stderr.write('manca libController\\n')\nsys.exit(1)\n")
-        field = fakes.field()
+        field = fakes.field(usb_ports(self))
         self.addCleanup(field.stop)
         field.start()
         self.assertTrue(field.wait_ready(10))
         board = field.boards["giallo1"]
-        self.assertTrue(wait_for(lambda: field.failures.get("giallo1") == flash_app.EMPTY_RETRIES))
+        self.assertTrue(wait_for(lambda: field.failures.get(("giallo1", flash_app.EMPTY)) == flash_app.RETRIES))
         flashes = board.flashes
         time.sleep(4 * flash_app.GUARD_S)
         self.assertEqual(board.flashes, flashes)
@@ -231,19 +243,67 @@ class FieldEndsTest(unittest.TestCase):
         self.assertEqual((end["programma"], end["errori"]), (flash_app.EMPTY, ["manca libController"]))
 
     def test_usb_port_taken(self):
-        fakes = Fakes(self.folder)
-        first = flash_app.Field([sys.executable, fakes.webots], "/opt/webots", self.folder, [sys.executable, fakes.empty],
-                                [sys.executable, fakes.supervisor], usb_numbers={r: 0 for r in flash.ROBOTS})
-        first.boards["giallo1"].usb.listen()
-        self.addCleanup(first.close)
-        taken = first.boards["giallo1"].usb.number
-        second = flash_app.Field([sys.executable, fakes.webots], "/opt/webots", self.folder,
-                                 [sys.executable, fakes.empty], [sys.executable, fakes.supervisor],
-                                 usb_numbers={"giallo1": 0, "giallo2": taken, "blu1": 0, "blu2": 0})
+        taken = usb_ports(self)["giallo1"].number
         with self.assertRaises(UserError) as e:
-            second.start()
+            flash_app.open_usb_ports(dict(ANY_PORT, giallo2=taken))
         self.assertIn("giallo2", str(e.exception))
-        self.assertIsNone(second.proc)  # Webots not started
+
+
+class MatchRobotsTest(unittest.TestCase):
+    """The robots of a match that a team plays with the programs loaded on them: Webots is a
+    sleeping process and the test feeds its lines, as match.play() does."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.fakes = Fakes(self.folder)
+        self.ports = usb_ports(self)
+        self.webots = subprocess.Popen(SLEEPER)
+        self.addCleanup(self.webots.wait)
+        self.addCleanup(self.webots.kill)
+
+    def robots(self, programs):
+        ports = {flash_app.MATCH_NAME[r]: self.ports[r] for r in ("giallo1", "giallo2")}
+        robots = flash_app.MatchRobots(ports, "/opt/webots", [sys.executable, self.fakes.empty], programs)
+        self.addCleanup(robots.stop)
+        robots.attach(self.webots)
+        for name in ("yellow 1", "yellow 2"):
+            robots.feed("INFO: '%s' extern controller: Waiting for local or remote connection" % name)
+            robots.feed("ipc://1299/" + name.replace(" ", "%20"))
+            robots.feed("tcp://<ip_address>:1299/" + name.replace(" ", "%20"))
+        return robots
+
+    def test_programs_start_on_their_robots(self):
+        self.assertEqual(flash_app.MATCH_NAME, {"giallo1": "yellow 1", "giallo2": "yellow 2",
+                                                "blu1": "blue 1", "blu2": "blue 2"})
+        robots = self.robots({"yellow 1": ([sys.executable, "-c", HELLO, "uno"], "saluto", None), "yellow 2": None})
+        y1, y2 = robots.boards["yellow 1"], robots.boards["yellow 2"]
+        self.assertEqual((y1.program.label, y2.program.label), ("saluto", flash_app.EMPTY))
+        self.assertEqual((y1.webots_port, y1.flashes), (1299, 1))  # each announced once
+        self.assertTrue(wait_for(lambda: self.ports["giallo1"].read(0)[0].endswith(b"ciao da uno\n")))
+        self.assertEqual([r["caricato"] for r in robots.state()["robot"]], ["saluto", None])
+        programs = [y1.program, y2.program]
+        robots.stop()
+        self.assertFalse(any(p.running for p in programs))
+        with self.assertRaises(UserError):
+            robots.flash("yellow 1", [sys.executable, "-c", HELLO], "x")
+
+    def test_half_time_and_crash(self):
+        short = ([sys.executable, "-c", "import time\ntime.sleep(1)"], "breve", None)  # ends with 0: half time
+        broken = ([sys.executable, "-c", "import sys\nsys.stderr.write('pin 99\\n')\nsys.exit(3)"], "rotto", None)
+        with mock.patch.object(flash_app, "SANE_S", 0.5):
+            robots = self.robots({"yellow 1": short, "yellow 2": broken})
+            y1, y2 = robots.boards["yellow 1"], robots.boards["yellow 2"]
+            # The referee's restart: the team's program again, and nothing to report.
+            self.assertTrue(wait_for(lambda: y1.flashes >= 3 and y1.program.label == "breve"))
+            self.assertNotIn("yellow 1", robots.ended)
+            # A program that keeps crashing: the empty Teensy after RETRIES, and why.
+            self.assertTrue(wait_for(lambda: y2.program.label == flash_app.EMPTY))
+            self.assertEqual(y2.flashes, flash_app.RETRIES + 1)
+            end = robots.ended["yellow 2"]
+            self.assertEqual((end["programma"], end["uscita"], end["errori"]), ("rotto", 3, ["pin 99"]))
+            robots.restart("yellow 2")  # the reset button: the team's program again
+            self.assertEqual(y2.program.label, "rotto")
 
 
 class ApiTest(unittest.TestCase):
@@ -256,7 +316,8 @@ class ApiTest(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "logs"))
         self.fakes = Fakes(self.folder)
         self.app = app.App(root=self.root)
-        self.app.new_field = lambda fast=False: self.fakes.field(self.root)
+        self.app.usb_numbers = ANY_PORT
+        self.app.new_field = lambda fast=False: self.fakes.field(self.app.usb_ports(), self.root)
         self.server = app.serve(self.app, port=0)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -309,6 +370,56 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.call("GET", "/api/status")[1]["campo"], {"acceso": True})
         self.assertEqual(self.client.call("POST", "/api/campo/stop", {})[0], 200)
         self.assertFalse(field.running)
+
+    def test_programs_are_remembered(self):
+        field = self.open()
+        self.app.checked_flash("blu1", [sys.executable, "-c", HELLO, "due"], "saluto")
+        self.assertEqual(self.client.call("GET", "/api/campo")[1]["caricati"], {"blu1": "saluto"})
+        field.stop()
+        field = self.open()  # the program goes back on its robot
+        self.assertEqual(field.boards["blu1"].program.label, "saluto")
+        self.assertEqual(field.boards["blu2"].program.label, flash_app.EMPTY)
+        self.assertEqual(app.App(root=self.root).loaded_programs()["blu1"][1], "saluto")  # the next app too
+        self.client.call("POST", "/api/campo/svuota", {"robot": "blu1"})
+        self.assertEqual(self.client.call("GET", "/api/campo")[1]["caricati"], {})
+
+    def test_match_with_the_loaded_programs(self):
+        code, res = self.client.call("POST", "/api/match", {"yellow": "@campo", "blue": "@campo"})
+        self.assertEqual(code, 400)
+        self.assertIn("nessun programma su giallo1 e giallo2", res["error"])
+        hello = [sys.executable, "-c", HELLO, "tre"]
+        self.app.remember("giallo2", (hello, "saluto", None))
+        code, res = self.client.call("POST", "/api/match", {"yellow": "@campo", "blue": "@campo"})
+        self.assertIn("nessun programma su blu1 e blu2", res["error"])
+        programs, labels = self.app.team_programs(["yellow"])
+        self.assertEqual(programs, {"yellow 1": None, "yellow 2": (hello, "saluto", None)})
+        self.assertEqual(labels, {"yellow": "robot: fermo / saluto"})
+
+        field = self.open()
+        self.app.field_programs = lambda windows=None: ([sys.executable, self.fakes.empty], None)
+        robots = self.app.start_match_robots(programs, "/opt/webots", mock.Mock())
+        self.addCleanup(robots.stop)
+        self.assertFalse(field.running)  # the same robots and USB ports
+        webots = subprocess.Popen(SLEEPER)
+        self.addCleanup(webots.wait)
+        self.addCleanup(webots.kill)
+        robots.attach(webots)
+        robots.feed("ipc://1299/yellow%201")
+        robots.feed("ipc://1299/yellow%202")
+        state = self.client.call("GET", "/api/campo")[1]
+        self.assertEqual([r["programma"] for r in state["partita"]["robot"]], [flash_app.EMPTY, "saluto"])
+        # An upload for a robot of the match goes to the match; the Serial view reads it.
+        res = self.app.checked_flash("giallo1", hello, "nuovo")
+        self.assertTrue(res["partita"])
+        self.assertEqual(robots.boards["yellow 1"].program.label, "nuovo")
+        self.assertEqual(self.app.loaded_programs()["giallo1"][1], "nuovo")
+        self.assertTrue(wait_for(lambda: "ciao da tre" in self.client.call(
+            "GET", "/api/campo/serial?robot=giallo1&since=0")[1]["text"]))
+        with self.assertRaises(UserError) as e:  # not a robot of the match: no test field meanwhile
+            self.app.checked_flash("blu1", hello, "x", open_field=True)
+        self.assertIn("partita", str(e.exception))
+        robots.stop()
+        self.assertIsNone(self.client.call("GET", "/api/campo")[1]["partita"])
 
     def test_kept_programs(self):
         self.app.windows = False
