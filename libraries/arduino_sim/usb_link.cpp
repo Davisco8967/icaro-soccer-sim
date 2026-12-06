@@ -7,13 +7,23 @@
 #include <cstring>
 
 #ifdef _WIN32
+// Only the kernel part of windows.h: its user and GDI parts and its legacy macros clash with
+// the Arduino names (INPUT, near) when a test builds the core in one file (test_pins.cpp).
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifndef NOUSER
+#define NOUSER
+#endif
+#ifndef NOGDI
+#define NOGDI
+#endif
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#undef near
+#undef far
 #else
 #include <poll.h>
 #include <unistd.h>
