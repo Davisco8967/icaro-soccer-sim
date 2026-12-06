@@ -459,6 +459,7 @@ class ApiTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ICARO_SIM_APP": contact}), contextlib.redirect_stderr(err):
             self.assertEqual(icaro_upload.main(["--robot", "blu1", broken]), 1)
         self.assertIn("rotto è uscito subito (codice 2): wiring: pin 99", err.getvalue())
+        self.assertEqual(self.app.loaded_programs()["blu1"][1], "attaccante")  # the next match gets the good one
 
     def test_upload_errors(self):
         contact = flash_app.write_contact(self.server.server_address[1], self.app.token, self.root,

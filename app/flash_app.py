@@ -682,7 +682,6 @@ class FieldMixin:
         program that ends at once is reported."""
         robots, name = self.target(robot, open_field)
         program = robots.flash(name, argv, label, cwd)
-        self.remember(robot, (argv, label, cwd))
         end = time.monotonic() + FLASH_CHECK_S
         while program.running and time.monotonic() < end:
             time.sleep(0.05)
@@ -691,6 +690,7 @@ class FieldMixin:
             errors = list(program.errors)[-8:]
             raise UserError("%s è uscito subito (codice %s)%s" % (label, program.exit_code,
                                                                     ": " + " | ".join(errors) if errors else ""))
+        self.remember(robot, (argv, label, cwd))  # for the next field or match: not one that ends at once
         return {"robot": robot, "programma": label, "porta": robots.boards[name].usb.number,
                 "partita": robots is not self.field}
 
