@@ -548,6 +548,16 @@ scelte in §6.
   l'app (controller normale) `Serial` resta la console di Webots. `while (!Serial)` aspetta
   che un monitor apra la porta; la velocità di `Serial.begin` non conta. Progetto in
   `docs/TEENSY_VIRTUALE.md` §4.
+- **Arduino IDE (fase 15).** Piattaforma `icaro:sim` nella sketchbook
+  (`hardware/icaro/sim/`), schede `icaro:sim:teensy41` e `icaro:sim:teensy40` (da `boards.h`).
+  Porte della *pluggable discovery* (protocollo 1): una per robot, indirizzo `giallo1` …
+  `blu2`, protocollo `icaro`, etichetta "ICARO Sim · giallo 1"; ci sono finché l'indirizzo
+  dell'app nel file di contatto risponde, controllato ogni `POLL_S` **[knob]** (1 s,
+  `tools/arduino/icaro_discovery.py`). Upload: `icaro_upload.py --robot <indirizzo>`, nome nell'app
+  quello dello sketch. *Pluggable monitor*: la porta USB del robot (`USB_PORT_BASE` + n),
+  byte copiati nei due versi; velocità tra quelle dell'IDE (default 115200), senza effetto.
+  Dimensione dopo la compilazione: quella del programma per il computer, niente flash o RAM
+  del Teensy. Progetto in `docs/TEENSY_VIRTUALE.md` §5.
 - **Prove.** `tests/unit/test_pins.cpp` (core, parser, segnali con un robot finto); mondo
   `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
   HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);
@@ -555,7 +565,11 @@ scelte in §6.
   `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_bno055` con
   `sketches/prova_bno055` (la BNO055 letta dai registri: tempi, id, bus, modi, heading e
   giroscopio uguali a `headingDeg()` e `gyroZ()` del passo di ogni uscita, heading assoluto,
-  reset) e, nella CI, `tests/adafruit/esempio_bno055` con le librerie Adafruit vere.
+  reset) e, nella CI, `tests/adafruit/esempio_bno055` con le librerie Adafruit vere;
+  `tests/unit/test_arduino_ide.py` (sketchbook sui tre sistemi, file della piattaforma,
+  protocolli di discovery e monitor) e, nella CI, `tests/arduino/check_arduino.py` con Arduino
+  CLI vero su Ubuntu e Windows (porte, `compile --upload`, `monitor`, libreria del Library
+  Manager).
 
 ## 6. Arbitro automatico (supervisor Python, solo stdlib)
 

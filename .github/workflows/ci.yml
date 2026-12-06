@@ -73,6 +73,26 @@ jobs:
       - name: Upload and Serial Monitor from PlatformIO
         run: python3 tests/platformio/check_platformio.py
 
+  # Fase 15: the Arduino IDE's way (docs/TEENSY_VIRTUALE.md §5): the app installs the platform
+  # icaro:sim in a sketchbook, Arduino CLI (what the IDE 2 runs for its buttons) lists the
+  # ports "ICARO Sim", builds and uploads prova_flash on a robot of the test field, opens its
+  # Serial Monitor, installs the Adafruit libraries. Arduino CLI is downloaded only here,
+  # pinned (tests/arduino/get_arduino_cli.py).
+  arduino:
+    runs-on: ubuntu-latest
+    container: cyberbotics/webots:R2025a-ubuntu22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain and Arduino CLI
+        run: |
+          command -v g++ && command -v make && command -v xvfb-run && command -v python3 && test -f /etc/ssl/certs/ca-certificates.crt || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3 ca-certificates)
+          python3 tests/arduino/get_arduino_cli.py "$HOME/arduino-cli"
+      - name: Build the controllers of the test field
+        run: make build CONTROLLERS="controllers/teensy_vuoto/"
+      - name: Ports, Upload, Serial Monitor and libraries from Arduino CLI
+        run: ICARO_ARDUINO_CLI="$HOME/arduino-cli/arduino-cli" python3 tests/arduino/check_arduino.py
+
   # Same steps a team member runs on a Windows PC (README): Webots for Windows ships make,
   # sh and g++, make.cmd uses them. The runner has no GPU: Mesa gives Webots software OpenGL,
   # as in the Webots CI for Windows.
@@ -127,6 +147,17 @@ jobs:
           rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
           set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
           call make.cmd test
+      - name: Arduino IDE's way (Arduino CLI, the compilers of Webots)
+        shell: cmd
+        env:
+          MESA_GL_VERSION_OVERRIDE: "3.3"
+          LIBGL_ALWAYS_SOFTWARE: "true"
+        run: |
+          rem PATH of a team PC: Windows and Python only (see Unit tests).
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
+          python tests\arduino\get_arduino_cli.py "%RUNNER_TEMP%\arduino-cli" || exit /b 1
+          set "ICARO_ARDUINO_CLI=%RUNNER_TEMP%\arduino-cli\arduino-cli.exe"
+          python tests\arduino\check_arduino.py
       - name: Compiler and C++ runtime DLLs that Windows finds (only on failure)
         if: failure()
         shell: cmd

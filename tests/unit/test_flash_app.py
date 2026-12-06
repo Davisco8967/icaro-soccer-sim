@@ -145,6 +145,16 @@ class ContactTest(unittest.TestCase):
         self.assertTrue(flash_app.contact_path({}).endswith(os.path.join(".icaro-sim", "app.json")))
         self.assertEqual(icaro_upload.contact_path({"ICARO_SIM_APP": "/x/app.json"}), "/x/app.json")
 
+    def test_tool_writes_utf8(self):
+        # Arduino CLI passes the tool's output to the IDE as UTF-8, also on Windows (cp1252).
+        program = os.path.join(self.folder, "prova")
+        write(program, "x")
+        env = dict(os.environ, PYTHONIOENCODING="cp1252", ICARO_SIM_APP=self.path)
+        res = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "icaro_upload.py"), program],
+                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("ICARO Sim non è aperta".encode("utf-8"), res.stderr)
+
     def test_tool_agrees_with_the_app(self):
         self.assertEqual(icaro_upload.ROBOTS, flash.ROBOTS)
         self.assertEqual(icaro_upload.CONTACT_ENV, flash_app.CONTACT_ENV)

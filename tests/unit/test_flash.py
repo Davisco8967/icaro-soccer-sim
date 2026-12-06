@@ -59,9 +59,10 @@ class HelpersTest(unittest.TestCase):
         mac = flash.controller_env("/Applications/Webots.app", 1234, "blu2", base={}, platform="darwin")
         self.assertEqual(mac["DYLD_LIBRARY_PATH"], "/Applications/Webots.app/Contents/lib/controller")
         win = flash.controller_env("C:\\W", 1234, "blu1", base={"PATH": "C:\\Windows"}, platform="win32")
-        parts = win["PATH"].split(";")
-        self.assertEqual(len(parts), 3)
-        self.assertTrue(parts[0].endswith("controller") and "mingw64" in parts[1] and parts[2] == "C:\\Windows")
+        # The order of webots-controller: lib\controller, mingw64\bin, mingw64\bin\cpp (the
+        # DLLs of the C++ runtime), then the caller's PATH.
+        self.assertEqual(win["PATH"].split(";"), ["C:\\W\\lib\\controller", "C:\\W\\msys64\\mingw64\\bin",
+                                                  "C:\\W\\msys64\\mingw64\\bin\\cpp", "C:\\Windows"])
         self.assertNotIn("LD_LIBRARY_PATH", win)
 
     def test_webots_port_of(self):

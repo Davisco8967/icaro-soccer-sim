@@ -100,7 +100,11 @@ def controller_env(home, webots_port, robot, base=None, platform=sys.platform):
     path = ntpath if platform == "win32" else posixpath
     prepend("PYTHONPATH", path.join(lib, "python"))
     if platform == "win32":
-        prepend("PATH", lib, path.join(home, "msys64", "mingw64", "bin"))
+        # As webots-controller of R2025a (src/controller/launcher/webots_controller.c): the
+        # runtime DLLs of g++ (libstdc++-6.dll ...) are in mingw64\bin\cpp, without them the
+        # program exits at once with 0xC0000135 (DLL not found).
+        mingw = path.join(home, "msys64", "mingw64", "bin")
+        prepend("PATH", lib, mingw, path.join(mingw, "cpp"))
     elif platform == "darwin":
         prepend("DYLD_LIBRARY_PATH", lib)
     else:

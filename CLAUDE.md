@@ -6,9 +6,9 @@ robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
 ## Lavoro in corso (leggi subito)
-Le fasi 15 e 20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md`, sezione
+La fase 20 della ROADMAP è aperta. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
-- **Libera adesso**: 15 (Arduino IDE). La 20 (pacchetto unico) aspetta la 15.
+- **Libera adesso**: 20 (pacchetto unico), l'ultima.
 - **Fase 12 finita**: uno sketch scritto con i pin del Teensy gira sul robot simulato
   (`sketches/esempio_teensy`, mondo `test_pins`). Scelte e insidie:
   `docs/TEENSY_VIRTUALE.md` §6-§8.
@@ -19,6 +19,11 @@ Le fasi 15 e 20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.
   `tools/icaro_upload.py`) e dall'app (scheda Campo di prova); una squadra può giocare la
   partita con i programmi caricati sui robot. Come funziona e insidie:
   `docs/TEENSY_VIRTUALE.md` §4-§5 e §8.
+- **Fase 15 finita**: dall'Arduino IDE 2 (e da Arduino CLI) la scheda "ICARO Sim · Teensy 4.1
+  (virtuale)", le porte "ICARO Sim · giallo 1" …, Carica e Serial Monitor sui robot del campo
+  di prova; "Installa per l'Arduino IDE" nell'app (`tools/arduino/`: piattaforma `icaro:sim`,
+  pluggable discovery e monitor); job CI `arduino` con Arduino CLI vero. Come funziona e
+  insidie: `docs/TEENSY_VIRTUALE.md` §5 e §8.
 - **Fase 16 finita**: i due robot di una squadra con sketch, robot e camera diversi
   (`match.py --yellow2 ...`, app Partita "uguale al robot 1"); `robotNumber()` nell'HAL;
   esempi `sketches/esempio_portiere` ed `esempio_squadra`, mondo `test_goalie`. Posizione e
@@ -35,9 +40,9 @@ Le fasi 15 e 20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.
   `--batch` e preferenze di Webots sistemate (`scripts/webots_prefs.py`), "solo campo"
   (`--fullscreen`); nel Campo di prova sensori e pin dal vivo (`ICARO_LIVE`,
   `libraries/sim_models/live_json.h`). Formati: SPEC §6 e §6bis.
-- La catena del **Teensy virtuale** (12 → 13 → 14 → 15: caricare il codice dall'Arduino IDE o
-  da PlatformIO sul robot simulato, come su un Teensy via USB) ha il suo progetto in
-  `docs/TEENSY_VIRTUALE.md`.
+- La catena del **Teensy virtuale** (12 → 13 → 14 → 15, completa: caricare il codice
+  dall'Arduino IDE o da PlatformIO sul robot simulato, come su un Teensy via USB) ha il suo
+  progetto in `docs/TEENSY_VIRTUALE.md`.
 
 Si lavora in tanti: **una fase = un branch = una PR**. Prenota la fase con il tuo nome nella
 tabella della ROADMAP e una PR in bozza `Fase NN — <cosa>`; se ti fermi a metà spunta solo

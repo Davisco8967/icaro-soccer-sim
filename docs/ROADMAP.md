@@ -4,9 +4,9 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (6 dicembre 2026)**: fasi 0-8, 10-14 e 16-19 complete. La fase 9 si chiude solo con le
-misure sul robot vero (prove registrate e camera); nella 13 resta solo l'elenco dei
-dispositivi del codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
+**Stato (6 dicembre 2026)**: fasi 0-8 e 10-19 complete. La fase 9 si chiude solo con le
+misure sul robot vero (prove registrate e camera); nella 13 e nella 15 resta solo il collaudo
+con il codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
 scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 
@@ -36,7 +36,12 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   mappa di calore e cursore condiviso con la Telemetria; "Guarda in 3D" senza finestre di
   benvenuto (`--batch`, `scripts/webots_prefs.py`) e "solo campo"; nel Campo di prova i
   sensori e i pin di ogni robot dal vivo (`ICARO_LIVE`).
-- **Fase 15**: libera, è la prossima del Teensy virtuale. **Fase 20**: aspetta la 15.
+- **Fase 15**: finita (PR "Fase 15 — Teensy virtuale nell'Arduino IDE"). Dall'Arduino IDE 2
+  (e da Arduino CLI) la scheda "ICARO Sim · Teensy 4.1 (virtuale)", le porte "ICARO Sim ·
+  giallo 1" … dei robot del campo di prova, Carica e Serial Monitor; "Installa per l'Arduino
+  IDE" nella scheda Campo di prova; job CI `arduino` e passo Arduino del job `windows` con
+  Arduino CLI vero. Resta il collaudo con il codice vero del team, come per la 13.
+- **Fase 20**: libera, è l'ultima.
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -48,8 +53,7 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Se sei l'unico al lavoro: la 15 (la prossima della catena del Teensy); la
-   20 aspetta la 15.
+   "parallela"). Se sei l'unico al lavoro: la 20 (pacchetto unico), l'ultima rimasta.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
    titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
@@ -109,7 +113,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 12 | Pin e core Teensy | — | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
-| 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
+| 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | ✅ | Claude di TheFireGaming88 |
 | 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
@@ -334,17 +338,27 @@ Teensy 4.1 (virtuale)", porta "ICARO Sim · giallo 1", Carica, Serial Monitor e 
 **Dipende da**: 14. **Parallela con**: 16-19. **Branch**: `fase-15-arduino-ide`.
 **File principali**: `tools/arduino/icaro/sim/` (`boards.txt`, `platform.txt`, core,
 strumenti), `app/` (pulsante di installazione), `.github/workflows/ci.yml`.
-- [ ] Piattaforma `icaro:sim`: Teensy 4.1 e 4.0 virtuali, ricette per il compilatore del
+- [x] Piattaforma `icaro:sim`: Teensy 4.1 e 4.0 virtuali, ricette per il compilatore del
   computer, upload con `icaro_upload`
-- [ ] Porte virtuali (pluggable discovery) e Serial Monitor/Plotter (pluggable monitor), senza
-  driver; lanciatore `.cmd` su Windows (o strumenti C++ se la CI lo chiede)
-- [ ] Installazione dall'app nella sketchbook (`hardware/icaro/sim/`) con `platform.local.txt`
+- [x] Porte virtuali (pluggable discovery) e Serial Monitor/Plotter (pluggable monitor), senza
+  driver; su Windows niente lanciatore `.cmd`: le ricette chiamano Python con il percorso
+  intero, e i compilatori di Webots attraverso `icaro_arduino.py run`
+- [x] Installazione dall'app nella sketchbook (`hardware/icaro/sim/`) con `platform.local.txt`
   per i percorsi di quel computer
 - [ ] Collaudo con il codice vero del team (anche per la fase 14), appena disponibile
 - **Accettazione**: unità (file generati, protocolli discovery e monitor con stdin/stdout
   finti, cartella della sketchbook sui 3 sistemi); job CI Ubuntu e Windows con Arduino CLI
   (versione fissata): `board list` mostra le porte, `compile --upload` fa muovere il robot,
   `monitor` riceve le stampe, una libreria del Library Manager compila
+- **Fatto**: `tools/arduino/` (piattaforma, `icaro_arduino.py` per installazione, dimensione e
+  compilatori di Webots su Windows, `icaro_discovery.py`, `icaro_monitor.py`); rotte
+  `/api/campo/arduino` e riquadro "Arduino IDE" nel Campo di prova; unità
+  `tests/unit/test_arduino_ide.py`; job CI `arduino` (Ubuntu) e passo Arduino del job
+  `windows` con Arduino CLI 1.6.0 (`tests/arduino/check_arduino.py`): installazione dall'app,
+  `board listall` e `board list` (le quattro porte), `compile --upload -p giallo1` di
+  `prova_flash`, `monitor` con "pronto" e "gira" scritto nel monitor, il robot gira, la porta
+  si chiude con il monitor, `lib install` delle librerie Adafruit e compilazione di
+  `esempio_bno055`. Resta il collaudo con il codice vero del team.
 
 ## Fase 16 — Squadra: due robot, due ruoli
 I due robot di una squadra possono avere sketch e robot diversi (attaccante + portiere).

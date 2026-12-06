@@ -264,13 +264,37 @@ BNO055, BusIO e Unified Sensor vere (job `adafruit` della CI).
   programma, lo manda invece all'app con `tools/icaro_upload.py` (nome nell'app: la cartella
   del progetto). Si sceglie `env:sim` nella barra di PlatformIO, Upload e poi Monitor; le
   `lib_deps` del progetto si compilano con il core simulato.
-- **Arduino IDE 2 / Arduino CLI** (fase 15, da fare; anche l'estensione Arduino di VS Code):
-  piattaforma `icaro:sim` installata dall'app in `<sketchbook>/hardware/icaro/sim/`, con
-  `boards.txt`, `platform.txt` (ricette per il compilatore del computer) e
-  `platform.local.txt` (percorsi di quel computer). Porte virtuali con "pluggable discovery",
-  Serial Monitor e Plotter con "pluggable monitor": niente driver. Le librerie del Library
-  Manager compilano con il core simulato. Il caricamento può riusare `icaro_upload.py` e la
-  porta TCP del robot, come PlatformIO.
+- **Arduino IDE 2 / Arduino CLI** (fatto; l'IDE 2 esegue Arduino CLI per ogni pulsante).
+  Il pulsante "Installa per l'Arduino IDE" della scheda Campo di prova (o
+  `python3 tools/arduino/icaro_arduino.py install`) scrive la piattaforma `icaro:sim` in
+  `<sketchbook>/hardware/icaro/sim/` (installazione a mano prevista dalla specifica delle
+  piattaforme Arduino):
+  - `platform.txt`, copiato da `tools/arduino/icaro/sim/`: ricette di compilazione per il
+    compilatore del computer, upload, porte e monitor;
+  - `boards.txt`, dalle schede di `libraries/arduino_sim/boards.h`: "ICARO Sim · Teensy 4.1
+    (virtuale)" (`icaro:sim:teensy41`) e 4.0 (`icaro:sim:teensy40`);
+  - `cores/icaro/`, un file per sorgente del core simulato (gli stessi di `sketch.mk` e di
+    PlatformIO) che include il sorgente della cartella del simulatore: la piattaforma segue
+    il simulatore senza copiarlo;
+  - `platform.local.txt`, i percorsi di quel computer: simulatore, Python, compilatori (su
+    Windows quelli di Webots, attraverso `icaro_arduino.py run`, che mette le loro cartelle
+    nel PATH), include e libreria dei controller di Webots.
+
+  La sketchbook è quella dell'IDE: `directories.user` di `~/.arduinoIDE/arduino-cli.yaml`
+  ("Posizione della sketchbook" nelle preferenze), poi la configurazione di Arduino CLI, poi
+  il default del sistema (`~/Arduino` su Linux, `Documenti/Arduino` su macOS e Windows). Una
+  cartella `hardware/icaro/sim` che non ha scritto l'app non viene toccata. Spostato il
+  simulatore o Webots, si reinstalla (l'app lo dice).
+
+  Le porte "ICARO Sim · giallo 1" … "ICARO Sim · blu 2" (protocollo `icaro`, indirizzo il
+  nome del robot) vengono da una *pluggable discovery* (`tools/arduino/icaro_discovery.py`):
+  ci sono finché l'app è aperta. **Carica** compila lo sketch e lo manda al robot della porta
+  con `tools/icaro_upload.py` (nome nell'app: lo sketch). **Serial Monitor** (e il Serial
+  Plotter) passano da una *pluggable monitor* (`tools/arduino/icaro_monitor.py`) che apre la
+  porta USB del robot nell'app (la stessa di PlatformIO) e copia i byte nei due versi: per il
+  programma la porta si apre come quando un monitor si collega al Teensy, la velocità non
+  conta. Le librerie del Library Manager finiscono nella sketchbook e compilano con il core
+  simulato, come quelle di `librerie/`. Niente driver e niente porte COM.
 
 ## 6. Scelte fatte (e perché)
 
@@ -396,11 +420,14 @@ Scelte della fase 14:
 | 14.3 | Campo di prova (`campo_prova.wbt`, supervisore `campo`, Teensy vuoto), flash dall'app, scheda "Campo di prova", tempo da `halBegin()` | fatto (`076cb13`, `0c81d41`, `b341b12`, `317b1d3`) |
 | 14.4 | `tools/icaro_upload.py`, `[env:sim]` di PlatformIO, job CI `platformio` | fatto (`b341b12`, `1077e3f`, `d6941eb`) |
 | 14.5 | Partita con i programmi caricati sui robot; programmi ricordati; selftest | fatto (`1a0befa`, `d737962`) |
-| 15.x | Piattaforma Arduino IDE, discovery, monitor, installazione, job CI Arduino CLI | da fare |
+| 15.1 | Piattaforma `icaro:sim` (`platform.txt`, `boards.txt` da `boards.h`, core che include i sorgenti, `platform.local.txt`), installazione (`tools/arduino/icaro_arduino.py`) | fatto (PR "Fase 15") |
+| 15.2 | Pluggable discovery e pluggable monitor (porte "ICARO Sim", Serial Monitor sulla porta USB dell'app) | fatto (PR "Fase 15") |
+| 15.3 | App: "Installa per l'Arduino IDE" (scheda Campo di prova); job CI `arduino` e passo Arduino del job `windows` con Arduino CLI 1.6.0 vero | fatto (PR "Fase 15") |
+| 15.4 | Collaudo con il codice vero del team, come 13.5 | da fare |
 
 Quando un passo è finito: "fatto" con l'hash del commit, e la casella della ROADMAP. Le fasi
-12, 13 e 14 sono finite (resta 13.5, che aspetta il codice del team); la prossima della
-catena è la 15 (ROADMAP): l'Arduino IDE riusa il flash, le porte USB e `icaro_upload.py`.
+12, 13, 14 e 15 sono finite (restano 13.5 e 15.4, che aspettano il codice del team): la
+catena del Teensy virtuale è completa, dall'app, da PlatformIO e dall'Arduino IDE.
 
 ## 8. Insidie da ricordare
 
@@ -459,3 +486,24 @@ catena è la 15 (ROADMAP): l'Arduino IDE riusa il flash, le porte USB e `icaro_u
   (The pipe has been ended.)` e il mondo falliva anche con il PASS. Ora il test fa uscire
   Webots con il programma ancora collegato: Webots lo chiude come all'intervallo e la scheda
   si chiude dopo.
+- La discovery dell'Arduino IDE non deve mai collegarsi alle porte USB dei robot per vedere se
+  ci sono: per il programma sarebbe un monitor che apre e chiude la porta (`while (!Serial)`
+  andrebbe avanti). Guarda invece se risponde l'indirizzo dell'app scritto nel file di
+  contatto (`~/.icaro-sim/app.json`).
+- Le ricette dell'Arduino IDE leggono `"` come virgolette e `{...}` come proprietà: un
+  percorso del simulatore, di Webots o di Python con quei caratteri non si può usare
+  (`icaro_arduino.slash` lo dice all'installazione). Su Windows i percorsi vanno con `/`.
+- Su Windows `g++` di Webots trova `cc1plus` e le sue DLL solo con le cartelle di MinGW nel
+  PATH: per questo le ricette chiamano `icaro_arduino.py run <Webots> g++ ...` invece del
+  compilatore direttamente (come `make.cmd` e PlatformIO).
+- Ogni scheda di `boards.txt` vuole `upload.protocol` (qui `icaro`) oltre a `upload.tool`:
+  senza, Arduino CLI rifiuta Carica con "A programmer is required to upload" e chiede un
+  programmatore (lo ha trovato il primo giro del job CI `arduino`).
+- Su Windows il programma caricato (`scripts/flash.py`, `controller_env`) vuole nel `PATH`
+  anche `msys64\mingw64\bin\cpp`, come `webots-controller`: lì stanno le DLL del C++. Senza,
+  su un PC senza un altro g++ nel `PATH` esce subito con 3221225781 (DLL non trovata); lo ha
+  trovato il workflow del pacchetto (fase 20), che prova senza niente intorno.
+- Gli strumenti che Arduino CLI lancia (`icaro_upload.py`, `icaro_arduino.py`) scrivono in
+  UTF-8: l'IDE legge così il loro output, mentre Python su Windows in una pipe scriverebbe in
+  cp1252 e "è" arriverebbe rotto. `check_arduino.py` fa lo stesso: stampare un carattere che
+  cp1252 non ha fermava il controllo (job `windows`).
