@@ -60,6 +60,22 @@ class MakeWorldTest(unittest.TestCase):
         self.assertEqual(world.count("  telemetry TRUE"), 4)
         self.assertIn('"%s"' % match.world_path(os.path.join(folder, "events.jsonl")), world)
         self.assertIn('"%s"' % match.world_path(os.path.join(folder, "replay.html")), world)
+        self.assertIn('"--poses"\n    "%s"' % match.world_path(os.path.join(folder, "poses.csv")), world)
+
+    def test_seed(self):
+        """Fase 17: --seed N gives the robots the noise seeds 10 N + 1 .. 4; without it, those of
+        the world (1 .. 4, as seed 0)."""
+        def seeds(world):
+            return [int(node(world, "DEF %s IcaroRobot" % r).split("noiseSeed ")[1].split()[0])
+                    for r in ("Y1", "Y2", "B1", "B2")]
+        self.assertEqual(seeds(self.base), [1, 2, 3, 4])
+        self.assertEqual(seeds(match.prepare_match(self.base, "a", "b", 60, "f")), [1, 2, 3, 4])
+        self.assertEqual(seeds(match.prepare_match(self.base, "a", "b", 60, "f", seed=0)), [1, 2, 3, 4])
+        world = match.prepare_match(self.base, "a", "b", 60, "f", seed=7)
+        self.assertEqual(seeds(world), [71, 72, 73, 74])
+        self.assertEqual(world.count("noiseSeed"), 4)
+        self.assertEqual(match.parser().parse_args(["--seed", "3"]).seed, 3)
+        self.assertIsNone(match.parser().parse_args([]).seed)
 
 
 def node(world, start):
@@ -322,6 +338,18 @@ class FolderTest(unittest.TestCase):
         path = match.temporary_world("text", "match", self.root)
         self.assertEqual(os.path.dirname(path), os.path.join(self.root, "worlds"))
         self.assertTrue(os.path.basename(path).startswith(".match_"))
+        # Matches at the same time in one process (a series) get one world each.
+        self.assertNotEqual(match.temporary_world("other", "match", self.root), path)
+
+    def test_reserve_stamp(self):
+        """Fase 17: matches started in the same second get a folder each."""
+        import datetime
+        now = datetime.datetime(2026, 12, 6, 10, 15, 0)
+        stamps = [match.reserve_stamp(self.root, now) for _ in range(3)]
+        self.assertEqual(stamps, ["20261206_101500", "20261206_101500_2", "20261206_101500_3"])
+        for stamp in stamps:
+            self.assertTrue(os.path.isdir(match.match_folder(stamp, self.root)))
+        self.assertEqual(match.reserve_stamp(self.root, now, prefix="series_"), "20261206_101500")
 
 
 class SpeedTest(unittest.TestCase):

@@ -22,12 +22,19 @@ front of its own area) plays as robot 1 unless --yellow2 / --blue2 (sketch),
 "none" for no camera) say otherwise. --light, --flicker,
 --audience: the hall around the field (RCJHall, RCJAudience, SPEC §4.6); the omni camera
 reads the flicker from the world file, so it is written into the world that Webots opens.
+--seed N (docs/ROADMAP.md fase 17): the noise seeds of the robots become 10 N + 1 .. 10 N + 4
+(yellow 1, yellow 2, blue 1, blue 2); without it they stay those of the world (1 .. 4, as
+--seed 0). Same seed, same match; another seed, other sensor noise and so another match.
+The referee also writes poses.csv in the match folder: ball and robots 10 times a second
+(scripts/stats.py reads it). Two matches started in the same second get two folders
+(logs/match_<date>_2/ for the second).
 Python 3 standard library only.
 """
 
 import argparse
 import datetime
 import glob
+import itertools
 import json
 import os
 import re
@@ -259,14 +266,37 @@ def match_folder(stamp, root=ROOT):
     return os.path.join(root, "logs", "match_" + stamp)
 
 
+def reserve_stamp(root=ROOT, now=None, prefix="match_"):
+    """A new stamp whose folder logs/<prefix><stamp>/ did not exist, with the folder created:
+    the first to create it gets it, so matches started in the same second (a series, two apps)
+    get <date>_2, <date>_3..."""
+    base = new_stamp(now)
+    for n in itertools.count(1):
+        stamp = base if n == 1 else "%s_%d" % (base, n)
+        try:
+            os.makedirs(os.path.join(root, "logs", prefix + stamp))
+            return stamp
+        except FileExistsError:
+            continue
+
+
+def set_seed(world, seed, fields):
+    """World text with the noise seeds of the four robots set from `seed` (10 seed + 1 .. 4)."""
+    robots = [r for team in TEAMS.values() for r in team]
+    for k, robot in enumerate(robots, 1):
+        world = robot_configs.set_fields(world, {"noiseSeed": 10 * int(seed) + k}, fields, robot)
+    return world
+
+
 def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=False, robots=None, fields=None,
-                  cameras=None, hall=None):
+                  cameras=None, hall=None, seed=None):
     """Text of the match world: sketches, robot configurations ({"yellow": {field: value},
-    "blue": ...}), telemetry on every robot, referee log and replay in `folder`, camera
-    scripts ({"yellow": "icaro_base"}) and hall ({"light", "flicker", "audience"}). Each team
-    setting is one value for both robots or a pair (robot 1, robot 2)."""
+    "blue": ...}), telemetry on every robot, referee log, poses and replay in `folder`, camera
+    scripts ({"yellow": "icaro_base"}), hall ({"light", "flicker", "audience"}) and noise seed
+    (None: those of the world). Each team setting is one value for both robots or a pair
+    (robot 1, robot 2)."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
-                    "--quit-at-end"]
+                    "--poses", world_path(os.path.join(folder, "poses.csv")), "--quit-at-end"]
     if record:
         referee_args += ["--record", world_path(os.path.join(folder, "replay.html"))]
     world = make_world(base, yellow, blue, referee_args)
@@ -280,12 +310,18 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
         world = robot_configs.set_fields(world, {"telemetry": True}, fields)
     if hall:
         world = set_hall(world, hall.get("light"), hall.get("flicker"), hall.get("audience", False))
+    if seed is not None:
+        world = set_seed(world, seed, fields)
     return world
 
 
+_WORLD_NUMBERS = itertools.count(1)
+
+
 def temporary_world(text, kind, root=ROOT):
-    """Writes `text` to worlds/.<kind>_<pid>.wbt (next to the protos it uses); returns the path."""
-    path = os.path.join(root, "worlds", ".%s_%d.wbt" % (kind, os.getpid()))
+    """Writes `text` to worlds/.<kind>_<pid>_<n>.wbt (next to the protos it uses; n: one per
+    world of this process, for matches played at the same time); returns the path."""
+    path = os.path.join(root, "worlds", ".%s_%d_%d.wbt" % (kind, os.getpid(), next(_WORLD_NUMBERS)))
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     return path
@@ -333,9 +369,11 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None):
+         labels=None, seed=None, folder=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
+    stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
+    logs/match_<stamp>/ (a series puts its matches in its own folder); seed: see set_seed().
     on_start(proc) gets the Webots process (to stop it), on_line(text) every output line.
     cameras: {"yellow": OpenMV script or None, "blue": ...}; hall: see prepare_match().
     Sketches, robots, robot_names and cameras: per team one value for both robots or a pair
@@ -355,14 +393,17 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
             openmv_scripts.check_script(script, root)
         except robot_configs.UserError as e:
             raise RuntimeError(str(e))
-    stamp = stamp or new_stamp()
-    folder = match_folder(stamp, root)
+    if folder is None:
+        stamp = stamp or reserve_stamp(root)
+        folder = match_folder(stamp, root)
+    else:
+        stamp = stamp or new_stamp()
     os.makedirs(folder, exist_ok=True)
     with open(base_world or BASE_WORLD, encoding="utf-8") as f:
         world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots,
-                              cameras=cameras, hall=hall)
+                              cameras=cameras, hall=hall, seed=seed)
     names = robot_names or {}
-    info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry,
+    info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry, "seed": seed,
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
     for team in TEAMS:
@@ -439,6 +480,8 @@ def parser():
                    help="ripple of the lights, 0 steady .. 1 (only the omni camera sees it)")
     p.add_argument("--audience", action="store_true", help="people around the field (RCJAudience)")
     p.add_argument("--webots", default=None, help="path of the webots executable")
+    p.add_argument("--seed", type=int, default=None,
+                   help="noise seed: the robots get 10 N + 1 .. 4 (default: those of the world)")
     for team in TEAMS:
         p.add_argument("--%s2" % team, default=None, metavar="SKETCH",
                        help="sketch of robot 2 of the %s team (default: as robot 1)" % team)
@@ -468,7 +511,8 @@ def main(argv=None):
             print("%s: omni camera with openmv/%s" % (team, team_text(scripts)), flush=True)
     try:
         info = play(sketches["yellow"], sketches["blue"], args.half, args.fast, args.record, args.telemetry, robots,
-                    names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall)
+                    names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall,
+                    seed=args.seed)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])

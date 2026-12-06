@@ -3,7 +3,9 @@
 // - every line is a valid JSON object with a time "t" and an "event";
 // - the match went through start, kick-off, play, half time and end;
 // - times never go backwards;
-// - the replay (Webots HTML animation, referee --record) was written.
+// - the replay (Webots HTML animation, referee --record) was written;
+// - the poses (referee --poses, docs/ROADMAP.md fase 17): the header, a row every 0.1 s of the
+//   match with the phase and a state "in" or "out" for each robot.
 // It also prints a digest of the positions of the ball and the robots at every step:
 // scripts/run_worlds.py runs this world twice and the digests must match (same seed, same
 // match: docs/SPEC.md §7).
@@ -28,6 +30,52 @@ namespace {
 
 const char *kLog = "../../build/test_match_short.jsonl";  // written by the referee (controllerArgs)
 const char *kReplay = "../../build/test_match_short_replay/replay";  // .html, .json
+const char *kPoses = "../../build/test_match_short_poses.csv";
+const char *kPosesHeader =
+    "t,half,phase,ball_x,ball_y,Y1_x,Y1_y,Y1_yaw,Y1_state,Y2_x,Y2_y,Y2_yaw,Y2_state,B1_x,B1_y,B1_yaw,B1_state,"
+    "B2_x,B2_y,B2_yaw,B2_state";
+
+// Comma separated fields of a CSV line (no quoting: the referee writes numbers and words).
+std::vector<std::string> splitCsv(const std::string &line) {
+  std::vector<std::string> out(1);
+  for (char c : line) {
+    if (c == ',')
+      out.emplace_back();
+    else if (c != '\r')
+      out.back() += c;
+  }
+  return out;
+}
+
+// The poses of the referee: header, rows 0.1 s apart over the match, phases and states.
+void checkPoses(double matchEnd) {
+  std::ifstream in(kPoses);
+  if (!check(in.good(), "no poses at %s", kPoses)) return;
+  std::string line;
+  std::getline(in, line);
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  check(line == kPosesHeader, "poses header: %s", line.c_str());
+  int rows = 0, play = 0, bad = 0;
+  double lastT = -1;
+  while (std::getline(in, line)) {
+    const std::vector<std::string> f = splitCsv(line);
+    if (f.size() != 21) {
+      bad++;
+      continue;
+    }
+    const double t = std::atof(f[0].c_str());
+    if (lastT >= 0 && (t - lastT < 0.09 || t - lastT > 0.11)) bad++;
+    lastT = t;
+    play += f[2] == "play";
+    for (int k = 8; k < 21; k += 4) bad += f[k] != "in" && f[k] != "out";
+    rows++;
+  }
+  info("poses: %d rows, %d during play, last at %.2f s", rows, play, lastT);
+  check(bad == 0, "poses: %d bad rows or steps", bad);
+  check(rows >= static_cast<int>(matchEnd * 10) - 2 && lastT <= matchEnd + 0.11, "poses: %d rows up to %.2f s for a "
+        "match ending at %.2f s", rows, lastT, matchEnd);
+  check(play > rows / 2, "poses: only %d rows during play out of %d", play, rows);
+}
 
 long fileSize(const std::string &path) {
   std::ifstream f(path, std::ios::binary | std::ios::ate);
@@ -69,7 +117,7 @@ int main() {
   std::map<std::string, int> count;
   std::string line;
   int lines = 0;
-  double lastT = -1;
+  double lastT = -1, matchEnd = 0;
   while (std::getline(in, line)) {
     lines++;
     check(simtest::jsonValid(line) && !line.empty() && line[0] == '{', "line %d is not a JSON object: %s", lines,
@@ -80,6 +128,7 @@ int main() {
     check(tv >= lastT, "line %d: time goes backwards (%.3f after %.3f)", lines, tv, lastT);
     lastT = tv;
     count[event]++;
+    if (event == "match_end") matchEnd = tv;
   }
   for (const auto &kv : count) info("%-17s %d", kv.first.c_str(), kv.second);
   for (const char *e : {"match_start", "kickoff", "play", "half_time", "match_end"})
@@ -89,5 +138,6 @@ int main() {
   const long html = fileSize(std::string(kReplay) + ".html"), json = fileSize(std::string(kReplay) + ".json");
   info("replay: %ld bytes of html, %ld bytes of animation", html, json);
   check(html > 0 && json > 10000, "replay not written (%s.html / .json)", kReplay);
+  checkPoses(matchEnd);
   return simtest::finish(sup, "test_match_short");
 }

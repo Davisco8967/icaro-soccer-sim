@@ -81,6 +81,8 @@ Robot {
     "../../build/test_match_short.jsonl"
     "--record"
     "../../build/test_match_short_replay/replay.html"
+    "--poses"
+    "../../build/test_match_short_poses.csv"
   ]
   supervisor TRUE
 }
