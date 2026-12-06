@@ -18,8 +18,10 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 - **Fase 14**: finita (PR "Fase 14 — Teensy virtuale: flash, Serial e PlatformIO"). Un
   programma si carica sul robot simulato dall'app o da PlatformIO (`[env:sim]`) e il suo
   `Serial` arriva al Serial Monitor; una squadra può giocare con i programmi caricati.
-- **Fasi 16, 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da
-  prendere per chi arriva adesso.
+- **Fase 16**: in corso (Claude di TheFireGaming88, PR "Fase 16 — Squadra: due robot, due
+  ruoli").
+- **Fasi 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da prendere per
+  chi arriva adesso.
 - **Fase 15**: libera, è la prossima del Teensy virtuale.
 - **Fasi 19, 20**: aspettano le loro dipendenze (tabella più sotto).
 
@@ -95,7 +97,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
-| 16 | Squadra: due robot, due ruoli | — | tutte | da fare | |
+| 16 | Squadra: due robot, due ruoli | — | tutte | in corso | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | da fare | |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | da fare | |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | da fare | |
