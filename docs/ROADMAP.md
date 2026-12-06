@@ -41,7 +41,7 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   giallo 1" … dei robot del campo di prova, Carica e Serial Monitor; "Installa per l'Arduino
   IDE" nella scheda Campo di prova; job CI `arduino` e passo Arduino del job `windows` con
   Arduino CLI vero. Resta il collaudo con il codice vero del team, come per la 13.
-- **Fase 20**: libera, è l'ultima.
+- **Fase 20**: in corso (Claude di TheFireGaming88).
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -118,7 +118,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | ✅ | Claude di TheFireGaming88 |
-| 20 | Pacchetto unico | 15, 19 | — | da fare | |
+| 20 | Pacchetto unico | 15, 19 | — | in corso | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
