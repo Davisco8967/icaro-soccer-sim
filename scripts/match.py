@@ -57,7 +57,49 @@ ROBOT_NAMES = {"Y1": "yellow 1", "Y2": "yellow 2", "B1": "blue 1", "B2": "blue 2
 EXTERN = "<extern>"
 # Events worth showing (the others are kick-offs, starts and stops).
 SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
-                "lack_of_progress", "ball_out", "half_time")
+                "lack_of_progress", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed")
+# The human referee (the app) writes its commands here, in the match folder; the referee
+# reads them (controllers/referee/referee.py --control).
+CONTROL_FILE = "control.json"
+
+
+def write_json(path, data, attempts=20):
+    """Writes a JSON file at once (temporary file, then replace), for whoever reads it while
+    it changes. On Windows the replace fails while a reader has the file open: try again."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    for attempt in range(attempts):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.05)
+
+
+REFEREE_COMMANDS = ("pause", "resume", "neutral_kickoff", "damaged")
+
+
+def referee_command(folder, do, robot=None):
+    """Adds a command of the human referee to control.json in a match folder (the referee
+    reads it during the match: controllers/referee/referee.py --control) and returns it."""
+    if do not in REFEREE_COMMANDS:
+        raise ValueError("unknown referee command %r" % do)
+    if do == "damaged" and robot not in ROBOT_NAMES:
+        raise ValueError("unknown robot %r" % robot)
+    path = os.path.join(folder, CONTROL_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            commands = json.load(f).get("commands", [])
+    except (OSError, ValueError, AttributeError):
+        commands = []
+    command = {"id": max([c.get("id", 0) for c in commands if isinstance(c, dict)] + [0]) + 1, "do": do}
+    if do == "damaged":
+        command["robot"] = robot
+    write_json(path, {"commands": commands + [command]})
+    return command
 
 
 def set_controller(world, robot_def, controller):
@@ -296,7 +338,10 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
     (None: those of the world). Each team setting is one value for both robots or a pair
     (robot 1, robot 2)."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
-                    "--poses", world_path(os.path.join(folder, "poses.csv")), "--quit-at-end"]
+                    "--poses", world_path(os.path.join(folder, "poses.csv")),
+                    "--control", world_path(os.path.join(folder, CONTROL_FILE)), "--quit-at-end"]
+    if seed is not None:
+        referee_args += ["--seed", "%d" % int(seed)]  # coin toss of the first kick-off
     if record:
         referee_args += ["--record", world_path(os.path.join(folder, "replay.html"))]
     world = make_world(base, yellow, blue, referee_args)

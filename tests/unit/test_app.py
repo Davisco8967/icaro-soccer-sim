@@ -111,11 +111,15 @@ class HelpersTest(unittest.TestCase):
         self.assertTrue(app.live_state(events + [{"t": 30, "event": "match_end", "score": {}}])["ended"])
 
     def test_rules_result(self):
-        good = ["INFO ROBOT4: 9 solids, 20 bounding shapes, diameter 0.2170 m, height 0.1580 m, mass 1.4500 kg",
+        good = ["INFO ROBOT4: 9 solids, 20 bounding shapes, diameter 0.2170 m, height 0.1580 m, mass 1.4500 kg, "
+                "capture zone 0.0140 m",
+                "WARN ROBOT4: LED 0 is red or orange (hue 0 deg): cover it",
                 "INFO ROBOT3: 8 solids, 18 bounding shapes, diameter 0.2170 m, height 0.1580 m, mass 1.4500 kg",
                 "PASS test_rules_robot (20 checks, t=0.004 s)"]
         self.assertEqual(app.rules_result(good), {"ok": True, "diameter": 0.217, "height": 0.158, "mass": 1.45,
-                                                  "problems": []})
+                                                  "capture": 0.014, "problems": [],
+                                                  "warnings": ["ROBOT4: LED 0 is red or orange (hue 0 deg): cover it"]})
+        self.assertIsNone(app.rules_result(good[2:], "ROBOT3")["capture"])  # older output: not measured
         bad = good[:2] + ["FAIL ROBOT4: mass 1.6000 kg, rules <= 1.5 kg", "FAIL ROBOT3: mass 1.6000 kg, rules <= 1.5 kg",
                           "FAIL test_rules_robot: 2 of 20 checks failed"]
         res = app.rules_result(bad)
@@ -353,6 +357,33 @@ class ApiTest(unittest.TestCase):
             status, res = self.client.call("POST", "/api/match", dict(body, yellow="esempio", blue="esempio"))
             self.assertEqual(status, 400, (body, res))
             self.assertNotIn("Webots", res["error"], body)  # refused before looking for Webots
+
+    def test_referee_command(self):
+        """The human referee (fase 18): only during a match, into control.json of its folder."""
+        status, res = self.client.call("POST", "/api/referee", {"do": "pause"})
+        self.assertEqual(status, 400, res)  # no match running
+        folder = os.path.join(self.root, "logs", "match_1")
+        os.makedirs(folder)
+        release = threading.Event()
+
+        def work(job):
+            job.events_path = os.path.join(folder, "events.jsonl")
+            release.wait(10)
+
+        self.app.jobs.start("match", "Partita", work)
+        try:
+            end = time.monotonic() + 5
+            while self.app.jobs.current.events_path is None and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertEqual(self.client.call("POST", "/api/referee", {"do": "pause"}), (200, {"id": 1, "do": "pause"}))
+            status, res = self.client.call("POST", "/api/referee", {"do": "damaged", "robot": "Y2"})
+            self.assertEqual((status, res["robot"], res["id"]), (200, "Y2", 2))
+            for bad in ({"do": "kick"}, {"do": "damaged", "robot": "Z1"}):
+                self.assertEqual(self.client.call("POST", "/api/referee", bad)[0], 400)
+        finally:
+            release.set()
+        with open(os.path.join(folder, "control.json"), encoding="utf-8") as f:
+            self.assertEqual([c["do"] for c in json.load(f)["commands"]], ["pause", "damaged"])
 
     def test_series(self):
         """A series (fase 17): A with the yellow settings, B with the blue ones; its progress in

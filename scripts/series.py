@@ -7,7 +7,7 @@ A really better than version B, or was the last match luck?
 
 N fast matches A against B (scripts/match.py), each with its own noise seed (match i: seed
 first_seed + i - 1), so each is a different match; A plays yellow in the odd matches and blue
-in the even ones (the sides are not equal: yellow kicks off). K matches at a time
+in the even ones (the sides are not equal; the seed also draws the first kick-off). K at a time
 (--parallel; each Webots takes a processor core). Everything goes to logs/series_<date>/:
 series.json (settings, each match as it ends, the summary of scripts/stats.py) and one folder
 per match (match_01/ ... as scripts/match.py writes them, poses.csv included). At the end
@@ -20,7 +20,6 @@ import json
 import os
 import sys
 import threading
-import time
 
 import match
 import robots as robot_configs
@@ -40,17 +39,7 @@ def plan(n, first_seed=1):
 
 
 def write_series(folder, series):
-    tmp = os.path.join(folder, "series.json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(series, f, indent=1)
-    for attempt in range(20):
-        try:
-            os.replace(tmp, os.path.join(folder, "series.json"))
-            return
-        except PermissionError:  # Windows: the app is reading series.json right now
-            if attempt == 19:
-                raise
-            time.sleep(0.05)
+    match.write_json(os.path.join(folder, "series.json"), series)  # the app reads it meanwhile
 
 
 def read_series(folder):

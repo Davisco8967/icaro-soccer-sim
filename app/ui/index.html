@@ -107,6 +107,17 @@
         <div class="mid" id="sb-mid">Nessuna partita in corso</div>
         <div class="b"><div class="name" id="sb-blue">Blu</div><div class="goals" id="sb-b">0</div></div>
       </div>
+      <div class="row hidden" id="sb-referee" style="margin-top:10px">
+        <span class="muted small" title="Come l'arbitro in campo: comandi mandati all'arbitro automatico">Arbitro</span>
+        <button class="btn small" data-do="pause">Pausa</button>
+        <button class="btn small" data-do="resume">Riprendi</button>
+        <button class="btn small" data-do="neutral_kickoff">Kick-off neutro</button>
+        <select id="sb-robot" title="Robot da dichiarare danneggiato">
+          <option value="Y1">Giallo 1</option><option value="Y2">Giallo 2</option>
+          <option value="B1">Blu 1</option><option value="B2">Blu 2</option>
+        </select>
+        <button class="btn small" data-do="damaged">Robot danneggiato</button>
+      </div>
       <ul class="events" id="sb-events"></ul>
       <div class="row hidden" id="sb-links" style="margin-top:10px"></div>
     </div>
