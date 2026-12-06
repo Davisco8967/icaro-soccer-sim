@@ -12,6 +12,7 @@ Used by the app (app/flash_app.py) and by the world test_flash. Python 3 standar
 """
 
 import collections
+import ntpath
 import os
 import posixpath
 import re
@@ -71,9 +72,10 @@ def webots_home(webots, env=None):
 
 def controller_lib(home, platform=sys.platform):
     """Folder of the controller libraries of Webots (libController, CppController, python/)."""
+    path = ntpath if platform == "win32" else posixpath  # that platform's paths, from any computer
     if platform == "darwin":
-        return os.path.join(home, "Contents", "lib", "controller")
-    return os.path.join(home, "lib", "controller")
+        return path.join(home, "Contents", "lib", "controller")
+    return path.join(home, "lib", "controller")
 
 
 def controller_env(home, webots_port, robot, base=None, platform=sys.platform):
@@ -94,9 +96,10 @@ def controller_env(home, webots_port, robot, base=None, platform=sys.platform):
     env["WEBOTS_CONTROLLER_URL"] = "ipc://%d/%s" % (webots_port, robot)
     env[USB_ENV] = "stdio"
     env["PYTHONIOENCODING"] = "UTF-8"
-    prepend("PYTHONPATH", os.path.join(lib, "python"))
+    path = ntpath if platform == "win32" else posixpath
+    prepend("PYTHONPATH", path.join(lib, "python"))
     if platform == "win32":
-        prepend("PATH", lib, os.path.join(home, "msys64", "mingw64", "bin"))
+        prepend("PATH", lib, path.join(home, "msys64", "mingw64", "bin"))
     elif platform == "darwin":
         prepend("DYLD_LIBRARY_PATH", lib)
     else:

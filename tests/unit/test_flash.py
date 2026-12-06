@@ -51,7 +51,7 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(env["WEBOTS_CONTROLLER_URL"], "ipc://1250/giallo1")
         self.assertEqual(env["WEBOTS_HOME"], "/usr/local/webots")
         self.assertEqual(env["ICARO_USB_SERIAL"], "stdio")
-        self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/local/webots/lib/controller:/x")
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/local/webots/lib/controller:/x")  # also from Windows
         self.assertEqual(env["PYTHONPATH"], "/usr/local/webots/lib/controller/python")
         self.assertNotIn("WEBOTS_ROBOT_NAME", env)  # the caller's robot is not the program's
         self.assertNotIn("WEBOTS_INSTANCE_PATH", env)
@@ -134,9 +134,11 @@ class UsbPortTest(unittest.TestCase):
         self.assertEqual(self.program.got, flash.PORT_OPEN + b"x" + flash.PORT_CLOSED)
 
 
+# The programs write bytes, as a sketch does (stdout in text mode would send "\r\n" on Windows).
 ECHO = r"""
 import os, sys
-sys.stdout.write(os.environ.get("WEBOTS_CONTROLLER_URL", "") + " " + os.environ.get("ICARO_USB_SERIAL", "") + "\n")
+line = os.environ.get("WEBOTS_CONTROLLER_URL", "") + " " + os.environ.get("ICARO_USB_SERIAL", "") + "\n"
+sys.stdout.buffer.write(line.encode("utf-8"))
 sys.stdout.flush()
 sys.stderr.write("wiring: no such pin\n")
 sys.stderr.flush()
@@ -162,7 +164,7 @@ class ProgramTest(unittest.TestCase):
         state = board.state()
         self.assertEqual((state["programma"], state["acceso"], state["caricamenti"]), ("eco", True, 1))
         # Flash again: the old program is stopped, the new one starts.
-        p2 = board.flash([sys.executable, "-c", "print('due')"], label="due")
+        p2 = board.flash([sys.executable, "-c", "import sys\nsys.stdout.buffer.write(b'due\\n')"], label="due")
         self.assertFalse(p1.running)
         p2.wait_output(5)
         self.assertTrue(wait_for(lambda: not p2.running))

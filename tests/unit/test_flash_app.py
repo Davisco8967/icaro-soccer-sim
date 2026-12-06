@@ -57,7 +57,9 @@ for line in sys.stdin:
         state["robot"][cmd["robot"]] = [-0.25, 0.0, 0.0]
     print(json.dumps(state), flush=True)
 """
-HELLO = "import sys\nprint('ciao da', sys.argv[-1], flush=True)\nsys.stdin.buffer.read()\n"
+# Bytes, as a sketch writes them (print would send "\r\n" on Windows).
+HELLO = ("import sys\nsys.stdout.buffer.write(b'ciao da ' + sys.argv[-1].encode() + b'\\n')\nsys.stdout.flush()\n"
+         "sys.stdin.buffer.read()\n")
 # Webots of a match: its lines come to MatchRobots.feed() from the test.
 SLEEPER = [sys.executable, "-c", "import time\ntime.sleep(600)"]
 
@@ -69,6 +71,12 @@ def wait_for(check, timeout=10.0):
             return True
         time.sleep(0.02)
     return check()
+
+
+def label(board):
+    """The program on a board, read without the lock: None while a flash replaces it."""
+    program = board.program
+    return program.label if program is not None else None
 
 
 def write(path, text, mode=None):
@@ -183,13 +191,13 @@ class FieldTest(unittest.TestCase):
     def test_program_that_ends_leaves_the_empty_teensy(self):
         code = "import sys\nsys.stderr.write('pin 40 non esiste\\n')\nsys.exit(3)\n"
         self.field.flash("blu2", [sys.executable, "-c", code], "rotto")
-        self.assertTrue(wait_for(lambda: self.field.boards["blu2"].program.label == flash_app.EMPTY))
+        self.assertTrue(wait_for(lambda: label(self.field.boards["blu2"]) == flash_app.EMPTY))
         robot = self.field.state()["robot"][3]
         self.assertEqual((robot["fine"]["programma"], robot["fine"]["uscita"], robot["fine"]["errori"]),
                          ("rotto", 3, ["pin 40 non esiste"]))
         self.assertTrue(robot["acceso"])
-        self.field.restart("blu2")  # the team's program again, not the empty one
-        self.assertEqual(self.field.boards["blu2"].program.label, "rotto")
+        # The team's program again, not the empty one (it ends again at once: the program returned).
+        self.assertEqual(self.field.restart("blu2").label, "rotto")
 
     def test_place_goes_to_the_supervisor(self):
         self.assertTrue(wait_for(lambda: self.field.state()["palla"] is not None))
@@ -295,15 +303,14 @@ class MatchRobotsTest(unittest.TestCase):
             robots = self.robots({"yellow 1": short, "yellow 2": broken})
             y1, y2 = robots.boards["yellow 1"], robots.boards["yellow 2"]
             # The referee's restart: the team's program again, and nothing to report.
-            self.assertTrue(wait_for(lambda: y1.flashes >= 3 and y1.program.label == "breve"))
+            self.assertTrue(wait_for(lambda: y1.flashes >= 3 and label(y1) == "breve"))
             self.assertNotIn("yellow 1", robots.ended)
             # A program that keeps crashing: the empty Teensy after RETRIES, and why.
-            self.assertTrue(wait_for(lambda: y2.program.label == flash_app.EMPTY))
+            self.assertTrue(wait_for(lambda: label(y2) == flash_app.EMPTY))
             self.assertEqual(y2.flashes, flash_app.RETRIES + 1)
             end = robots.ended["yellow 2"]
             self.assertEqual((end["programma"], end["uscita"], end["errori"]), ("rotto", 3, ["pin 99"]))
-            robots.restart("yellow 2")  # the reset button: the team's program again
-            self.assertEqual(y2.program.label, "rotto")
+            self.assertEqual(robots.restart("yellow 2").label, "rotto")  # the reset button
 
 
 class ApiTest(unittest.TestCase):
