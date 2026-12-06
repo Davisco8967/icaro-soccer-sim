@@ -7,9 +7,10 @@ EXTERNPROTO "../protos/IcaroRobot.proto"
 
 RCJWorldInfo {
   info [
-    "test_striker: sketches/esempio_attaccante (fase 5) and then sketches/esempio_teensy, only"
-    "with the pins of a Teensy 4.1 (fase 12), score from each start within 30 s, without"
-    "touching a wall or entering a penalty area completely (docs/ROADMAP.md)."
+    "test_striker: sketches/esempio_attaccante (fase 5), sketches/esempio_teensy, only with the"
+    "pins of a Teensy 4.1 (fase 12), and sketches/esempio_squadra as robot 1 (fase 16) score from"
+    "each start within 30 s, without touching a wall or entering a penalty area completely"
+    "(docs/ROADMAP.md)."
   ]
 }
 Viewpoint {
