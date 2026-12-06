@@ -507,3 +507,7 @@ catena del Teensy virtuale è completa, dall'app, da PlatformIO e dall'Arduino I
   anche `msys64\mingw64\bin\cpp`, come `webots-controller`: lì stanno le DLL del C++. Senza,
   su un PC senza un altro g++ nel `PATH` esce subito con 3221225781 (DLL non trovata); lo ha
   trovato il workflow del pacchetto (fase 20), che prova senza niente intorno.
+- Gli strumenti che Arduino CLI lancia (`icaro_upload.py`, `icaro_arduino.py`) scrivono in
+  UTF-8: l'IDE legge così il loro output, mentre Python su Windows in una pipe scriverebbe in
+  cp1252 e "è" arriverebbe rotto. `check_arduino.py` fa lo stesso: stampare un carattere che
+  cp1252 non ha fermava il controllo (job `windows`).

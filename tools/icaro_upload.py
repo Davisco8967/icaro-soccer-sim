@@ -105,4 +105,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Arduino CLI hands our output to the IDE as UTF-8; on Windows a pipe would get cp1252
+    # ("è" of the messages shown as a broken character).
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

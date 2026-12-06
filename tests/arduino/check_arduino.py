@@ -75,6 +75,10 @@ def ports_of(value):
 
 
 def main():
+    # The output of Arduino CLI and of our tools may have any character; on Windows stdout is
+    # cp1252 and printing one it cannot encode stopped the check.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     folder = tempfile.mkdtemp()
     sketchbook = os.path.join(folder, "Arduino")
     env = dict(os.environ, ICARO_SIM_APP=os.path.join(folder, "app.json"),
