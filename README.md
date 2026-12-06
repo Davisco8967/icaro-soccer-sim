@@ -6,14 +6,31 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
 
 ## Si comincia così
 
+**Con il pacchetto unico** (uno zip con Webots dentro e, su Windows, anche Python):
+
+1. Dalla pagina **Releases** del repository scarica `ICARO-Sim-<versione>-mac.zip` o
+   `ICARO-Sim-<versione>-windows.zip` ed estrailo.
+   - Windows: se dice che un percorso è troppo lungo, estrai in una cartella corta, ad esempio
+     `C:\ICARO`.
+2. Nella cartella `ICARO-Sim` doppio clic su **ICARO Sim** (`ICARO Sim.command` su Mac,
+   `ICARO Sim.cmd` su Windows). Si apre una pagina nel browser.
+   - Mac: la prima volta può rifiutarlo. Tasto destro → Apri, poi Apri (su macOS 15:
+     Impostazioni di Sistema → Privacy e sicurezza → Apri comunque). Al primo avvio ICARO Sim
+     toglie il segno "scaricato da internet" da Webots e dai controller (qualche secondo).
+   - Mac: servono i Command Line Tools di Apple (Python, make e compilatore), che non si possono
+     mettere nel pacchetto. Se mancano, ICARO Sim apre la finestra per installarli; finita
+     l'installazione, riaprilo.
+   - Windows: la prima volta può chiedere conferma (Ulteriori informazioni → Esegui comunque).
+3. Scegli gli sketch delle due squadre e premi **▶ Gioca**.
+
+**Senza pacchetto** (chi lavora sul simulatore):
+
 1. Installa **Webots R2025a** ([download](https://github.com/cyberbotics/webots/releases/tag/R2025a)).
    - Mac: anche i Command Line Tools (nel Terminale: `xcode-select --install`).
    - Windows: anche Python 3 da [python.org](https://www.python.org/downloads/windows/), con la
      casella "Add python.exe to PATH" spuntata.
 2. Scarica questo progetto (Code → Download ZIP, oppure `git clone`).
-3. Doppio clic su **ICARO Sim** (`ICARO Sim.command` su Mac, `ICARO Sim.cmd` su Windows).
-   Si apre una pagina nel browser. La prima volta il Mac può rifiutarlo: tasto destro → Apri.
-4. Scegli gli sketch delle due squadre e premi **▶ Gioca**.
+3. Doppio clic su **ICARO Sim**, come sopra.
 
 La finestra del terminale che si apre insieme alla pagina è l'app: lasciala aperta, chiudila
 (o premi **Esci** nella pagina) per uscire. Su Linux: `python3 app/icaro_app.py`.

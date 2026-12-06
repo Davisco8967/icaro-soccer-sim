@@ -8,7 +8,10 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 ## Lavoro in corso (leggi subito)
 La fase 20 della ROADMAP è aperta. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
-- **In corso**: 20 (pacchetto unico, Claude di TheFireGaming88), l'ultima.
+- **In corso**: 20 (pacchetto unico, Claude di TheFireGaming88), l'ultima. Fatti
+  `scripts/package.py`, lanciatori, app e test; manca il primo giro del workflow
+  `.github/workflows/package.yml` (Actions → Package → Run workflow). Come funziona e
+  insidie: `docs/SVILUPPO.md` "Il pacchetto unico".
 - **Fase 12 finita**: uno sketch scritto con i pin del Teensy gira sul robot simulato
   (`sketches/esempio_teensy`, mondo `test_pins`). Scelte e insidie:
   `docs/TEENSY_VIRTUALE.md` §6-§8.

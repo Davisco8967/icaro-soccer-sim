@@ -6,7 +6,7 @@ da terminale, i test e come è fatto il progetto.
 ## Requisiti
 
 - Webots **R2025a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
-  Webots, su Mac `Webots.app`).
+  Webots, su Mac `Webots.app`). Nel pacchetto unico è già dentro ([sotto](#il-pacchetto-unico)).
 - macOS: Command Line Tools (`xcode-select --install`). Linux: `make`, `g++`, `xvfb`.
 - Windows 10/11: Python 3 da python.org con "Add python.exe to PATH". `make`, `sh` e `g++` sono
   dentro Webots: `make.cmd` li trova da solo.
@@ -316,8 +316,61 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   `App` eredita, e le sue `ROUTES`): script, foto, soglie LAB e blob (con la stessa libreria
   immagine degli script), script su foto senza Webots, anteprima e camera in campo (lavori).
   Le foto stanno in `logs/omni_photos/`, le anteprime in `logs/omni_preview/`.
-- Per il pacchetto unico futuro: Webots viene cercato da `match.find_webots()`, basterà
-  aggiungere lì la cartella del pacchetto.
+- Webots viene cercato da `match.find_webots()`: prima quello del pacchetto unico (`webots/`
+  accanto al progetto), poi `WEBOTS_HOME`, poi le cartelle di default.
+- Su macOS senza Command Line Tools lo stato del compilatore ha il pulsante "Installa i Command
+  Line Tools" (`POST /api/compilatore/installa`, apre `xcode-select --install`); nel pacchetto
+  le etichette in alto mostrano la sua versione (`pacchetto.json`).
+
+## Il pacchetto unico
+
+Uno zip per Mac e uno per Windows con Webots R2025a dentro, i controller già compilati e, per
+Windows, Python embeddable: chi lo scarica non installa nient'altro (sul Mac i Command Line
+Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
+`scripts/package.py`; il workflow `.github/workflows/package.yml` li fa tutti e due:
+
+- **a mano**: GitHub → Actions → Package → Run workflow; gli zip sono negli artifact del giro
+  (`ICARO-Sim-dev-<numero>-mac.zip` e `-windows.zip`);
+- **con un tag** `v*` (ad esempio `git tag v1.0 && git push origin v1.0`): in più una release
+  con i due zip, da linkare al team.
+
+Ogni zip viene estratto in un'altra cartella e provato come lo usa il team: il lanciatore con
+`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python.
+
+Da terminale, sul sistema del pacchetto e dopo `make build`:
+
+```sh
+python3 scripts/package.py fetch --system mac --dest dl     # Webots (e Python per Windows), SHA-256 controllato
+python3 scripts/package.py build --system mac --webots webots/Webots.app --version v1.0 --out dist
+python3 scripts/package.py list --system mac                # cosa entra
+```
+
+Su Windows `--webots "C:\Program Files\Webots" --python dl\python-3.12.10-embed-amd64.zip`.
+Sul Mac `make build` usa `webots/Webots.app` se c'è (come nel workflow), altrimenti
+`/Applications/Webots.app`.
+
+Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/`), i controller
+compilati, `webots/` (Webots.app sul Mac, la cartella di Webots su Windows), `python/` (Windows)
+e `pacchetto.json` (versione, sistema, Webots, Python). I lanciatori, `make`, `make.cmd` e
+`find_webots()` preferiscono Webots e Python del pacchetto quando ci sono.
+
+Insidie:
+
+- **Python embeddable** non guarda `PYTHONPATH` né la cartella dello script: legge solo il suo
+  file `python312._pth`, che `package.py` riscrive con le cartelle di `PYTHON_PATHS` e l'API
+  Python di Webots. Uno script Python in una cartella nuova va aggiunto lì:
+  `tests/unit/test_package.py` fallisce finché manca, e anche se due moduli hanno lo stesso
+  nome o uno nasconde la libreria standard.
+- **Controller sul Mac**: `package.py` aggiunge a ognuno il percorso
+  `@executable_path/../../webots/Webots.app` (rpath) per trovare Webots dentro il pacchetto e
+  lo firma di nuovo (`codesign --sign -`), perché `install_name_tool` toglie la firma.
+- **Quarantena** (Mac): uno zip dal browser marca ogni file come scaricato e macOS fermerebbe
+  Webots e i controller. Il lanciatore la toglie al primo avvio (`xattr -r -d
+  com.apple.quarantine`); Webots.app viene copiato e compresso con `ditto`, che tiene firma e
+  collegamenti simbolici.
+- **Percorsi lunghi** (Windows): "Estrai tutto" di Esplora file si ferma a 259 caratteri,
+  cartella di destinazione compresa. `package.py build` stampa il percorso più lungo del
+  pacchetto.
 
 ## Texture del campo
 
