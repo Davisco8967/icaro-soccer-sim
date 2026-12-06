@@ -201,6 +201,9 @@ class StageTest(unittest.TestCase):
             self.assertEqual(json.load(f), {"versione": "v1.0", "sistema": "windows", "webots": "R2025a",
                                             "python": package.PYTHON_VERSION})
         self.assertEqual(icaro_app.package_info(dest)["versione"], "v1.0")
+        self.assertEqual(package.longest_path(dest),
+                         (len(os.path.join("ICARO-Sim", "webots", "msys64", "mingw64", "bin", "webots.exe")),
+                          os.path.join("ICARO-Sim", "webots", "msys64", "mingw64", "bin", "webots.exe")))
         zip_path = package.archive(dest, self.out, "windows", "v1.0")
         self.assertEqual(os.path.basename(zip_path), "ICARO-Sim-v1.0-windows.zip")
         with zipfile.ZipFile(zip_path) as z:

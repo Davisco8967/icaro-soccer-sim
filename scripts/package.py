@@ -215,6 +215,19 @@ def stage(root, out, system, webots, python_zip=None, version="dev", run=subproc
     return dest
 
 
+def longest_path(folder):
+    """(characters, path) of the longest path in `folder`, its name first, as in the zip.
+    Windows: "Extract All" of the Explorer stops at 259 characters, the folder the zip is
+    unzipped in included (README: unzip in a short folder if Windows says the path is too long)."""
+    base = os.path.dirname(folder)
+    best = (0, "")
+    for current, dirs, names in os.walk(folder):
+        for name in dirs + names:
+            rel = os.path.relpath(os.path.join(current, name), base)
+            best = max(best, (len(rel), rel))
+    return best
+
+
 def zip_folder(folder, zip_path):
     """A zip of `folder` (its name as the first level), with Unix permissions and symbolic
     links, ZIP64 for the big ones."""
@@ -274,6 +287,8 @@ def main(argv=None):
                 print(rel)
         else:
             dest = stage(ROOT, args.out, args.system, args.webots, args.python, args.version)
+            length, rel = longest_path(dest)
+            print("package: longest path %d characters: %s" % (length, rel), file=sys.stderr)
             print(dest if args.no_zip else archive(dest, args.out, args.system, args.version))
     except PackageError as e:
         print("package: %s" % e, file=sys.stderr)
