@@ -187,6 +187,12 @@ carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'
 - **Da PlatformIO**: nella stessa scheda, "Collega PlatformIO" con la cartella del progetto
   (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie l'ambiente `env:sim`,
   Upload e Monitor. L'app deve essere aperta: se il campo è spento, l'upload lo accende.
+- **Dall'Arduino IDE 2**: nella stessa scheda, "Installa per l'Arduino IDE" (sketchbook vuota:
+  quella dell'IDE). Riavviato l'IDE, scheda "ICARO Sim · Teensy 4.1 (virtuale)", porta "ICARO
+  Sim · giallo 1" (le porte ci sono con l'app aperta), Carica e Serial Monitor. Da terminale:
+  `python3 tools/arduino/icaro_arduino.py install` (`where` dice quale sketchbook usa l'IDE).
+  Con Arduino CLI: `arduino-cli compile --fqbn icaro:sim:teensy41 --upload -p giallo1 <sketch>`
+  e `arduino-cli monitor -p giallo1 --fqbn icaro:sim:teensy41`.
 - **Da terminale**, con un programma già compilato per il simulatore:
 
   ```sh
@@ -207,13 +213,23 @@ carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'
   `app/flash_app.py` (campo, partita, rotte `/api/campo/*` e `/api/flash/<robot>`),
   `libraries/arduino_sim/usb_link.*` (il `Serial` del programma su stdin e stdout),
   `controllers/campo_prova` (supervisore del campo), `controllers/teensy_vuoto`,
-  `tools/icaro_upload.py`, `tools/platformio/icaro_sim.py`.
-- **Prove**: unità in `tests/unit/test_flash*.py` e `test_platformio.py`; mondo `test_flash`;
+  `tools/icaro_upload.py`, `tools/platformio/icaro_sim.py`, `tools/arduino/` (piattaforma
+  `icaro:sim`, installazione `icaro_arduino.py`, `icaro_discovery.py`, `icaro_monitor.py`).
+- **Prove**: unità in `tests/unit/test_flash*.py`, `test_platformio.py` e
+  `test_arduino_ide.py`; mondo `test_flash`;
   il selftest dell'app (`make test`) accende il campo e gioca una partita con un programma
   caricato. Il job CI `platformio` usa PlatformIO vero; in locale, con PlatformIO installato:
 
   ```sh
   ICARO_PIO=pio python3 tests/platformio/check_platformio.py   # Linux: usa `script` per il monitor
+  ```
+
+  Il job CI `arduino` (e un passo del job `windows`) usa Arduino CLI vero, scaricato con la
+  versione e lo SHA-256 fissati (`tests/arduino/get_arduino_cli.py`); in locale, con Arduino
+  CLI installato (lavora in una sketchbook e una cartella dati temporanee):
+
+  ```sh
+  ICARO_ARDUINO_CLI=arduino-cli python3 tests/arduino/check_arduino.py
   ```
 
 ## Configurazioni del robot
@@ -294,7 +310,8 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 - Campo di prova, flash e partite con i programmi caricati stanno in `app/flash_app.py`
   (classe `FieldMixin` e le sue `ROUTES`; `/api/flash/<robot>` riceve il programma come corpo
   della richiesta e la usa solo `icaro_upload.py`, `TOOL_ROUTES`). All'avvio l'app scrive il
-  file di contatto `~/.icaro-sim/app.json` e lo toglie alla chiusura.
+  file di contatto `~/.icaro-sim/app.json` e lo toglie alla chiusura: lo leggono
+  `icaro_upload.py` e la discovery dell'Arduino IDE (le porte ci sono finché l'app risponde).
 - Le funzioni della camera omnidirezionale stanno in `app/omni_app.py` (classe `OmniMixin`, che
   `App` eredita, e le sue `ROUTES`): script, foto, soglie LAB e blob (con la stessa libreria
   immagine degli script), script su foto senza Webots, anteprima e camera in campo (lavori).
@@ -323,8 +340,11 @@ librerie/      librerie Arduino degli sketch, una cartella per libreria (come in
 openmv/        script della camera omnidirezionale (main.py della OpenMV)
 robots/        configurazioni del robot salvate dall'app
 scripts/       partite, sketch, robot, taratura, generatori, runner dei test
+tools/         upload sul robot simulato (icaro_upload.py), PlatformIO (platformio/),
+               Arduino IDE (arduino/: piattaforma icaro:sim, discovery, monitor)
 docs/          specifica, roadmap, regolamento ufficiale
 tests/unit/    test senza Webots (make unit)
 tests/adafruit/ sketch di prova con le librerie Adafruit vere (solo nella CI, job adafruit)
+tests/platformio/ tests/arduino/  prove con PlatformIO e Arduino CLI veri (solo nella CI)
 logs/          partite, telemetria, prove (ignorata da git)
 ```
