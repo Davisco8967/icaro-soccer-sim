@@ -1,0 +1,97 @@
+name: Diag Mac (temporary)
+
+# Temporary (fase 20): Webots R2025a found the ports 1234-1244 busy on the macOS 15 runner
+# although nothing listened there. Starts Webots alone on three Mac runners, with and without
+# --port, and checks the ports with nc, Python and a small C program that connects as Qt does.
+# Removed before the merge.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/fase-20-pacchetto"]
+    paths: [".github/workflows/diag-mac.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Webots R2025a
+        run: |
+          python3 scripts/package.py fetch --system mac --dest "$RUNNER_TEMP/dl"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/dl/webots-R2025a.dmg"
+          ditto "$RUNNER_TEMP/dmg/Webots.app" "$RUNNER_TEMP/Webots.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+      - name: System
+        run: |
+          sw_vers; uname -m
+          systemextensionsctl list || true
+          scutil --proxy || true
+          cat /etc/hosts
+          sudo lsof -nP -iTCP -sTCP:LISTEN || true
+      - name: Connect as Qt does (non-blocking connect, select, SO_ERROR, connect again)
+        run: |
+          cat > "$RUNNER_TEMP/probe.c" <<'EOF'
+          #include <errno.h>
+          #include <fcntl.h>
+          #include <netdb.h>
+          #include <stdio.h>
+          #include <string.h>
+          #include <sys/select.h>
+          #include <sys/socket.h>
+          #include <unistd.h>
+          int main(int argc, char **argv) {
+            struct addrinfo hints = {0}, *res, *ai;
+            hints.ai_socktype = SOCK_STREAM;
+            if (getaddrinfo("localhost", argv[1], &hints, &res)) return 2;
+            for (ai = res; ai; ai = ai->ai_next) {
+              int s = socket(ai->ai_family, SOCK_STREAM, 0);
+              fcntl(s, F_SETFL, O_NONBLOCK);
+              int r = connect(s, ai->ai_addr, ai->ai_addrlen);
+              int e1 = errno;
+              fd_set w; FD_ZERO(&w); FD_SET(s, &w);
+              struct timeval tv = {0, 100000};
+              int sel = select(s + 1, NULL, &w, NULL, &tv);
+              int err = 0; socklen_t len = sizeof err;
+              getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);
+              int r2 = connect(s, ai->ai_addr, ai->ai_addrlen);
+              int e2 = errno;
+              printf("port %s family %d: connect %d (%s), select %d, SO_ERROR %d (%s), connect again %d (%s)\n",
+                     argv[1], ai->ai_family, r, r ? strerror(e1) : "ok", sel, err, strerror(err), r2,
+                     r2 ? strerror(e2) : "ok");
+              close(s);
+            }
+            return 0;
+          }
+          EOF
+          clang -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"
+          for port in 1234 1235 23456; do "$RUNNER_TEMP/probe" $port; done
+          python3 -c "
+          import socket
+          for port in (1234, 23456):
+              try:
+                  socket.create_connection(('localhost', port), 0.1).close(); print(port, 'python: connected')
+              except OSError as e:
+                  print(port, 'python:', e)
+          "
+      - name: Webots alone, default port and --port=23456
+        run: |
+          W="$RUNNER_TEMP/Webots.app/Contents/MacOS/webots"
+          for args in "" "--port=23456"; do
+            echo "=== webots $args"
+            "$W" --batch --mode=fast --no-rendering --minimize --stdout --stderr $args > "$RUNNER_TEMP/w.log" 2>&1 &
+            pid=$!
+            sleep 20
+            sudo lsof -nP -a -p $pid -iTCP || true
+            kill $pid 2>/dev/null || true
+            wait $pid 2>/dev/null || true
+            head -40 "$RUNNER_TEMP/w.log"
+          done
