@@ -50,6 +50,13 @@ class RunWorldsTest(unittest.TestCase):
         self.assertEqual(run_worlds.open_check_copy(os.path.join("worlds", "field.wbt")),
                          os.path.join("worlds", ".open_field.wbt"))
 
+    def test_open_check_gives_extern_robots_no_controller(self):
+        # The test field: no app starts the programs of its "<extern>" robots there.
+        text = run_worlds.open_check_text('A {\n  controller "<extern>"\n}\nB {\n  controller "x"\n}\n')
+        self.assertIn('A {\n  controller "<none>"\n}', text)
+        self.assertIn('controller "x"', text)
+        self.assertTrue(text.endswith(run_worlds.OPEN_CHECK_NODE))
+
 
 class DigestTest(unittest.TestCase):
     def test_digest_line(self):
