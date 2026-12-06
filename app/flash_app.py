@@ -35,12 +35,14 @@ import time
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(APP_DIR)
-for _path in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "tools", "platformio")):
+for _path in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "tools", "platformio"),
+              os.path.join(ROOT, "tools", "arduino")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import boards  # noqa: E402
 import flash  # noqa: E402
+import icaro_arduino  # noqa: E402  (tools/arduino: the platform icaro:sim of the Arduino IDE)
 import icaro_sim  # noqa: E402  (tools/platformio: the [env:sim] of PlatformIO)
 import match  # noqa: E402
 import run_trial  # noqa: E402
@@ -839,6 +841,46 @@ class FieldMixin:
         return {"file": ini, "env": section, "robot": robot,
                 "message": "%s: ambiente [env:%s] per %s (porta USB %d)" % (ini, icaro_sim.ENV_NAME, robot, port)}
 
+    def arduino_state(self, sketchbook):
+        installed = icaro_arduino.installed(sketchbook)
+        try:
+            current = installed == icaro_arduino.slash(self.root)
+        except icaro_arduino.InstallError:
+            current = False
+        return {"sketchbook": sketchbook, "cartella": icaro_arduino.platform_folder(sketchbook),
+                "installata": installed is not None, "aggiornata": installed is not None and current,
+                "simulatore": installed}
+
+    def field_arduino_state(self, query, body):
+        """The sketchbook of the Arduino IDE of this computer (or `sketchbook`) and whether the
+        platform icaro:sim is installed there, for this simulator folder."""
+        sketchbook = (query.get("sketchbook") or [""])[0].strip()
+        state = self.arduino_state(os.path.abspath(os.path.expanduser(sketchbook)) if sketchbook
+                                   else icaro_arduino.find_sketchbook())
+        state["rilevata"] = icaro_arduino.find_sketchbook()
+        return state
+
+    def field_arduino(self, query, body):
+        """Installa per l'Arduino IDE: the platform icaro:sim in the sketchbook (that of the IDE
+        if `sketchbook` is empty), with the paths of this computer (tools/arduino)."""
+        sketchbook = body.get("sketchbook") or ""
+        if not isinstance(sketchbook, str):
+            raise UserError("sketchbook non valida")
+        sketchbook = (os.path.abspath(os.path.expanduser(sketchbook.strip())) if sketchbook.strip()
+                      else icaro_arduino.find_sketchbook())
+        webots = self.require_webots()
+        try:
+            folder = icaro_arduino.install(sketchbook, flash.webots_home(webots), sys.executable, root=self.root)
+        except icaro_arduino.InstallError as e:
+            raise UserError(str(e))
+        except OSError as e:
+            raise UserError("non riesco a scrivere in %s: %s" % (sketchbook, e))
+        state = self.arduino_state(sketchbook)
+        state["message"] = ("Installata in %s. Riavvia l'Arduino IDE: scheda \"ICARO Sim · Teensy 4.1 (virtuale)\", "
+                            "porta \"ICARO Sim · giallo 1\" (con il campo di prova aperto), poi Carica e Serial "
+                            "Monitor." % folder)
+        return state
+
 
 ROUTES = {
     ("GET", "/api/campo"): "field_state",
@@ -853,6 +895,8 @@ ROUTES = {
     ("POST", "/api/campo/serial"): "field_type",
     ("POST", "/api/campo/monitor"): "field_monitor",
     ("POST", "/api/campo/platformio"): "field_platformio",
+    ("GET", "/api/campo/arduino"): "field_arduino_state",
+    ("POST", "/api/campo/arduino"): "field_arduino",
     ("POST", "/api/flash"): "flash_upload",  # /api/flash/<robot>: the robot comes in the query
 }
 RAW_BODY = ("/api/flash",)    # the program itself, not JSON

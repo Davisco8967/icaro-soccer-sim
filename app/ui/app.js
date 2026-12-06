@@ -930,6 +930,12 @@ const fieldTab = {
     $("serial-send").addEventListener("click", () => this.send());
     $("serial-input").addEventListener("keydown", (e) => { if (e.key === "Enter") this.send(); });
     $("pio-link").addEventListener("click", () => this.linkPlatformio());
+    $("ard-sketchbook").value = store.get("ard-sketchbook", "");
+    $("ard-sketchbook").addEventListener("change", () => {
+      store.set("ard-sketchbook", $("ard-sketchbook").value.trim());
+      this.arduinoState();
+    });
+    $("ard-install").addEventListener("click", () => this.installArduino());
   },
 
   show() {
@@ -937,6 +943,7 @@ const fieldTab = {
     if (!this.timer) this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, 1000);
     this.serialRobot();
     if (!this.io.timer) this.io.timer = setInterval(() => { if (!document.hidden) this.readIo(); }, IO_PERIOD_MS);
+    this.arduinoState();
   },
 
   hide() {
@@ -1168,6 +1175,32 @@ const fieldTab = {
     if (!res) return;
     $("pio-result").textContent = res.message + "\n\n" + res.env;
     toast("PlatformIO collegato: scegli env:sim e premi Upload", "ok");
+  },
+
+  showArduino(st) {
+    $("ard-sketchbook").placeholder = st.rilevata || "";
+    $("ard-state").textContent = !st.installata ? "Non installata in " + st.sketchbook
+      : st.aggiornata ? "Installata in " + st.cartella
+      : "Installata per un'altra cartella del simulatore (" + st.simulatore + "): installala di nuovo";
+  },
+
+  async arduinoState() {
+    const sketchbook = $("ard-sketchbook").value.trim();
+    try {
+      this.showArduino(await api("GET", "/api/campo/arduino" + (sketchbook ? "?sketchbook=" + encodeURIComponent(sketchbook) : "")));
+    } catch (e) {
+      $("ard-state").textContent = e.message;
+    }
+  },
+
+  async installArduino() {
+    const sketchbook = $("ard-sketchbook").value.trim();
+    store.set("ard-sketchbook", sketchbook);
+    const res = await act(() => api("POST", "/api/campo/arduino", { sketchbook }));
+    if (!res) return;
+    this.showArduino(res);
+    $("ard-result").textContent = res.message;
+    toast("Piattaforma installata: riavvia l'Arduino IDE", "ok");
   },
 };
 
