@@ -175,7 +175,11 @@ def relocate_mac_programs(dest, programs, run=subprocess.run):
         path = os.path.join(dest, *rel.split("/"))
         for cmd in (["install_name_tool", "-add_rpath", MAC_RPATH, path], ["codesign", "--force", "--sign", "-", path]):
             if run(cmd).returncode != 0:
-                raise PackageError("%s non riuscito" % " ".join(cmd))
+                # Programs linked before the Makefile asked for room for one more rpath.
+                hint = ""
+                if cmd[0] == "install_name_tool":
+                    hint = " (se manca spazio per l'rpath: make clean, poi make build)"
+                raise PackageError("%s non riuscito%s" % (" ".join(cmd), hint))
 
 
 def stage(root, out, system, webots, python_zip=None, version="dev", run=subprocess.run):

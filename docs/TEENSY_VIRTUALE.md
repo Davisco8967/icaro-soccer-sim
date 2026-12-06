@@ -503,3 +503,7 @@ catena del Teensy virtuale è completa, dall'app, da PlatformIO e dall'Arduino I
 - Ogni scheda di `boards.txt` vuole `upload.protocol` (qui `icaro`) oltre a `upload.tool`:
   senza, Arduino CLI rifiuta Carica con "A programmer is required to upload" e chiede un
   programmatore (lo ha trovato il primo giro del job CI `arduino`).
+- Su Windows il programma caricato (`scripts/flash.py`, `controller_env`) vuole nel `PATH`
+  anche `msys64\mingw64\bin\cpp`, come `webots-controller`: lì stanno le DLL del C++. Senza,
+  su un PC senza un altro g++ nel `PATH` esce subito con 3221225781 (DLL non trovata); lo ha
+  trovato il workflow del pacchetto (fase 20), che prova senza niente intorno.

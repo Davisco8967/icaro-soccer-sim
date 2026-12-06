@@ -365,7 +365,11 @@ Insidie:
   nome o uno nasconde la libreria standard.
 - **Controller sul Mac**: `package.py` aggiunge a ognuno il percorso
   `@executable_path/../../webots/Webots.app` (rpath) per trovare Webots dentro il pacchetto e
-  lo firma di nuovo (`codesign --sign -`), perché `install_name_tool` toglie la firma.
+  lo firma di nuovo (`codesign --sign -`), perché `install_name_tool` toglie la firma. Per
+  avere spazio per quel percorso in più il `Makefile` linka i controller con
+  `-Wl,-headerpad_max_install_names` (`LFLAGS`, solo sul Mac); con programmi linkati prima
+  serve `make clean` e poi `make build`, altrimenti `install_name_tool` dice "larger updated
+  load commands do not fit".
 - **Quarantena** (Mac): uno zip dal browser marca ogni file come scaricato e macOS fermerebbe
   Webots e i controller. Il lanciatore la toglie al primo avvio (`xattr -r -d
   com.apple.quarantine`); Webots.app viene copiato e compresso con `ditto`, che tiene firma e
@@ -376,6 +380,11 @@ Insidie:
 - **Percorsi lunghi** (Windows): "Estrai tutto" di Esplora file si ferma a 259 caratteri,
   cartella di destinazione compresa. `package.py build` stampa il percorso più lungo del
   pacchetto.
+- **DLL del C++** (Windows): un programma caricato sul campo di prova parte con il `PATH`
+  che gli dà `scripts/flash.py`, uguale a quello di `webots-controller`: `lib\controller`,
+  `msys64\mingw64\bin` e `msys64\mingw64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
+  Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
+  3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
 ## Texture del campo
 

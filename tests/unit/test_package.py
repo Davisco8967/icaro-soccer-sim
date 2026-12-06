@@ -290,6 +290,35 @@ class PreferThePackageTest(unittest.TestCase):
         self.assertIsNone(icaro_app.package_info(os.path.join(ROOT, "docs")))
 
 
+@unittest.skipIf(os.name == "nt" or not shutil.which("make"), "make and a POSIX shell")
+class MacLinkTest(unittest.TestCase):
+    """On a Mac the controllers are linked with room for one more rpath, the one that
+    relocate_mac_programs adds (without it install_name_tool fails: "larger updated load
+    commands do not fit"). Checked with a uname that says Darwin."""
+
+    def lflags(self, system):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "bin"))
+            uname = os.path.join(tmp, "bin", "uname")
+            with open(uname, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho %s\n" % system)
+            os.chmod(uname, 0o755)
+            show = os.path.join(tmp, "show.mk")
+            with open(show, "w", encoding="utf-8") as f:
+                f.write('show:\n\t@echo "LFLAGS=$$LFLAGS"\n')  # as the sub-make of a controller sees it
+            skip = ("LFLAGS", "MAKEFLAGS", "MFLAGS")
+            env = {k: v for k, v in os.environ.items() if k not in skip}
+            env["PATH"] = os.path.join(tmp, "bin") + os.pathsep + env.get("PATH", "")
+            res = subprocess.run(["make", "-s", "-f", "Makefile", "-f", show, "show"], cwd=ROOT, env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            return res.stdout.strip()
+
+    def test_headerpad_on_mac_only(self):
+        self.assertEqual(self.lflags("Darwin"), "LFLAGS=-Wl,-headerpad_max_install_names")
+        self.assertEqual(self.lflags("Linux"), "LFLAGS=")
+
+
 class WorkflowTest(unittest.TestCase):
     def test_package_workflow(self):
         text = read(".github/workflows/package.yml")

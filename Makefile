@@ -37,6 +37,11 @@ else ifeq ($(shell uname),Darwin)
   ifneq ($(wildcard /Library/Developer/CommandLineTools/usr/bin/ld),)
     export DEVELOPER_DIR ?= /Library/Developer/CommandLineTools
   endif
+  # Room in each controller for one more rpath: scripts/package.py adds the Webots of the
+  # package with install_name_tool, which otherwise fails ("larger updated load commands do
+  # not fit"). Exported, so the Makefile.include of Webots appends its own flags to it.
+  LFLAGS ?= -Wl,-headerpad_max_install_names
+  export LFLAGS
 else
   WEBOTS_HOME ?= /usr/local/webots
   WEBOTS_HOME_PATH ?= $(WEBOTS_HOME)

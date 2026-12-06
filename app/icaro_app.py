@@ -1438,10 +1438,18 @@ def selftest_field(client, app, folder, expect):
         now = live()
         expect(len(now.get("ir", [])) == 16 and abs(abs(now["motors"][0]["duty"]) - 77 / 256) < 0.01,
                "live sensors and motors of %s: %s" % (robot, now))
-        expect(until(lambda: abs((pose()[2] - start[2] + 180) % 360 - 180) > 10, 20), "%s turns" % robot)
+        # The field may have no pose of the robot (no program on it): the checks fail, no crash.
+        def turned():
+            now = pose()
+            return bool(now and start) and abs((now[2] - start[2] + 180) % 360 - 180) > 10
+
+        def in_place():
+            now = pose()
+            return bool(now) and math.hypot(now[0] - 0.46, now[1]) < 0.05
+
+        expect(until(turned, 20), "%s turns" % robot)
         code, _ = client.call("POST", "/api/campo/posto", {"cosa": "tutto"})
-        expect(code == 200 and until(lambda: math.hypot(pose()[0] - 0.46, pose()[1]) < 0.05, 10),
-               "every robot back in place: %s at %s" % (robot, pose()))
+        expect(code == 200 and until(in_place, 10), "every robot back in place: %s at %s" % (robot, pose()))
         code, res = client.call("POST", "/api/campo/svuota", {"robot": robot})
         expect(code == 200 and res.get("programma") == flash_app.EMPTY, "the empty Teensy on %s" % robot)
     finally:
