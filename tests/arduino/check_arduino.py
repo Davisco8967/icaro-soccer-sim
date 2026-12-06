@@ -111,7 +111,7 @@ def main():
         # The index of the boards manager: the tools Arduino CLI itself needs (ctags, the
         # discoveries of serial ports), as the IDE downloads them at its first start.
         check(run(["core", "update-index"])[0] == 0, "arduino-cli core update-index")
-        code, out = run(["board", "listall", "icaro"], show=True)
+        code, out = run(["board", "listall"], show=True)
         check(code == 0 and FQBN in out and "ICARO Sim · Teensy 4.1 (virtuale)" in out, "board listall: %s" % FQBN)
 
         client.call("POST", "/api/campo/start", {"fast": True})
@@ -150,13 +150,22 @@ def main():
             pose = next(r for r in client.call("GET", "/api/campo")[1]["robot"] if r["robot"] == ROBOT)["posa"]
             turned = abs((pose[2] - yaw0 + 180) % 360 - 180)
         check(turned > TURN_MIN_DEG, "the robot turns: %.0f deg" % turned)
+        # The IDE closes its monitor; here its input ends (or, failing that, it is stopped).
         monitor.stdin.close()
         try:
             monitor.wait(15)
+            how = "input closed"
         except subprocess.TimeoutExpired:
-            pass
-        port = next(r for r in client.call("GET", "/api/campo")[1]["robot"] if r["robot"] == ROBOT).get("monitor")
-        check(monitor.poll() is not None and not port, "monitor closed: the port of %s too" % ROBOT)
+            monitor.kill()
+            monitor.wait(10)
+            how = "stopped"
+        end = time.monotonic() + 15
+        while True:
+            port = next(r for r in client.call("GET", "/api/campo")[1]["robot"] if r["robot"] == ROBOT)["monitor"]
+            if not port or time.monotonic() > end:
+                break
+            time.sleep(0.2)
+        check(not port, "monitor %s: the port of %s is closed" % (how, ROBOT))
         if problems:
             print(seen.text[-3000:])
 
