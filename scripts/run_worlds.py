@@ -21,7 +21,7 @@ import shlex
 import subprocess
 import sys
 
-import match  # same folder: find_webots, headless_prefix
+import match  # same folder: find_webots, headless_prefix, mac_prefix
 import run_trial  # same folder: stop() ends Webots and what it started
 
 OPEN_CHECK = "world_open_check"
@@ -169,13 +169,13 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):  # not on a test's StringIO
         sys.stdout.reconfigure(errors="replace")
     if args.webots:
-        webots = shlex.split(args.webots)
+        webots = match.mac_prefix() + shlex.split(args.webots)
     else:
         found = match.find_webots()
         if not found:
             print("Webots not found: install Webots R2025a, set WEBOTS_HOME or pass --webots")
             return 1
-        webots = match.headless_prefix() + [found]
+        webots = match.headless_prefix() + match.mac_prefix() + [found]
     flags = shlex.split(args.flags)
     # Test worlds first, in a stable order.
     worlds = sorted(args.worlds, key=lambda w: (expected_pass(w) == OPEN_CHECK, w))

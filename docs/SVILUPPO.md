@@ -380,6 +380,19 @@ Insidie:
 - **Percorsi lunghi** (Windows): "Estrai tutto" di Esplora file si ferma a 259 caratteri,
   cartella di destinazione compresa. `package.py build` stampa il percorso più lungo del
   pacchetto.
+- **Webots e macOS 15.8 / 26.7** (anche fuori dal pacchetto): prima di ascoltare sulla sua
+  porta Webots prova a collegarsi a `localhost` lì e, se ci riesce, la crede occupata. Il Qt
+  6.5.3 di Webots R2025a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
+  una connessione rifiutata rispondeva EINVAL, da 15.8 e 26.7 risponde EISCONN (con
+  ECONNREFUSED ancora in `SO_ERROR`). Così Webots trova occupate tutte le porte da 1234 a 1244
+  e si chiude ("failed to open TCP server"). Sui runner di GitHub non parte con macOS 15.8.2 e
+  26.7.2, parte con 15.7.9; Ruby ha corretto lo stesso problema (bug #22223). `scripts/match.py` compila
+  al primo uso `tools/macos/connect_fix.c` in `build/macos/libicaro_connect_fix.dylib` (Command
+  Line Tools) e ogni comando di Webots (`webots_command`, `run_worlds.py`) parte con
+  `/usr/bin/env DYLD_INSERT_LIBRARIES=<libreria>`: `connect()` restituisce l'errore vero di
+  `SO_ERROR` quando dice EISCONN per una connessione che non c'è. Funziona perché Webots è
+  firmato ad hoc, senza hardened runtime; passa da `env` perché macOS toglie le variabili
+  `DYLD_*` ai programmi protetti come la shell. Webots aperto a mano resta senza correzione.
 - **DLL del C++** (Windows): un programma caricato sul campo di prova parte con il `PATH`
   che gli dà `scripts/flash.py`, uguale a quello di `webots-controller`: `lib\controller`,
   `msys64\mingw64\bin` e `msys64\mingw64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
