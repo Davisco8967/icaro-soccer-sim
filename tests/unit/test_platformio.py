@@ -45,13 +45,17 @@ class HelpersTest(unittest.TestCase):
             self.assertIn("arduino_sim/" + name, names)
 
     def test_webots_paths(self):
+        # The paths of the platform asked for, also from another computer.
         inc, lib, rpath = icaro_sim.webots_paths("/Applications/Webots.app", platform="darwin")
-        self.assertEqual(lib, os.path.join("/Applications/Webots.app", "Contents", "lib", "controller"))
-        self.assertEqual(inc[1], os.path.join("/Applications/Webots.app", "Contents", "include", "controller", "cpp"))
+        self.assertEqual(lib, "/Applications/Webots.app/Contents/lib/controller")
+        self.assertEqual(inc[1], "/Applications/Webots.app/Contents/include/controller/cpp")
         self.assertEqual(rpath, ["/Applications/Webots.app", lib])  # @rpath/Contents/lib/controller/...
         inc, lib, rpath = icaro_sim.webots_paths("/usr/local/webots", platform="linux")
-        self.assertEqual((lib, rpath), (os.path.join("/usr/local/webots", "lib", "controller"), [lib]))
+        self.assertEqual((lib, rpath), ("/usr/local/webots/lib/controller", [lib]))
         self.assertEqual(lib, flash.controller_lib("/usr/local/webots", platform="linux"))
+        inc, lib, rpath = icaro_sim.webots_paths("C:\\Program Files\\Webots", platform="win32")
+        self.assertEqual(lib, "C:\\Program Files\\Webots\\lib\\controller")
+        self.assertEqual(lib, flash.controller_lib("C:\\Program Files\\Webots", platform="win32"))
 
     def test_toolchain_on_windows_only(self):
         self.assertEqual(icaro_sim.toolchain_path("/usr/local/webots", platform="linux"), [])

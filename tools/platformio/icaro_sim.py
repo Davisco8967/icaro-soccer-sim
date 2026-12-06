@@ -24,7 +24,9 @@ core (lib_compat_mode = off). Python 3 standard library and the SCons of Platfor
 """
 
 import glob
+import ntpath
 import os
+import posixpath
 import re
 import sys
 
@@ -53,11 +55,17 @@ def core_sources(root):
             if t.startswith("$(ROOT)/") and t.endswith(".cpp")]
 
 
+def platform_path(platform):
+    """os.path of `platform`, from any computer (the tests ask for the three)."""
+    return ntpath if platform == "win32" else posixpath
+
+
 def webots_paths(home, platform=sys.platform):
     """(include folders, library folder, run-time folders) of the Webots controller library."""
-    base = os.path.join(home, "Contents") if platform == "darwin" else home
-    include = [os.path.join(base, "include", "controller", "c"), os.path.join(base, "include", "controller", "cpp")]
-    lib = os.path.join(base, "lib", "controller")
+    path = platform_path(platform)
+    base = path.join(home, "Contents") if platform == "darwin" else home
+    include = [path.join(base, "include", "controller", "c"), path.join(base, "include", "controller", "cpp")]
+    lib = path.join(base, "lib", "controller")
     # macOS: libController's install name is @rpath/Contents/lib/controller/..., so the
     # run path is Webots.app itself (resources/Makefile.include of Webots).
     rpath = [home, lib] if platform == "darwin" else [lib]
@@ -73,8 +81,9 @@ def toolchain_path(home, platform=sys.platform):
     """Folders to put first on PATH so that gcc and g++ are those of Webots (Windows only)."""
     if platform != "win32":
         return []
-    mingw = os.path.join(home, "msys64", "mingw64", "bin")
-    return [os.path.join(mingw, "cpp"), mingw, os.path.join(home, "msys64", "usr", "bin")]
+    path = platform_path(platform)
+    mingw = path.join(home, "msys64", "mingw64", "bin")
+    return [path.join(mingw, "cpp"), mingw, path.join(home, "msys64", "usr", "bin")]
 
 
 def upload_command(root, label, python=None):
