@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -61,7 +61,7 @@ jobs:
               struct timeval tv = {0, 100000};
               int sel = select(s + 1, NULL, &w, NULL, &tv);
               int err = 0; socklen_t len = sizeof err;
-              getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);
+              if (argc > 2) getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);  /* Qt does not */
               int r2 = connect(s, ai->ai_addr, ai->ai_addrlen);
               int e2 = errno;
               printf("port %s family %d: connect %d (%s), select %d, SO_ERROR %d (%s), connect again %d (%s)\n",
@@ -73,7 +73,10 @@ jobs:
           }
           EOF
           clang -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"
-          for port in 1234 1235 23456; do "$RUNNER_TEMP/probe" $port; done
+          echo "--- as Qt 6.5.3 (qnativesocketengine_unix.cpp): connect, select, connect again"
+          for port in 1234 23456; do "$RUNNER_TEMP/probe" $port; done
+          echo "--- reading SO_ERROR before connecting again"
+          for port in 1234 23456; do "$RUNNER_TEMP/probe" $port so_error; done
           python3 -c "
           import socket
           for port in (1234, 23456):
