@@ -123,6 +123,20 @@ mostralo come "fino all'orizzonte" sopra i 10 m.
 - Sketch `sketches/esempio_camera`: palla dalla camera da lontano e dall'IR da vicino, mira alla
   porta avversaria vista dalla camera, rallenta vicino, memoria della propria porta quando
   entra nella zona cieca dello specchio.
+  - Correzione della fase 14: con `halMicros()` contato da `halBegin()`, la quarta partenza di
+    `test_omni_striker` falliva nella CI. Le misure (sonda con 29 partenze spostate di 2-10 cm):
+    - l'IR satura già a circa 50 cm, la camera vede la palla da circa 65 a 33 cm;
+    - con l'IR al posto della camera il robot girava intorno alla palla largo, a circa 48 cm,
+      e passava a poco più di 1 cm dall'essere tutto dentro la propria area;
+    - una palla toccata appena di lato (14°) veniva spinta di traverso fino all'angolo
+      accanto alla porta.
+
+    Ora la camera vale finché vede la palla. Con la sua distanza il robot gira intorno alla
+    palla al più sulla tangente al cerchio di 28 cm (`ORBIT_CM`). Nella zona cieca una palla
+    di lato si aggira (`BLIND_PAST_DEG`). Risultato della sonda: 28 partenze su 29 segnano,
+    il robot resta a 7-9 cm dalla propria area e la quarta partenza segna in 3,4 s invece di 7.
+    Con la palla 4 cm più vicina alla propria area la palla si ferma nell'area avversaria e
+    resta lì: il robot non entra.
 
 ### 3.5 Sala (passo 13, `afbd6de`)
 
