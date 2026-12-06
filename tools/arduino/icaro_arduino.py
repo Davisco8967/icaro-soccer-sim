@@ -35,6 +35,7 @@ for _path in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "tools", "platfo
 
 import boards  # noqa: E402
 import icaro_sim  # noqa: E402  (core sources, Webots paths and the Windows toolchain: as PlatformIO)
+import pluggable  # noqa: E402  (PROTOCOL of the ports, tools/arduino)
 
 VENDOR, ARCH, CORE = "icaro", "sim", "icaro"
 PLATFORM_SOURCE = os.path.join(ROOT, "tools", "arduino", VENDOR, ARCH)
@@ -176,6 +177,9 @@ def boards_txt():
                   "%s.upload.tool=icaro_upload" % i,
                   "%s.upload.tool.default=icaro_upload" % i,
                   "%s.upload.tool.icaro=icaro_upload" % i,
+                  # Without upload.protocol Arduino CLI asks for a programmer ("A programmer
+                  # is required to upload", commands/service_upload.go of 1.6.0).
+                  "%s.upload.protocol=%s" % (i, pluggable.PROTOCOL),
                   ""]
     return "\n".join(lines)
 
