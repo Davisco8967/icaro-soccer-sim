@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -40,6 +41,7 @@
 #include "sim_models/dc_motor.h"
 #include "sim_models/imu.h"
 #include "sim_models/ir_ring.h"
+#include "sim_models/live_json.h"
 #include "sim_models/noise.h"
 #include "sim_models/params.h"
 #include "sim_models/referee_signal.h"
@@ -111,6 +113,12 @@ webots::Camera *camera = nullptr;
 simmodels::CsvWriter telemetryLog;
 double buzzerHz = 0;  // virtual Teensy: tone() on the buzzer pin (hal_sim.h)
 std::string wiringText, dataDir;
+// Live state for the app's test field (docs/ROADMAP.md fase 19): the environment variable
+// ICARO_LIVE names a JSON file, rewritten at most every kLivePeriod of real time.
+constexpr std::chrono::milliseconds kLivePeriod(250);
+std::string livePath;
+std::chrono::steady_clock::time_point nextLive;
+std::string (*livePins)() = nullptr;  // the virtual Teensy's pins (halSimLivePins)
 
 // Referee start/stop and team radio.
 webots::Receiver *refereeReceiver = nullptr;
@@ -284,6 +292,33 @@ void writeTelemetry() {
   telemetryLog.row(v);
 }
 
+void writeLive() {
+  const auto now = std::chrono::steady_clock::now();
+  if (now < nextLive) return;
+  nextLive = now + kLivePeriod;
+  std::string motors = "[";
+  for (size_t i = 0; i < wheels.size(); i++) {
+    simmodels::JsonObject m;
+    m.number("duty", wheels[i].duty, 3).number("speed", wheels[i].speed, 4);
+    m.number("encoder", encoderCount(static_cast<int>(i)), 10);
+    motors += (i ? "," : "") + m.str();
+  }
+  simmodels::JsonObject dribblerJson;
+  dribblerJson.number("duty", dribbler.duty, 3).number("speed", dribbler.speed, 4);
+  const std::vector<double> ledsOn(ledStates.begin(), ledStates.end());
+  simmodels::JsonObject o;
+  o.string("robot", robot->getName()).number("t", robot->getTime(), 8).boolean("playing", playing);
+  o.number("battery", batteryVolts(), 4).number("heading", headingValue, 4).number("gyro", gyroValue, 4);
+  o.boolean("mouth", mouthValue).boolean("kicker_ready", kickerReady());
+  o.raw("motors", motors + "]").raw("dribbler", dribblerJson.str()).number("buzzer", buzzerHz);
+  o.numbers("ir", std::vector<double>(irValues.begin(), irValues.end()));
+  o.numbers("line", std::vector<double>(lineValues.begin(), lineValues.end()));
+  o.numbers("us", ultrasonicValues, 4).numbers("leds", ledsOn);
+  o.raw("pins", livePins ? livePins() : "null");
+  // A failed write (the app reading the file on Windows) is retried at the next period.
+  simmodels::writeFileAtomic(livePath, o.str());
+}
+
 template <typename T>
 T *device(T *d, const std::string &name) {
   if (!d) fatal(("missing device \"" + name + "\"").c_str());
@@ -404,6 +439,7 @@ void halBegin() {
   if (camera) camera->enable(stepMs);
   icarohal::omniBegin(robot, params, stepMs);
   if (params.number("telemetry", 0) != 0) openTelemetry();
+  if (const char *live = std::getenv("ICARO_LIVE")) livePath = live;
 
   // Sensors give their first values after one step.
   halStep();
@@ -420,6 +456,7 @@ void halStep() {
   // The camera script runs over the same step; its bytes reach SerialN before the sketch reads.
   icarohal::omniAfterStep(halBootSeconds(), gyro->getValues()[2]);
   if (telemetryLog.isOpen()) writeTelemetry();
+  if (!livePath.empty()) writeLive();
 }
 
 uint32_t halMicros() {
@@ -566,6 +603,8 @@ const char *halSimDataDir() {
 }
 
 void halSimTone(float hz) { buzzerHz = hz; }
+
+void halSimLivePins(std::string (*provider)()) { livePins = provider; }
 
 void halSimImu(double rot[9], double rates[3], double accel[3]) {
   std::memcpy(rot, imuRot, sizeof imuRot);

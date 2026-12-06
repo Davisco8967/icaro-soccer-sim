@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 
 #include "arduino_sim/boards.h"
+#include "sim_models/live_json.h"
 
 namespace arduinosim {
 
@@ -77,6 +79,23 @@ WiredRobot::WiredRobot(RobotIo &io, const std::string &wiring, uint64_t t, uint6
       i2cDevices_.push_back(std::make_unique<Bno055Device>(it.pinOf("sda"), it.pinOf("scl"),
                                                            static_cast<uint8_t>(it.value("i2c", 0)),
                                                            static_cast<int>(it.value("mount", 1)), t));
+  }
+  // What is on each pin, for the test field of the app.
+  auto use = [&](int pin, const std::string &what) {
+    if (pin < 0 || pin >= kMaxPins) return;
+    uses_[pin] += (uses_[pin].empty() ? "" : ", ") + what;
+  };
+  for (size_t m = 0; m < wiring_.muxes.size(); m++) {
+    use(wiring_.muxes[m].sig, "mux " + std::to_string(m));
+    for (size_t k = 0; k < wiring_.muxes[m].select.size(); k++)
+      use(wiring_.muxes[m].select[k], "mux " + std::to_string(m) + " S" + std::to_string(k));
+  }
+  for (const simmodels::WiringItem &it : wiring_.items) {
+    const std::string name = it.kind + (it.index >= 0 ? " " + std::to_string(it.index) : "");
+    if (it.mux < 0) use(it.pin, name);
+    std::map<int, std::string> named;  // one pin for two roles: "ultrasonic 0 echo/trig"
+    for (const auto &kv : it.pins) named[kv.second] += (named[kv.second].empty() ? "" : "/") + kv.first;
+    for (const auto &kv : named) use(kv.first, name + " " + kv.second);
   }
   readSensors(t);
   for (Encoder &e : encoders_) e.from = e.to;
@@ -258,6 +277,30 @@ void WiredRobot::output(int pin, const PinOutput &out, uint64_t t) {
   if (pin < 0 || pin >= kMaxPins) return;
   outs_[pin] = out;
   updateActuators(pin, t);
+}
+
+std::string WiredRobot::pinsJson(uint64_t t) {
+  static const char *const kModes[] = {"in", "out", "in_pullup", "in_pulldown", "out_od", "off"};
+  std::string out = "[";
+  for (int p = 0; p < kMaxPins; p++) {
+    const PinOutput &o = outs_[p];
+    const bool set = o.mode != PinMode::Input || o.level || o.duty >= 0 || o.servoUs || o.toneHz > 0;
+    if (uses_[p].empty() && !set) continue;
+    simmodels::JsonObject pin;
+    pin.number("pin", p).string("use", uses_[p]).string("mode", kModes[static_cast<int>(o.mode)]);
+    if (o.driving()) {
+      pin.number("out", o.mean(), 3);
+      if (o.servoUs) pin.number("servo_us", o.servoUs);
+      if (o.toneHz > 0) pin.number("tone_hz", o.toneHz);
+    } else if (level(p, t) >= 0) {
+      pin.number("in", level(p, t)).number("analog", analog(p, t), 3);
+    } else {  // nothing drives it: digitalRead gives the pull-up or LOW
+      const bool pullUp = o.mode == PinMode::InputPullup || (o.mode == PinMode::Input && o.level);
+      pin.number("in", pullUp ? 1 : 0).boolean("free", true);
+    }
+    out += (out.size() > 1 ? "," : "") + pin.str();
+  }
+  return out + "]";
 }
 
 void WiredRobot::updateActuators(int pin, uint64_t t) {

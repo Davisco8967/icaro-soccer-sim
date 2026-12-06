@@ -294,6 +294,29 @@ static void testMotors() {
   assert(io.motor[2] == 0);
 }
 
+// The pins for the app's test field: what the wiring puts there, what the sketch drives,
+// what an input reads (after testLineMux, testAnalogSensors and testMotors).
+static void testPinsJson() {
+  const std::string j = robot->pinsJson(arduinosim::nowNs());
+  auto has = [&](const char *s) {
+    if (j.find(s) != std::string::npos) return true;
+    std::fprintf(stderr, "pinsJson: no %s in %s\n", s, j.c_str());
+    return false;
+  };
+  assert(j.front() == '[' && j.back() == ']');
+  assert(has("{\"pin\":2,\"use\":\"motor 0 pwm\",\"mode\":\"out\",\"out\":1}"));
+  assert(has("{\"pin\":6,\"use\":\"motor 0 dir\",\"mode\":\"out\",\"out\":1}"));
+  assert(has("{\"pin\":20,\"use\":\"mux 0 S0\",\"mode\":\"out\""));
+  assert(has("{\"pin\":14,\"use\":\"mux 0\",\"mode\":\"in\""));
+  assert(has("{\"pin\":15,\"use\":\"battery\",\"mode\":\"in\",\"in\":1,\"analog\":0.727}"));
+  assert(has("{\"pin\":12,\"use\":\"ultrasonic 1 echo\",\"mode\":\"in\""));
+  assert(has("{\"pin\":24,\"use\":\"ir 0\",\"mode\":\"in\""));
+  assert(has("{\"pin\":10,\"use\":\"ultrasonic 0 echo/trig\""));  // one pin, trigger and echo
+  assert(has("{\"pin\":13,\"use\":\"led 0\",\"mode\":\"in\",\"in\":0,\"free\":true}"));  // nothing drives it
+  // A pin with nothing on it and never touched by the sketch is left out.
+  assert(j.find("{\"pin\":1,") == std::string::npos);
+}
+
 static volatile int32_t decoded = 0;
 static void onEncoder() {
   // Quadrature decoding as on the robot: direction from A and B after the edge.
@@ -605,6 +628,7 @@ int main() {
   testAnalogSensors();
   testUltrasonic();
   testMotors();
+  testPinsJson();
   testEncoder();
   testIntervalTimer();
   testElapsed();

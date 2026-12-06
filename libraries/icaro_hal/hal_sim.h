@@ -6,6 +6,8 @@
 
 #include <stdint.h>
 
+#include <string>
+
 // Simulation step (basicTimeStep) in microseconds.
 uint32_t halSimStepUs();
 // Name of the robot node (e.g. "Y1"), for the files the robot keeps (EEPROM).
@@ -21,5 +23,9 @@ void halSimTone(float hz);
 // (drift and noise), angular rate in rad/s (z with the noise of gyroZ()) and specific force
 // in m/s^2 (+9.81 up at rest), both in the robot frame.
 void halSimImu(double rot[9], double gyro[3], double accel[3]);
+// The pins of the virtual Teensy for the live view of the app's test field: `provider`
+// returns them as a JSON array (WiredRobot::pinsJson), called only when the HAL writes the
+// live file (ICARO_LIVE).
+void halSimLivePins(std::string (*provider)());
 
 #endif
