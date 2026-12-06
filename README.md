@@ -22,7 +22,7 @@ La finestra del terminale che si apre insieme alla pagina è l'app: lasciala ape
 
 | Scheda | A cosa serve |
 |---|---|
-| **Partita** | Sketch e robot di ogni squadra (con lo script della camera, se il robot ce l'ha), durata, "Guarda in 3D" (Webots in tempo reale) o "Veloce" (solo il risultato), luce della sala e pubblico. Punteggio in diretta, replay e telemetria a un clic, storico delle partite |
+| **Partita** | Sketch e robot di ogni squadra, anche diversi tra robot 1 e robot 2 (togli "uguale al robot 1": attaccante + portiere), con lo script della camera se il robot ce l'ha; durata, "Guarda in 3D" (Webots in tempo reale) o "Veloce" (solo il risultato), luce della sala e pubblico. Punteggio in diretta, replay e telemetria a un clic, storico delle partite |
 | **Sketch** | Crea uno sketch nuovo con un clic, aprilo con il tuo editor (Arduino IDE, VS Code), poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
 | **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento. Con la camera omnidirezionale, l'anteprima di cosa vede |
 | **Campo di prova** | Un campo sempre acceso con quattro robot: carica uno sketch su un robot (o fai Upload da PlatformIO con "Collega PlatformIO"), apri il suo Serial come il Serial Monitor, riavvialo, rimetti palla e robot a posto. I programmi caricati possono poi giocare nella Partita |

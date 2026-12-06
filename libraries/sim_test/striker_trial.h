@@ -44,6 +44,22 @@ inline bool fullyInArea(webots::Node *robot, double R, int side) {
   return true;
 }
 
+// A foul of the robot (2026 rules), or nullptr: touching a wall, or completely inside a
+// penalty area ("blue" at +X, "yellow" at -X).
+inline const char *foul(webots::Node *robot, double R) {
+  const double *p = robot->getPosition();
+  if (std::fabs(p[0]) + R > kFieldHX - 0.0005 || std::fabs(p[1]) + R > kFieldHY - 0.0005) return "touches a wall";
+  if (fullyInArea(robot, R, 1)) return "completely inside the blue penalty area";
+  if (fullyInArea(robot, R, -1)) return "completely inside the yellow penalty area";
+  return nullptr;
+}
+
+// The ball touches the back of the goal at `side` (+1: blue, +X; -1: yellow, -X).
+inline bool inGoal(webots::Node *ball, int side) {
+  const double *b = ball->getPosition();
+  return std::fabs(b[1]) < kGoalHalfW && side * b[0] >= kGoalBack - kBallRadius - 0.002;
+}
+
 struct StrikerStart {
   double rx, ry, bx, by;  // robot (facing +X) and ball
 };
@@ -65,22 +81,16 @@ inline int strikerTrial(webots::Supervisor &sup, webots::Node *robot, webots::No
       if (sup.step(stepMs(sup)) == -1) return goals;
       const double *p = robot->getPosition();
       const double *b = ball->getPosition();
-      if (std::fabs(p[0]) + R > kFieldHX - 0.0005 || std::fabs(p[1]) + R > kFieldHY - 0.0005) {
+      if (const char *why = foul(robot, R)) {
         out = true;
-        check(false, "start (%.2f, %.2f): robot touches a wall at (%.3f, %.3f), t=%.1f s", s.rx, s.ry, p[0], p[1],
+        check(false, "start (%.2f, %.2f): robot %s at (%.3f, %.3f), t=%.1f s", s.rx, s.ry, why, p[0], p[1],
               sup.getTime() - t0);
       }
-      for (int side : {-1, 1})
-        if (!out && fullyInArea(robot, R, side)) {
-          out = true;
-          check(false, "start (%.2f, %.2f): robot completely inside the %s penalty area at (%.3f, %.3f)", s.rx, s.ry,
-                side > 0 ? "blue" : "yellow", p[0], p[1]);
-        }
       if (std::getenv("STRIKER_TRACE") && std::fmod(sup.getTime() - t0, 0.5) < 0.002)
         info("  t=%4.1f robot (%.2f, %.2f, %4.0f deg) ball (%.2f, %.2f)", sup.getTime() - t0, p[0], p[1],
              yawOf(robot) * 57.3, b[0], b[1]);
-      if (std::fabs(b[1]) < kGoalHalfW && b[0] >= kGoalBack - kBallRadius - 0.002) scored = true;
-      if (std::fabs(b[1]) < kGoalHalfW && b[0] <= -(kGoalBack - kBallRadius - 0.002)) {
+      if (inGoal(ball, 1)) scored = true;
+      if (inGoal(ball, -1)) {
         own = true;
         check(false, "start (%.2f, %.2f): own goal", s.rx, s.ry);
       }

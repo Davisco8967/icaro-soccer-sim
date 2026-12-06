@@ -411,6 +411,36 @@ Implementazione (fase 5):
   propria area) a 3, nessuna difesa multipla.
   Limiti noti: una palla ferma contro un muro lungo, in un angolo o dentro un'area spesso
   non la recupera (si arriva alla mancanza di progresso).
+- Posizione e limiti stanno in `libraries/icaro_common/field.h` (fase 16: `icaro::FieldPosition`,
+  `icaro::limitMotion`, misure e margini in `icaro::FieldGeometry`), comuni a tutti gli esempi.
+  Proprio davanti alle porte (|y| < 0,25 m, robot girato meno di mezzo cono) i sonar lungo X
+  vedono il fondo delle porte (1,149 m dal centro), non i muri corti: lì la posizione viene
+  dal fondo. Contro le aree il centro si ferma `insideMargin` **[knob]** (0,10 m) prima di
+  essere del tutto dentro, perché a duty 0,5 (1,35 m/s) il robot corre circa 7 cm oltre un
+  limite; chi si tiene fuori dalla propria area resta a `areaMargin` (0,05 m) dalla sua linea.
+  Vicino a un'area, il moto di lato che il limite trattiene diventa moto per uscirne: un sonar
+  che vede un palo allarga l'intervallo oltre il limite e il robot, senza questo, resterebbe
+  fermo.
+- `sketches/esempio_portiere` (fase 16): sempre rivolto alla porta avversaria, sta sulla linea
+  della propria area (centro a −0,82 m: in parte dentro, mai del tutto) e scivola lungo di
+  essa, al massimo 0,20 m di lato, per stare tra la palla e il centro della porta. Esce solo
+  per una palla vicina e davanti (impulso IR ≥ 470 µs entro 75°; rientra sotto 440 µs o oltre
+  x = −0,45 m), la calcia via quando ce l'ha in bocca, poi torna sulla linea. Parametri in
+  `icaro::GoalieParams` (`libraries/icaro_common/goalie.h`), condivisi con
+  `sketches/esempio_squadra`: stesso sketch sui due robot, `robotNumber()` sceglie il ruolo.
+  Il robot 1 attacca come `esempio_attaccante` (senza il ruolo di difensore) e, finché sente
+  il portiere via radio (ogni 50 ms), non entra nemmeno in parte nella propria area; il robot 2
+  fa il portiere. Prova: mondo `test_goalie` (tre tiri a porta vuota devono entrare, poi ogni
+  portiere ne para almeno 2 su 3 e in 30 s non commette falli); `esempio_squadra` come robot 1
+  segna dalle 4 partenze di `test_striker`.
+  Misura (partite da 2 × 300 s, modo veloce): `esempio_attaccante` contro sé stesso 5 robot
+  fuori (3 per un muro, 2 del tutto nella propria area in una mischia davanti alla porta);
+  `esempio_squadra` contro `esempio_attaccante` 4 fuori per un muro, 1 difesa multipla.
+  Limiti noti: in mischia un robot può finire spinto o lanciato oltre i margini; i margini
+  (`insideMargin`, `areaMargin`, `braking`) vanno tarati con molte partite (fase 17).
+- Build: ogni file `.d` delle dipendenze si rifà anche quando cambia un header di `libraries/`
+  o un file dello sketch (Webots lo rifà solo col sorgente), così un header nuovo incluso da un
+  altro header fa ricompilare il controller quando cambia.
 
 Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 (`halMicros`, `halMillis`, `halDelayMs`), motori (`motorCount`, `motorAngleDeg`, `setMotor`,
@@ -418,7 +448,7 @@ Implementazione (fase 3-4): `icaro_hal.h` ha vita (`halBegin`, `halStep`), tempo
 `lineAngleDeg`, `lineRadius`, `lineRead`), IMU (`headingDeg`, `resetHeading`, `gyroZ`),
 ultrasuoni (`ultrasonicCount`, `ultrasonicAngleDeg`, `ultrasonicCm`), `ballInMouth`,
 kicker e dribbler (`kick`, `kickerReady`, `setDribbler`, fase 6), partita (`startSignal`,
-`teamSend`, `teamReceive`, fase 7), camera opzionale (`cameraWidth`, `cameraHeight`,
+`teamSend`, `teamReceive`, fase 7; `robotNumber`, fase 16), camera opzionale (`cameraWidth`, `cameraHeight`,
 `cameraPixel`, fase 8), LED (`ledCount`, `setLed`) e `batteryVolts`. `hal_webots.h` (solo simulatore) dà accesso al
 `webots::Robot` per i controller di test. Librerie pure: `libraries/sim_models/` (modelli
 fisici del simulatore) e `libraries/icaro_common/` (codice comune agli sketch, compila
@@ -575,6 +605,11 @@ Implementazione (fase 7):
   robot (99), ripetute a ogni passo. HAL: `startSignal()` (vero se non c'è arbitro).
 - Radio di squadra: `teamSend` / `teamReceive`, al massimo 32 byte per messaggio, sul canale
   `teamChannel` (1 gialli, 2 blu nei mondi). Un robot non riceve i propri messaggi.
+- Numero del robot nella squadra (fase 16): `robotNumber()` dà 1 o 2, dal campo `robotNumber`
+  di `IcaroRobot` (default 1). Nei mondi della partita e nel campo di prova vale 2 per giallo 2
+  e blu 2. Non è un parametro del robot: l'app non lo mostra tra i campi configurabili. Così
+  uno stesso sketch può fare due ruoli; sul robot vero il numero viene da un interruttore o
+  da un ponticello letto dall'HAL della squadra.
 - Log: una riga JSON per evento con `t` e `half`, in `logs/match_<data>/events.jsonl` per le
   partite lanciate dall'app o da `match.py`, in `logs/match_<data>.jsonl` se il mondo si apre a mano.
 
@@ -593,7 +628,11 @@ Implementazione (fase 7):
   [--fast] [--record] [--telemetry] [--yellow-robot <conf>] [--blue-robot <conf>]`: copia
   `worlds/match_2v2.wbt` con gli sketch e le configurazioni del robot (`robots/*.json`) scelti,
   avvia Webots (`--fast` senza grafica) e alla fine stampa eventi e punteggio dal log. La
-  scheda Partita dell'app fa lo stesso.
+  scheda Partita dell'app fa lo stesso. Il robot 2 di una squadra (fase 16) gioca come il
+  robot 1, salvo `--yellow2`/`--blue2` (sketch), `--yellow2-robot`/`--blue2-robot`
+  (configurazione) e `--yellow2-camera`/`--blue2-camera` (script, `none` = senza camera);
+  nell'app "uguale al robot 1" tolto. `info.json` ha per squadra la riga riassuntiva
+  (`"a / b"` se i due robot differiscono) e `robots` con sketch, robot e camera di ciascuno.
 - **Replay**: arbitro con `--record percorso.html` (o `match.py --record`): animazione HTML di
   Webots di tutta la partita; si apre dall'app con un clic, oppure da un server web locale
   (`python3 -m http.server` nella cartella, poi il browser).

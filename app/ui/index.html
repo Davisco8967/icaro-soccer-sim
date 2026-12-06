@@ -36,6 +36,7 @@
     <div class="grid two">
       <div class="card team yellow">
         <h3><i class="swatch yellow"></i>Gialli</h3>
+        <div class="row"><span class="robot-n">Robot 1</span><span class="muted small">robotNumber() 1</span></div>
         <div class="row">
           <label class="field"><span>Sketch</span><select id="yellow-sketch"></select></label>
           <label class="field"><span>Robot</span><select id="yellow-robot" class="robot-select"></select></label>
@@ -43,15 +44,38 @@
         <div class="row hidden" id="yellow-camera-row">
           <label class="field"><span>Script della camera omni</span><select id="yellow-camera" class="camera-script"></select></label>
         </div>
+        <div class="row"><span class="robot-n">Robot 2</span><span class="muted small">robotNumber() 2</span>
+          <label class="check small"><input type="checkbox" id="yellow-same" checked> uguale al robot 1</label></div>
+        <div class="hidden" id="yellow2-box">
+          <div class="row">
+            <label class="field" id="yellow2-sketch-field"><span>Sketch</span><select id="yellow2-sketch"></select></label>
+            <label class="field"><span>Robot</span><select id="yellow2-robot" class="robot-select"></select></label>
+          </div>
+          <div class="row hidden" id="yellow2-camera-row">
+            <label class="field"><span>Script della camera omni</span><select id="yellow2-camera" class="camera-script"></select></label>
+          </div>
+        </div>
       </div>
       <div class="card team blue">
         <h3><i class="swatch blue"></i>Blu</h3>
+        <div class="row"><span class="robot-n">Robot 1</span><span class="muted small">robotNumber() 1</span></div>
         <div class="row">
           <label class="field"><span>Sketch</span><select id="blue-sketch"></select></label>
           <label class="field"><span>Robot</span><select id="blue-robot" class="robot-select"></select></label>
         </div>
         <div class="row hidden" id="blue-camera-row">
           <label class="field"><span>Script della camera omni</span><select id="blue-camera" class="camera-script"></select></label>
+        </div>
+        <div class="row"><span class="robot-n">Robot 2</span><span class="muted small">robotNumber() 2</span>
+          <label class="check small"><input type="checkbox" id="blue-same" checked> uguale al robot 1</label></div>
+        <div class="hidden" id="blue2-box">
+          <div class="row">
+            <label class="field" id="blue2-sketch-field"><span>Sketch</span><select id="blue2-sketch"></select></label>
+            <label class="field"><span>Robot</span><select id="blue2-robot" class="robot-select"></select></label>
+          </div>
+          <div class="row hidden" id="blue2-camera-row">
+            <label class="field"><span>Script della camera omni</span><select id="blue2-camera" class="camera-script"></select></label>
+          </div>
         </div>
       </div>
     </div>

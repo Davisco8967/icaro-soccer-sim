@@ -10,7 +10,7 @@
 //     "led <i> <0|1>"                    setLed(i, on)
 // - Emitter "telemetry emitter" (optional): after every step, every HAL reading as
 //   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;ready=0|1;
-//   dribbler=<rad/s>;enc=..;led=<state of each LED device>;cam=<w>,<h>,<mean r>,<mean g>,<mean b>
+//   dribbler=<rad/s>;number=<robotNumber()>;enc=..;led=<state of each LED device>;cam=<w>,<h>,<mean r>,<mean g>,<mean b>
 //   (cam only with a camera)"
 //   (parse it with simmodels::Params, see libraries/sim_test/probe.h).
 #include <webots/Device.hpp>
@@ -86,9 +86,9 @@ static int ledDevice(int i) {
 
 static std::string telemetry() {
   char head[160];
-  std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f;ready=%d;dribbler=%.2f",
+  std::snprintf(head, sizeof head, "t=%u;heading=%.3f;gyro=%.3f;mouth=%d;battery=%.3f;ready=%d;dribbler=%.2f;number=%d",
                 halMillis(), static_cast<double>(headingDeg()), static_cast<double>(gyroZ()), ballInMouth() ? 1 : 0,
-                static_cast<double>(batteryVolts()), kickerReady() ? 1 : 0, halDribblerSpeed());
+                static_cast<double>(batteryVolts()), kickerReady() ? 1 : 0, halDribblerSpeed(), robotNumber());
   std::string out = std::string(head) + ";ir=" + list(irCount(), irPulseUs) + ";line=" + list(lineCount(), lineRead) +
                     ";us=" + list(ultrasonicCount(), ultrasonicCm) + ";enc=" + list(motorCount(), encoderCount) +
                     ";led=" + list(ledCount(), ledDevice);

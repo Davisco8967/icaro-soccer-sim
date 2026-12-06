@@ -88,6 +88,7 @@ PROTO IcaroRobot [
   field SFInt32    noiseSeed            1                  # SPEC §7: same seed, same noise.
   # Match (SPEC §6): referee start/stop and radio between the two robots of a team.
   field SFInt32    teamChannel          1                  # Radio channel shared with the team mate.
+  field SFInt32    robotNumber          1                  # 1 or 2: which robot of its team (HAL robotNumber()), set by the match.
   field SFInt32    refereeChannel       99                 # Channel of the referee start/stop signal.
   field SFColor    teamColor            0.85 0.85 0.85     # Disc on the top plate, only to tell teams apart.
   field MFColor    ledColors            [1 0.1 0.1, 0.1 1 0.1]  # LEDs "led 0", "led 1"... at the back of the top plate (HAL setLed), one colour each.
@@ -482,6 +483,7 @@ PROTO IcaroRobot [
       'dribbler_no_load_speed=' + f(dNoLoad),
       'dribbler_max_torque=' + f(dMaxTorque),
       'noise_seed=' + fields.noiseSeed.value,
+      'robot_number=' + checked(fields.robotNumber, 'robotNumber', 1, 2),
       // Lines of the wiring joined by '|' (sim_models/pin_wiring.h); no ';' '|' '"' inside a line.
       'wiring=' + fields.wiring.value.filter(line => {
         if (/[;|"]/.test(line)) console.error('wiring: ' + line + ': the characters ; | " are not allowed.');

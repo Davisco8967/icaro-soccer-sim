@@ -112,7 +112,7 @@ async function refresh() {
   const scripts = st.omni.scripts.map((n) => ({ value: n, label: n }));
   for (const s of document.querySelectorAll(".camera-script")) fill(s, scripts, s.value || store.get(s.id, st.omni.default));
   env.fill(st.omni.lights);
-  matchTab.cameraRows();
+  matchTab.teamRows();
   cameraTab.render(st);
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
@@ -231,6 +231,7 @@ const TEAM_NAMES = { yellow: "gialli", blue: "blu" };
 // The "sketch" of a team that plays with the programs loaded on its robots (app/flash_app.py FROM_FIELD).
 const FROM_FIELD = "@campo";
 const TEAM_ROBOTS = { yellow: ["giallo1", "giallo2"], blue: ["blu1", "blu2"] };
+const TEAMS = ["yellow", "blue"];
 const robotName = (r) => ROBOT_NAMES[r] || r || "?";
 
 function eventText(e) {
@@ -267,29 +268,45 @@ const matchTab = {
       $(id).addEventListener("change", () => store.set(id, $(id).checked));
     }
     for (const id of ["yellow-sketch", "blue-sketch", "yellow-robot", "blue-robot", "try-robot", "trial-robot",
-      "yellow-camera", "blue-camera", "live-robot", "live-script", "live-sketch", "off-script", "cs-template"]) {
+      "yellow-camera", "blue-camera", "yellow2-sketch", "blue2-sketch", "yellow2-robot", "blue2-robot",
+      "yellow2-camera", "blue2-camera", "live-robot", "live-script", "live-sketch", "off-script", "cs-template"]) {
       $(id).addEventListener("change", () => store.set(id, $(id).value));
     }
-    for (const id of ["yellow-robot", "blue-robot"]) $(id).addEventListener("change", () => this.cameraRows());
+    for (const team of TEAMS) {
+      const same = $(team + "-same");
+      same.checked = store.get(team + "-same", true);
+      same.addEventListener("change", () => { store.set(team + "-same", same.checked); this.teamRows(); });
+      for (const id of [team + "-sketch", team + "-robot", team + "2-robot"]) $(id).addEventListener("change", () => this.teamRows());
+    }
     $("play").dataset.act = "1";
     $("play").addEventListener("click", () => this.play());
   },
 
   seg(id) { return $(id).querySelector("button.on").dataset.v; },
 
-  // The camera script of a team only when its robot configuration has the omni camera.
-  hasCamera(team) { return !!STATUS && STATUS.omni.cameras.includes($(team + "-robot").value); },
-  cameraRows() {
-    for (const team of ["yellow", "blue"]) $(team + "-camera-row").classList.toggle("hidden", !this.hasCamera(team));
+  // The camera script of a robot ("yellow": robot 1, "yellow2": robot 2) only when its robot
+  // configuration has the omni camera.
+  hasCamera(robot) { return !!STATUS && STATUS.omni.cameras.includes($(robot + "-robot").value); },
+  // Robot 2 of a team: its own sketch, configuration and camera only without "uguale al robot 1"
+  // (the programs loaded on the robots are for the whole team: no sketch for robot 2 then).
+  same(team) { return $(team + "-same").checked; },
+  teamRows() {
+    for (const team of TEAMS) {
+      $(team + "2-box").classList.toggle("hidden", this.same(team));
+      $(team + "2-sketch-field").classList.toggle("hidden", $(team + "-sketch").value === FROM_FIELD);
+      for (const robot of [team, team + "2"]) $(robot + "-camera-row").classList.toggle("hidden", !this.hasCamera(robot));
+    }
   },
 
   render(st) {
     const options = st.sketches.map((s) => ({ value: s.name, label: s.name }));
     const fallback = st.sketches.some((s) => s.name === "esempio_attaccante") ? "esempio_attaccante" : (options[0] || {}).value;
-    for (const team of ["yellow", "blue"]) {
-      const id = team + "-sketch";
+    const keeper = st.sketches.some((s) => s.name === "esempio_portiere") ? "esempio_portiere" : fallback;
+    for (const team of TEAMS) {
+      const id = team + "-sketch", id2 = team + "2-sketch";
       const loaded = { value: FROM_FIELD, label: "Programmi caricati su " + TEAM_ROBOTS[team].join(" e ") };
       fill($(id), [...options, loaded], $(id).value || store.get(id, fallback));
+      fill($(id2), options, $(id2).value || store.get(id2, keeper));
     }
     this.history(st.matches);
     $("demos").replaceChildren(...st.demos.map((d) => el("button", { class: "btn", onclick: () => act(async () => {
@@ -308,6 +325,13 @@ const matchTab = {
       blue_camera: this.hasCamera("blue") ? $("blue-camera").value : null,
       ...env.value("match-env"),
     };
+    // Robot 2: without these keys the server makes it as robot 1 (null camera: none).
+    for (const team of TEAMS) {
+      if (this.same(team)) continue;
+      if (body[team] !== FROM_FIELD) body[team + "2"] = $(team + "2-sketch").value;
+      body[team + "2_robot"] = $(team + "2-robot").value;
+      body[team + "2_camera"] = this.hasCamera(team + "2") ? $(team + "2-camera").value : null;
+    }
     const snap = await act(() => api("POST", "/api/match", body));
     if (snap) {
       this.teams = body;
@@ -318,9 +342,10 @@ const matchTab = {
 
   started() {
     const t = this.teams || {};
-    const shown = (v) => (v === FROM_FIELD ? "programmi caricati" : v || "");
-    $("sb-yellow").textContent = "Gialli · " + shown(t.yellow);
-    $("sb-blue").textContent = "Blu · " + shown(t.blue);
+    const text = (v) => (v === FROM_FIELD ? "programmi caricati" : v || "");
+    const shown = (team) => text(t[team]) + (t[team + "2"] && t[team + "2"] !== t[team] ? " / " + t[team + "2"] : "");
+    $("sb-yellow").textContent = "Gialli · " + shown("yellow");
+    $("sb-blue").textContent = "Blu · " + shown("blue");
     $("sb-links").classList.add("hidden");
     this.live({ score: { yellow: 0, blue: 0 }, half: 1, t: 0, events: [] }, true);
   },

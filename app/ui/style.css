@@ -152,6 +152,8 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 .swatch.yellow { background: var(--yellow); }
 .swatch.blue { background: var(--blue); }
 .team .row > label.field { flex: 1; min-width: 160px; }
+.team .robot-n { font-weight: 700; font-size: 13px; }
+.team .row > .check { margin-left: auto; }
 
 /* Score */
 .score {

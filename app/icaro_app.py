@@ -569,14 +569,33 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
     def match_job(self, query, body):
         """A match. A team's sketch FROM_FIELD: it plays with the programs loaded on its robots
-        (test field or Upload from an editor), which the app starts as on the test field."""
-        sketch = lambda team: (match.EXTERN if body.get(team) == flash_app.FROM_FIELD  # noqa: E731
-                               else self.check_sketch(body.get(team)))
-        yellow, blue = sketch("yellow"), sketch("blue")
-        loaded = [team for team, s in (("yellow", yellow), ("blue", blue)) if s == match.EXTERN]
+        (test field or Upload from an editor), which the app starts as on the test field.
+        Robot 2 of a team ("yellow2", "yellow2_robot", "yellow2_camera"): as robot 1 when the
+        key is missing; a null camera is no camera."""
+        sketches, names, cameras = {}, {}, {}
+        for team in match.TEAMS:
+            first = body.get(team)
+            if first == flash_app.FROM_FIELD:
+                pair = (match.EXTERN, match.EXTERN)
+            else:
+                second = body.get(team + "2") or first
+                if second == flash_app.FROM_FIELD:
+                    raise UserError("i programmi caricati sui robot valgono per tutta la squadra: sceglili "
+                                    "per il robot 1")
+                pair = (self.check_sketch(first), self.check_sketch(second))
+            sketches[team] = pair
+            name = body.get(team + "_robot") or robots.STANDARD
+            names[team] = (name, body.get(team + "2_robot") or name)
+            script = self.check_camera_script(body[team + "_camera"]) if body.get(team + "_camera") else None
+            if team + "2_camera" in body:
+                second = body[team + "2_camera"]
+                cameras[team] = (script, self.check_camera_script(second) if second else None)
+            else:
+                cameras[team] = (script, script)
+        loaded = [team for team in match.TEAMS if sketches[team][0] == match.EXTERN]
         programs, labels = self.team_programs(loaded)
-        names = {"yellow": body.get("yellow_robot") or robots.STANDARD, "blue": body.get("blue_robot") or robots.STANDARD}
-        configs = {team: robots.load_config(n, self.fields, self.robots_folder) for team, n in names.items()}
+        configs = {team: tuple(robots.load_config(n, self.fields, self.robots_folder) for n in pair)
+                   for team, pair in names.items()}
         try:
             half = float(body.get("half", 120))
         except (TypeError, ValueError):
@@ -584,30 +603,31 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         if not 5 <= half <= 1200:
             raise UserError("la durata di un tempo va da 5 secondi a 20 minuti")
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
-        cameras = {team: self.check_camera_script(body[team + "_camera"]) if body.get(team + "_camera") else None
-                   for team in ("yellow", "blue")}
         hall = omni_app.hall_options(body, self.light_choices())
         webots = self.require_webots()
 
-        shown = {"yellow": labels.get("yellow", yellow), "blue": labels.get("blue", blue)}
+        shown = {team: labels.get(team) or match.team_text(sketches[team]) for team in match.TEAMS}
 
         def work(job):
             # The empty Teensy: the robot of a team with one program only, or after a crash.
-            needed = {s for s in (yellow, blue) if s != match.EXTERN} | ({flash_app.EMPTY} if loaded else set())
+            needed = ({s for pair in sketches.values() for s in pair if s != match.EXTERN}
+                      | ({flash_app.EMPTY} if loaded else set()))
             self.build(job, sorted(needed))
             stamp = match.new_stamp()
             job.events_path = os.path.join(match.match_folder(stamp, self.root), "events.jsonl")
             job.log("== partita: gialli %s, blu %s" % (shown["yellow"], shown["blue"]))
-            for team, script in cameras.items():
-                if script:
-                    job.log("== camera omni dei %s: script %s" % ({"yellow": "gialli", "blue": "blu"}[team], script))
+            for team, scripts in cameras.items():
+                if any(scripts):
+                    job.log("== camera omni dei %s: script %s" % ({"yellow": "gialli", "blue": "blu"}[team],
+                                                                  match.team_text(scripts)))
             extern = self.start_match_robots(programs, flash.webots_home(webots), job) if loaded else None
             on_start, on_line = job.attach, job.log
             if extern is not None:
                 on_start = lambda proc: (extern.attach(proc), job.attach(proc))  # noqa: E731
                 on_line = lambda line: (extern.feed(line), job.log(line))  # noqa: E731
             try:
-                info = match.play(yellow, blue, half, fast, record, telemetry, configs, names, webots,
+                info = match.play(sketches["yellow"], sketches["blue"], half, fast, record, telemetry, configs, names,
+                                  webots,
                                   on_start=on_start, on_line=on_line, root=self.root, stamp=stamp,
                                   cameras=cameras, hall=hall, labels=labels)
             finally:
@@ -1218,8 +1238,9 @@ def selftest_loaded_match(client, app, expect):
 
 
 def selftest():
-    """Plays a short fast match with a 3 wheel robot against the standard one through the
-    HTTP API, then checks score, telemetry (3 motors against 4) and the rules check; then the
+    """Plays a short fast match through the HTTP API, yellow with a 3 wheel robot 1 and a
+    standard robot 2 with another sketch, then checks score, teams, telemetry (3 motors against
+    4) and the rules check; then the
     omni camera: a preview and the base OpenMV script on its image, which must find the ball
     where it is (SELFTEST_POSE, SELFTEST_BALL); then the test field (selftest_field) and a
     match with the programs loaded on the robots (selftest_loaded_match)."""
@@ -1242,7 +1263,8 @@ def selftest():
                                     {"name": "tre_ruote", "config": {"wheelAngles": [60, 180, 300], "mass": 1.35}})
         expect(status == 200 and saved["config"]["mass"] == 1.35, "robot configuration saved")
         status, job = client.call("POST", "/api/match", {"yellow": "esempio_attaccante", "blue": "esempio_attaccante",
-                                                         "yellow_robot": "tre_ruote", "half": 15, "fast": True,
+                                                         "yellow_robot": "tre_ruote", "yellow2": "esempio_portiere",
+                                                         "yellow2_robot": robots.STANDARD, "half": 15, "fast": True,
                                                          "telemetry": True})
         expect(status == 200, "match started")
         job = client.wait()
@@ -1258,6 +1280,11 @@ def selftest():
                "yellow robot has the 3 wheels of its configuration")
         status, cols = client.call("GET", "/api/telemetry/columns?file=%s/telemetry_blue_1.csv" % info.get("id"))
         expect(status == 200 and "motor3_duty" in cols.get("columns", []), "blue robot has 4 wheels")
+        status, cols = client.call("GET", "/api/telemetry/columns?file=%s/telemetry_yellow_2.csv" % info.get("id"))
+        expect(status == 200 and "motor3_duty" in cols.get("columns", []), "yellow robot 2 has 4 wheels (standard)")
+        team = [(r.get("sketch"), r.get("robot")) for r in (info.get("yellow") or {}).get("robots", [])]
+        expect(team == [("esempio_attaccante", "tre_ruote"), ("esempio_portiere", robots.STANDARD)],
+               "yellow robots in the match info: %s" % team)
         status, data = client.call("GET", "/api/telemetry/data?file=%s/telemetry_yellow_1.csv&cols=heading,ir0&points=300"
                                    % info.get("id"))
         expect(status == 200 and 0 < len(data["t"]) <= 300 and len(data["max"]["ir0"]) == len(data["t"]),

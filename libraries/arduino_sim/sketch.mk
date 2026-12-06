@@ -55,3 +55,10 @@ ifneq ($(SAME_NAMES),)
   $(error file sorgente con lo stesso nome (Webots li compila in un'unica cartella): $(SAME_NAMES))
 endif
 include $(WEBOTS_HOME_PATH)/resources/Makefile.include
+# Webots remakes a dependency file (.d) only when its source changes: a header that a changed
+# header or sketch starts to include (icaro_common.h -> field.h) would stay out of it, and a
+# later change to that header would not rebuild the controller. So the .d files are remade
+# also when a header of libraries/ or a file of the sketch changes.
+ifdef GOAL
+$(DEPENDENCIES): $(wildcard $(ROOT)/libraries/*/*.h $(SKETCH_DIR)/*.h $(SKETCH_DIR)/*.ino)
+endif

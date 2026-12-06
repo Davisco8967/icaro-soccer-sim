@@ -5,16 +5,21 @@
   python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante
   python3 scripts/match.py --yellow mio_sketch --blue esempio_attaccante --half 120 --fast --record
   python3 scripts/match.py --yellow esempio_camera --yellow-camera icaro_base --light scarsa --flicker 0.1 --audience
+  python3 scripts/match.py --yellow esempio_attaccante --yellow2 esempio_portiere --blue esempio_squadra
 
 Builds a temporary copy of worlds/match_2v2.wbt with the chosen sketch (and robot
-configuration, robots/*.json) for each team, starts Webots, and at the end prints the
+configuration, robots/*.json) for each robot, starts Webots, and at the end prints the
 events and the score from the referee log, and how fast it ran compared with real time
 (SPEC §7). --fast: no graphics, as fast as possible; otherwise Webots opens and plays in
 real time. Everything about one match goes to logs/match_<date>/: info.json (teams and
 settings), events.jsonl (referee log), replay.html (--record), telemetry_*.csv
 (--telemetry). Run `make build` first: every sketch needs its controller.
 --yellow-camera / --blue-camera SCRIPT: the robots of that team get the omni camera
-(omniCamera TRUE) running openmv/SCRIPT/main.py (docs/SPEC.md §4.5). --light, --flicker,
+(omniCamera TRUE) running openmv/SCRIPT/main.py (docs/SPEC.md §4.5).
+Robot 2 of a team (docs/ROADMAP.md fase 16, robotNumber() 2: the one the referee puts in
+front of its own area) plays as robot 1 unless --yellow2 / --blue2 (sketch),
+--yellow2-robot / --blue2-robot (configuration) or --yellow2-camera / --blue2-camera (script,
+"none" for no camera) say otherwise. --light, --flicker,
 --audience: the hall around the field (RCJHall, RCJAudience, SPEC §4.6); the omni camera
 reads the flicker from the world file, so it is written into the world that Webots opens.
 Python 3 standard library only.
@@ -119,20 +124,37 @@ def set_hall(world, light=None, flicker=None, audience=False, fields=None):
     return add_audience(world) if audience else world
 
 
+def per_robot(value):
+    """(robot 1, robot 2) of a team setting: one value for both robots, or a pair."""
+    if isinstance(value, (list, tuple)):
+        if len(value) != 2:
+            raise ValueError("a team setting is one value or one per robot: %r" % (value,))
+        return tuple(value)
+    return value, value
+
+
+def team_text(value):
+    """A team setting in one string: the value, or "robot 1 / robot 2" if they differ ("-" for
+    none)."""
+    first, second = per_robot(value)
+    return first if first == second else "%s / %s" % (first or "-", second or "-")
+
+
 def set_cameras(world, cameras, fields):
     """World text with the omni camera on the robots of each team of `cameras` ({"yellow":
-    script name or None, ...}), running that OpenMV script."""
-    for team, script in (cameras or {}).items():
-        if script:
-            for robot in TEAMS[team]:
+    script name or None, or one per robot, ...}), running that OpenMV script."""
+    for team, scripts in (cameras or {}).items():
+        for robot, script in zip(TEAMS[team], per_robot(scripts)):
+            if script:
                 world = robot_configs.set_fields(world, {"omniCamera": True, "omniScript": script}, fields, robot)
     return world
 
 
 def make_world(base, yellow, blue, referee_args):
+    """World text with the sketches of the teams (one for both robots, or one per robot)."""
     world = base
-    for team, sketch in (("yellow", yellow), ("blue", blue)):
-        for robot in TEAMS[team]:
+    for team, sketches in (("yellow", yellow), ("blue", blue)):
+        for robot, sketch in zip(TEAMS[team], per_robot(sketches)):
             world = set_controller(world, robot, sketch)
     return set_referee_args(world, referee_args)
 
@@ -241,15 +263,16 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
                   cameras=None, hall=None):
     """Text of the match world: sketches, robot configurations ({"yellow": {field: value},
     "blue": ...}), telemetry on every robot, referee log and replay in `folder`, camera
-    scripts ({"yellow": "icaro_base"}) and hall ({"light", "flicker", "audience"})."""
+    scripts ({"yellow": "icaro_base"}) and hall ({"light", "flicker", "audience"}). Each team
+    setting is one value for both robots or a pair (robot 1, robot 2)."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
                     "--quit-at-end"]
     if record:
         referee_args += ["--record", world_path(os.path.join(folder, "replay.html"))]
     world = make_world(base, yellow, blue, referee_args)
     fields = fields or robot_configs.proto_fields()
-    for team, config in (robots or {}).items():
-        for robot in TEAMS[team]:
+    for team, configs in (robots or {}).items():
+        for robot, config in zip(TEAMS[team], per_robot(configs)):
             if config:
                 world = robot_configs.set_fields(world, config, fields, robot)
     world = set_cameras(world, cameras, fields)
@@ -315,16 +338,19 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     settings, final score (None if the match did not end), events, Webots exit status.
     on_start(proc) gets the Webots process (to stop it), on_line(text) every output line.
     cameras: {"yellow": OpenMV script or None, "blue": ...}; hall: see prepare_match().
-    A team's sketch EXTERN: its robots wait for programs (the caller starts them when
-    on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the info calls it}."""
+    Sketches, robots, robot_names and cameras: per team one value for both robots or a pair
+    (robot 1, robot 2). A team's sketch EXTERN: its robots wait for programs (the caller
+    starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
+    info calls it}."""
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
-    for sketch in (yellow, blue):
+    sketches = {"yellow": per_robot(yellow), "blue": per_robot(blue)}
+    for sketch in set(sketches["yellow"] + sketches["blue"]):
         if sketch != EXTERN and not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
             raise RuntimeError("no controller for sketch '%s' (controllers/%s): make build" % (sketch, sketch))
-    cameras = {team: script for team, script in (cameras or {}).items() if script}
-    for script in cameras.values():
+    cameras = {team: per_robot(scripts) for team, scripts in (cameras or {}).items() if any(per_robot(scripts))}
+    for script in {s for pair in cameras.values() for s in pair if s}:
         try:
             openmv_scripts.check_script(script, root)
         except robot_configs.UserError as e:
@@ -337,12 +363,16 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
                               cameras=cameras, hall=hall)
     names = robot_names or {}
     info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry,
-            "yellow": {"sketch": (labels or {}).get("yellow", yellow), "robot": names.get("yellow", robot_configs.STANDARD),
-                       "camera": cameras.get("yellow")},
-            "blue": {"sketch": (labels or {}).get("blue", blue), "robot": names.get("blue", robot_configs.STANDARD),
-                     "camera": cameras.get("blue")},
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
+    for team in TEAMS:
+        label = (labels or {}).get(team)
+        pairs = {"sketch": (label, label) if label else sketches[team],
+                 "robot": per_robot(names.get(team, robot_configs.STANDARD)),
+                 "camera": cameras.get(team, (None, None))}
+        # The team in one line (as before robot 2 could differ), then each robot.
+        info[team] = {key: team_text(pair) for key, pair in pairs.items()}
+        info[team]["robots"] = [{key: pair[i] for key, pair in pairs.items()} for i in range(2)]
     write_info(folder, info)
     path = temporary_world(world, "match", root)
     since, started = time.time(), time.monotonic()
@@ -350,7 +380,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     try:
         # Own process group (macOS, Linux; ignored on Windows): run_trial.stop() ends it all.
         cmd = webots_command(webots, path, fast)
-        if EXTERN in (yellow, blue):
+        if EXTERN in sketches["yellow"] + sketches["blue"]:
             cmd[-1:-1] = ["--extern-urls"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         if on_start:
@@ -363,6 +393,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
         if proc is not None and proc.poll() is None:
             import run_trial  # same folder; imported here: run_trial imports this module
             run_trial.stop(proc)
+        if proc is not None:
+            proc.stdout.close()
         os.remove(path)
     events = read_events(os.path.join(folder, "events.jsonl"))
     ends = [e for e in events if e["event"] == "match_end"]
@@ -375,7 +407,20 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     return info
 
 
-def main(argv=None):
+def robot_settings(opt):
+    """Sketches, configuration names and camera scripts of the command line, as pairs (robot 1,
+    robot 2) per team: robot 2 as robot 1 unless given ("none": no camera)."""
+    def pair(team, key):
+        first, second = opt[team + key], opt[team + "2" + key]
+        if second is None:
+            return first, first
+        return first, None if key == "_camera" and second == "none" else second
+
+    return ({team: pair(team, "") for team in TEAMS}, {team: pair(team, "_robot") for team in TEAMS},
+            {team: pair(team, "_camera") for team in TEAMS})
+
+
+def parser():
     p = argparse.ArgumentParser(description="Play a 2 v 2 match in Webots.")
     p.add_argument("--yellow", default="esempio_attaccante", help="sketch of the yellow team")
     p.add_argument("--blue", default="esempio_attaccante", help="sketch of the blue team")
@@ -394,26 +439,36 @@ def main(argv=None):
                    help="ripple of the lights, 0 steady .. 1 (only the omni camera sees it)")
     p.add_argument("--audience", action="store_true", help="people around the field (RCJAudience)")
     p.add_argument("--webots", default=None, help="path of the webots executable")
-    args = p.parse_args(argv)
+    for team in TEAMS:
+        p.add_argument("--%s2" % team, default=None, metavar="SKETCH",
+                       help="sketch of robot 2 of the %s team (default: as robot 1)" % team)
+        p.add_argument("--%s2-robot" % team, default=None, metavar="CONFIG",
+                       help="robot configuration of robot 2 of the %s team (default: as robot 1)" % team)
+        p.add_argument("--%s2-camera" % team, default=None, metavar="SCRIPT",
+                       help="omni camera script of robot 2 of the %s team, 'none' for no camera "
+                            "(default: as robot 1)" % team)
+    return p
 
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    sketches, names, cameras = robot_settings(vars(args))
     fields = robot_configs.proto_fields()
     try:
-        robots = {"yellow": robot_configs.load_config(args.yellow_robot, fields),
-                  "blue": robot_configs.load_config(args.blue_robot, fields)}
+        robots = {team: tuple(robot_configs.load_config(n, fields) for n in pair) for team, pair in names.items()}
         if args.flicker is not None:
             check_flicker(args.flicker)
     except robot_configs.UserError as e:
         sys.exit(str(e))
-    cameras = {"yellow": args.yellow_camera, "blue": args.blue_camera}
     hall = {"light": args.light, "flicker": args.flicker, "audience": args.audience}
-    print("yellow: %s   blue: %s   %g s per half" % (args.yellow, args.blue, args.half), flush=True)
-    for team, script in cameras.items():
-        if script:
-            print("%s: omni camera with openmv/%s" % (team, script), flush=True)
+    print("yellow: %s   blue: %s   %g s per half" % (team_text(sketches["yellow"]), team_text(sketches["blue"]),
+                                                    args.half), flush=True)
+    for team, scripts in cameras.items():
+        if any(scripts):
+            print("%s: omni camera with openmv/%s" % (team, team_text(scripts)), flush=True)
     try:
-        info = play(args.yellow, args.blue, args.half, args.fast, args.record, args.telemetry, robots,
-                    {"yellow": args.yellow_robot, "blue": args.blue_robot}, args.webots,
-                    on_line=None if args.fast else print, cameras=cameras, hall=hall)
+        info = play(sketches["yellow"], sketches["blue"], args.half, args.fast, args.record, args.telemetry, robots,
+                    names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])

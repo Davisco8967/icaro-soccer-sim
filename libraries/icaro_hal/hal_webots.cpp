@@ -114,6 +114,7 @@ std::string wiringText, dataDir;
 // Referee start/stop and team radio.
 webots::Receiver *refereeReceiver = nullptr;
 bool playing = true;  // no referee: play
+int teamNumber = 1;   // robotNumber(): field robotNumber of IcaroRobot
 webots::Emitter *teamEmitter = nullptr;
 webots::Receiver *teamReceiver = nullptr;
 
@@ -311,6 +312,7 @@ void halBegin() {
   batteryDrop = params.number("battery_drop_per_minute", 0);
   encoderCountsPerTurn = params.number("encoder_counts_per_turn", 0);
   rng = simmodels::Rng(static_cast<uint64_t>(params.number("noise_seed", 1)));
+  teamNumber = static_cast<int>(params.number("robot_number", 1));
   const std::vector<double> angles = params.numbers("wheels");
   for (size_t i = 0; i < angles.size(); i++) {
     Wheel w;
@@ -495,6 +497,8 @@ bool kick(float power) {
 void setDribbler(float duty) { dribbler.duty = simmodels::clampUnit(duty); }
 
 bool startSignal() { return playing; }
+
+int robotNumber() { return teamNumber; }
 
 int ledCount() { return static_cast<int>(leds.size()); }
 

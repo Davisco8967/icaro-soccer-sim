@@ -313,6 +313,46 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.call("POST", "/api/build", {"sketches": ["nessuno"]})[0], 400)
         self.assertEqual(self.client.call("POST", "/api/match", {"yellow": "esempio", "blue": "x"})[0], 400)
 
+    def test_match_per_robot(self):
+        """Robot 2 of a team (fase 16): as robot 1 when the request has no key for it; its own
+        sketch, configuration and camera otherwise (a null camera: none)."""
+        write(os.path.join(self.root, "sketches", "portiere", "portiere.ino"), "void setup() {}\nvoid loop() {}\n")
+        write(os.path.join(self.root, "openmv", "cam", "main.py"), "# cam\n")
+        write(os.path.join(self.root, "robots", "leggero.json"), '{"mass": 1.2}')
+        calls = []
+
+        def play(yellow, blue, half, fast, record, telemetry, configs, names, webots, **kw):
+            calls.append({"sketches": (yellow, blue), "configs": configs, "names": names, "cameras": kw["cameras"]})
+            return {"stamp": kw["stamp"], "score": {"yellow": 0, "blue": 0}}
+
+        def run(body):
+            status, snap = self.client.call("POST", "/api/match", dict(body, half=10, fast=True))
+            self.assertEqual(status, 200, snap)
+            end = time.monotonic() + 10
+            while self.app.jobs.current.state == "running" and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual(self.app.jobs.current.state, "done", self.app.jobs.current.snapshot())
+            return calls[-1]
+
+        with mock.patch.object(app.match, "play", play), mock.patch.object(self.app, "require_webots", lambda: "w"), \
+                mock.patch.object(self.app, "build", lambda job, names: None):
+            same = run({"yellow": "esempio", "blue": "esempio", "blue_camera": "cam"})
+            self.assertEqual(same["sketches"], (("esempio", "esempio"), ("esempio", "esempio")))
+            self.assertEqual(same["names"], {"yellow": ("standard", "standard"), "blue": ("standard", "standard")})
+            self.assertEqual(same["cameras"], {"yellow": (None, None), "blue": ("cam", "cam")})
+            two = run({"yellow": "esempio", "blue": "esempio", "yellow2": "portiere", "yellow2_robot": "leggero",
+                       "yellow2_camera": "cam", "blue_camera": "cam", "blue2_camera": None})
+            self.assertEqual(two["sketches"], (("esempio", "portiere"), ("esempio", "esempio")))
+            self.assertEqual(two["names"], {"yellow": ("standard", "leggero"), "blue": ("standard", "standard")})
+            self.assertEqual(two["configs"]["yellow"], ({}, {"mass": 1.2}))
+            self.assertEqual(two["cameras"], {"yellow": (None, "cam"), "blue": ("cam", None)})
+        self.assertIn("esempio / portiere", self.app.jobs.current.snapshot()["title"])
+        for body in ({"yellow2": "nessuno"}, {"yellow2_robot": "nessuno"}, {"yellow2_camera": "nessuna"},
+                     {"yellow2": flash_app.FROM_FIELD}):
+            status, res = self.client.call("POST", "/api/match", dict(body, yellow="esempio", blue="esempio"))
+            self.assertEqual(status, 400, (body, res))
+            self.assertNotIn("Webots", res["error"], body)  # refused before looking for Webots
+
     def test_robots(self):
         status, fields = self.client.call("GET", "/api/robot/fields")
         names = [f["name"] for f in fields["fields"]]

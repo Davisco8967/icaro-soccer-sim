@@ -45,6 +45,11 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
 - `--yellow-robot` / `--blue-robot`: una configurazione di `robots/` (vedi sotto).
 - `--yellow-camera` / `--blue-camera`: lo script di `openmv/` della camera omnidirezionale di
   quella squadra (accende la camera sui suoi robot).
+- Robot 2 diverso dal robot 1 (fase 16): `--yellow2` / `--blue2` (sketch), `--yellow2-robot`
+  / `--blue2-robot`, `--yellow2-camera` / `--blue2-camera` (`none` = senza camera). Senza,
+  il robot 2 è uguale al robot 1. Esempio attaccante + portiere:
+  `python3 scripts/match.py --yellow esempio_attaccante --yellow2 esempio_portiere --fast`, oppure
+  `--yellow esempio_squadra` (stesso sketch, ruolo da `robotNumber()`).
 - `--light {normale,scarsa,forte,finestra}`, `--flicker 0..1`, `--audience`: luce, sfarfallio
   e pubblico della sala (SPEC §4.6).
 - Ogni partita ha la sua cartella `logs/match_<data>/`: `info.json` (squadre, impostazioni,
@@ -88,8 +93,10 @@ python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino  
   "Collegamenti"; sintassi in `libraries/sim_models/pin_wiring.h`, valori predefiniti in
   SPEC §5). Gli errori (pin che non esiste, pin usato due volte, sensore che il robot non ha)
   compaiono accanto alla riga.
-- Esempi: `sketches/esempio_teensy` (l'attaccante di `esempio_attaccante` scritto solo con i
-  pin), `sketches/prova_pin` (legge ogni dispositivo dai pin e lo confronta con l'HAL, mondo
+- Esempi: `sketches/esempio_portiere` (portiere sulla linea della propria area) ed
+  `esempio_squadra` (attaccante come robot 1, portiere come robot 2; posizione, limiti e
+  portiere in `libraries/icaro_common/field.h` e `goalie.h`), `sketches/esempio_teensy`
+  (l'attaccante di `esempio_attaccante` scritto solo con i pin), `sketches/prova_pin` (legge ogni dispositivo dai pin e lo confronta con l'HAL, mondo
   `test_pins`), `sketches/misura_tempi` (da caricare sul Teensy vero, `TARATURA.md`).
 - Lo sketch aspetta con `delay`, `delayMicroseconds` o un ciclo che chiama `micros()`: il
   tempo simulato passa solo dentro le chiamate al core (limiti nel README).

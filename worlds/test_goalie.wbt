@@ -1,0 +1,35 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_goalie: sketches/esempio_portiere and then sketches/esempio_squadra as robot 2 (fase 16)"
+    "in front of the yellow goal. Three shots, first at the empty goal (they must score), then"
+    "with each goalkeeper: at least 2 saves out of 3, and in 30 s no foul (never touch a wall,"
+    "never completely inside a penalty area)."
+  ]
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position -0.6 -2.0 1.6
+}
+RCJInfraredField {
+}
+DEF GOALIE IcaroRobot {
+  translation 0.85 0.6 0
+  name "goalkeeper"
+  controller "teensy_vuoto"
+  robotNumber 2
+}
+DEF BALL IRBall {
+  translation -0.3 0 0.02135
+}
+Robot {
+  name "test_goalie"
+  controller "test_goalie"
+  supervisor TRUE
+}
