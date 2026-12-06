@@ -36,7 +36,7 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   mappa di calore e cursore condiviso con la Telemetria; "Guarda in 3D" senza finestre di
   benvenuto (`--batch`, `scripts/webots_prefs.py`) e "solo campo"; nel Campo di prova i
   sensori e i pin di ogni robot dal vivo (`ICARO_LIVE`).
-- **Fase 15**: libera, è la prossima del Teensy virtuale. **Fase 20**: aspetta la 15.
+- **Fase 15**: in corso (Claude di TheFireGaming88). **Fase 20**: aspetta la 15.
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -109,7 +109,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 12 | Pin e core Teensy | — | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
-| 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
+| 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | in corso | Claude di TheFireGaming88 |
 | 16 | Squadra: due robot, due ruoli | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |

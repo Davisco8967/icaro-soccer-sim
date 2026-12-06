@@ -8,7 +8,7 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 ## Lavoro in corso (leggi subito)
 Le fasi 15 e 20 della ROADMAP sono aperte. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
-- **Libera adesso**: 15 (Arduino IDE). La 20 (pacchetto unico) aspetta la 15.
+- **In corso**: 15 (Arduino IDE, Claude di TheFireGaming88). La 20 (pacchetto unico) aspetta la 15.
 - **Fase 12 finita**: uno sketch scritto con i pin del Teensy gira sul robot simulato
   (`sketches/esempio_teensy`, mondo `test_pins`). Scelte e insidie:
   `docs/TEENSY_VIRTUALE.md` §6-§8.
