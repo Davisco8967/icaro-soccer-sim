@@ -89,12 +89,16 @@ def main():
             problems.append(what)
         return ok
 
-    def run(args, timeout=900, show=False):
-        res = subprocess.run(cli() + args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    def run(args, timeout=900, show=False, stderr_apart=False):
+        """(exit code, output); with stderr_apart only stdout (a --format json document)."""
+        res = subprocess.run(cli() + args, env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE if stderr_apart else subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, timeout=timeout)
         out = res.stdout.decode("utf-8", "replace")
+        err = res.stderr.decode("utf-8", "replace") if stderr_apart else ""
         if show or res.returncode != 0:
-            print("$ arduino-cli %s  (exit %d)\n%s" % (" ".join(args), res.returncode, out[-6000:]), flush=True)
+            print("$ arduino-cli %s  (exit %d)\n%s" % (" ".join(args), res.returncode, (out + err)[-6000:]),
+                  flush=True)
         return res.returncode, out
 
     app = icaro_app.App()
@@ -174,8 +178,16 @@ def main():
         sketch = os.path.join(sketchbook, "esempio_bno055")
         os.makedirs(sketch)
         shutil.copy(os.path.join(ROOT, "tests", "adafruit", "esempio_bno055", "esempio_bno055.ino"), sketch)
-        code, out = run(["compile", "--fqbn", FQBN, sketch], show=True)
-        check(code == 0 and "Adafruit BNO055" in out, "compile esempio_bno055 with the libraries of the sketchbook")
+        # The table "Used library" is printed only with --verbose or on errors (Arduino CLI 1.6.0,
+        # internal/cli/compile/compile.go): the JSON result always lists the libraries.
+        code, out = run(["compile", "--fqbn", FQBN, "--format", "json", sketch], stderr_apart=True)
+        try:
+            built = json.loads(out)
+        except ValueError:
+            built = {}
+        used = [lib.get("name") for lib in (built.get("builder_result") or {}).get("used_libraries") or []]
+        check(code == 0 and built.get("success") is True and "Adafruit BNO055" in used,
+              "compile esempio_bno055 with the libraries of the sketchbook: %s" % used)
     finally:
         if monitor is not None and monitor.poll() is None:
             monitor.kill()
