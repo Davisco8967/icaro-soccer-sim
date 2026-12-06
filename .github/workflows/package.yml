@@ -62,6 +62,18 @@ jobs:
               codesign --verify "$p"
             fi
           done
+      # Webots takes a port as busy when a connection to localhost on it succeeds
+      # (src/webots/gui/WbTcpServer.cpp of R2025a); on the runner it found 1234-1244 busy.
+      - name: Network of the runner (diagnosis, never fails)
+        run: |
+          scutil --proxy || true
+          env | grep -i proxy || true
+          sudo lsof -nP -iTCP -sTCP:LISTEN || true
+          for port in 1234 1240 1250 5000 12345 40000; do
+            for host in localhost 127.0.0.1 ::1; do
+              if nc -z -G 2 "$host" "$port" 2>/dev/null; then echo "$host:$port answers"; else echo "$host:$port closed"; fi
+            done
+          done
       - name: The launcher with --selftest (PATH of a team Mac)
         run: |
           # The Python, make and compiler of the Command Line Tools, nothing from Homebrew.
