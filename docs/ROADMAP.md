@@ -15,7 +15,8 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 - **Fase 13**: finita (PR "Fase 13 — Wire, I2C, BNO055 e librerie"). La BNO055 dei
   collegamenti si legge dai registri con `Wire` o con le librerie Adafruit vere; le librerie
   Arduino vanno in `librerie/`. Esempio `sketches/prova_bno055`, mondo `test_bno055`.
-- **Fase 14**: libera appena la 13 è su `main`; continua la catena del Teensy virtuale.
+- **Fase 14**: in corso (Claude di TheFireGaming88, PR "Fase 14 — Teensy virtuale: flash,
+  Serial e PlatformIO").
 - **Fasi 16, 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da
   prendere per chi arriva adesso.
 - **Fasi 15, 19, 20**: aspettano le loro dipendenze (tabella più sotto).
@@ -90,7 +91,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 |---|---|---|---|---|---|
 | 12 | Pin e core Teensy | — | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
 | 13 | Wire, I2C, BNO055, librerie | 12 | 16, 17, 18 | ✅ | Claude di TheFireGaming88 |
-| 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | da fare | |
+| 14 | Teensy virtuale: flash, Serial, PlatformIO | 13 | 16, 17, 18 | in corso | Claude di TheFireGaming88 |
 | 15 | Teensy virtuale nell'Arduino IDE | 14 | 16, 17, 18, 19 | da fare | |
 | 16 | Squadra: due robot, due ruoli | — | tutte | da fare | |
 | 17 | Serie di partite e statistiche | — | tutte | da fare | |
