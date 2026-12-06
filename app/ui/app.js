@@ -275,10 +275,14 @@ const matchTab = {
         });
       }
     }
-    for (const id of ["record", "telemetry"]) {
+    for (const id of ["record", "telemetry", "field-only"]) {
       $(id).checked = store.get(id, false);
       $(id).addEventListener("change", () => store.set(id, $(id).checked));
     }
+    // "Solo il campo" (fase 19): only with the 3D window.
+    const fieldOnly = () => $("field-only-box").classList.toggle("hidden", this.seg("mode") === "fast");
+    for (const b of $("mode").querySelectorAll("button")) b.addEventListener("click", fieldOnly);
+    fieldOnly();
     // The human referee (app/icaro_app.py referee_command): only while a match runs.
     for (const b of $("sb-referee").querySelectorAll("button[data-do]")) {
       b.addEventListener("click", () => act(async () => {
@@ -360,6 +364,7 @@ const matchTab = {
       ...this.teamBody(),
       half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
       record: $("record").checked, telemetry: $("telemetry").checked,
+      field_only: this.seg("mode") !== "fast" && $("field-only").checked,
       ...env.value("match-env"),
     };
     const snap = await act(() => api("POST", "/api/match", body));
@@ -378,6 +383,7 @@ const matchTab = {
     $("sb-blue").textContent = "Blu · " + shown("blue");
     $("sb-links").classList.add("hidden");
     this.live({ score: { yellow: 0, blue: 0 }, half: 1, t: 0, events: [] }, true);
+    liveView.start();
   },
 
   live(live, running) {
@@ -387,10 +393,13 @@ const matchTab = {
     $("sb-mid").textContent = live.ended ? "Finale" : running
       ? (live.t > 0 ? `${live.half}° tempo · ${Math.floor(live.t)} s` : "Si comincia…") : "Partita interrotta";
     $("sb-events").replaceChildren(...live.events.slice().reverse().map((e) =>
-      el("li", { class: e.event === "goal" ? "goal" : null }, el("span", { class: "t" }, num(e.t, 1) + " s"), eventText(e))));
+      el("li", { class: e.event === "goal" ? "goal" : null, title: running ? null : "Vedi nel replay",
+        onclick: running ? null : () => replay.seek(e.t - 2) },
+      el("span", { class: "t" }, num(e.t, 1) + " s"), eventText(e))));
   },
 
   finished(s) {
+    liveView.stop();
     const info = s.result;
     if (!info) return;
     this.show(info, info.events || []);
@@ -414,6 +423,7 @@ const matchTab = {
     }
     $("sb-links").replaceChildren(...links);
     $("sb-links").classList.toggle("hidden", !links.length);
+    if (info.id) replay.open(info.id);  // the 2D replay, if the match has poses.csv
   },
 
   history(matches) {
@@ -429,6 +439,280 @@ const matchTab = {
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
     $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita"))]));
+  },
+};
+
+// ---- Campo 2D (fase 19): the match seen from above, live (live.json) or replayed (poses.csv) ----
+
+// The instant shared by the 2D replay and the Telemetria of the same match.
+const timeCursor = {
+  match: null, t: null, listeners: [],
+  set(match, t, source) {
+    this.match = match; this.t = t;
+    for (const f of this.listeners) f(source);
+  },
+  at(match) { return match && match === this.match ? this.t : null; },
+};
+
+const BENCH = 0.3;       // m above the field (+Y, where the referee parks them): robots out of play
+const TRAIL_S = 3;       // s of trail behind the ball and the robots in the replay
+const HEAT_CELLS = 30;   // heat map cells along the field
+const fmtClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const PHASE_TEXT = { start: "si comincia", kickoff: "calcio d'inizio", play: "in gioco", waiting: "squadra danneggiata",
+  paused: "pausa", finished: "finita" };
+
+const pitch = {
+  geo: null,
+  layers: null,
+
+  // Draws the field once (geometry from the status: controllers/referee/rcj_rules.py); false
+  // before the status is there.
+  setup() {
+    const g = STATUS && STATUS.field;
+    if (!g) return false;
+    if (this.geo === g) return true;
+    this.geo = g;
+    const m = 0.03, svg = $("pitch");
+    // World (x, y) -> SVG (x, -y): +X to the right (blue goal), +Y up.
+    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - BENCH - m} ${2 * (g.hx + m)} ${2 * g.hy + BENCH + 2 * m}`);
+    const goal = (side) => svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"),
+      x: side < 0 ? -g.goal_back : g.goal_mouth, y: -g.goal_half_w, width: g.goal_back - g.goal_mouth, height: 2 * g.goal_half_w });
+    const bench = svgEl("text", { class: "bench-label", x: -g.hx, y: -g.hy - BENCH + 0.07 });
+    bench.textContent = "fuori gioco";
+    this.layers = { heat: svgEl("g"), trails: svgEl("g", { class: "trails" }), robots: svgEl("g"), ball: svgEl("g") };
+    svg.replaceChildren(
+      svgEl("rect", { class: "bench", x: -g.hx, y: -g.hy - BENCH, width: 2 * g.hx, height: BENCH - 0.03, rx: 0.03 }),
+      svgEl("rect", { class: "carpet", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
+      svgEl("image", { href: "/field.png", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, preserveAspectRatio: "none" }),
+      goal(-1), goal(1),
+      svgEl("rect", { class: "walls", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
+      bench, this.layers.heat, this.layers.trails, this.layers.robots, this.layers.ball);
+    return true;
+  },
+
+  show(on) { $("pitch-box").classList.toggle("hidden", !on); },
+
+  // state: {ball: [x, y], robots: [{name, team, x, y, yaw, radius, out, damaged}], trails: [{team, points}],
+  // heat: [[x0, y0, w, h, share]]}
+  draw(state) {
+    if (!this.setup()) return;
+    const g = this.geo, L = this.layers;
+    L.heat.replaceChildren(...(state.heat || []).map(([x, y, w, h, v]) =>
+      svgEl("rect", { class: "heat", x, y: -y - h, width: w, height: h, "fill-opacity": (0.12 + 0.7 * v).toFixed(3) })));
+    L.trails.replaceChildren(...(state.trails || []).filter((tr) => tr.points.length > 1).map((tr) =>
+      svgEl("polyline", { class: "trail " + tr.team, points: tr.points.map(([x, y]) => `${x.toFixed(3)},${(-y).toFixed(3)}`).join(" ") })));
+    const robots = (state.robots || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    L.robots.replaceChildren(...robots.map((r, slot) => {
+      const R = r.radius || 0.1085;
+      const x = r.out ? -g.hx + (slot + 0.5) * g.hx / 2 : r.x, y = r.out ? g.hy + BENCH / 2 : r.y;
+      const body = svgEl("g", { transform: `rotate(${(-r.yaw * 180 / Math.PI).toFixed(1)})` });
+      body.append(svgEl("circle", { r: R }),
+        svgEl("path", { class: "front", d: `M ${0.3 * R} ${-0.55 * R} L ${0.95 * R} 0 L ${0.3 * R} ${0.55 * R}` }));
+      const label = svgEl("text", { class: "num", y: 0.028 });
+      label.textContent = r.name.slice(1);
+      const title = svgEl("title");
+      title.textContent = robotName(r.name) + (r.damaged ? " · danneggiato" : r.out ? " · fuori" : "");
+      const grp = svgEl("g", { class: `robot ${r.team}${r.out ? " out" : ""}${r.damaged ? " damaged" : ""}`,
+        transform: `translate(${x.toFixed(4)} ${(-y).toFixed(4)})` });
+      grp.append(title, body, label);
+      return grp;
+    }));
+    L.ball.replaceChildren(...(state.ball ? [svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1],
+      r: Math.max(g.ball_r, 0.025) })] : []));
+  },
+};
+
+// While a match runs: live.json of its folder, four times a second.
+const liveView = {
+  timer: null,
+  busy: false,
+
+  start() {
+    replay.close();
+    pitch.show(false);
+    $("pitch-info").textContent = "";
+    if (!this.timer) this.timer = setInterval(() => { if (!document.hidden) this.tick(); }, 250);
+  },
+
+  stop() {
+    clearInterval(this.timer);
+    this.timer = null;
+  },
+
+  async tick() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const res = await api("GET", "/api/match/live");
+      if (res.live) {
+        const v = res.live;
+        pitch.show(true);
+        pitch.draw(v);
+        $("pitch-info").textContent = `${v.half}° tempo · mancano ${fmtClock(v.clock)} · ${PHASE_TEXT[v.phase] || v.phase}`
+          + (v.banner ? " · " + v.banner : "");
+      }
+      if (!res.running) this.stop();
+    } catch (e) {
+      this.stop();
+    } finally {
+      this.busy = false;
+    }
+  },
+};
+
+// A finished match: poses.csv with a time bar, its events, trails, heat map and the cursor
+// shared with the Telemetria.
+const replay = {
+  data: null,
+  t: 0,
+  playing: false,
+  heat: null,  // {key, half, cells}
+
+  init() {
+    $("rp-time").addEventListener("input", () => this.seek(Number($("rp-time").value)));
+    $("rp-play").addEventListener("click", () => this.toggle());
+    const seg = $("rp-speed");
+    for (const b of seg.querySelectorAll("button")) {
+      b.addEventListener("click", () => { for (const o of seg.querySelectorAll("button")) o.classList.toggle("on", o === b); });
+    }
+    $("rp-trails").addEventListener("change", () => this.render());
+    $("rp-heat").addEventListener("change", () => this.render());
+    $("rp-tel").addEventListener("change", () => {
+      const f = $("rp-tel").value;
+      $("rp-tel").value = "";
+      if (f && this.data) telemetryTab.open(`${this.data.id}/${f}`);
+    });
+    timeCursor.listeners.push((source) => {
+      if (source !== "replay" && this.data && timeCursor.match === this.data.id) this.seek(timeCursor.t, true);
+    });
+  },
+
+  async open(id) {
+    let data;
+    try { data = await api("GET", "/api/match/poses?id=" + encodeURIComponent(id)); } catch (e) { data = null; }
+    this.close();
+    if (!data || data.t.length < 2) { pitch.show(false); return; }
+    this.data = data;
+    this.heat = null;
+    const t0 = data.t[0], t1 = data.t[data.t.length - 1];
+    Object.assign($("rp-time"), { min: t0, max: t1 });
+    $("rp-marks").replaceChildren(...data.events.map((e) => el("i", {
+      class: e.event === "goal" ? "goal" : e.event === "half_time" ? "half" : null,
+      style: `left:${(100 * (e.t - t0) / (t1 - t0)).toFixed(2)}%`, title: `${num(e.t, 1)} s · ${eventText(e)}`,
+      onclick: () => this.seek(Math.max(t0, e.t - 2)),
+    })));
+    $("rp-tel").replaceChildren(el("option", { value: "" }, "Telemetria a questo istante…"),
+      ...data.telemetry.map((f) => el("option", { value: f }, f.slice(10, -4).replace("_", " "))));
+    $("rp-tel").classList.toggle("hidden", !data.telemetry.length);
+    $("replay").classList.remove("hidden");
+    pitch.show(true);
+    const first = data.phase.indexOf("play");
+    this.seek(timeCursor.at(id) ?? data.t[Math.max(0, first)]);
+  },
+
+  close() {
+    this.pause();
+    this.data = null;
+    $("replay").classList.add("hidden");
+  },
+
+  // Index of the last row at or before t.
+  index(t) {
+    const ts = this.data.t;
+    let lo = 0, hi = ts.length - 1;
+    if (t <= ts[0]) return 0;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ts[mid] <= t) lo = mid; else hi = mid; }
+    return ts[hi] <= t ? hi : lo;
+  },
+
+  seek(t, fromCursor) {
+    if (!this.data) return;
+    const ts = this.data.t;
+    this.t = Math.min(Math.max(t, ts[0]), ts[ts.length - 1]);
+    $("rp-time").value = this.t;
+    this.render();
+    if (!fromCursor) timeCursor.set(this.data.id, this.t, "replay");
+  },
+
+  toggle() { if (this.playing) this.pause(); else this.play(); },
+
+  play() {
+    if (!this.data) return;
+    const ts = this.data.t;
+    if (this.t >= ts[ts.length - 1]) this.t = ts[0];
+    this.playing = true;
+    $("rp-play").textContent = "Ferma";
+    let last = performance.now();
+    const frame = (now) => {
+      if (!this.playing || !this.data) return;
+      const speed = Number($("rp-speed").querySelector("button.on").dataset.v);
+      this.seek(this.t + (now - last) / 1000 * speed);
+      last = now;
+      if (this.t >= ts[ts.length - 1]) this.pause();
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  },
+
+  pause() {
+    this.playing = false;
+    $("rp-play").textContent = "Avvia";
+  },
+
+  // Cells of the heat map of `key` (ball or a robot) in a half, positions in play only.
+  heatCells(key, half) {
+    const d = this.data, g = pitch.geo;
+    const nx = HEAT_CELLS, ny = Math.round(HEAT_CELLS * g.hy / g.hx), w = 2 * g.hx / nx, h = 2 * g.hy / ny;
+    const counts = new Array(nx * ny).fill(0);
+    const xs = key === "ball" ? d.ball[0] : d.robots[key].x, ys = key === "ball" ? d.ball[1] : d.robots[key].y;
+    for (let i = 0; i < d.t.length; i++) {
+      if (d.half[i] !== half || d.phase[i] !== "play" || (key !== "ball" && d.robots[key].out[i])) continue;
+      const cx = Math.floor((xs[i] + g.hx) / w), cy = Math.floor((ys[i] + g.hy) / h);
+      if (cx >= 0 && cx < nx && cy >= 0 && cy < ny) counts[cy * nx + cx]++;
+    }
+    const max = Math.max(1, ...counts);
+    const cells = [];
+    counts.forEach((c, k) => { if (c) cells.push([-g.hx + (k % nx) * w, -g.hy + Math.floor(k / nx) * h, w, h, c / max]); });
+    return cells;
+  },
+
+  render() {
+    const d = this.data;
+    if (!d || !pitch.setup()) return;
+    const i = this.index(this.t), half = d.half[i];
+    const names = Object.keys(d.robots);
+    const state = {
+      ball: [d.ball[0][i], d.ball[1][i]],
+      robots: names.map((n) => ({ name: n, team: n[0] === "Y" ? "yellow" : "blue", x: d.robots[n].x[i], y: d.robots[n].y[i],
+        yaw: d.robots[n].yaw[i], out: !!d.robots[n].out[i] })),
+    };
+    if ($("rp-trails").checked) {
+      // The last TRAIL_S seconds of the same phase: a kick-off moves ball and robots at once.
+      const first = this.index(this.t - TRAIL_S);
+      let from = i;
+      while (from > first && d.phase[from - 1] === d.phase[i] && d.half[from - 1] === half) from--;
+      const points = (xs, ys, skip) => {
+        const p = [];
+        for (let k = from; k <= i; k++) if (!(skip && skip[k])) p.push([xs[k], ys[k]]);
+        return p;
+      };
+      state.trails = [{ team: "ball", points: points(d.ball[0], d.ball[1]) },
+        ...names.map((n) => ({ team: n[0] === "Y" ? "yellow" : "blue", points: points(d.robots[n].x, d.robots[n].y, d.robots[n].out) }))];
+    }
+    const key = $("rp-heat").value;
+    if (key && (key === "ball" || d.robots[key])) {
+      if (!this.heat || this.heat.key !== key || this.heat.half !== half) this.heat = { key, half, cells: this.heatCells(key, half) };
+      state.heat = this.heat.cells;
+    }
+    pitch.draw(state);
+    let score = { yellow: 0, blue: 0 }, near = null;
+    for (const e of d.events) {
+      if (e.t > this.t) break;
+      if (e.score) score = e.score;
+      if (this.t - e.t < 3) near = e;
+    }
+    $("pitch-info").textContent = `${half}° tempo · ${num(this.t, 1)} s · gialli ${score.yellow} – ${score.blue} blu · `
+      + (PHASE_TEXT[d.phase[i]] || d.phase[i]) + (near ? " · " + eventText(near) : "");
   },
 };
 
@@ -1778,7 +2062,15 @@ function drawChart(svg, series, opts) {
   }
   const cursor = svgEl("line", { class: "cursor", y1: m.t, y2: H - m.b, visibility: "hidden" });
   const sel = svgEl("rect", { class: "sel", y: m.t, height: H - m.t - m.b, width: 0, visibility: "hidden" });
-  svg.append(cursor, sel);
+  // The instant shared with the 2D replay (opts.mark, fase 19).
+  const mark = svgEl("line", { class: "mark", y1: m.t, y2: H - m.b, visibility: "hidden" });
+  const setMark = (t) => {
+    const on = t !== null && t !== undefined && t >= x0 && t <= x1;
+    mark.setAttribute("visibility", on ? "visible" : "hidden");
+    if (on) { mark.setAttribute("x1", X(t)); mark.setAttribute("x2", X(t)); }
+  };
+  setMark(opts.mark);
+  svg.append(mark, cursor, sel);
   const tip = $("tip");
   const tAt = (px) => x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
   const local = (e) => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) * W / r.width; };
@@ -1814,7 +2106,9 @@ function drawChart(svg, series, opts) {
     dragFrom = null;
     sel.setAttribute("visibility", "hidden");
     if (Math.abs(px - from) > 6) opts.onZoom(tAt(Math.min(px, from)), tAt(Math.max(px, from)));
+    else if (opts.onPick && px >= m.l && px <= W - m.r) opts.onPick(tAt(px));
   };
+  return { setMark };
 }
 
 function legend(box, series) {
@@ -1838,6 +2132,10 @@ const telemetryTab = {
   zoom: null,
 
   init() {
+    // The replay of the same match moves the mark; a click on the chart moves the replay.
+    timeCursor.listeners.push((source) => {
+      if (source !== "telemetry" && this.chart) this.chart.setMark(timeCursor.at(this.match()));
+    });
     $("tel-file").addEventListener("change", () => this.load($("tel-file").value));
     $("tel-zoomout").addEventListener("click", () => { this.zoom = null; this.draw(); });
     $("tel-upload").addEventListener("change", (e) => this.upload(e.target));
@@ -1868,6 +2166,12 @@ const telemetryTab = {
   async open(file) {
     showTab("telemetria");
     await this.show(file);
+  },
+
+  // The match of the file shown (logs/match_<date>/telemetry_<robot>.csv), or null.
+  match() {
+    const m = /^(match_[^/]+)\//.exec(this.file || "");
+    return m ? m[1] : null;
   },
 
   async load(file) {
@@ -1907,7 +2211,7 @@ const telemetryTab = {
     const cols = [...this.chosen].slice(0, 12);
     const svg = $("tel-chart");
     if (!this.file || !cols.length) {
-      drawChart(svg, [], { empty: "Scegli almeno una colonna" });
+      this.chart = drawChart(svg, [], { empty: "Scegli almeno una colonna" });
       legend($("tel-legend"), []);
       return;
     }
@@ -1918,7 +2222,9 @@ const telemetryTab = {
     const data = await act(() => api("GET", q));
     if (!data) return;
     const series = cols.map((c, i) => ({ name: c, color: COLORS[i % COLORS.length], t: data.t, lo: data.min[c], hi: data.max[c] }));
-    drawChart(svg, series, { onZoom: (a, b) => { this.zoom = [a, b]; this.draw(); } });
+    this.chart = drawChart(svg, series, { onZoom: (a, b) => { this.zoom = [a, b]; this.draw(); },
+      mark: timeCursor.at(this.match()),
+      onPick: this.match() ? (t) => timeCursor.set(this.match(), t, "telemetry") : null });
     legend($("tel-legend"), series);
     const span = this.zoom ? `da ${num(this.zoom[0], 2)} a ${num(this.zoom[1], 2)} s` : `${num(data.range[0], 2)}–${num(data.range[1], 2)} s`;
     $("tel-info").textContent = `${num(data.rows, 0)} righe · ${span}` + (this.chosen.size > 12 ? " · al massimo 12 colonne alla volta" : "");
@@ -2051,6 +2357,7 @@ function init() {
   env.init();
   matchTab.init();
   seriesTab.init();
+  replay.init();
   sketchTab.init();
   fieldTab.init();
   robotTab.init();

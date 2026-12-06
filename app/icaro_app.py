@@ -17,6 +17,7 @@ import argparse
 import array
 import bisect
 import collections
+import csv
 import json
 import math
 import mimetypes
@@ -40,6 +41,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(APP_DIR)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(1, os.path.join(ROOT, "controllers", "referee"))  # rcj_rules: pure Python
 
 import boards  # noqa: E402
 import compare_runs  # noqa: E402
@@ -47,6 +49,7 @@ import flash  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
+import rcj_rules  # noqa: E402  (the field the 2D view draws, as the referee sees it)
 import robots  # noqa: E402
 import run_trial  # noqa: E402
 import series  # noqa: E402
@@ -57,6 +60,7 @@ from sketches import UserError  # noqa: E402
 UI_DIR = os.path.join(APP_DIR, "ui")
 LOGS = os.path.join(ROOT, "logs")
 WORLDS = os.path.join(ROOT, "worlds")
+FIELD_TEXTURE = os.path.join(ROOT, "protos", "textures", "rcj_field.png")  # lines of the 2D view
 PORT = 8642
 WEBOTS_VERSION = "R2025a"
 WEBOTS_DOWNLOAD = "https://github.com/cyberbotics/webots/releases/tag/R2025a"
@@ -376,6 +380,41 @@ def live_state(events):
     return state
 
 
+def poses_view(path):
+    """poses.csv of a match for the 2D replay (docs/ROADMAP.md fase 19), column by column:
+    {"t", "half", "phase", "ball": [xs, ys], "robots": {name: {"x", "y", "yaw", "out"}}};
+    a half-written last row is skipped. None without the file."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader, None) or []
+        names = [h[:-2] for h in header[5::4]]
+        view = {"t": [], "half": [], "phase": [], "ball": [[], []],
+                "robots": {n: {"x": [], "y": [], "yaw": [], "out": []} for n in names}}
+        for row in reader:
+            if len(row) != len(header):
+                continue
+            try:
+                numbers = [float(row[0]), int(float(row[1])), float(row[3]), float(row[4])]
+                poses = [(float(row[i]), float(row[i + 1]), float(row[i + 2]), row[i + 3] == "out")
+                         for i in range(5, len(row), 4)]
+            except ValueError:
+                continue
+            view["t"].append(numbers[0])
+            view["half"].append(numbers[1])
+            view["phase"].append(row[2])
+            view["ball"][0].append(numbers[2])
+            view["ball"][1].append(numbers[3])
+            for name, (x, y, yaw, out) in zip(names, poses):
+                r = view["robots"][name]
+                r["x"].append(x)
+                r["y"].append(y)
+                r["yaw"].append(yaw)
+                r["out"].append(1 if out else 0)
+    return view
+
+
 def rules_result(lines, robot=RULES_ROBOTS[0]):
     """{ok, diameter, height, mass, capture, problems, warnings} from the output of
     test_rules_robot (capture: how deep the ball enters the convex hull, m)."""
@@ -563,6 +602,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             "matches": match.list_matches(self.root, limit=30),
             "series": [series_row(s) for s in series.list_series(self.root, limit=20)],
             "omni": self.omni_status(),
+            "field": rcj_rules.field_geometry(),
             "campo": {"acceso": self.field is not None and self.field.running},
             "job": job.snapshot(since=10 ** 9) if job else None,
         }
@@ -663,6 +703,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                    for team, pair in names.items()}
         half = self.half_of(body)
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
+        field_only = bool(body.get("field_only")) and not fast  # fase 19: the 3D view only, full screen
         hall = omni_app.hall_options(body, self.light_choices())
         webots = self.require_webots()
 
@@ -689,7 +730,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                 info = match.play(sketches["yellow"], sketches["blue"], half, fast, record, telemetry, configs, names,
                                   webots,
                                   on_start=on_start, on_line=on_line, root=self.root, stamp=stamp,
-                                  cameras=cameras, hall=hall, labels=labels)
+                                  cameras=cameras, hall=hall, labels=labels, field_only=field_only)
             finally:
                 if extern is not None:
                     extern.stop()
@@ -766,6 +807,30 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         info["files"] = sorted(n for n in os.listdir(folder) if n != "info.json")
         info["live"] = live_state(match.read_events(os.path.join(folder, "events.jsonl")))
         return info
+
+    def match_live(self, query, body):
+        """The match being played seen from above (fase 19): live.json of its folder, which
+        the referee rewrites ten times a second; None before it is there or without a match."""
+        job = self.jobs.current
+        if job is None or job.kind != "match" or not job.events_path:
+            return {"live": None, "running": False}
+        return {"live": match.read_live(os.path.dirname(job.events_path)), "running": job.state == "running",
+                "job": job.id}
+
+    def match_poses(self, query, body):
+        """A finished match for the 2D replay (fase 19): poses.csv by column, the shown events
+        and the telemetry files of its folder (for the cursor shared with the Telemetria)."""
+        mid = (query.get("id") or [""])[0]
+        if not MATCH_ID.match(mid):
+            raise UserError("partita sconosciuta")
+        folder = os.path.join(self.root, "logs", mid)
+        view = poses_view(os.path.join(folder, "poses.csv"))
+        if view is None:
+            raise UserError("questa partita non ha poses.csv (partite giocate prima della fase 17)")
+        view["id"] = mid
+        view["events"] = live_state(match.read_events(os.path.join(folder, "events.jsonl")))["events"]
+        view["telemetry"] = sorted(n for n in os.listdir(folder) if n.startswith("telemetry_") and n.endswith(".csv"))
+        return view
 
     def stop_job(self, query, body):
         job = self.jobs.current
@@ -1012,6 +1077,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/build"): "build_job",
         ("POST", "/api/match"): "match_job",
         ("GET", "/api/match"): "match_detail",
+        ("GET", "/api/match/live"): "match_live",
+        ("GET", "/api/match/poses"): "match_poses",
         ("POST", "/api/series"): "series_job",
         ("GET", "/api/series"): "series_detail",
         ("POST", "/api/referee"): "referee_command",
@@ -1125,6 +1192,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.index(query)
         if not self.has_cookie():
             return self.forbidden()
+        if method == "GET" and path == "/field.png":  # the lines of the field, for the 2D view
+            return self.send_file(FIELD_TEXTURE)
         if method == "GET" and path.startswith("/ui/"):
             target = os.path.realpath(os.path.join(UI_DIR, path[4:]))
             if not target.startswith(os.path.realpath(UI_DIR) + os.sep):
@@ -1226,6 +1295,20 @@ class Client:
                 return job
             time.sleep(0.5)
         raise RuntimeError("job still running after %d s" % timeout)
+
+
+def selftest_live(client, expect, timeout=600):
+    """While the match runs (fase 19): the 2D view gets live.json with the ball and 4 robots."""
+    end, live = time.monotonic() + timeout, {}
+    while time.monotonic() < end:
+        live = client.call("GET", "/api/match/live")[1].get("live") or {}
+        if len(live.get("robots", [])) == 4 and live.get("t", 0) > 0:
+            break
+        if client.call("GET", "/api/job?since=%d" % 10 ** 9)[1]["state"] != "running":
+            break
+        time.sleep(0.2)
+    expect(len(live.get("robots", [])) == 4 and len(live.get("ball", [])) == 2 and "clock" in live,
+           "live 2D view during the match: t %s, phase %s" % (live.get("t"), live.get("phase")))
 
 
 SELFTEST_POSE = (-0.35, 0.2, 30.0)  # robot x, y (m) and heading (deg) of the camera selftest
@@ -1386,10 +1469,17 @@ def selftest():
                                                          "yellow2_robot": robots.STANDARD, "half": 15, "fast": True,
                                                          "telemetry": True})
         expect(status == 200, "match started")
+        selftest_live(client, expect)
         job = client.wait()
         info = job["result"] or {}
         expect(job["state"] == "done" and info.get("state") == "finished",
                "match finished: %s %s" % (job["state"], job.get("error") or ""))
+        status, poses = client.call("GET", "/api/match/poses?id=%s" % info.get("id"))
+        expect(status == 200 and len(poses.get("t", [])) > 250 and poses["t"][-1] > 29
+               and sorted(poses.get("robots", {})) == ["B1", "B2", "Y1", "Y2"]
+               and any(e["event"] == "half_time" for e in poses.get("events", [])),
+               "2D replay: %d poses up to %s s, events %s" % (len(poses.get("t", [])), (poses.get("t") or [None])[-1],
+                                                              [e["event"] for e in poses.get("events", [])]))
         expect(isinstance(info.get("score"), dict), "final score %s" % info.get("score"))
         files = info.get("telemetry_files") or []
         expect(len(files) == 4, "4 telemetry files: %s" % files)

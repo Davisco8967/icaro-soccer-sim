@@ -91,6 +91,7 @@
           <button data-v="watch" class="on" title="Webots apre la partita in 3D in tempo reale">Guarda in 3D</button>
           <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
         </div>
+        <label class="check small" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo</label>
         <label class="check small"><input type="checkbox" id="record"> Replay</label>
         <label class="check small"><input type="checkbox" id="telemetry"> Telemetria</label>
         <span class="spacer"></span>
@@ -117,6 +118,31 @@
           <option value="B1">Blu 1</option><option value="B2">Blu 2</option>
         </select>
         <button class="btn small" data-do="damaged">Robot danneggiato</button>
+      </div>
+      <div class="pitch-box hidden" id="pitch-box">
+        <svg class="pitch" id="pitch" role="img" aria-label="Il campo visto dall'alto: palla e robot"></svg>
+        <div class="replay hidden" id="replay">
+          <div class="rp-bar">
+            <div class="rp-marks" id="rp-marks"></div>
+            <input type="range" id="rp-time" min="0" max="1" step="0.1" value="0" aria-label="Istante del replay">
+          </div>
+          <div class="row">
+            <button class="btn small" id="rp-play">Avvia</button>
+            <div class="seg" id="rp-speed" title="Velocità del replay">
+              <button data-v="1">1×</button><button data-v="4" class="on">4×</button><button data-v="16">16×</button>
+            </div>
+            <label class="small"><input type="checkbox" id="rp-trails" checked> Scie</label>
+            <select id="rp-heat" title="Dove sono stati, nel tempo di gioco dell'istante scelto">
+              <option value="">Mappa di calore: no</option>
+              <option value="ball">Mappa di calore: palla</option>
+              <option value="Y1">Mappa di calore: Giallo 1</option><option value="Y2">Mappa di calore: Giallo 2</option>
+              <option value="B1">Mappa di calore: Blu 1</option><option value="B2">Mappa di calore: Blu 2</option>
+            </select>
+            <span class="spacer"></span>
+            <select id="rp-tel" class="hidden" title="Apre la telemetria di questo robot allo stesso istante"></select>
+          </div>
+        </div>
+        <div class="small muted pitch-info" id="pitch-info"></div>
       </div>
       <ul class="events" id="sb-events"></ul>
       <div class="row hidden" id="sb-links" style="margin-top:10px"></div>
