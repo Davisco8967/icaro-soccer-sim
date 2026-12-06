@@ -4,7 +4,7 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (5 dicembre 2026)**: fasi 0-8 e 10-13 complete. La fase 9 si chiude solo con le
+**Stato (6 dicembre 2026)**: fasi 0-8 e 10-14 complete. La fase 9 si chiude solo con le
 misure sul robot vero (prove registrate e camera); nella 13 resta solo l'elenco dei
 dispositivi del codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
@@ -15,11 +15,13 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
 - **Fase 13**: finita (PR "Fase 13 — Wire, I2C, BNO055 e librerie"). La BNO055 dei
   collegamenti si legge dai registri con `Wire` o con le librerie Adafruit vere; le librerie
   Arduino vanno in `librerie/`. Esempio `sketches/prova_bno055`, mondo `test_bno055`.
-- **Fase 14**: in corso (Claude di TheFireGaming88, PR "Fase 14 — Teensy virtuale: flash,
-  Serial e PlatformIO").
+- **Fase 14**: finita (PR "Fase 14 — Teensy virtuale: flash, Serial e PlatformIO"). Un
+  programma si carica sul robot simulato dall'app o da PlatformIO (`[env:sim]`) e il suo
+  `Serial` arriva al Serial Monitor; una squadra può giocare con i programmi caricati.
 - **Fasi 16, 17, 18**: libere, non toccano il Teensy virtuale. Sono le più facili da
   prendere per chi arriva adesso.
-- **Fasi 15, 19, 20**: aspettano le loro dipendenze (tabella più sotto).
+- **Fase 15**: libera, è la prossima del Teensy virtuale.
+- **Fasi 19, 20**: aspettano le loro dipendenze (tabella più sotto).
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
