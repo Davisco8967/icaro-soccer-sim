@@ -52,7 +52,7 @@ FIRMWARE_FLAGS := -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Ilibraries -Il
 # every board of libraries/arduino_sim/boards.h, so an error that shows only with one
 # board is caught even when no sketch uses it.
 CORE_SOURCES := $(addprefix libraries/arduino_sim/,arduino_sim.cpp arduino_main.cpp pins.cpp wired_robot.cpp \
-  wire_spi.cpp)
+  wire_spi.cpp usb_link.cpp)
 # Recursive (=): boards.py runs only when `unit` needs the list.
 CORE_BOARDS = $(shell $(PYTHON) scripts/boards.py --macros)
 

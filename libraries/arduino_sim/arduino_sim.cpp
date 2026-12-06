@@ -15,6 +15,7 @@
 #include "EEPROM.h"
 #include "arduino_sim/pin_bus.h"
 #include "arduino_sim/time_debt.h"
+#include "arduino_sim/usb_link.h"
 #include "icaro_hal.h"
 #include "sim_models/noise.h"
 #include "sim_models/uart.h"
@@ -50,11 +51,14 @@ uint64_t halNs() {
   return (halWraps + us) * 1000ULL;
 }
 
+void usbService();
+
 void stepSimulation() {
   halStep();
   const uint64_t t = halNs();
   if (bus) bus->step(t);
   arduinosim::pinsStepped(t);
+  usbService();
 }
 
 void runIsr(const std::function<void()> &f) {
@@ -467,11 +471,54 @@ namespace {
 constexpr size_t kTxBuffer = 64;  // bytes the core queues before write() waits (AVR, Teensy)
 std::deque<uint8_t> usbRx;        // bytes from the host on the USB port
 
+// USB port (usb_link.h): nullptr is the Webots console, always open.
+arduinosim::UsbHost *usbHost = nullptr;
+arduinosim::UsbFrameDecoder usbDecoder;
+bool usbOpen = false;        // DTR: a Serial Monitor has the port open
+uint64_t usbChangedNs = 0;  // when DTR last changed
+// Teensy 4 core: Serial is true 15 ms after the host raises DTR (usb_serial.h).
+constexpr uint64_t kUsbOpenDelayNs = 15000000;
+
 double nowSeconds() { return static_cast<double>(arduinosim::nowNs()) * 1e-9; }
+
+// At every simulation step: what the sketch wrote goes out, what the host sent comes in.
+void usbService() {
+  if (!usbHost) return;
+  usbHost->flush();
+  uint8_t buf[512];
+  for (size_t n; (n = usbHost->read(buf, sizeof buf)) > 0;) {
+    usbDecoder.feed(
+        buf, n, [](uint8_t c) { usbRx.push_back(c); },
+        [](bool open) {
+          if (open == usbOpen) return;
+          usbOpen = open;
+          usbChangedNs = halNs();
+        });
+  }
+}
+
+// Waiting on the USB port (Serial false, nothing to read): the Teensy core runs yield(). The
+// generic board spends no time there, so with the app's port it moves on by one step: the
+// sketch would otherwise wait for ever with the simulation stopped.
+void usbWait() {
+  if (arduinosim::board().real) {
+    yield();
+  } else if (usbHost) {
+    debt.flushInto(stepSimulation);
+    stepSimulation();
+  }
+}
 
 }  // namespace
 
 void arduinosim::usbSerialInput(const uint8_t *data, size_t n) { usbRx.insert(usbRx.end(), data, data + n); }
+
+void arduinosim::setUsbHost(UsbHost *host) {
+  usbHost = host;
+  usbOpen = false;
+  usbChangedNs = 0;
+  usbDecoder = UsbFrameDecoder();
+}
 
 void HardwareSerial::begin(unsigned long baud) {
   baud_ = static_cast<uint32_t>(baud);
@@ -482,10 +529,20 @@ void HardwareSerial::begin(unsigned long baud) {
 
 void HardwareSerial::end() { begin(0); }
 
-HardwareSerial::operator bool() const { return true; }
+HardwareSerial::operator bool() const {
+  if (port_ != 0 || !usbHost) return true;
+  const bool ready = usbOpen && arduinosim::nowNs() - usbChangedNs >= kUsbOpenDelayNs;
+  if (!ready) usbWait();
+  return ready;
+}
+
+bool HardwareSerial::dtr() const { return port_ != 0 || !usbHost || usbOpen; }
 
 int HardwareSerial::available() {
-  if (port_ == 0) return static_cast<int>(usbRx.size());
+  if (port_ == 0) {
+    if (usbRx.empty()) usbWait();
+    return static_cast<int>(usbRx.size());
+  }
   return static_cast<int>(simmodels::serialPort(port_).toSketch.available(nowSeconds()));
 }
 
@@ -518,7 +575,10 @@ int HardwareSerial::availableForWrite() {
 
 void HardwareSerial::flush() {
   if (port_ == 0) {
-    std::fflush(stdout);
+    if (usbHost)
+      usbHost->flush();
+    else
+      std::fflush(stdout);
     return;
   }
   while (simmodels::serialPort(port_).fromSketch.pendingTx(nowSeconds()) > 0) delayMicroseconds(50);
@@ -527,6 +587,10 @@ void HardwareSerial::flush() {
 size_t HardwareSerial::write(uint8_t c) {
   arduinosim::spendCall(arduinosim::board().costs.serialByteNs);
   if (port_ == 0) {
+    if (usbHost) {  // the app's port: the bytes as they are
+      usbHost->write(&c, 1);
+      return 1;
+    }
     // The console shows lines: println's '\r' is left out there.
     if (c != '\r') std::fputc(c, stdout);
     if (c == '\n') std::fflush(stdout);
