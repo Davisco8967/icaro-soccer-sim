@@ -42,6 +42,7 @@
 #include "sim_models/ir_ring.h"
 #include "sim_models/noise.h"
 #include "sim_models/params.h"
+#include "sim_models/referee_signal.h"
 
 namespace {
 
@@ -114,6 +115,7 @@ std::string wiringText, dataDir;
 // Referee start/stop and team radio.
 webots::Receiver *refereeReceiver = nullptr;
 bool playing = true;  // no referee: play
+std::string robotName;  // Webots name field: the referee stops a robot out of play by name
 int teamNumber = 1;   // robotNumber(): field robotNumber of IcaroRobot
 webots::Emitter *teamEmitter = nullptr;
 webots::Receiver *teamReceiver = nullptr;
@@ -216,8 +218,7 @@ void readSensors() {
   while (refereeReceiver->getQueueLength() > 0) {
     const char *data = static_cast<const char *>(refereeReceiver->getData());
     const std::string cmd(data, strnlen(data, refereeReceiver->getDataSize()));
-    if (cmd == "start") playing = true;
-    if (cmd == "stop") playing = false;
+    playing = simmodels::refereePlaying(cmd, robotName, playing);
     refereeReceiver->nextPacket();
   }
 }
@@ -386,6 +387,7 @@ void halBegin() {
 
   refereeReceiver = device(robot->getReceiver("referee receiver"), "referee receiver");
   refereeReceiver->enable(stepMs);
+  robotName = robot->getName();
   teamEmitter = device(robot->getEmitter("team emitter"), "team emitter");
   teamReceiver = device(robot->getReceiver("team receiver"), "team receiver");
   teamReceiver->enable(stepMs);
