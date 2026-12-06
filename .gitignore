@@ -17,3 +17,8 @@ controllers/*/*.exe
 build/
 worlds/.*.wbt
 logs/
+
+# The single package (scripts/package.py): Webots, Python and zips made here
+/webots/
+/python/
+/dist/
