@@ -1,0 +1,74 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/RCJHall.proto"
+EXTERNPROTO "../protos/IRBall.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "Test field of the virtual Teensy (docs/TEENSY_VIRTUALE.md 4): open it from the app (Campo tab)."
+    "The four robots have controller <extern>: each is a board on a USB cable, the app loads on it the"
+    "program the editor uploads (or a sketch) and its Serial port is a TCP port for the Serial Monitor."
+    "A robot without a program runs the empty Teensy. The supervisor campo (also <extern>, started by"
+    "the app) puts ball and robots back in place. Without the app the simulation waits."
+  ]
+  title "I.C.A.RO Soccer Sim - Campo di prova"
+}
+Viewpoint {
+  orientation -0.3401 0.3401 0.8768 1.7019
+  position 0 -2.3 2.1
+}
+Background {
+  skyColor [
+    0.42 0.46 0.5
+  ]
+}
+RCJHall {
+}
+RCJInfraredField {
+}
+DEF BALL IRBall {
+}
+DEF GIALLO1 IcaroRobot {
+  translation -0.25 0 0
+  rotation 0 0 1 0
+  name "giallo1"
+  controller "<extern>"
+  noiseSeed 1
+  teamChannel 1
+  teamColor 1 0.82 0.1
+}
+DEF GIALLO2 IcaroRobot {
+  translation -0.75 0 0
+  rotation 0 0 1 0
+  name "giallo2"
+  controller "<extern>"
+  noiseSeed 2
+  teamChannel 1
+  teamColor 1 0.82 0.1
+}
+DEF BLU1 IcaroRobot {
+  translation 0.46 0 0
+  rotation 0 0 1 3.14159
+  name "blu1"
+  controller "<extern>"
+  noiseSeed 3
+  teamChannel 2
+  teamColor 0.15 0.4 1
+}
+DEF BLU2 IcaroRobot {
+  translation 0.75 0 0
+  rotation 0 0 1 3.14159
+  name "blu2"
+  controller "<extern>"
+  noiseSeed 4
+  teamChannel 2
+  teamColor 0.15 0.4 1
+}
+Robot {
+  name "campo"
+  controller "<extern>"
+  supervisor TRUE
+}
