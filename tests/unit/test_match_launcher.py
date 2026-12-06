@@ -136,6 +136,82 @@ class CameraAndHallTest(unittest.TestCase):
             shutil.rmtree(root)
 
 
+class TwoRobotsTest(unittest.TestCase):
+    """Fase 16: each robot of a team with its own sketch, configuration and camera script."""
+
+    def setUp(self):
+        with open(match.BASE_WORLD, encoding="utf-8") as f:
+            self.base = f.read()
+
+    def test_per_robot(self):
+        self.assertEqual(match.per_robot("a"), ("a", "a"))
+        self.assertEqual(match.per_robot(None), (None, None))
+        self.assertEqual(match.per_robot(["a", "b"]), ("a", "b"))
+        with self.assertRaises(ValueError):
+            match.per_robot(("a",))
+        self.assertEqual(match.team_text(("a", "a")), "a")
+        self.assertEqual(match.team_text(("a", "b")), "a / b")
+        self.assertEqual(match.team_text(("icaro_base", None)), "icaro_base / -")
+        self.assertIsNone(match.team_text(None))
+
+    def test_world_per_robot(self):
+        world = match.prepare_match(self.base, ("esempio_attaccante", "esempio_portiere"), "esempio_squadra", 60, "f",
+                                    robots={"yellow": ({"mass": 1.2}, {})}, cameras={"yellow": ("icaro_base", None)})
+        y1, y2 = node(world, "DEF Y1 IcaroRobot"), node(world, "DEF Y2 IcaroRobot")
+        self.assertIn('controller "esempio_attaccante"', y1)
+        self.assertIn('controller "esempio_portiere"', y2)
+        self.assertIn("  mass 1.2", y1)
+        self.assertNotIn("mass", y2)
+        self.assertIn('  omniScript "icaro_base"', y1)
+        self.assertNotIn("omni", y2)
+        self.assertIn("  robotNumber 2", y2)  # robotNumber() tells the roles apart
+        self.assertNotIn("robotNumber", y1)
+        for robot in ("B1", "B2"):
+            self.assertIn('controller "esempio_squadra"', node(world, "DEF %s IcaroRobot" % robot))
+
+    def test_command_line(self):
+        args = match.parser().parse_args(["--yellow2", "esempio_portiere", "--yellow2-robot", "tre_ruote",
+                                          "--blue", "esempio_camera", "--blue-camera", "icaro_base",
+                                          "--blue2-camera", "none"])
+        sketches, names, cameras = match.robot_settings(vars(args))
+        self.assertEqual(sketches, {"yellow": ("esempio_attaccante", "esempio_portiere"),
+                                    "blue": ("esempio_camera", "esempio_camera")})
+        self.assertEqual(names, {"yellow": ("standard", "tre_ruote"), "blue": ("standard", "standard")})
+        self.assertEqual(cameras, {"yellow": (None, None), "blue": ("icaro_base", None)})
+        # Nothing about robot 2: as robot 1.
+        sketches, names, cameras = match.robot_settings(vars(match.parser().parse_args(
+            ["--yellow-camera", "polare", "--yellow-robot", "tre_ruote"])))
+        self.assertEqual(sketches["yellow"], ("esempio_attaccante", "esempio_attaccante"))
+        self.assertEqual(names["yellow"], ("tre_ruote", "tre_ruote"))
+        self.assertEqual(cameras["yellow"], ("polare", "polare"))
+
+    def test_info_lists_both_robots(self):
+        root = tempfile.mkdtemp()
+        try:
+            for sketch in ("esempio_attaccante", "esempio_portiere"):
+                os.makedirs(os.path.join(root, "controllers", sketch))
+                open(os.path.join(root, "controllers", sketch, "Makefile"), "w", encoding="utf-8").close()
+            os.makedirs(os.path.join(root, "worlds"))
+            # Python instead of Webots: it refuses the Webots options and the match stops at once.
+            info = match.play(("esempio_attaccante", "esempio_portiere"), "esempio_attaccante", 60, fast=True,
+                              robot_names={"yellow": ("standard", "tre_ruote")}, webots=sys.executable, root=root,
+                              base_world=match.BASE_WORLD, stamp="1")
+            with open(os.path.join(root, "logs", "match_1", "info.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            for data in (info, saved):
+                self.assertEqual(data["state"], "stopped")
+                yellow, blue = data["yellow"], data["blue"]
+                self.assertEqual(yellow["sketch"], "esempio_attaccante / esempio_portiere")
+                self.assertEqual(yellow["robot"], "standard / tre_ruote")
+                self.assertEqual(yellow["robots"], [
+                    {"sketch": "esempio_attaccante", "robot": "standard", "camera": None},
+                    {"sketch": "esempio_portiere", "robot": "tre_ruote", "camera": None}])
+                self.assertEqual(blue["sketch"], "esempio_attaccante")
+                self.assertEqual([r["sketch"] for r in blue["robots"]], ["esempio_attaccante"] * 2)
+        finally:
+            shutil.rmtree(root)
+
+
 class CommandTest(unittest.TestCase):
     def test_fast_is_headless(self):
         cmd = match.webots_command("/opt/webots", "w.wbt", fast=True)
