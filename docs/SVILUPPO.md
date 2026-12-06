@@ -332,7 +332,9 @@ Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
 - **a mano**: GitHub → Actions → Package → Run workflow; gli zip sono negli artifact del giro
   (`ICARO-Sim-dev-<numero>-mac.zip` e `-windows.zip`);
 - **con un tag** `v*` (ad esempio `git tag v1.0 && git push origin v1.0`): in più una release
-  con i due zip, da linkare al team.
+  con i due zip, da linkare al team;
+- **in una PR** che cambia come si fa o si apre il pacchetto (`scripts/package.py`,
+  `scripts/match.py`, il workflow, i lanciatori, `Makefile`, `make.cmd`): provato prima del merge.
 
 Ogni zip viene estratto in un'altra cartella e provato come lo usa il team: il lanciatore con
 `--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python.

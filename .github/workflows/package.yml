@@ -5,12 +5,22 @@ name: Package
 # Python for Windows). Each zip is unzipped in another folder and tested as a team member
 # uses it: the launcher "ICARO Sim" with --selftest (a match, a series, the camera, the test
 # field and a match with programs loaded through the app), with no other Webots and, on
-# Windows, no other Python. On a tag v*, the two zips go to a GitHub release.
+# Windows, no other Python. On a tag v*, the two zips go to a GitHub release. Also on a pull
+# request that touches the package (paths below), so it is tested before the merge.
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  # A pull request that changes how the package is made or opened tests it before the merge.
+  pull_request:
+    paths:
+      - "scripts/package.py"
+      - "scripts/match.py"
+      - ".github/workflows/package.yml"
+      - "ICARO Sim.*"
+      - "Makefile"
+      - "make.cmd"
 
 permissions:
   contents: read
