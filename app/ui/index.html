@@ -98,7 +98,12 @@
           <button data-v="watch" class="on" title="Webots apre la partita in 3D in tempo reale">Guarda in 3D</button>
           <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
         </div>
-        <label class="check small" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo</label>
+        <span class="watch-only seg" id="view" title="Inquadratura della vista 3D">
+          <button data-v="tribuna" class="on" title="Da dietro il lato lungo, come dalla tribuna">Tribuna</button>
+          <button data-v="alto" title="Dall'alto, come il campo 2D qui sotto">Dall'alto</button>
+          <button data-v="palla" title="La camera segue la palla">Segui la palla</button>
+        </span>
+        <label class="check small watch-only" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo</label>
         <label class="check small"><input type="checkbox" id="record"> Replay</label>
         <label class="check small"><input type="checkbox" id="telemetry"> Telemetria</label>
         <span class="spacer"></span>

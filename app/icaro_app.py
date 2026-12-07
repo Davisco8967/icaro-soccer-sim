@@ -723,6 +723,9 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         half = self.half_of(body)
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
         field_only = bool(body.get("field_only")) and not fast  # fase 19: the 3D view only, full screen
+        view = body.get("view") or "tribuna"  # fase 22: shot of the 3D view
+        if view not in match.VIEWS:
+            raise UserError("inquadratura sconosciuta: %s" % view)
         hall = omni_app.hall_options(body, self.light_choices())
         webots = self.require_webots()
 
@@ -749,7 +752,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                 info = match.play(sketches["yellow"], sketches["blue"], half, fast, record, telemetry, configs, names,
                                   webots,
                                   on_start=on_start, on_line=on_line, root=self.root, stamp=stamp,
-                                  cameras=cameras, hall=hall, labels=labels, field_only=field_only)
+                                  cameras=cameras, hall=hall, labels=labels, field_only=field_only,
+                                  view=view)
             finally:
                 if extern is not None:
                     extern.stop()

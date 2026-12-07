@@ -349,7 +349,7 @@ class ApiTest(unittest.TestCase):
 
         def play(yellow, blue, half, fast, record, telemetry, configs, names, webots, **kw):
             calls.append({"sketches": (yellow, blue), "configs": configs, "names": names, "cameras": kw["cameras"],
-                          "field_only": kw["field_only"]})
+                          "field_only": kw["field_only"], "view": kw["view"]})
             return {"stamp": kw["stamp"], "score": {"yellow": 0, "blue": 0}}
 
         def run(body, fast=True):
@@ -378,8 +378,11 @@ class ApiTest(unittest.TestCase):
             self.assertFalse(same["field_only"])
             self.assertFalse(run({"yellow": "esempio", "blue": "esempio", "field_only": True})["field_only"])
             self.assertTrue(run({"yellow": "esempio", "blue": "esempio", "field_only": True}, fast=False)["field_only"])
+            # Fase 22: the shot of the 3D view, the stand by default.
+            self.assertEqual(same["view"], "tribuna")
+            self.assertEqual(run({"yellow": "esempio", "blue": "esempio", "view": "palla"}, fast=False)["view"], "palla")
         for body in ({"yellow2": "nessuno"}, {"yellow2_robot": "nessuno"}, {"yellow2_camera": "nessuna"},
-                     {"yellow2": flash_app.FROM_FIELD}):
+                     {"yellow2": flash_app.FROM_FIELD}, {"view": "panoramica"}):
             status, res = self.client.call("POST", "/api/match", dict(body, yellow="esempio", blue="esempio"))
             self.assertEqual(status, 400, (body, res))
             self.assertNotIn("Webots", res["error"], body)  # refused before looking for Webots
