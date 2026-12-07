@@ -782,6 +782,9 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
 - Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
   partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.
+  Con il robot della fase 21 (meno figli con forma per i raggi dei sensori di linea, §4), sulla
+  stessa macchina: partita 2 × 20 s con arbitro in circa 23 s invece di 28 (avvio di Webots
+  compreso), 40 s simulati senza arbitro in 15,3 s invece di 19,6 s (circa il 20% in meno).
 - **Serie e statistiche** (fase 17): una partita sola dice poco (pochi gol, molto caso).
   `scripts/series.py --a <sketch> --b <sketch> --matches N [--half 60] [--parallel K]` gioca N
   partite veloci A contro B, partita i con il seme `--first-seed` + i − 1, A gialla nelle

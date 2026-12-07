@@ -124,7 +124,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | ✅ | Claude di TheFireGaming88 |
 | 20 | Pacchetto unico | 15, 19 | — | ✅ | Claude di TheFireGaming88 |
-| 21 | Rifinitura: velocità, grafica 3D, app | 20 | — | in corso | Claude di TheFireGaming88 |
+| 21 | Rifinitura: velocità, grafica 3D, app | 20 | — | fatta | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -483,11 +483,13 @@ Il simulatore più veloce e più bello da usare, senza cambiare la fisica né le
 `protos/RCJInfraredField.proto` (pavimento della sala), `scripts/gen_textures.py`, `app/ui/`.
 Test: `tests/unit/test_scene_looks.py`, `tests/unit/test_app.py` (`PageTest`), i mondi di
 sempre (`test_omni_env` guarda il nuovo piano di sopra).
-- [ ] Velocità: meno lavoro per i raggi dei sensori di linea (dispositivi senza forma in un
-  nodo solo, corpo del robot in due mesh invece di 12 scatole); misura prima e dopo
-- [ ] Robot in 3D: corpo liscio, fascia del colore della squadra, numero sul piano
-- [ ] Scena 3D: sala intorno al campo, luci, dettagli del campo e della palla
-- [ ] App: stile, impaginazione (console che non copre, niente scorrimento di lato, telefono),
-  campo 2D più leggibile, stati vuoti, elenchi lunghi
+- [x] Velocità: meno lavoro per i raggi dei sensori di linea (dispositivi senza forma in nodi
+  `Pose`, corpo del robot in due mesh invece di 12 scatole); misura prima e dopo (SPEC §7:
+  partita 2 × 20 s in 23 s invece di 28)
+- [x] Robot in 3D: corpo liscio, fascia del colore della squadra, numero sul piano, freccia
+- [x] Scena 3D: pavimento della sala intorno al campo. Luci, sfondo e palla restano come prima:
+  le camere li vedono e le soglie degli script le hanno tarate su questi
+- [x] App: stile con tema chiaro e scuro, impaginazione (niente scorrimento di lato, telefono),
+  campo 2D più leggibile e sempre visibile, tasti del replay, stati vuoti, elenchi lunghi
 - **Accettazione**: `make test` verde con le stesse soglie (fisica e sensori invariati),
   partita veloce più rapida di prima sulla stessa macchina, `test_app` verde
