@@ -127,31 +127,54 @@ def area_sdf(x, y, side):
     return d
 
 
+CORNER_ANGLES = tuple(math.radians(15 + 30 * k) for k in range(12))
+INNER = math.cos(math.radians(15))  # inner radius / outer radius of a regular 12-gon
+EPS = 1e-9
+
+
 class Robot:
     """A robot as the referee sees it: footprint = regular 12-sided body with its corners
-    on a circle of `radius` (IcaroRobot), turned by `yaw`."""
+    on a circle of `radius` (IcaroRobot), turned by `yaw`.
+
+    The rules ask the same questions several times a step: the corners are kept until the pose
+    changes, and a robot whose centre is farther than `radius` from an area or a wall is answered
+    without them (area_sdf is a distance, so no corner can be on the other side)."""
 
     def __init__(self, name, team, x=0.0, y=0.0, yaw=0.0, radius=0.1085, tilt=0.0):
         self.name, self.team = name, team
         self.x, self.y, self.yaw, self.radius = x, y, yaw, radius
         self.tilt = tilt  # rad between the robot's up axis and the vertical
+        self._corners_of, self._corners = None, None
 
     def corners(self):
-        return [(self.x + self.radius * math.cos(self.yaw + math.radians(15 + 30 * k)),
-                 self.y + self.radius * math.sin(self.yaw + math.radians(15 + 30 * k))) for k in range(12)]
+        key = (self.x, self.y, self.yaw, self.radius)
+        if key != self._corners_of:
+            self._corners_of = key
+            self._corners = tuple((self.x + self.radius * math.cos(self.yaw + a),
+                                   self.y + self.radius * math.sin(self.yaw + a)) for a in CORNER_ANGLES)
+        return self._corners
 
     def inner_radius(self):
-        return self.radius * math.cos(math.radians(15))
+        return self.radius * INNER
 
     def touches_wall(self, tolerance=0.001):
+        if abs(self.x) + self.radius < HX - tolerance - EPS and abs(self.y) + self.radius < HY - tolerance - EPS:
+            return False
         return any(abs(cx) > HX - tolerance or abs(cy) > HY - tolerance for cx, cy in self.corners())
 
     def fully_in_area(self, side):
+        d = area_sdf(self.x, self.y, side)
+        if d > self.radius + EPS:
+            return False
+        if d < -self.radius - EPS:
+            return True
         return all(area_sdf(cx, cy, side) <= 0 for cx, cy in self.corners())
 
     def partly_in_area(self, side):
-        return (any(area_sdf(cx, cy, side) < 0 for cx, cy in self.corners())
-                or area_sdf(self.x, self.y, side) < self.inner_radius())
+        d = area_sdf(self.x, self.y, side)
+        if d > self.radius + EPS:
+            return False
+        return any(area_sdf(cx, cy, side) < 0 for cx, cy in self.corners()) or d < self.inner_radius()
 
     def distance(self, x, y):
         return math.hypot(self.x - x, self.y - y)
@@ -629,10 +652,11 @@ class Match:
             for b in robots[i + 1:]:
                 if a.team == b.team:
                     continue
-                touching = self._touching(a, b)
+                if not self._touching(a, b):
+                    continue
                 in_area = any(r.partly_in_area(s) for r in (a, b) for s in (-1, 1))
                 on_ball = self._touching_ball(a, ball) or self._touching_ball(b, ball)
-                if touching and in_area and on_ball:
+                if in_area and on_ball:
                     sx, sy = self.furthest_spot(ball)
                     self.lop_anchor = None
                     return ([{"event": "pushing", "robots": sorted([a.name, b.name]), "spot": [sx, sy]}],

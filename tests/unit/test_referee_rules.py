@@ -3,6 +3,7 @@ ROADMAP fasi 7 e 18). No Webots needed."""
 
 import math
 import os
+import random
 import sys
 import unittest
 
@@ -72,6 +73,53 @@ class GeometryTest(unittest.TestCase):
         self.assertTrue(r.touches_wall())
         r.y = 0.5
         self.assertFalse(r.touches_wall())
+
+    def test_shortcuts_give_the_same_answers(self):
+        """Robot answers far robots without its corners and keeps the corners while the pose
+        does not change (fase 23): the answers must be those of every corner, every time."""
+        def corners(r):
+            return [(r.x + r.radius * math.cos(r.yaw + math.radians(15 + 30 * k)),
+                     r.y + r.radius * math.sin(r.yaw + math.radians(15 + 30 * k))) for k in range(12)]
+
+        rng = random.Random(23)
+        r = Robot("Y1", "yellow", radius=R)
+        for _ in range(20000):
+            # Most poses near an area or a wall, where the shortcuts could go wrong.
+            r.x = rng.choice([rng.uniform(-1.3, 1.3), rng.choice([-1, 1]) * rng.uniform(0.6, 1.2)])
+            r.y = rng.choice([rng.uniform(-1.0, 1.0), rng.choice([-1, 1]) * rng.uniform(0.6, 1.0)])
+            r.yaw = rng.uniform(-math.pi, math.pi)
+            c = corners(r)
+            self.assertEqual(list(r.corners()), c)
+            self.assertEqual(r.touches_wall(),
+                             any(abs(x) > rules.HX - 0.001 or abs(y) > rules.HY - 0.001 for x, y in c))
+            for side in (-1, 1):
+                self.assertEqual(r.fully_in_area(side), all(rules.area_sdf(x, y, side) <= 0 for x, y in c))
+                self.assertEqual(r.partly_in_area(side),
+                                 any(rules.area_sdf(x, y, side) < 0 for x, y in c)
+                                 or rules.area_sdf(r.x, r.y, side) < r.radius * math.cos(math.radians(15)))
+
+    def test_area_sdf_is_a_distance(self):
+        """The shortcuts need |area_sdf(p) - area_sdf(q)| <= |p - q|."""
+        rng = random.Random(7)
+        for _ in range(20000):
+            x, y = rng.uniform(-1.3, 1.3), rng.uniform(-1.0, 1.0)
+            a = rng.uniform(-math.pi, math.pi)
+            d = rng.uniform(0, 0.15)
+            for side in (-1, 1):
+                diff = abs(rules.area_sdf(x, y, side) - rules.area_sdf(x + d * math.cos(a), y + d * math.sin(a), side))
+                self.assertLessEqual(diff, d + 1e-12)
+
+
+class RefereeSpeedTest(unittest.TestCase):
+    def test_poses_are_tracked(self):
+        # The referee reads robots and ball every step from tracked poses (fase 23): getPose or
+        # getPosition without tracking is a request to Webots, and the whole match waits for it.
+        with open(os.path.join(ROOT, "controllers", "referee", "referee.py"), encoding="utf-8") as f:
+            code = f.read()
+        self.assertIn("node.enablePoseTracking(self.step_ms)", code)
+        self.assertIn("list(self.nodes.values()) + [self.ball]", code)
+        every_step = code[code.index("def update_positions"):code.index("def _view_following")]
+        self.assertNotIn("getPosition", every_step)
 
 
 class KickoffTest(unittest.TestCase):
