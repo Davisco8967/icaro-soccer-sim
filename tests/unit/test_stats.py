@@ -188,6 +188,18 @@ class RunSeriesTest(unittest.TestCase):
     def test_plan(self):
         self.assertEqual(series.plan(3, 5), [(1, 5, "yellow"), (2, 6, "blue"), (3, 7, "yellow")])
 
+    def test_eta(self):
+        """Fase 24: time left from the mean wall time of the ended matches, K at a time."""
+        rows = [{"wall_s": 50.0}, {"wall_s": 70.0}, {"wall_s": None}]
+        s = {"state": "running", "planned": 10, "parallel": 2, "matches": rows}
+        self.assertEqual(series.eta(s), 4 * 60.0)  # 7 to go, 2 at a time: 4 rounds of 60 s
+        self.assertEqual(series.eta(dict(s, parallel=1)), 7 * 60.0)
+        self.assertIsNone(series.eta(dict(s, state="finished")))
+        self.assertIsNone(series.eta(dict(s, matches=[])))
+        self.assertIsNone(series.eta(dict(s, planned=3)))
+        self.assertEqual(series.eta_text(30), "about 1 min left")
+        self.assertEqual(series.eta_text(600), "about 10 min left")
+
     def test_series(self):
         rows = []
         result = series.run_series("nuovo", ("vecchio", "portiere"), 4, half=30, parallel=2, first_seed=10,
