@@ -46,6 +46,8 @@ PARK_Y = rules.HY + 0.4  # robots out of play wait beside the field
 POSES_PERIOD = 0.1       # s between two rows of poses.csv (10 Hz)
 CONTROL_PERIOD = 0.2     # s of simulated time between two looks at control.json
 LIVE_PERIOD = 0.1        # s of real time between two writes of live.json
+LABELS = 3               # overlay labels 0..2 (score, clock, last event); their shadows are + LABELS
+SHADOW = (0.0022, 0.0035, 0.15)  # shadow of a label: x and y offset (fractions of the 3D view), transparency
 
 
 def parse_args(argv):
@@ -90,6 +92,7 @@ class Referee:
         self.step_ms = int(self.sup.getBasicTimeStep())
         self.args = args
         self.ball = self._node(args.ball)
+        self.view = self._view_following(self.ball)
         self.nodes, robots, self.channels, self.names = {}, [], set(), {}
         for team, names in (("yellow", args.yellow), ("blue", args.blue)):
             for name in [n for n in names.split(",") if n]:
@@ -166,6 +169,20 @@ class Referee:
         pose = (m[3], m[7], math.atan2(m[4], m[0]))
         return pose + (math.acos(max(-1.0, min(1.0, m[10]))),) if tilt else pose
 
+    def _view_following(self, node):
+        """The position field of the 3D view if it follows `node` (scripts/match.py --view palla,
+        fase 22), else None. Webots moves the view with the ball as it rolls, not when the referee
+        puts the ball elsewhere: place_ball moves the view by as much."""
+        children = self.sup.getRoot().getField("children")
+        name = node.getField("name")
+        for i in range(children.getCount()):
+            child = children.getMFNode(i)
+            if child.getTypeName() == "Viewpoint":
+                follow = child.getField("follow").getSFString()
+                if follow and name is not None and follow == name.getSFString():
+                    return child.getField("position")
+        return None
+
     # ---- Acting on the world --------------------------------------------------
     @staticmethod
     def _place(node, x, y, z, yaw):
@@ -178,6 +195,10 @@ class Referee:
         if do == "signal":
             self.signal = action["value"]
         elif do == "place_ball":
+            if self.view is not None:
+                bx, by, _ = self.ball.getPosition()
+                vx, vy, vz = self.view.getSFVec3f()
+                self.view.setSFVec3f([vx + action["x"] - bx, vy + action["y"] - by, vz])
             self._place(self.ball, action["x"], action["y"], rules.BALL_R, 0)
         elif do == "place_robot":
             self.parked.pop(action["robot"], None)
@@ -273,17 +294,21 @@ class Referee:
     def show(self, t):
         m = self.match
         half_time = m.clock(t)
-        self._label(0, "Yellow %d - %d Blue" % (m.score["yellow"], m.score["blue"]), 0.02, 0.09, 0xFFFFFF)
-        state = {"paused": "PAUSE", "waiting": "WAIT"}.get(m.phase, "" if self.signal == "start" else "STOP")
-        self._label(1, "Half %d  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60, state),
+        self._label(0, "GIALLI %d - %d BLU" % (m.score["yellow"], m.score["blue"]), 0.02, 0.09, 0xFFFFFF,
+                    "Arial Black")
+        state = {"paused": "PAUSA", "waiting": "ATTESA"}.get(m.phase, "" if self.signal == "start" else "STOP")
+        self._label(1, "%d° tempo  %d:%02d  %s" % (m.half, int(half_time) // 60, int(half_time) % 60, state),
                     0.08, 0.07, 0xFFFFFF)
         self._label(2, self.banner if t < self.banner_until else "", 0.14, 0.08, 0xFFDD33)
 
-    def _label(self, i, text, y, size, color):
-        """Overlay label i, sent to Webots only when its text changes (once a second at most)."""
+    def _label(self, i, text, y, size, color, font="Arial"):
+        """Overlay label i, sent to Webots only when its text changes (once a second at most),
+        over a dark copy of it a little lower right (label i + LABELS): readable on the light
+        floor of the hall as on the carpet."""
         if self.labels.get(i) != text:
             self.labels[i] = text
-            self.sup.setLabel(i, text, 0.02, y, size, color, 0, "Arial")
+            self.sup.setLabel(i + LABELS, text, 0.02 + SHADOW[0], y + SHADOW[1], size, 0x000000, SHADOW[2], font)
+            self.sup.setLabel(i, text, 0.02, y, size, color, 0, font)
 
     def write(self, t, event):
         record = {"t": round(t, 3), "half": self.match.half}

@@ -74,7 +74,7 @@ VIEWS = {
     "tribuna": {},
     "alto": {"position": "0 0 4.8", "orientation": "-0.57735 0.57735 0.57735 2.0944"},
     "palla": {"position": "0 -1.6 1.21", "orientation": "-0.2999 0.2999 0.9056 1.6698",
-              "follow": '"ball"', "followType": '"Tracking Shot"', "followSmoothness": "0.6"},
+              "follow": '"ball"', "followType": '"Tracking Shot"', "followSmoothness": "0"},
 }
 
 

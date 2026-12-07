@@ -300,18 +300,41 @@ class ParkedRobotTest(unittest.TestCase):
 
 class DescribeTest(unittest.TestCase):
     def test_overlay_texts(self):
-        self.assertEqual(rules.describe({"event": "goal", "team": "yellow"}), "GOAL YELLOW")
+        # In Italian as the app (fase 22): the 3D view and live.json show these.
+        self.assertEqual(rules.describe({"event": "goal", "team": "yellow"}), "GOL DEI GIALLI")
         self.assertEqual(rules.describe({"event": "out_of_bounds", "robot": "B1", "reason": "penalty_area"}),
-                         "OUT B1 (penalty area)")
-        self.assertEqual(rules.describe({"event": "kickoff", "team": None}), "KICK-OFF NEUTRAL")
-        self.assertEqual(rules.describe({"event": "pushing", "robots": ["B1", "Y1"]}), "PUSHING B1 / Y1")
+                         "FUORI B1 (area di rigore)")
+        self.assertEqual(rules.describe({"event": "out_of_bounds", "robot": "B1", "reason": "wall"}), "FUORI B1 (muro)")
+        self.assertEqual(rules.describe({"event": "kickoff", "team": None}), "CALCIO D'INIZIO NEUTRO")
+        self.assertEqual(rules.describe({"event": "kickoff", "team": "blue"}), "CALCIO D'INIZIO BLU")
+        self.assertEqual(rules.describe({"event": "pushing", "robots": ["B1", "Y1"]}), "SPINTA B1 / Y1")
         self.assertIsNone(rules.describe({"event": "play"}))
-        self.assertEqual(rules.describe({"event": "damaged", "robot": "Y2", "reason": "flipped"}), "DAMAGED Y2 (flipped)")
-        self.assertEqual(rules.describe({"event": "damaged", "robot": "Y2"}), "DAMAGED Y2")
+        self.assertEqual(rules.describe({"event": "damaged", "robot": "Y2", "reason": "flipped"}),
+                         "Y2 DANNEGGIATO (ribaltato)")
+        self.assertEqual(rules.describe({"event": "damaged", "robot": "Y2"}), "Y2 DANNEGGIATO")
+        self.assertEqual(rules.describe({"event": "damaged", "robot": "Y2", "reason": "nuovo_motivo"}),
+                         "Y2 DANNEGGIATO (nuovo_motivo)")
         self.assertEqual(rules.describe({"event": "team_damaged", "team": "blue", "every": 30}),
-                         "BLUE DAMAGED: 1 GOAL EVERY 30 s")
-        self.assertEqual(rules.describe({"event": "unstuck", "robots": ["Y1", "B1"]}), "UNSTUCK Y1 / B1")
-        self.assertEqual(rules.describe({"event": "paused"}), "PAUSE")
+                         "BLU TUTTI DANNEGGIATI: 1 GOL OGNI 30 s")
+        self.assertEqual(rules.describe({"event": "unstuck", "robots": ["Y1", "B1"]}), "STACCATI Y1 / B1")
+        self.assertEqual(rules.describe({"event": "paused"}), "PAUSA")
+        self.assertEqual(rules.describe({"event": "match_end"}), "FINE DELLA PARTITA")
+
+    def test_every_damage_reason_has_a_text(self):
+        # Every reason the rules give a damaged robot reads in Italian, as in the app (DAMAGE_TEXT
+        # of app/ui/app.js has the same keys).
+        import re
+        with open(os.path.join(ROOT, "controllers", "referee", "rcj_rules.py"), encoding="utf-8") as f:
+            code = f.read()
+        with open(os.path.join(ROOT, "app", "ui", "app.js"), encoding="utf-8") as f:
+            app_js = f.read()
+        app_keys = set(re.findall(r"(\w+): \"", app_js[app_js.index("const DAMAGE_TEXT"):app_js.index("};", app_js.index("const DAMAGE_TEXT"))]))
+        self.assertEqual(set(rules.DAMAGE_TEXT), app_keys)
+        reasons = re.findall(r'self\._damage\(t, [\w.\[\]]+, "(\w+)"\)', code)
+        self.assertGreaterEqual(len(reasons), 5)
+        reasons += ["repeated_" + foul for foul in re.findall(r'self\._repeated\(t, [\w.\[\]]+, "(\w+)"\)', code)]
+        for reason in reasons:
+            self.assertIn(reason, rules.DAMAGE_TEXT)
 
 
 def wiggle(match, t, *names):

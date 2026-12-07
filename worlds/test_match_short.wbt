@@ -9,13 +9,17 @@ EXTERNPROTO "../protos/IcaroRobot.proto"
 RCJWorldInfo {
   info [
     "test_match_short: 2 v 2 match of 2 x 30 s with the referee; no crash, valid JSON event log, replay"
-    "(docs/ROADMAP.md fase 7)."
+    "(docs/ROADMAP.md fase 7). The 3D view follows the ball as scripts/match.py --view palla (fase 22):"
+    "it keeps the ball in sight after every goal too."
   ]
   title "I.C.A.RO Soccer Sim - 2 v 2"
 }
-Viewpoint {
-  orientation -0.3401 0.3401 0.8768 1.7019
-  position 0 -2.3 2.1
+DEF VIEW Viewpoint {
+  orientation -0.2999 0.2999 0.9056 1.6698
+  position 0 -1.6 1.21
+  follow "ball"
+  followType "Tracking Shot"
+  followSmoothness 0
 }
 Background {
   skyColor [

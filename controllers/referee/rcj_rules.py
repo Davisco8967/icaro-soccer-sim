@@ -65,30 +65,41 @@ DEFAULTS = {
 }
 
 
+# Words of the on-screen texts, in Italian as the app (fase 22).
+TEAM_TEXT = {"yellow": "GIALLI", "blue": "BLU"}
+OUT_TEXT = {"wall": "muro", "penalty_area": "area di rigore"}
+DAMAGE_TEXT = {"flipped": "ribaltato", "still": "fermo da troppo", "early_start": "partito prima del via",
+               "ball_out": "palla fuori dal campo", "repeated_out_of_bounds": "troppe uscite",
+               "repeated_multiple_defense": "troppe difese multiple", "referee": "deciso dall'arbitro"}
+
+
 def describe(event):
-    """Short text of an event for the on-screen overlay, or None if not worth showing."""
+    """Short text of an event for the on-screen overlay and the app (live.json), or None if
+    not worth showing."""
     kind = event.get("event")
     robot = event.get("robot", "")
+    team = event.get("team")
+    team_text = TEAM_TEXT.get(team, str(team or "").upper())
+    reason = event.get("reason")
+    robots = " / ".join(event.get("robots", []))
     texts = {
-        "goal": "GOAL %s" % str(event.get("team", "")).upper(),
-        "out_of_bounds": "OUT %s (%s)" % (robot, str(event.get("reason", "")).replace("_", " ")),
-        "pushed_out": "PUSHED OUT %s by %s" % (robot, event.get("by", "")),
-        "damaged": "DAMAGED %s%s" % (robot, " (%s)" % str(event["reason"]).replace("_", " ")
-                                       if event.get("reason") else ""),
-        "team_damaged": "%s DAMAGED: 1 GOAL EVERY %d s" % (str(event.get("team", "")).upper(),
-                                                         event.get("every", 30)),
-        "unstuck": "UNSTUCK %s" % " / ".join(event.get("robots", [])),
-        "early_start": "EARLY START %s" % robot,
-        "paused": "PAUSE",
-        "resumed": "RESUME",
-        "robot_return": "%s BACK" % robot,
-        "multiple_defense": "MULTIPLE DEFENSE %s" % robot,
-        "pushing": "PUSHING %s" % " / ".join(event.get("robots", [])),
-        "lack_of_progress": "LACK OF PROGRESS",
-        "ball_out": "BALL OUT",
-        "half_time": "HALF TIME",
-        "match_end": "FULL TIME",
-        "kickoff": "KICK-OFF %s" % ("NEUTRAL" if event.get("team") is None else str(event["team"]).upper()),
+        "goal": "GOL DEI %s" % team_text,
+        "out_of_bounds": "FUORI %s%s" % (robot, " (%s)" % OUT_TEXT.get(reason, reason) if reason else ""),
+        "pushed_out": "%s SPINTO FUORI DA %s" % (robot, event.get("by", "")),
+        "damaged": "%s DANNEGGIATO%s" % (robot, " (%s)" % DAMAGE_TEXT.get(reason, reason) if reason else ""),
+        "team_damaged": "%s TUTTI DANNEGGIATI: 1 GOL OGNI %d s" % (team_text, event.get("every", 30)),
+        "unstuck": "STACCATI %s" % robots,
+        "early_start": "%s PARTITO PRIMA DEL VIA" % robot,
+        "paused": "PAUSA",
+        "resumed": "SI RIPRENDE",
+        "robot_return": "%s RIENTRA" % robot,
+        "multiple_defense": "DIFESA MULTIPLA %s" % robot,
+        "pushing": "SPINTA %s" % robots,
+        "lack_of_progress": "MANCANZA DI PROGRESSO",
+        "ball_out": "PALLA FUORI",
+        "half_time": "FINE DEL PRIMO TEMPO",
+        "match_end": "FINE DELLA PARTITA",
+        "kickoff": "CALCIO D'INIZIO %s" % ("NEUTRO" if team is None else team_text),
     }
     return texts.get(kind)
 
