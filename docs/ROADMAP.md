@@ -461,7 +461,8 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   `find_webots()` preferiscono `webots/`. App: pulsante "Installa i Command Line Tools" ed
   etichetta con la versione del pacchetto. Workflow `package.yml`: per ogni sistema fa lo
   zip, lo estrae altrove togliendo il Webots della compilazione (e su Windows Python dal
-  PATH), lancia `ICARO Sim --selftest`; con un tag `v*` crea la release. Unità
+  PATH), lancia `ICARO Sim --selftest`; con un tag `v*`, o a mano da Actions con la versione
+  (solo da `main`), crea la release. Unità
   `tests/unit/test_package.py`. Il workflow gira anche nelle PR che toccano il pacchetto. I
   primi giri veri hanno trovato: `macos-14` non più offerto (ora `macos-15`); `sketch.mk` che
   cercava librerie anche per `teensy_vuoto` (sul Mac il make 3.81 prendeva

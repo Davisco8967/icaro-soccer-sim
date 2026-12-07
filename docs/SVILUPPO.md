@@ -331,8 +331,12 @@ Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
 
 - **a mano**: GitHub → Actions → Package → Run workflow; gli zip sono negli artifact del giro
   (`ICARO-Sim-dev-<numero>-mac.zip` e `-windows.zip`);
-- **con un tag** `v*` (ad esempio `git tag v1.0 && git push origin v1.0`): in più una release
-  con i due zip, da linkare al team;
+- **una release dal sito**: Run workflow su `main` scrivendo la versione nel campo (ad esempio
+  `v1.0`). Il job `version` controlla prima la forma (`v` e numeri), che si parta da `main` e
+  che il tag non esista; se i due zip passano, il job `release` crea il tag sul commit provato
+  e la release con i due zip, da linkare al team. Non serve un terminale;
+- **con un tag** `v*` (ad esempio `git tag v1.0 && git push origin v1.0`): come sopra, dal
+  commit del tag;
 - **in una PR** che cambia come si fa o si apre il pacchetto (`scripts/package.py`,
   `scripts/match.py`, il workflow, i lanciatori, `Makefile`, `make.cmd`): provato prima del merge.
 
