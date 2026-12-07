@@ -222,10 +222,12 @@ def make_world(base, yellow, blue, referee_args):
     return set_referee_args(world, referee_args)
 
 
-def webots_candidates(env):
-    """Where Webots R2025a may be, WEBOTS_HOME first: the default install folders of macOS,
-    Linux and Windows (for all users or only for the current one)."""
-    homes = [env["WEBOTS_HOME"]] if env.get("WEBOTS_HOME") else []
+def webots_candidates(env, root=ROOT):
+    """Where Webots R2025a may be: first the Webots of the single package (webots/ next to
+    the project, scripts/package.py), then WEBOTS_HOME, then the default install folders of
+    macOS, Linux and Windows (for all users or only for the current one)."""
+    homes = [os.path.join(root, "webots", "Webots.app"), os.path.join(root, "webots")]
+    homes += [env["WEBOTS_HOME"]] if env.get("WEBOTS_HOME") else []
     homes += ["/Applications/Webots.app", "/usr/local/webots"]
     if env.get("ProgramFiles"):
         homes.append(os.path.join(env["ProgramFiles"], "Webots"))
@@ -261,15 +263,62 @@ def headless_prefix():
     return []
 
 
-def webots_command(webots, world, fast, field_only=False):
+# macOS 15.8, 26.7 and later: Webots R2025a finds every port busy and quits, unless started
+# with this library (the reason is in its source).
+MAC_CONNECT_FIX_SOURCE = os.path.join("tools", "macos", "connect_fix.c")
+MAC_CONNECT_FIX = os.path.join("build", "macos", "libicaro_connect_fix.dylib")
+
+
+def mac_connect_fix(root=ROOT, run=subprocess.run):
+    """Path of the connect fix for Webots on macOS, built with the compiler of the Command Line
+    Tools the first time and when its source changes; None if it cannot be built."""
+    source = os.path.join(root, MAC_CONNECT_FIX_SOURCE)
+    library = os.path.join(root, MAC_CONNECT_FIX)
+    try:
+        if os.path.getmtime(library) >= os.path.getmtime(source):
+            return library
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(library), exist_ok=True)
+    # Into another file first: two matches at once (a series) may build it together.
+    part = "%s.%d" % (library, os.getpid())
+    try:
+        res = run(["cc", "-dynamiclib", "-arch", "arm64", "-arch", "x86_64", "-o", part, source],
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError:
+        res = None
+    if res is None or res.returncode != 0 or not os.path.isfile(part):
+        if os.path.exists(part):
+            os.remove(part)
+        print("ICARO Sim: non riesco a compilare %s (servono i Command Line Tools): su macOS 15.8 "
+              "e successivi Webots potrebbe non partire" % MAC_CONNECT_FIX_SOURCE, file=sys.stderr)
+        return None
+    os.replace(part, library)
+    return library
+
+
+def mac_prefix(platform=None, root=ROOT, run=subprocess.run):
+    """What goes before Webots on macOS: /usr/bin/env with the connect fix in
+    DYLD_INSERT_LIBRARIES. Through env it reaches Webots only (and what Webots starts); macOS
+    would remove it from a protected program such as a shell. Elsewhere nothing."""
+    if (platform or sys.platform) != "darwin":
+        return []
+    library = mac_connect_fix(root, run)
+    return ["/usr/bin/env", "DYLD_INSERT_LIBRARIES=" + library] if library else []
+
+
+def webots_command(webots, world, fast, field_only=False, platform=None):
     """Command line of Webots for `world`. The controllers' prints always come out on the
     standard output (the app shows them); --fast: no window, as fast as possible. With a
     window (fase 19) Webots opens on the world without blocking dialogs (--batch), and the
     first time the preferences that show the welcome dialog, the guided tour and the update
     check are set (scripts/webots_prefs.py: also Webots opened by hand starts clean);
-    field_only: only the 3D view, full screen (Esc leaves it)."""
-    cmd = [webots]
+    field_only: only the 3D view, full screen (Esc leaves it). On macOS through mac_prefix(), and
+    minimized only with the window saved as maximized (webots_prefs.py: otherwise Webots on macOS
+    never loads the world)."""
+    cmd = mac_prefix(platform) + [webots]
     if fast:
+        webots_prefs.prepare(webots, minimized=True)
         cmd = headless_prefix() + cmd + ["--batch", "--mode=fast", "--no-rendering", "--minimize"]
     else:
         webots_prefs.prepare(webots)

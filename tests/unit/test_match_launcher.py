@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -250,6 +251,96 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(cmd[-1], "w.wbt")
         self.assertIn("--fullscreen", cmd)
         self.assertNotIn("--fullscreen", match.webots_command("/opt/webots", "w.wbt", fast=True, field_only=True))
+
+
+class MacConnectFixTest(unittest.TestCase):
+    """macOS 15.8, 26.7 and later: Webots starts with tools/macos/connect_fix.c in
+    DYLD_INSERT_LIBRARIES, built once with the compiler of the Command Line Tools."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.source = os.path.join(self.root, match.MAC_CONNECT_FIX_SOURCE)
+        os.makedirs(os.path.dirname(self.source))
+        with open(self.source, "w", encoding="utf-8") as f:
+            f.write("/* fix */\n")
+        self.calls = []
+
+    def fake_cc(self, code=0):
+        def run(cmd, **kwargs):
+            self.calls.append(cmd)
+            if code == 0:
+                with open(cmd[cmd.index("-o") + 1], "w", encoding="utf-8") as f:
+                    f.write("dylib")
+            return mock.Mock(returncode=code)
+        return run
+
+    def test_built_once_then_reused(self):
+        library = match.mac_connect_fix(self.root, self.fake_cc())
+        self.assertEqual(library, os.path.join(self.root, match.MAC_CONNECT_FIX))
+        self.assertTrue(os.path.isfile(library))
+        cmd = self.calls[0]
+        self.assertEqual(cmd[:2], ["cc", "-dynamiclib"])
+        self.assertIn("arm64", cmd)  # universal, as Webots
+        self.assertIn("x86_64", cmd)
+        self.assertEqual(cmd[-1], self.source)
+        self.assertEqual(match.mac_connect_fix(self.root, self.fake_cc()), library)
+        self.assertEqual(len(self.calls), 1)
+        later = os.path.getmtime(library) + 10
+        os.utime(self.source, (later, later))  # source changed: built again
+        match.mac_connect_fix(self.root, self.fake_cc())
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(os.listdir(os.path.dirname(library)), [os.path.basename(library)])
+
+    def test_no_compiler(self):
+        def missing(cmd, **kwargs):
+            raise FileNotFoundError(cmd[0])
+        with mock.patch("sys.stderr"):
+            self.assertIsNone(match.mac_connect_fix(self.root, self.fake_cc(code=1)))
+            self.assertIsNone(match.mac_connect_fix(self.root, missing))
+        self.assertEqual(os.listdir(os.path.dirname(os.path.join(self.root, match.MAC_CONNECT_FIX))), [])
+
+    def test_prefix_on_mac_only(self):
+        prefix = match.mac_prefix("darwin", self.root, self.fake_cc())
+        self.assertEqual(prefix, ["/usr/bin/env", "DYLD_INSERT_LIBRARIES=" + os.path.join(self.root, match.MAC_CONNECT_FIX)])
+        self.assertEqual(match.mac_prefix("linux", self.root, self.fake_cc()), [])
+        self.assertEqual(match.mac_prefix("win32", self.root, self.fake_cc()), [])
+        os.remove(os.path.join(self.root, match.MAC_CONNECT_FIX))
+        with mock.patch("sys.stderr"):
+            self.assertEqual(match.mac_prefix("darwin", self.root, self.fake_cc(code=1)), [])
+
+    def test_every_webots_command_has_it(self):
+        with mock.patch.object(match, "mac_connect_fix", return_value="/x/fix.dylib"), \
+                mock.patch.object(match, "headless_prefix", return_value=[]):  # a Mac has a display
+            for fast in (True, False):
+                cmd = match.webots_command("/Applications/Webots.app/Contents/MacOS/webots", "w.wbt", fast=fast,
+                                           platform="darwin")
+                self.assertEqual(cmd[:3], ["/usr/bin/env", "DYLD_INSERT_LIBRARIES=/x/fix.dylib",
+                                           "/Applications/Webots.app/Contents/MacOS/webots"])
+                self.assertEqual(cmd[-1], "w.wbt")
+            self.assertEqual(match.webots_command("/opt/webots", "w.wbt", fast=False, platform="linux")[0],
+                             "/opt/webots")
+
+    def test_source_reads_so_error(self):
+        with open(os.path.join(ROOT, match.MAC_CONNECT_FIX_SOURCE), encoding="utf-8") as f:
+            text = f.read()
+        for needed in ("EISCONN", "SO_ERROR", "getpeername", "__DATA,__interpose"):
+            self.assertIn(needed, text)
+        # Only in Webots: what Webots starts (otool is arm64e, the library is not) must not get it.
+        self.assertIn("__attribute__((constructor))", text)
+        self.assertIn('unsetenv("DYLD_INSERT_LIBRARIES")', text)
+
+    def test_minimized_webots_gets_its_preferences(self):
+        """On macOS a minimized Webots never loads the world unless its window is saved as
+        maximized: every fast command prepares that (scripts/webots_prefs.py)."""
+        calls = []
+        with mock.patch.object(match.webots_prefs, "prepare",
+                               lambda w, minimized=False: calls.append((w, minimized))), \
+                mock.patch.object(match, "mac_prefix", return_value=[]):
+            fast = match.webots_command("/W/webots", "w.wbt", fast=True)
+            match.webots_command("/W/webots", "w.wbt", fast=False)
+        self.assertIn("--minimize", fast)
+        self.assertEqual(calls, [("/W/webots", True), ("/W/webots", False)])
 
 
 class FindWebotsTest(unittest.TestCase):

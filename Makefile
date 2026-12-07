@@ -24,7 +24,11 @@ ifeq ($(OS),Windows_NT)
   # libstdc++-6.dll found on PATH.
   UNIT_LDFLAGS := -static
 else ifeq ($(shell uname),Darwin)
-  # On macOS headers live in Webots.app/Contents, so the two variables differ.
+  # On macOS headers live in Webots.app/Contents, so the two variables differ. The Webots
+  # of the single package (webots/Webots.app, scripts/package.py) comes first.
+  ifneq ($(wildcard webots/Webots.app/Contents/MacOS/webots),)
+    WEBOTS_HOME ?= $(CURDIR)/webots/Webots.app
+  endif
   WEBOTS_HOME ?= /Applications/Webots.app
   WEBOTS_HOME_PATH ?= $(WEBOTS_HOME)/Contents
   WEBOTS ?= "$(WEBOTS_HOME)/Contents/MacOS/webots"
@@ -33,6 +37,11 @@ else ifeq ($(shell uname),Darwin)
   ifneq ($(wildcard /Library/Developer/CommandLineTools/usr/bin/ld),)
     export DEVELOPER_DIR ?= /Library/Developer/CommandLineTools
   endif
+  # Room in each controller for one more rpath: scripts/package.py adds the Webots of the
+  # package with install_name_tool, which otherwise fails ("larger updated load commands do
+  # not fit"). Exported, so the Makefile.include of Webots appends its own flags to it.
+  LFLAGS ?= -Wl,-headerpad_max_install_names
+  export LFLAGS
 else
   WEBOTS_HOME ?= /usr/local/webots
   WEBOTS_HOME_PATH ?= $(WEBOTS_HOME)

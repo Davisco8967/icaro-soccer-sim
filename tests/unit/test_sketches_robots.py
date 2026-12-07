@@ -513,6 +513,44 @@ class LibrariesTest(TempRoot):
         self.assertIn("nessuno", out.stderr)
 
 
+@unittest.skipIf(os.name == "nt" or not shutil.which("make"), "make of a Unix shell (the logic is the same everywhere)")
+class SketchMkLibrariesTest(unittest.TestCase):
+    """sketch.mk looks for libraries only for a controller that runs a sketch of sketches/:
+    teensy_vuoto (its own .cpp, no sketch) must build with libraries in librerie/, and with
+    librerie/README.md alone (the make 3.81 of macOS matched it with librerie/*/)."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        write(os.path.join(self.root, "libraries", "arduino_sim", "sketch.mk"),
+              open(os.path.join(ROOT, "libraries", "arduino_sim", "sketch.mk"), encoding="utf-8").read())
+        # Webots' Makefile.include, reduced to printing what sketch.mk gives it.
+        write(os.path.join(self.root, "webots", "resources", "Makefile.include"),
+              "all:\n\t@echo INCLUDE=$(INCLUDE)\n")
+        write(os.path.join(self.root, "librerie", "README.md"), "librerie\n")
+        write(os.path.join(self.root, "librerie", "Foo", "Foo.h"))
+
+    def make(self, controller, sketch):
+        write(os.path.join(self.root, "controllers", controller, "Makefile"),
+              "SKETCH = %s\ninclude ../../libraries/arduino_sim/sketch.mk\n" % sketch)
+        # A fake Python for scripts/sketches.py --libraries: the answer of a sketch with Foo.
+        return subprocess.run(["make", "--no-print-directory", "-C", os.path.join(self.root, "controllers", controller),
+                               "WEBOTS_HOME_PATH=" + os.path.join(self.root, "webots"),
+                               "PYTHON=echo ICARO_LIBRARIES -Ifake/Foo"],
+                              capture_output=True, text=True)
+
+    def test_controller_without_a_sketch(self):
+        out = self.make("teensy_vuoto", "teensy_vuoto")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertNotIn("-Ifake/Foo", out.stdout)
+
+    def test_sketch_gets_its_libraries(self):
+        write(os.path.join(self.root, "sketches", "esempio", "esempio.ino"), "#include <Foo.h>\n")
+        out = self.make("esempio", "esempio")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("-Ifake/Foo", out.stdout)
+
+
 class WiringFieldTest(unittest.TestCase):
     def setUp(self):
         self.fields = robots.proto_fields()

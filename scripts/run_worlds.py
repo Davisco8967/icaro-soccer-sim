@@ -21,7 +21,8 @@ import shlex
 import subprocess
 import sys
 
-import match  # same folder: find_webots, headless_prefix
+import match  # same folder: find_webots, headless_prefix, mac_prefix
+import webots_prefs  # same folder: prepare
 import run_trial  # same folder: stop() ends Webots and what it started
 
 OPEN_CHECK = "world_open_check"
@@ -38,6 +39,10 @@ IGNORED = (
     "It is not recommended to run Webots as root",
     "USER or USERNAME environment variable not set",
     'Detected locale "C"',
+    # macOS: Webots reads the rpath of each controller with `bash -c "otool -l ..."` and waits
+    # 500 ms (WbController::copyBinaryAndDependencies); the first otool of a Mac (xcrun looking
+    # for the Command Line Tools) can take longer, then the rpath just stays as it is.
+    'QProcess: Destroyed while process ("bash") is still running',
 )
 
 OPEN_CHECK_NODE = """
@@ -169,14 +174,17 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):  # not on a test's StringIO
         sys.stdout.reconfigure(errors="replace")
     if args.webots:
-        webots = shlex.split(args.webots)
+        webots = match.mac_prefix() + shlex.split(args.webots)
     else:
         found = match.find_webots()
         if not found:
             print("Webots not found: install Webots R2025a, set WEBOTS_HOME or pass --webots")
             return 1
-        webots = match.headless_prefix() + [found]
+        webots = match.headless_prefix() + match.mac_prefix() + [found]
     flags = shlex.split(args.flags)
+    if "--minimize" in flags:
+        # On macOS a minimized Webots loads no world unless its window is saved as maximized.
+        webots_prefs.prepare(webots[-1], minimized=True)
     # Test worlds first, in a stable order.
     worlds = sorted(args.worlds, key=lambda w: (expected_pass(w) == OPEN_CHECK, w))
     failed = []

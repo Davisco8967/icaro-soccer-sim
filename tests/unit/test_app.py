@@ -78,6 +78,11 @@ class HelpersTest(unittest.TestCase):
             run=lambda *a, **k: subprocess.CompletedProcess(a, 2))["hint"])
         self.assertTrue(app.compiler_status(None, platform="darwin", which=lambda n: "/usr/bin/" + n,
                                             run=lambda *a, **k: subprocess.CompletedProcess(a, 0))["ok"])
+        # Without the Command Line Tools the page offers to install them (not when only make is missing).
+        self.assertTrue(app.compiler_status(None, platform="darwin", which=lambda n: "/usr/bin/make",
+                                            run=lambda *a, **k: subprocess.CompletedProcess(a, 2))["install"])
+        self.assertFalse(app.compiler_status(None, platform="darwin", which=none,
+                                             run=lambda *a, **k: subprocess.CompletedProcess(a, 0))["install"])
         self.assertFalse(app.compiler_status(None, platform="linux", which=none)["ok"])
         self.assertTrue(app.compiler_status(None, platform="linux", which=lambda n: "/usr/bin/" + n)["ok"])
 

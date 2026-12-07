@@ -150,11 +150,13 @@ def compiler_status(webots_path, platform=sys.platform, which=shutil.which, run=
         return {"ok": ok, "hint": "" if ok else "Nella cartella di Webots manca make.exe: reinstalla Webots."}
     if platform == "darwin":
         try:
-            ok = run(["xcode-select", "-p"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+            tools = run(["xcode-select", "-p"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
         except OSError:
-            ok = False
-        ok = ok and bool(which("make"))
-        return {"ok": ok, "hint": "" if ok else "Installa i Command Line Tools: nel Terminale scrivi xcode-select --install"}
+            tools = False
+        ok = tools and bool(which("make"))
+        # The Command Line Tools cannot be shipped in the package: the app offers to install them.
+        return {"ok": ok, "hint": "" if ok else "Mancano i Command Line Tools di Apple (xcode-select --install)",
+                "install": not tools}
     ok = bool(which("make")) and bool(which("g++") or which("c++"))
     return {"ok": ok, "hint": "" if ok else "Installa make e g++ (ad esempio: sudo apt install build-essential)."}
 
@@ -328,6 +330,23 @@ def thin(values, points):
     """Every k-th value so that at most about `points` are left (charts of short runs)."""
     step = max(1, math.ceil(len(values) / max(points, 1)))
     return values[::step]
+
+
+def package_info(root=ROOT):
+    """pacchetto.json of the single package (scripts/package.py), or None in a repository."""
+    try:
+        with open(os.path.join(root, "pacchetto.json"), encoding="utf-8") as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def install_command_line_tools(platform=sys.platform, popen=subprocess.Popen):
+    """macOS: opens Apple's window that installs the Command Line Tools (xcode-select --install)."""
+    if platform != "darwin":
+        raise UserError("i Command Line Tools servono solo su macOS")
+    popen(["xcode-select", "--install"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def open_folder(path, platform=sys.platform, popen=subprocess.Popen):
@@ -593,7 +612,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         return {
             "webots": webots, "webots_version": webots_version(webots), "webots_wanted": WEBOTS_VERSION,
             "webots_download": WEBOTS_DOWNLOAD, "compiler": compiler_status(webots),
-            "python": sys.version.split()[0], "root": self.root,
+            "python": sys.version.split()[0], "root": self.root, "package": package_info(self.root),
             "sketches": [self.sketch_info(n) for n in sketches.list_sketches(self.root)],
             "boards": self.board_choices(),
             "templates": sketches.template_names(self.root),
@@ -831,6 +850,11 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         view["events"] = live_state(match.read_events(os.path.join(folder, "events.jsonl")))["events"]
         view["telemetry"] = sorted(n for n in os.listdir(folder) if n.startswith("telemetry_") and n.endswith(".csv"))
         return view
+
+    def install_tools(self, query, body):
+        """The button next to "Mancano i Command Line Tools" (macOS)."""
+        install_command_line_tools()
+        return {"message": "Si è aperta la finestra di Apple: installa i Command Line Tools, poi ricarica la pagina."}
 
     def stop_job(self, query, body):
         job = self.jobs.current
@@ -1074,6 +1098,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("GET", "/api/status"): "status",
         ("GET", "/api/job"): "job_state",
         ("POST", "/api/job/stop"): "stop_job",
+        ("POST", "/api/compilatore/installa"): "install_tools",
         ("POST", "/api/build"): "build_job",
         ("POST", "/api/match"): "match_job",
         ("GET", "/api/match"): "match_detail",
@@ -1413,10 +1438,18 @@ def selftest_field(client, app, folder, expect):
         now = live()
         expect(len(now.get("ir", [])) == 16 and abs(abs(now["motors"][0]["duty"]) - 77 / 256) < 0.01,
                "live sensors and motors of %s: %s" % (robot, now))
-        expect(until(lambda: abs((pose()[2] - start[2] + 180) % 360 - 180) > 10, 20), "%s turns" % robot)
+        # The field may have no pose of the robot (no program on it): the checks fail, no crash.
+        def turned():
+            now = pose()
+            return bool(now and start) and abs((now[2] - start[2] + 180) % 360 - 180) > 10
+
+        def in_place():
+            now = pose()
+            return bool(now) and math.hypot(now[0] - 0.46, now[1]) < 0.05
+
+        expect(until(turned, 20), "%s turns" % robot)
         code, _ = client.call("POST", "/api/campo/posto", {"cosa": "tutto"})
-        expect(code == 200 and until(lambda: math.hypot(pose()[0] - 0.46, pose()[1]) < 0.05, 10),
-               "every robot back in place: %s at %s" % (robot, pose()))
+        expect(code == 200 and until(in_place, 10), "every robot back in place: %s at %s" % (robot, pose()))
         code, res = client.call("POST", "/api/campo/svuota", {"robot": robot})
         expect(code == 200 and res.get("programma") == flash_app.EMPTY, "the empty Teensy on %s" % robot)
     finally:

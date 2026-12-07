@@ -1,0 +1,160 @@
+name: Package
+
+# Fase 20: the single package (scripts/package.py, docs/SVILUPPO.md "Il pacchetto unico"): one
+# zip for macOS and one for Windows, with Webots R2025a and the built controllers inside (and
+# Python for Windows). Each zip is unzipped in another folder and tested as a team member
+# uses it: the launcher "ICARO Sim" with --selftest (a match, a series, the camera, the test
+# field and a match with programs loaded through the app), with no other Webots and, on
+# Windows, no other Python. On a tag v*, the two zips go to a GitHub release. Also on a pull
+# request that touches the package (paths below), so it is tested before the merge.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  # A pull request that changes how the package is made or opened tests it before the merge.
+  pull_request:
+    paths:
+      - "scripts/package.py"
+      - "scripts/match.py"
+      - ".github/workflows/package.yml"
+      - "ICARO Sim.*"
+      - "Makefile"
+      - "make.cmd"
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+
+jobs:
+  mac:
+    # Apple Silicon runner (macOS 15; macos-14 is no longer offered). Webots R2025a is universal
+    # (arm64 and x86_64), its Makefile builds the controllers for both.
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Webots R2025a (dmg, SHA-256 checked) into webots/
+        run: |
+          python3 scripts/package.py fetch --system mac --dest "$RUNNER_TEMP/dl"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/dl/webots-R2025a.dmg"
+          ditto "$RUNNER_TEMP/dmg/Webots.app" webots/Webots.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          lipo -archs webots/Webots.app/Contents/MacOS/webots
+      - name: Build controllers (Command Line Tools, the Webots of webots/)
+        run: make build
+      - name: Package
+        run: python3 scripts/package.py build --system mac --webots webots/Webots.app --version "$VERSION" --out dist
+      - name: Unzip in another folder, as downloaded from a browser
+        run: |
+          # Nothing of the build is left: the package must work with what it has.
+          mv webots "$RUNNER_TEMP/webots-of-the-build"
+          test ! -e /Applications/Webots.app
+          mkdir "$RUNNER_TEMP/team"
+          ditto -x -k "dist/ICARO-Sim-$VERSION-mac.zip" "$RUNNER_TEMP/team"
+          xattr -r -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/team/ICARO-Sim"
+          cd "$RUNNER_TEMP/team/ICARO-Sim"
+          for p in controllers/*/*; do
+            if [ -f "$p" ] && [ -x "$p" ] && [ "$(basename "$p")" = "$(basename "$(dirname "$p")")" ]; then
+              otool -l "$p" | grep -q "@executable_path/../../webots/Webots.app" || { echo "$p: no rpath to the Webots of the package"; exit 1; }
+              codesign --verify "$p"
+            fi
+          done
+      - name: The launcher with --selftest (PATH of a team Mac)
+        run: |
+          # The Python, make and compiler of the Command Line Tools, nothing from Homebrew.
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          cd "$RUNNER_TEMP/team/ICARO-Sim"
+          ./"ICARO Sim.command" --selftest < /dev/null
+          if xattr -p com.apple.quarantine webots/Webots.app >/dev/null 2>&1; then echo "quarantine still there"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ICARO-Sim-mac
+          path: dist/ICARO-Sim-*-mac.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      # Only to make the package; the test below uses the Python inside it.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Webots R2025a and Python embeddable (SHA-256 checked)
+        shell: cmd
+        run: python scripts\package.py fetch --system windows --dest "%RUNNER_TEMP%\dl"
+      - name: Install Webots R2025a
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\dl\webots-R2025a_setup.exe" -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Webots installer exit code $($p.ExitCode)" }
+          if (-not (Test-Path 'C:\Program Files\Webots\msys64\mingw64\bin\webots.exe')) { throw 'webots.exe not installed' }
+      - name: Build controllers
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
+          call make.cmd build
+      - name: Package
+        shell: cmd
+        run: python scripts\package.py build --system windows --webots "C:\Program Files\Webots" --python "%RUNNER_TEMP%\dl\python-3.12.10-embed-amd64.zip" --version "%VERSION%" --out dist
+      - name: Unzip in another folder; no other Webots
+        shell: pwsh
+        run: |
+          Rename-Item 'C:\Program Files\Webots' 'Webots-of-the-build'
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\team" | Out-Null
+          tar -xf "dist\ICARO-Sim-$env:VERSION-windows.zip" -C "$env:RUNNER_TEMP\team"
+          if ($LASTEXITCODE -ne 0) { throw "tar exit code $LASTEXITCODE" }
+      # The runner has no GPU: Mesa gives Webots software OpenGL (as in ci.yml), here in the
+      # Webots of the package. Not part of the package: a team PC has a graphics card.
+      - name: Software OpenGL (Mesa, next to webots-bin.exe of the package)
+        shell: pwsh
+        run: |
+          curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.1/mesa3d-24.2.1-release-mingw.7z
+          if ((Get-FileHash mesa.7z -Algorithm SHA256).Hash -ne 'f8355fa7274d8414f88160f0f0af3469bf0f9f192f84d7a7ffb06a4887ceb214') { throw 'unexpected Mesa archive' }
+          7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll x64/libglapi.dll x64/dxil.dll
+          $bin = "$env:RUNNER_TEMP\team\ICARO-Sim\webots\msys64\mingw64\bin"
+          Copy-Item mesa\*.dll $bin
+          New-Item -ItemType File -Path "$bin\webots-bin.exe.local" | Out-Null
+          Remove-Item -Recurse mesa, mesa.7z
+      - name: The launcher with --selftest (PATH of a team PC, without Python)
+        shell: cmd
+        env:
+          MESA_GL_VERSION_OVERRIDE: "3.3"
+          LIBGL_ALWAYS_SOFTWARE: "true"
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          set "WEBOTS_HOME="
+          cd /d "%RUNNER_TEMP%\team\ICARO-Sim"
+          call "ICARO Sim.cmd" --selftest < nul
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ICARO-Sim-windows
+          path: dist/ICARO-Sim-*-windows.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: GitHub release with the two zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          gh release create "$GITHUB_REF_NAME" dist/ICARO-Sim-*.zip --repo "$GITHUB_REPOSITORY" \
+            --title "ICARO Sim $GITHUB_REF_NAME" \
+            --notes "Scarica lo zip del tuo sistema, estrailo e apri ICARO Sim (doppio clic). Istruzioni nel README, sezione \"Il pacchetto unico\"."

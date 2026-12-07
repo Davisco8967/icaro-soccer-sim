@@ -29,8 +29,11 @@ INCLUDE = -I$(ROOT)/libraries -I$(ROOT)/libraries/arduino_sim -I$(ROOT)/librarie
   -I$(ROOT)/libraries/icaro_common -I$(SKETCH_DIR)
 # Arduino libraries the sketch includes (docs/TEENSY_VIRTUALE.md §3.7), from librerie/ and the
 # folders of ICARO_LIBRERIE, found by scripts/sketches.py. With no library there, Python is
-# not needed.
-ifneq ($(wildcard $(ROOT)/librerie/*/)$(strip $(ICARO_LIBRERIE)),)
+# not needed. Only for a controller that runs a sketch of sketches/: teensy_vuoto has its own
+# .cpp and no sketch. "*/." is folders only: with "*/" the make 3.81 of macOS also matched
+# librerie/README.md.
+ifneq ($(wildcard $(SKETCH_DIR)/$(SKETCH).ino),)
+ifneq ($(wildcard $(ROOT)/librerie/*/.)$(strip $(ICARO_LIBRERIE)),)
   ifeq ($(OS),Windows_NT)
     PYTHON ?= python
   else
@@ -46,6 +49,7 @@ ifneq ($(wildcard $(ROOT)/librerie/*/)$(strip $(ICARO_LIBRERIE)),)
   INCLUDE += $(filter -I%,$(LIBRARY_BUILD))
   CXX_SOURCES += $(filter %.cpp,$(LIBRARY_BUILD))
   C_SOURCES += $(filter %.c,$(LIBRARY_BUILD))
+endif
 endif
 # Webots builds every object into one folder by file name: two sources with the same name
 # (a library's and the core's, or two libraries') would overwrite each other.
