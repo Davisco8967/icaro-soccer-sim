@@ -104,6 +104,10 @@ class Referee:
                 self.channels.add(int(self._number(node, "refereeChannel", 99)))
         self.match = rules.Match(robots, seed=args.seed, half_length=args.half, lop_time=args.lop_time,
                                  penalty_time=args.penalty)
+        # Webots sends these poses with every step: without tracking, each getPose is a request
+        # and an answer, and the robots wait for the referee (a quarter of a fast match).
+        for node in list(self.nodes.values()) + [self.ball]:
+            node.enablePoseTracking(self.step_ms)
         self.control, self.control_mtime, self.control_done, self.next_control = args.control, None, 0, 0.0
         if self.control:  # commands of an earlier match are not for this one
             try:
@@ -158,13 +162,13 @@ class Referee:
                 continue
             r = self.match.robots[name]
             r.x, r.y, r.yaw, r.tilt = self._pose(node, tilt=True)
-        bx, by, bz = self.ball.getPosition()
-        return rules.Ball(bx, by, bz)
+        m = self.ball.getPose()
+        return rules.Ball(m[3], m[7], m[11])
 
     @staticmethod
     def _pose(node, tilt=False):
-        """(x, y, yaw) of a node, with one request to Webots; and the angle between its up
-        axis and the vertical, with tilt."""
+        """(x, y, yaw) of a node, from its tracked pose; and the angle between its up axis and
+        the vertical, with tilt."""
         m = node.getPose()  # 4 x 4, row by row
         pose = (m[3], m[7], math.atan2(m[4], m[0]))
         return pose + (math.acos(max(-1.0, min(1.0, m[10]))),) if tilt else pose
