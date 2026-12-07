@@ -283,7 +283,7 @@ function eventText(e) {
 
 const matchTab = {
   init() {
-    for (const id of ["half", "mode", "series-n", "series-parallel", "series-half"]) {
+    for (const id of ["half", "mode", "view", "series-n", "series-parallel", "series-half"]) {
       const seg = $(id);
       const saved = store.get(id, null);
       for (const b of seg.querySelectorAll("button")) {
@@ -298,8 +298,10 @@ const matchTab = {
       $(id).checked = store.get(id, false);
       $(id).addEventListener("change", () => store.set(id, $(id).checked));
     }
-    // "Solo il campo" (fase 19): only with the 3D window.
-    const fieldOnly = () => $("field-only-box").classList.toggle("hidden", this.seg("mode") === "fast");
+    // "Solo il campo" (fase 19) and the shot (fase 22): only with the 3D window.
+    const fieldOnly = () => {
+      for (const node of document.querySelectorAll("#tab-partita .watch-only")) node.classList.toggle("hidden", this.seg("mode") === "fast");
+    };
     for (const b of $("mode").querySelectorAll("button")) b.addEventListener("click", fieldOnly);
     fieldOnly();
     // The human referee (app/icaro_app.py referee_command): only while a match runs.
@@ -384,6 +386,7 @@ const matchTab = {
       half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
       record: $("record").checked, telemetry: $("telemetry").checked,
       field_only: this.seg("mode") !== "fast" && $("field-only").checked,
+      view: this.seg("view"),
       ...env.value("match-env"),
     };
     const snap = await act(() => api("POST", "/api/match", body));

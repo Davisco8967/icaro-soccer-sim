@@ -6,9 +6,12 @@ robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
 ## Lavoro in corso (leggi subito)
-Le fasi 12-21 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
+Le fasi 12-22 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 22 finita**: vista 3D della partita: inquadrature (`match.py --view tribuna|alto|palla`,
+  app accanto a "Guarda in 3D"), scritte dell'arbitro in italiano con ombra; la vista che segue
+  la palla la ritrova dopo i gol (`referee.py`, controllato da `test_match_short`). SPEC §6.
 - **Fase 21 finita**: rifinitura. Robot più veloce da simulare (dispositivi senza forma in nodi
   `Pose`, corpo in due mesh: `tests/unit/test_scene_looks.py`) e più bello (fascia, numero,
   freccia), parquet della sala nel campo (`hallFloor`), texture da `scripts/gen_textures.py`;

@@ -12,6 +12,7 @@
 // A crashed robot controller makes Webots print a warning, which fails the world anyway.
 #include <webots/Supervisor.hpp>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -92,10 +93,28 @@ int main() {
   for (const char *def : {"BALL", "Y1", "Y2", "B1", "B2"})
     if (webots::Node *n = sup.getFromDef(def)) nodes.push_back(n);
   check(nodes.size() == 5, "the world needs BALL, Y1, Y2, B1 and B2");
+  // Fase 22: the 3D view follows the ball, also when the referee puts it back on the centre spot
+  // (Webots alone only follows it as it rolls). Its offset from the ball must stay as it starts.
+  webots::Node *view = sup.getFromDef("VIEW");
+  check(view != nullptr && !nodes.empty(), "the world needs a DEF VIEW Viewpoint following the ball");
+  webots::Field *viewPosition = view ? view->getField("position") : nullptr;
+  double offset[2] = {0, 0}, worstView = 0, worstViewT = 0;
+  if (viewPosition && !nodes.empty()) {
+    const double *v = viewPosition->getSFVec3f(), *b = nodes[0]->getPosition();
+    offset[0] = v[0] - b[0];
+    offset[1] = v[1] - b[1];
+  }
   while (sup.getTime() < 62 - 1e-9) {
     if (sup.step(static_cast<int>(sup.getBasicTimeStep())) == -1) return 0;
     for (webots::Node *n : nodes) digest.add(n->getPosition(), 3);
+    if (viewPosition && !nodes.empty()) {
+      const double *v = viewPosition->getSFVec3f(), *b = nodes[0]->getPosition();
+      const double off = std::hypot(v[0] - b[0] - offset[0], v[1] - b[1] - offset[1]);
+      if (off > worstView) worstView = off, worstViewT = sup.getTime();
+    }
   }
+  info("3D view: at most %.3f m off its place behind the ball (t = %.2f s)", worstView, worstViewT);
+  check(worstView < 0.05, "the 3D view lost the ball: %.3f m off at t = %.2f s", worstView, worstViewT);
   std::printf("DIGEST test_match_short %s\n", digest.hex().c_str());
   std::fflush(stdout);
   std::ifstream in(kLog);

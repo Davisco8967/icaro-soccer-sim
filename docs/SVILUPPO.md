@@ -65,6 +65,10 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   cartella (`--live`) e la scheda Partita disegna il campo 2D da lì (`GET /api/match/live`);
   per una partita finita il replay 2D legge `poses.csv` (`GET /api/match/poses?id=`, che dà
   anche eventi e file di telemetria) e condivide il cursore con la scheda Telemetria.
+- Inquadratura della vista 3D (fase 22): `--view tribuna` (come il mondo, da dietro il lato
+  lungo), `--view alto` (dall'alto, porta blu a destra come il campo 2D dell'app), `--view
+  palla` (segue la palla). `match.py` scrive i campi del `Viewpoint` nel mondo della partita
+  (`VIEWS`); nell'app è la scelta accanto a "Guarda in 3D". Con `--fast` non serve.
 - Finestra di Webots pulita: senza `--fast` Webots parte con `--batch --mode=realtime`;
   `--field-only` (casella "solo campo") aggiunge `--fullscreen`. Prima,
   `scripts/webots_prefs.py` toglie dalle preferenze di Webots la ricerca degli aggiornamenti

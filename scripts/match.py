@@ -65,6 +65,17 @@ CONTROL_FILE = "control.json"
 # The referee rewrites this in the match folder ten times a second (real time) for the app's
 # 2D view (controllers/referee/referee.py --live, docs/ROADMAP.md fase 19).
 LIVE_FILE = "live.json"
+# Shots of the 3D view (fase 22): name -> fields of the Viewpoint. "tribuna" is the Viewpoint of
+# the world (from behind the long side, looking down 42 degrees); "alto" looks straight down
+# with +X (the blue goal) to the right, as the 2D field of the app; "palla" starts closer,
+# behind the long side, and follows the ball (Webots "Tracking Shot": the camera keeps its
+# offset from the ball and its direction).
+VIEWS = {
+    "tribuna": {},
+    "alto": {"position": "0 0 4.8", "orientation": "-0.57735 0.57735 0.57735 2.0944"},
+    "palla": {"position": "0 -1.6 1.21", "orientation": "-0.2999 0.2999 0.9056 1.6698",
+              "follow": '"ball"', "followType": '"Tracking Shot"', "followSmoothness": "0"},
+}
 
 
 def write_json(path, data, attempts=20):
@@ -135,6 +146,21 @@ def set_referee_args(world, args):
     if n != 1:
         raise ValueError("no referee controllerArgs in the world")
     return new
+
+
+def set_view(world, view):
+    """World text with the Viewpoint of the shot `view` (a key of VIEWS): its fields replace
+    the ones the world has. ValueError for an unknown shot or a world without a Viewpoint."""
+    if view not in VIEWS:
+        raise ValueError("unknown view %r: one of %s" % (view, ", ".join(VIEWS)))
+    if not VIEWS[view]:
+        return world
+    m = re.search(r"^Viewpoint \{\n(.*?)^\}\n", world, re.S | re.M)
+    if not m:
+        raise ValueError("no Viewpoint in the world")
+    kept = [line for line in m.group(1).split("\n") if line.strip() and line.split()[0] not in VIEWS[view]]
+    body = kept + ["  %s %s" % (name, value) for name, value in VIEWS[view].items()]
+    return world[:m.start(1)] + "\n".join(body) + "\n" + world[m.end(1):]
 
 
 def hall_fields(path=HALL_PROTO):
@@ -483,7 +509,7 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None, field_only=False):
+         labels=None, seed=None, folder=None, field_only=False, view="tribuna"):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -493,7 +519,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     Sketches, robots, robot_names and cameras: per team one value for both robots or a pair
     (robot 1, robot 2). A team's sketch EXTERN: its robots wait for programs (the caller
     starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
-    info calls it}; field_only: with a window, only the 3D view in full screen."""
+    info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
+    of the 3D view (VIEWS)."""
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
@@ -516,6 +543,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     with open(base_world or BASE_WORLD, encoding="utf-8") as f:
         world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots,
                               cameras=cameras, hall=hall, seed=seed)
+    if not fast:
+        world = set_view(world, view)
     names = robot_names or {}
     info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry, "seed": seed,
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
@@ -594,6 +623,8 @@ def parser():
                    help="ripple of the lights, 0 steady .. 1 (only the omni camera sees it)")
     p.add_argument("--audience", action="store_true", help="people around the field (RCJAudience)")
     p.add_argument("--webots", default=None, help="path of the webots executable")
+    p.add_argument("--view", choices=list(VIEWS), default="tribuna",
+                   help="shot of the 3D view: from the stand, from above, following the ball")
     p.add_argument("--field-only", action="store_true",
                    help="only the 3D view of the field, full screen (Esc leaves it); not with --fast")
     p.add_argument("--seed", type=int, default=None,
@@ -628,7 +659,7 @@ def main(argv=None):
     try:
         info = play(sketches["yellow"], sketches["blue"], args.half, args.fast, args.record, args.telemetry, robots,
                     names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall,
-                    seed=args.seed, field_only=args.field_only)
+                    seed=args.seed, field_only=args.field_only, view=args.view)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])

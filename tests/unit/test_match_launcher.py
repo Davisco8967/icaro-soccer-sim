@@ -3,6 +3,7 @@ sketches, robot configurations and referee options, the log summary reads the fi
 and every match keeps its files in logs/match_<date>/."""
 
 import json
+import math
 import os
 import shutil
 import sys
@@ -251,6 +252,65 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(cmd[-1], "w.wbt")
         self.assertIn("--fullscreen", cmd)
         self.assertNotIn("--fullscreen", match.webots_command("/opt/webots", "w.wbt", fast=True, field_only=True))
+
+
+class ViewTest(unittest.TestCase):
+    """Fase 22: the shot of the 3D view goes into the Viewpoint of the world."""
+
+    def setUp(self):
+        with open(match.BASE_WORLD, encoding="utf-8") as f:
+            self.base = f.read()
+
+    def viewpoint(self, world):
+        start = world.index("\nViewpoint {\n") + 1
+        lines = world[start:world.index("\n}\n", start)].split("\n")[1:]
+        return dict(line.strip().split(" ", 1) for line in lines)
+
+    def test_stand_is_the_world(self):
+        self.assertEqual(match.set_view(self.base, "tribuna"), self.base)
+
+    def test_from_above_and_following_the_ball(self):
+        above = self.viewpoint(match.set_view(self.base, "alto"))
+        self.assertEqual(above, {"position": "0 0 4.8", "orientation": "-0.57735 0.57735 0.57735 2.0944"})
+        ball = self.viewpoint(match.set_view(self.base, "palla"))
+        self.assertEqual(ball["follow"], '"ball"')
+        self.assertEqual(ball["followType"], '"Tracking Shot"')
+        self.assertIn('DEF BALL IRBall {', self.base)  # its name field is "ball" (IRBall.proto)
+        # Everything else in the world stays as it was.
+        world = match.set_view(self.base, "palla")
+        self.assertEqual(world.replace(world[world.index("Viewpoint {"):world.index("Background {")], ""),
+                         self.base.replace(self.base[self.base.index("Viewpoint {"):self.base.index("Background {")], ""))
+
+    def test_orientations_look_where_they_should(self):
+        # Rotation of the camera: Webots looks along its local +X with +Z up.
+        def rotate(axis_angle, v):
+            x, y, z, a = (float(n) for n in axis_angle.split())
+            n = (x * x + y * y + z * z) ** 0.5
+            k = (x / n, y / n, z / n)
+            c, s = math.cos(a), math.sin(a)
+            dot = sum(ki * vi for ki, vi in zip(k, v))
+            cross = (k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0])
+            return [v[i] * c + cross[i] * s + k[i] * dot * (1 - c) for i in range(3)]
+
+        above = match.VIEWS["alto"]["orientation"]
+        for got, want in ((rotate(above, (1, 0, 0)), (0, 0, -1)),   # straight down
+                          (rotate(above, (0, 0, 1)), (0, 1, 0)),    # +Y at the top of the picture
+                          (rotate(above, (0, 1, 0)), (-1, 0, 0))):  # +X (blue goal) on the right
+            for g, w in zip(got, want):
+                self.assertAlmostEqual(g, w, places=3)
+        ball = match.VIEWS["palla"]
+        position = [float(n) for n in ball["position"].split()]
+        ahead = rotate(ball["orientation"], (1, 0, 0))
+        # From its start it looks at the ball on the centre spot (0, 0, 2 cm).
+        t = -position[1] / ahead[1]
+        self.assertAlmostEqual(position[0] + t * ahead[0], 0, places=2)
+        self.assertAlmostEqual(position[2] + t * ahead[2], 0.02, places=2)
+
+    def test_unknown_view_and_command_line(self):
+        with self.assertRaises(ValueError):
+            match.set_view(self.base, "panoramica")
+        self.assertEqual(match.parser().parse_args([]).view, "tribuna")
+        self.assertEqual(match.parser().parse_args(["--view", "palla"]).view, "palla")
 
 
 class MacConnectFixTest(unittest.TestCase):
