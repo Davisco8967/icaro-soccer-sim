@@ -1,6 +1,6 @@
-"""Looks of IcaroRobot.proto (docs/ROADMAP.md fase 21), no Webots needed.
+"""Looks of the robot and the hall (docs/ROADMAP.md fase 21), no Webots needed.
 
-- The number textures are what scripts/gen_robot_textures.py renders.
+- The drawn textures (robot numbers, hall floor) are what scripts/gen_textures.py renders.
 - The direct children of the Robot node stay few: each ray of a line sensor tests every one
   of them that has a Shape inside (WbNodeUtilities::findIntersectingShape in Webots R2025a),
   64 rays every 4 ms in a match. Devices without a Shape sit in Pose nodes, the parts on the
@@ -16,10 +16,11 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import gen_robot_textures as tex  # noqa: E402
+import gen_textures as tex  # noqa: E402
 import pngio  # noqa: E402
 
 PROTO = os.path.join(ROOT, "protos", "IcaroRobot.proto")
+FIELD = os.path.join(ROOT, "protos", "RCJInfraredField.proto")
 
 # Nodes that may be direct children of the Robot: the visible parts and what has to stay
 # there (joints, optional cameras), never a sensor or radio on its own.
@@ -50,7 +51,7 @@ class NumberTextureTest(unittest.TestCase):
             width, height, rows = pngio.read_rgb(tex.png_path(number))
             self.assertEqual((width, height), (tex.SIZE, tex.SIZE))
             self.assertEqual(rows, tex.render(number),
-                             "robot_number_%d.png is stale: run python3 scripts/gen_robot_textures.py" % number)
+                             "robot_number_%d.png is stale: run python3 scripts/gen_textures.py" % number)
 
     def test_digit_in_the_middle_paper_around(self):
         for number in (1, 2):
@@ -66,6 +67,36 @@ class NumberTextureTest(unittest.TestCase):
         with open(PROTO, encoding="utf-8") as f:
             text = f.read()
         self.assertIn("'textures/robot_number_' + (fields.robotNumber.value === 2 ? 2 : 1) + '.png'", text)
+
+
+class HallFloorTest(unittest.TestCase):
+    def test_committed_png_matches_generator(self):
+        width, height, rows = pngio.read_rgb(tex.floor_path())
+        self.assertEqual((width, height), (tex.FLOOR_SIZE, tex.FLOOR_SIZE))
+        self.assertEqual(rows, tex.render_floor(), "hall_floor.png is stale: run python3 scripts/gen_textures.py")
+
+    def test_tiles_without_seams(self):
+        # The last column and row of pixels match the first ones as the next plank or joint would:
+        # no band of a different colour where the texture repeats.
+        _, _, rows = pngio.read_rgb(tex.floor_path())
+        mean = lambda px: sum(px) / len(px)  # noqa: E731
+        for j in range(0, tex.FLOOR_SIZE, 7):
+            if j % (tex.FLOOR_SIZE // tex.PLANKS) == 0:
+                continue  # joint row
+            first, last = rows[j][0:3], rows[j][-3:]
+            self.assertLess(abs(mean(first) - mean(last)) / mean(last), 0.35, j)
+
+    def test_field_proto_below_the_carpet(self):
+        with open(FIELD, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('"textures/hall_floor.png"', text)
+        self.assertIn("field SFBool     hallFloor       TRUE", text)
+        # Below the base board (its bottom is at -0.0205 m): the carpet and the board stay on top.
+        floor = text[text.index("if (fields.hallFloor.value)"):]
+        z = float(re.search(r"translation 0 0 (-[0-9.]+)", floor).group(1))
+        self.assertLess(z, -0.0205)
+        # No physics: the robots and the ball never touch it.
+        self.assertNotIn("boundingObject", floor[:floor.index("%< } >%")])
 
 
 class RobotChildrenTest(unittest.TestCase):
