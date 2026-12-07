@@ -530,6 +530,49 @@ PROTO IcaroRobot [
       return {i: i, a: f(a), axis: v3(-Math.cos(a), -Math.sin(a), 0),
               p: v3(wd * Math.cos(a), wd * Math.sin(a), wr)};
     });
+
+    // Looks of the body: the same prism and mouth as the boxes, as two meshes. Each ray of
+    // a line sensor tests every Shape of its robot that it might touch, so few Shapes keep
+    // the simulation fast; the parts on the top plate sit in one Pose that those rays miss.
+    const ring = (r, z) => [...Array(12).keys()].map((i) => {
+      const a = (15 + 30 * i) * Math.PI / 180;
+      return v3(r * Math.cos(a), r * Math.sin(a), z);
+    });
+    // Outline of the lower part, counter-clockwise, with the mouth cut in the front face.
+    const slotW = Math.min(mouthHalfW, b12);
+    const slotHalf = (x) => Math.max(0, Math.min(slotW, slantHalf(x)));
+    const xs = Math.min(a12, Math.max(plateX, (slotW * Math.cos(Math.PI / 6) + b12) / Math.sin(Math.PI / 6)));
+    const outline = [[a12, -b12], [a12, -slotW], [xs, -slotW], [plateX, -slotHalf(plateX)],
+                     [plateX, slotHalf(plateX)], [xs, slotW], [a12, slotW]];
+    for (let i = 0; i < 11; i++) {
+      const a = (15 + 30 * i) * Math.PI / 180;
+      outline.push([R * Math.cos(a), R * Math.sin(a)]);
+    }
+    const lowPoints = [];
+    for (const p of outline) {
+      const last = lowPoints[lowPoints.length - 1];
+      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 1e-6) lowPoints.push(p);
+    }
+    const lowN = lowPoints.length;
+    const low = {
+      points: lowPoints.map((p) => v3(p[0], p[1], clearance) + ', ' + v3(p[0], p[1], mouthTop)).join(', '),
+      faces: [...Array(lowN).keys()].map((j) => {
+        const k = (j + 1) % lowN;
+        // Both sides: through the see-through front the inside of the back is seen too.
+        return [2 * j, 2 * k, 2 * k + 1, 2 * j + 1, -1, 2 * j + 1, 2 * k + 1, 2 * k, 2 * j, -1].join(', ');
+      }).join(', ')
+    };
+    const sides12 = (b, t) => [...Array(12).keys()].map((i) => [b + i, b + (i + 1) % 12, t + (i + 1) % 12, t + i, -1].join(', '));
+    const upper = {
+      points: ring(R, mouthTop).concat(ring(R, H)).join(', '),
+      faces: sides12(0, 12).concat([[...Array(12).keys()].map((i) => 12 + i).join(', ') + ', -1',
+                                    [...Array(12).keys()].map((i) => 11 - i).join(', ') + ', -1']).join(', ')
+    };
+    // Team band around the top edge, just outside the body.
+    const bandH = Math.min(0.012, (H - mouthTop) / 3);
+    const band = {points: ring(R * 1.004, H - bandH).concat(ring(R * 1.004, H + 0.0004)).join(', '),
+                  faces: sides12(0, 12).join(', ')};
+    const numberTexture = 'textures/robot_number_' + (fields.robotNumber.value === 2 ? 2 : 1) + '.png';
   >%
   Robot {
     translation IS translation
@@ -543,145 +586,201 @@ PROTO IcaroRobot [
     customData "%<= customData >%"
     contactMaterial "robot"
     children [
-      # Body: the same boxes as the bounding object; the lower part is see-through.
-      %< for (const b of boxes) { >%
+      # Body: the prism and the mouth of the bounding object, in two meshes; the lower part is
+      # see-through, to watch the wheels.
+      Shape {
+        appearance PBRAppearance {
+          baseColor IS bodyColor
+          transparency 0.6
+          roughness 0.6
+          metalness 0
+        }
+        geometry IndexedFaceSet {
+          coord Coordinate {
+            point [
+              %<= low.points >%
+            ]
+          }
+          coordIndex [
+            %<= low.faces >%
+          ]
+          creaseAngle 0.6
+        }
+      }
+      Shape {
+        appearance PBRAppearance {
+          baseColor IS bodyColor
+          roughness 0.45
+          metalness 0.1
+        }
+        geometry IndexedFaceSet {
+          coord Coordinate {
+            point [
+              %<= upper.points >%
+            ]
+          }
+          coordIndex [
+            %<= upper.faces >%
+          ]
+          creaseAngle 0.6
+        }
+      }
+      # On the top plate, for people (the sensors do not need them): team band, disc with the
+      # robot number, front arrow and LEDs.
       Pose {
-        translation %<= f(b.cx * Math.cos(b.rot) - b.cy * Math.sin(b.rot)) >% %<= f(b.cx * Math.sin(b.rot) + b.cy * Math.cos(b.rot)) >% %<= b.z >%
-        rotation 0 0 1 %<= b.rot >%
         children [
           Shape {
             appearance PBRAppearance {
-              baseColor IS bodyColor
-              %< if (b.low) { >%
-              transparency 0.6
-              %< } >%
-              roughness 0.6
+              baseColor IS teamColor
+              roughness 0.4
               metalness 0
             }
-            geometry Box {
-              size %<= b.size >%
+            geometry IndexedFaceSet {
+              coord Coordinate {
+                point [
+                  %<= band.points >%
+                ]
+              }
+              coordIndex [
+                %<= band.faces >%
+              ]
+              creaseAngle 0.6
             }
           }
-        ]
-      }
-      %< } >%
-      # Front marker on the top plate: points along +X.
-      Pose {
-        translation %<= f(R * 0.55) >% 0 %<= f(H + 0.001) >%
-        children [
+          Pose {
+            translation %<= f(-R * 0.3) >% 0 %<= f(H + 0.001) >%
+            rotation 0 0 1 -1.5707963
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor IS teamColor
+                  baseColorMap ImageTexture {
+                    url [
+                      "%<= numberTexture >%"
+                    ]
+                    repeatS FALSE
+                    repeatT FALSE
+                  }
+                  roughness 0.4
+                  metalness 0
+                }
+                geometry Cylinder {
+                  radius %<= f(R * 0.38) >%
+                  height 0.002
+                  bottom FALSE
+                  side FALSE
+                }
+              }
+            ]
+          }
           Shape {
             appearance PBRAppearance {
               baseColor 0.95 0.95 0.95
               roughness 0.5
               metalness 0
             }
-            geometry Box {
-              size %<= f(R * 0.7) >% %<= f(R * 0.12) >% 0.002
+            geometry IndexedFaceSet {
+              coord Coordinate {
+                point [
+                  %<= v3(R * 0.88, 0, H + 0.0008) >%, %<= v3(R * 0.6, R * 0.18, H + 0.0008) >%, %<= v3(R * 0.62, 0.05 * R, H + 0.0008) >%, %<= v3(R * 0.62, -0.05 * R, H + 0.0008) >%, %<= v3(R * 0.6, -R * 0.18, H + 0.0008) >%, %<= v3(R * 0.22, 0.05 * R, H + 0.0008) >%, %<= v3(R * 0.22, -0.05 * R, H + 0.0008) >%
+                ]
+              }
+              coordIndex [
+                0, 1, 2, -1, 0, 2, 3, -1, 0, 3, 4, -1, 2, 5, 6, 3, -1
+              ]
             }
           }
-        ]
-      }
-      # Team disc on the top plate (seen by people, not by the sensors).
-      Pose {
-        translation %<= f(-R * 0.3) >% 0 %<= f(H + 0.001) >%
-        children [
-          Shape {
-            appearance PBRAppearance {
-              baseColor IS teamColor
-              roughness 0.5
-              metalness 0
-            }
-            geometry Cylinder {
-              radius %<= f(R * 0.35) >%
-              height 0.002
-            }
+          # LEDs (SPEC §5 setLed): small domes along the back of the top plate, lit in their colour.
+          %< const leds = fields.ledColors.value.slice(0, 8);
+             if (fields.ledColors.value.length > 8) console.error('ledColors: at most 8 LEDs. Using the first 8.');
+             for (let i = 0; i < leds.length; i++) {
+               const a = Math.PI + (i - (leds.length - 1) / 2) * 0.22;
+               const c = leds[i]; >%
+          LED {
+            translation %<= v3(0.8 * R * Math.cos(a), 0.8 * R * Math.sin(a), H + 0.001) >%
+            name "led %<= i >%"
+            color [
+              %<= v3(c.r, c.g, c.b) >%
+            ]
+            children [
+              Shape {
+                appearance PBRAppearance {
+                  baseColor %<= v3(0.25 * c.r, 0.25 * c.g, 0.25 * c.b) >%
+                  roughness 0.3
+                  metalness 0
+                }
+                geometry Sphere {
+                  radius 0.006
+                  subdivision 2
+                }
+              }
+            ]
           }
+          %< } >%
         ]
       }
-      # LEDs (SPEC §5 setLed): small domes along the back of the top plate, lit in their colour.
-      %< const leds = fields.ledColors.value.slice(0, 8);
-         if (fields.ledColors.value.length > 8) console.error('ledColors: at most 8 LEDs. Using the first 8.');
-         for (let i = 0; i < leds.length; i++) {
-           const a = Math.PI + (i - (leds.length - 1) / 2) * 0.22;
-           const c = leds[i]; >%
-      LED {
-        translation %<= v3(0.8 * R * Math.cos(a), 0.8 * R * Math.sin(a), H + 0.001) >%
-        name "led %<= i >%"
-        color [
-          %<= v3(c.r, c.g, c.b) >%
-        ]
-        children [
-          Shape {
-            appearance PBRAppearance {
-              baseColor %<= v3(0.25 * c.r, 0.25 * c.g, 0.25 * c.b) >%
-              roughness 0.3
-              metalness 0
-            }
-            geometry Sphere {
-              radius 0.006
-              subdivision 2
-            }
-          }
-        ]
-      }
-      %< } >%
       Group {
         children IS extensionSlot
       }
-      # Referee signal and team radio (SPEC §6).
-      Receiver {
-        name "referee receiver"
-        channel IS refereeChannel
-      }
-      Emitter {
-        name "team emitter"
-        channel IS teamChannel
-      }
-      Receiver {
-        name "team receiver"
-        channel IS teamChannel
-      }
-      # IR ring: one infra-red Receiver; the TSSP model is in hal_webots.cpp.
-      Receiver {
-        translation 0 0 %<= f(irHeight) >%
-        name "ir receiver"
-        type "infra-red"
-        channel IS irChannel
-      }
-      %< for (let i = 0; i < lineAngles.length; i++) { const q = ringPos(lineAngles[i], lineRadius, lineHeight); >%
-      DistanceSensor {
-        translation %<= q.p >%
-        rotation 0 1 0 1.5707963
-        name "line %<= i >%"
-        type "infra-red"
-        lookupTable [
-          0 1023 %<= f(lineNoise) >%
-          %<= f(lineRange) >% 0 %<= f(lineNoise) >%
-        ]
-      }
-      %< } >%
-      %< for (let i = 0; i < usAngles.length; i++) { const q = ringPos(usAngles[i], R + 0.002, usHeight); >%
-      DistanceSensor {
-        translation %<= q.p >%
-        rotation 0 0 1 %<= q.a >%
-        name "ultrasonic %<= i >%"
-        type "sonar"
-        numberOfRays 5
-        aperture %<= f(usAperture) >%
-        lookupTable [
-          0 0 %<= f(usNoise) >%
-          %<= f(usRange) >% %<= f(usRange * 100) >% %<= f(usNoise) >%
-        ]
-      }
-      %< } >%
-      # Ball-in-mouth light barrier across the mouth, looking from the left side to the right.
-      DistanceSensor {
-        translation %<= f(barrier.x) >% %<= f(barrier.half) >% %<= f(BALL_R) >%
-        rotation 0 0 1 -1.5707963
-        name "mouth"
-        lookupTable [
-          0 0 0
-          %<= f(2 * barrier.half) >% %<= f(2 * barrier.half) >% 0
+      # Devices without a Shape, in one Pose: rays of the line sensors skip them all at once.
+      Pose {
+        children [
+          # Referee signal and team radio (SPEC §6).
+          Receiver {
+            name "referee receiver"
+            channel IS refereeChannel
+          }
+          Emitter {
+            name "team emitter"
+            channel IS teamChannel
+          }
+          Receiver {
+            name "team receiver"
+            channel IS teamChannel
+          }
+          # IR ring: one infra-red Receiver; the TSSP model is in hal_webots.cpp.
+          Receiver {
+            translation 0 0 %<= f(irHeight) >%
+            name "ir receiver"
+            type "infra-red"
+            channel IS irChannel
+          }
+          %< for (let i = 0; i < lineAngles.length; i++) { const q = ringPos(lineAngles[i], lineRadius, lineHeight); >%
+          DistanceSensor {
+            translation %<= q.p >%
+            rotation 0 1 0 1.5707963
+            name "line %<= i >%"
+            type "infra-red"
+            lookupTable [
+              0 1023 %<= f(lineNoise) >%
+              %<= f(lineRange) >% 0 %<= f(lineNoise) >%
+            ]
+          }
+          %< } >%
+          %< for (let i = 0; i < usAngles.length; i++) { const q = ringPos(usAngles[i], R + 0.002, usHeight); >%
+          DistanceSensor {
+            translation %<= q.p >%
+            rotation 0 0 1 %<= q.a >%
+            name "ultrasonic %<= i >%"
+            type "sonar"
+            numberOfRays 5
+            aperture %<= f(usAperture) >%
+            lookupTable [
+              0 0 %<= f(usNoise) >%
+              %<= f(usRange) >% %<= f(usRange * 100) >% %<= f(usNoise) >%
+            ]
+          }
+          %< } >%
+          # Ball-in-mouth light barrier across the mouth, looking from the left side to the right.
+          DistanceSensor {
+            translation %<= f(barrier.x) >% %<= f(barrier.half) >% %<= f(BALL_R) >%
+            rotation 0 0 1 -1.5707963
+            name "mouth"
+            lookupTable [
+              0 0 0
+              %<= f(2 * barrier.half) >% %<= f(2 * barrier.half) >% 0
+            ]
+          }
         ]
       }
       # Kicker (SPEC §4.3): plate on a slider, pushed by a solenoid (LinearMotor in force mode).
@@ -997,14 +1096,18 @@ PROTO IcaroRobot [
       }
       %< } >%
       %< } >%
-      InertialUnit {
-        name "imu"
-      }
-      Gyro {
-        name "gyro"
-      }
-      Accelerometer {
-        name "accelerometer"
+      Pose {
+        children [
+          InertialUnit {
+            name "imu"
+          }
+          Gyro {
+            name "gyro"
+          }
+          Accelerometer {
+            name "accelerometer"
+          }
+        ]
       }
       %< for (const w of wheels) { >%
       HingeJoint {

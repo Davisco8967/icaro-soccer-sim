@@ -226,7 +226,8 @@ int main() {
   }
 
   // --- Face down: the robot's own top plate, the right way round. The world puts a red
-  // mark on the left of the plate; the green team disc is behind, the white marker ahead.
+  // mark on the left of the plate; the green team disc is behind (its ring: the robot number
+  // is in the middle), the stem of the white arrow ahead.
   {
     CubeEnv faces;
     faces.setup(cfg.envCenter, res, cfg.envFov, kRangeFinderPlanar, v.depth[0]->getMaxRange());
@@ -236,7 +237,7 @@ int main() {
       const char *what;
       bool (*is)(const float *);
     } marks[] = {
-        {-0.03, 0, "green team disc behind", [](const float *c) { return c[1] > 1.5f * c[0] && c[1] > 1.5f * c[2]; }},
+        {-0.033, -0.036, "green team disc behind", [](const float *c) { return c[1] > 1.5f * c[0] && c[1] > 1.5f * c[2]; }},
         {0.035, 0, "white marker ahead", [](const float *c) { return c[0] > 0.3f && c[1] > 0.3f && c[2] > 0.3f; }},
         {0, 0.03, "red mark on the left", [](const float *c) { return c[0] > 2 * c[1] && c[0] > 2 * c[2]; }},
         {0, -0.03, "dark plate on the right", [](const float *c) { return c[0] < 0.15f && c[1] < 0.15f; }},
