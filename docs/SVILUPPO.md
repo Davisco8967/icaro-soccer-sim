@@ -306,7 +306,15 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 - Un lavoro alla volta (compilazione, partita, prova) in un thread; la pagina chiede lo stato
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
-  `app.js` esista nel server.
+  `app.js` esista nel server e che ogni `$("id")` di `app.js` esista in `index.html`.
+- Aspetto (fase 21): i colori sono variabili CSS in cima a `style.css`, per il tema chiaro e
+  per quello scuro. Il tema segue il sistema; il pulsante in alto lo fissa (automatico, chiaro,
+  scuro) e la scelta resta nel browser (`localStorage`, chiave `icaro.theme`, letta da uno
+  script in testa a `index.html` per non far lampeggiare la pagina). Su un telefono (sotto
+  600 px) la pagina non scorre di lato: le tabelle larghe stanno in `.table-wrap`.
+- Replay 2D da tastiera, nella scheda Partita e fuori dai campi di testo: spazio avvia o
+  ferma, ← → un secondo (con ⇧ dieci), `,` `.` un passo, G il prossimo gol, Home e Fine
+  l'inizio e la fine.
 - Campo di prova, flash e partite con i programmi caricati stanno in `app/flash_app.py`
   (classe `FieldMixin` e le sue `ROUTES`; `/api/flash/<robot>` riceve il programma come corpo
   della richiesta e la usa solo `icaro_upload.py`, `TOOL_ROUTES`). All'avvio l'app scrive il
@@ -415,10 +423,14 @@ Insidie:
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
-## Texture del campo
+## Texture
 
-È generata: dopo aver cambiato misure o colori in `scripts/gen_field_texture.py`, lancia
-`python3 scripts/gen_field_texture.py` e committa i PNG.
+Sono generate da script con la sola libreria standard, e `make unit` controlla che i PNG nel
+repository siano quelli che gli script scrivono:
+- campo e cunei: dopo aver cambiato misure o colori in `scripts/gen_field_texture.py`, lancia
+  `python3 scripts/gen_field_texture.py` e committa i PNG;
+- numeri dei robot e parquet della sala: `scripts/gen_textures.py`, poi
+  `python3 scripts/gen_textures.py` e commit dei PNG (`tests/unit/test_scene_looks.py`).
 
 ## Struttura
 

@@ -2,7 +2,8 @@
 # template language: javascript
 # RoboCupJunior Soccer Infrared field, rules 2026 (docs/SPEC.md §2).
 # Origin at the field centre on the carpet, +X towards the blue goal, +Z up.
-# Floor texture from scripts/gen_field_texture.py. Contact materials for
+# Floor texture from scripts/gen_field_texture.py, hall floor from scripts/gen_textures.py.
+# Contact materials for
 # WorldInfo.contactProperties: "carpet" (floor, wedges), "wall", "goal".
 # Every part is a static Solid with a DEF name, so supervisors can read it
 # with getFromProtoDef (see controllers/test_field).
@@ -15,6 +16,7 @@ PROTO RCJInfraredField [
   field SFColor    yellowGoalColor 1 0.8 0.05       # Matte paint inside the yellow goal (-X).
   field SFColor    blueGoalColor   0.1 0.4 1        # Matte paint inside the blue goal (+X), lighter than the walls.
   field SFColor    wallColor       0.03 0.03 0.03   # Matte black: walls, goal outsides, base board.
+  field SFBool     hallFloor       TRUE             # Wooden floor of the hall around the field, only for looks: below the base board, no physics, hidden from the robots by the walls.
 ]
 {
   %<
@@ -34,6 +36,7 @@ PROTO RCJInfraredField [
     const WEDGE_T = 0.02;                // slab thickness
     const WEDGE_EXT = 0.01;              // slab runs on into the wall and under the carpet
     const PAINT_INSET = 0.0005;          // goal paint just inside the panels
+    const HALL_X = 16, HALL_Y = 12;      // hall floor, whole metres (one texture each)
 
     let rise = fields.wedgeRise.value;
     if (!(rise >= 0.01 && rise <= 0.03)) {
@@ -142,6 +145,31 @@ PROTO RCJInfraredField [
           }
         ]
       }
+      %< if (fields.hallFloor.value) { >%
+      # The hall floor, %<= HALL_X >% x %<= HALL_Y >% m, the texture once per metre.
+      Pose {
+        translation 0 0 -0.021
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColorMap ImageTexture {
+                url [
+                  "textures/hall_floor.png"
+                ]
+              }
+              roughness 0.55
+              metalness 0
+              textureTransform TextureTransform {
+                scale %<= HALL_X >% %<= HALL_Y >%
+              }
+            }
+            geometry Plane {
+              size %<= HALL_X >% %<= HALL_Y >%
+            }
+          }
+        ]
+      }
+      %< } >%
       %< for (const w of wedges) { >%
       DEF %<= w.def >% Solid {
         translation %<= w.t >%

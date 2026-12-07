@@ -938,6 +938,25 @@ class PageTest(unittest.TestCase):
         self.assertEqual(used - routes, set(), "unknown routes in app.js")
         self.assertEqual(routes - used - set(flash_app.TOOL_ROUTES), set(), "routes the page never uses")
 
+    def test_element_ids_exist(self):
+        # $("id") returns null for an id the page does not have: the tab breaks only when used.
+        js, html = self.read("app.js"), self.read("index.html")
+        used = set(re.findall(r"""\$\(["']([A-Za-z0-9_-]+)["']\)""", js))
+        made = set(re.findall(r"""\bid:\s*["']([A-Za-z0-9_-]+)["']""", js))
+        ids = re.findall(r"""\bid="([A-Za-z0-9_-]+)\"""", html)
+        self.assertGreater(len(used), 50)
+        self.assertEqual(used - set(ids) - made, set(), "ids used in app.js and missing in index.html")
+        self.assertEqual(sorted(i for i in set(ids) if ids.count(i) > 1), [], "ids written twice in index.html")
+
+    def test_theme(self):
+        # The head script and the theme button agree with style.css on the two forced themes.
+        html, css, js = self.read("index.html"), self.read("style.css"), self.read("app.js")
+        self.assertIn('localStorage.getItem("icaro.theme")', html)
+        self.assertIn('store.set("theme"', js)
+        for name in ("light", "dark"):
+            self.assertIn('[data-theme="%s"]' % name, css)
+        self.assertIn("@media (prefers-color-scheme: dark)", css)
+
     def test_offline(self):
         for name in ("index.html", "app.js", "style.css"):
             text = self.read(name)

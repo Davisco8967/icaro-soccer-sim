@@ -6,9 +6,14 @@ robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
 ## Lavoro in corso (leggi subito)
-Le fasi 12-20 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
+Le fasi 12-21 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 21 finita**: rifinitura. Robot più veloce da simulare (dispositivi senza forma in nodi
+  `Pose`, corpo in due mesh: `tests/unit/test_scene_looks.py`) e più bello (fascia, numero,
+  freccia), parquet della sala nel campo (`hallFloor`), texture da `scripts/gen_textures.py`;
+  app con tema chiaro e scuro, campo 2D sempre visibile, tasti del replay, telefono. Scelte:
+  SPEC §2 e §4, `docs/SVILUPPO.md` "L'app".
 - **Fase 20 finita**: il pacchetto unico, uno zip per Mac e uno per Windows con Webots dentro
   (`scripts/package.py`, lanciatori `ICARO Sim.*`); il workflow `.github/workflows/package.yml`
   li prova come li usa il team e con un tag `v*` crea la release. Come funziona e insidie:

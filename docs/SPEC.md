@@ -51,6 +51,11 @@ Implementazione (fase 1):
 - Campi PROTO: `wedgeRise` **[knob]**, `yellowGoalColor`, `blueGoalColor`, `wallColor`.
 - Materiali di contatto per `WorldInfo.contactProperties`: `carpet` (pavimento e cunei),
   `wall`, `goal`.
+- Pavimento della sala (fase 21, campo `hallFloor`, acceso di default): parquet 16 × 12 m
+  sotto la base del campo (z = −2,1 cm), texture di 1 m ripetuta
+  (`protos/textures/hall_floor.png`, da `scripts/gen_textures.py`). Solo per l'occhio: niente
+  fisica, e i robot non lo vedono perché sta oltre i muri alti 22 cm (la camera e lo specchio
+  non li superano).
 - Ogni parte è un `Solid` statico con nome DEF (`WALL_PX`, `BLUE_GOAL_BACK`, `WEDGE_PX_PY`…),
   leggibile da un supervisor con `getFromProtoDef`.
 
@@ -104,6 +109,21 @@ Default del modello (da sostituire con le misure del nostro robot) **[knob]**:
 Ø 21,7 cm, massa 1450 g, baricentro basso, altezza 15 cm.
 
 PROTO `protos/IcaroRobot.proto`, tutto parametrico.
+
+Aspetto e ordine dei nodi (fase 21; la fisica, cioè il `boundingObject` di 12 scatole, non
+cambia):
+- Corpo: due mesh `IndexedFaceSet` invece di 12 scatole. La parte bassa (davanti alla
+  bocca) è trasparente come prima, la parte alta è il prisma a 12 lati.
+- Piano di sopra: una fascia del colore della squadra (`teamColor`) sul bordo, un disco con il
+  numero del robot (`robotNumber`; texture `robot_number_1.png` e `_2.png`, da
+  `scripts/gen_textures.py`, moltiplicate per `teamColor`) leggibile da dietro, e una freccia
+  bianca verso il davanti.
+- Ogni raggio dei sensori di linea (64 ogni 4 ms in una partita) prova tutti i figli diretti
+  del `Robot` che contengono una forma (`WbNodeUtilities::findIntersectingShape` in Webots
+  R2025a). Per questo i dispositivi senza forma (ricevitori, emettitore, sensori di linea, a
+  ultrasuoni, della bocca, IMU) stanno in nodi `Pose` e le parti del piano di sopra in una
+  `Pose` sola. `tests/unit/test_scene_looks.py` controlla che resti così: rimettere un sensore
+  direttamente nel `Robot` rende la simulazione più lenta senza altri segni.
 
 ### 4.1 Trazione
 
@@ -762,6 +782,9 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
 - Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
   partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.
+  Con il robot della fase 21 (meno figli con forma per i raggi dei sensori di linea, §4), sulla
+  stessa macchina: partita 2 × 20 s con arbitro in circa 23 s invece di 28 (avvio di Webots
+  compreso), 40 s simulati senza arbitro in 15,3 s invece di 19,6 s (circa il 20% in meno).
 - **Serie e statistiche** (fase 17): una partita sola dice poco (pochi gol, molto caso).
   `scripts/series.py --a <sketch> --b <sketch> --matches N [--half 60] [--parallel K]` gioca N
   partite veloci A contro B, partita i con il seme `--first-seed` + i − 1, A gialla nelle
