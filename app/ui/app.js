@@ -870,8 +870,10 @@ const seriesTab = {
     $("series-view").classList.remove("hidden");
     $("series-title").textContent = `A ${s.a} contro B ${s.b}`;
     const played = s.matches.length;
+    const left = running && s.eta_s != null ? Math.round(s.eta_s / 60) : null;
     $("series-progress").textContent = `${played} di ${s.planned} partite da 2 × ${num(s.half, 0)} s`
-      + (running ? " · in corso" : s.state === "stopped" ? " · fermata" : "");
+      + (running ? " · in corso" : s.state === "stopped" ? " · fermata" : "")
+      + (left === null ? "" : left <= 1 ? " · circa 1 min alla fine" : ` · circa ${left} min alla fine`);
     const sum = s.summary;
     $("series-verdict").textContent = sum ? sum.verdict_text : "";
     $("series-verdict").className = "verdict " + (sum ? VERDICT_CLASS[sum.verdict] || "" : "");
