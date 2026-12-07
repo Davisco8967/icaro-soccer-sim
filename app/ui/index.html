@@ -5,28 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="icaro-token" content="__ICARO_TOKEN__">
 <title>ICARO Sim</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%232b2f36'/%3E%3Cpath d='M16 2a14 14 0 0 1 14 14' stroke='%232f6fec' stroke-width='4' fill='none'/%3E%3Ccircle cx='22' cy='22' r='4' fill='%23ff8a1f'/%3E%3C/svg%3E">
+<script>try { const t = JSON.parse(localStorage.getItem("icaro.theme")); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="stylesheet" href="/ui/style.css">
 </head>
 <body>
 <header>
   <div class="bar">
-    <div class="brand">I.C.A.RO <span>Sim</span></div>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#2b2f36"/>
+      <path d="M16 2a14 14 0 0 1 14 14" stroke="#2f6fec" stroke-width="4" fill="none"/>
+      <path d="M16 2a14 14 0 0 0-14 14" stroke="#f2c230" stroke-width="4" fill="none"/>
+      <path d="M13 10h7l-3.5 -3z" fill="#f4f6f8"/><circle cx="21.5" cy="21.5" r="4.2" fill="#ff8a1f" stroke="#fff" stroke-width="1.2"/></svg>
+      I.C.A.RO <span>Sim</span></div>
     <div class="chips" id="chips"></div>
     <div class="job hidden" id="job">
       <div class="spinner"></div><span id="job-title"></span>
       <button class="btn small danger" id="job-stop">Ferma</button>
     </div>
     <button class="btn small" id="build-all" title="Compila tutti gli sketch e i controller">Compila tutto</button>
+    <button class="btn small icon-btn" id="theme" title="Tema: automatico" aria-label="Tema chiaro o scuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
     <button class="btn small" id="quit" title="Chiude l'app">Esci</button>
   </div>
   <nav id="tabs">
-    <button data-tab="partita" class="active">Partita</button>
-    <button data-tab="sketch">Sketch</button>
-    <button data-tab="campo">Campo di prova</button>
-    <button data-tab="robot">Robot</button>
-    <button data-tab="camera">Camera</button>
-    <button data-tab="telemetria">Telemetria</button>
-    <button data-tab="taratura">Taratura</button>
+    <button data-tab="partita" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.3 3.1-1.6 5H9.3l-1.6-5z"/></svg>Partita</button>
+    <button data-tab="sketch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/></svg>Sketch</button>
+    <button data-tab="campo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.6"/></svg>Campo di prova</button>
+    <button data-tab="robot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6l-3-3.2z"/><circle cx="12" cy="14.5" r="2"/></svg>Robot</button>
+    <button data-tab="camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Camera</button>
+    <button data-tab="telemetria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 19h18"/><path d="M4 15l4.5-5 4 3.5L20 5.5"/></svg>Telemetria</button>
+    <button data-tab="taratura"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="9" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="19" cy="8" r="2"/></svg>Taratura</button>
   </nav>
 </header>
 
@@ -102,7 +109,7 @@
         <div class="env" id="match-env"></div>
       </div>
     </div>
-    <div class="card" id="scoreboard">
+    <div class="card scoreboard" id="scoreboard">
       <div class="score">
         <div class="y"><div class="name" id="sb-yellow">Gialli</div><div class="goals" id="sb-y">0</div></div>
         <div class="mid" id="sb-mid">Nessuna partita in corso</div>
@@ -119,15 +126,20 @@
         </select>
         <button class="btn small" data-do="damaged">Robot danneggiato</button>
       </div>
-      <div class="pitch-box hidden" id="pitch-box">
-        <svg class="pitch" id="pitch" role="img" aria-label="Il campo visto dall'alto: palla e robot"></svg>
+      <div class="pitch-box" id="pitch-box">
+        <div class="pitch-frame">
+          <svg class="pitch" id="pitch" role="img" aria-label="Il campo visto dall'alto: palla e robot"></svg>
+          <div class="pitch-empty" id="pitch-empty"><div><b>Nessuna partita in corso</b>
+            <span>Premi ▶ Gioca, oppure scegli una partita giocata per rivederla qui.</span></div></div>
+        </div>
         <div class="replay hidden" id="replay">
           <div class="rp-bar">
             <div class="rp-marks" id="rp-marks"></div>
             <input type="range" id="rp-time" min="0" max="1" step="0.1" value="0" aria-label="Istante del replay">
           </div>
           <div class="row">
-            <button class="btn small" id="rp-play">Avvia</button>
+            <button class="btn small" id="rp-play" title="Avvia o ferma (barra spaziatrice)">▶ Avvia</button>
+            <span class="rp-clock" id="rp-clock"></span>
             <div class="seg" id="rp-speed" title="Velocità del replay">
               <button data-v="1">1×</button><button data-v="4" class="on">4×</button><button data-v="16">16×</button>
             </div>
@@ -141,6 +153,8 @@
             <span class="spacer"></span>
             <select id="rp-tel" class="hidden" title="Apre la telemetria di questo robot allo stesso istante"></select>
           </div>
+          <div class="muted rp-keys"><kbd>spazio</kbd> avvia o ferma · <kbd>←</kbd> <kbd>→</kbd> un secondo
+            (con <kbd>⇧</kbd> dieci) · <kbd>,</kbd> <kbd>.</kbd> un passo · <kbd>G</kbd> prossimo gol</div>
         </div>
         <div class="small muted pitch-info" id="pitch-info"></div>
       </div>
@@ -176,22 +190,22 @@
         <ul class="series-numbers" id="series-numbers"></ul>
         <div class="series-chart" id="series-chart"></div>
         <p class="small muted series-legend">Barre: differenza reti A − B di ogni partita (verde vinta da A, rossa persa, grigia pari) · linea: media fin lì · banda: intervallo al 95% della media.</p>
-        <table>
+        <div class="table-wrap"><table>
           <thead><tr><th>N.</th><th>Seme</th><th>A gioca</th><th>Gialli – Blu</th><th>A – B</th><th>Falli A / B</th><th>Possesso di A</th></tr></thead>
           <tbody id="series-rows"></tbody>
-        </table>
+        </table></div>
       </div>
       <h3>Serie giocate</h3>
-      <table>
+      <div class="table-wrap"><table>
         <thead><tr><th>Quando</th><th>A</th><th>B</th><th>Partite</th><th>V – P – S di A</th><th>Verdetto</th></tr></thead>
         <tbody id="series-history"></tbody>
-      </table>
+      </table></div>
     </div>
     <div class="grid two">
       <div class="card">
         <h2>Partite giocate</h2>
-        <table><thead><tr><th>Quando</th><th>Gialli</th><th>Risultato</th><th>Blu</th><th></th></tr></thead>
-          <tbody id="history"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>Quando</th><th>Gialli</th><th>Risultato</th><th>Blu</th><th></th></tr></thead>
+          <tbody id="history"></tbody></table></div>
       </div>
       <div class="card">
         <h2>Apri un mondo in Webots</h2>
@@ -484,7 +498,12 @@
       <div class="row"><span class="muted small" id="tel-info">Scegli un file e almeno una colonna.</span><span class="spacer"></span>
         <span class="muted small">Trascina sul grafico per ingrandire</span>
         <button class="btn small" id="tel-zoomout">Mostra tutto</button></div>
-      <svg class="chart" id="tel-chart"></svg>
+      <svg class="chart hidden" id="tel-chart"></svg>
+      <div class="chart-empty" id="tel-empty"><div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18"/><path d="M4 15l4.5-5 4 3.5L20 5.5"/></svg>
+        <b>Nessun grafico ancora</b>
+        <span class="small">Scegli un file qui sopra e spunta almeno una colonna.<br>Le partite con <b>Telemetria</b> spuntata scrivono un file per robot.</span>
+      </div></div>
       <div class="legend" id="tel-legend"></div>
     </div>
   </section>

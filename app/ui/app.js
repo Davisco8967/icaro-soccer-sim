@@ -104,6 +104,7 @@ async function refresh() {
   if (!st) return;
   STATUS = st;
   renderChips(st);
+  if (!pitch.geo) pitch.show(false);  // the empty field, until a match or a replay
   matchTab.render(st);
   sketchTab.render(st);
   robotTab.renderList(st);
@@ -254,6 +255,12 @@ const DAMAGE_TEXT = {
   repeated_out_of_bounds: "troppe uscite", repeated_multiple_defense: "troppe difese multiple", referee: "deciso dall'arbitro",
 };
 
+// Colour of the dot of an event in the list.
+const EVENT_KIND = { goal: "goal", half_time: "time", match_end: "time", damaged: "damage", team_damaged: "damage",
+  out_of_bounds: "foul", pushed_out: "foul", multiple_defense: "foul", pushing: "foul", ball_out: "foul",
+  lack_of_progress: "foul", unstuck: "foul" };
+const HISTORY_SHOWN = 8;  // matches listed before "Mostra tutte"
+
 function eventText(e) {
   switch (e.event) {
     case "goal": return "GOL dei " + (TEAM_NAMES[e.team] || e.team);
@@ -400,14 +407,22 @@ const matchTab = {
 
   live(live, running) {
     $("sb-referee").classList.toggle("hidden", !running || !!live.ended);
-    $("sb-y").textContent = live.score.yellow;
-    $("sb-b").textContent = live.score.blue;
+    for (const [id, goals] of [["sb-y", live.score.yellow], ["sb-b", live.score.blue]]) {
+      const node = $(id), before = Number(node.textContent);
+      node.textContent = goals;
+      // A goal while the match runs: the number jumps.
+      if (running && Number(goals) > before) {
+        node.classList.remove("bump");
+        void node.offsetWidth;
+        node.classList.add("bump");
+      }
+    }
     $("sb-mid").textContent = live.ended ? "Finale" : running
       ? (live.t > 0 ? `${live.half}° tempo · ${Math.floor(live.t)} s` : "Si comincia…") : "Partita interrotta";
     $("sb-events").replaceChildren(...live.events.slice().reverse().map((e) =>
       el("li", { class: e.event === "goal" ? "goal" : null, title: running ? null : "Vedi nel replay",
         onclick: running ? null : () => replay.seek(e.t - 2) },
-      el("span", { class: "t" }, num(e.t, 1) + " s"), eventText(e))));
+      el("span", { class: "t" }, num(e.t, 1) + " s"), el("i", { class: "k " + (EVENT_KIND[e.event] || "") }), eventText(e))));
   },
 
   finished(s) {
@@ -439,17 +454,25 @@ const matchTab = {
   },
 
   history(matches) {
-    const rows = matches.map((m) => el("tr", { class: "click", onclick: () => act(async () => {
+    this.matches = matches;
+    const all = this.allMatches || matches.length <= HISTORY_SHOWN + 2;
+    const rows = (all ? matches : matches.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => act(async () => {
       const info = await api("GET", "/api/match?id=" + encodeURIComponent(m.id));
       this.show(info, info.live.events);
       $("scoreboard").scrollIntoView({ behavior: "smooth", block: "start" });
     }) },
     el("td", { class: "small" }, stampText(m.stamp)),
     el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot + (m.yellow.camera ? " · " + m.yellow.camera : ""))),
-    el("td", null, el("b", null, m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
+    el("td", { class: "result" }, el("b", null, m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
     el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot + (m.blue.camera ? " · " + m.blue.camera : ""))),
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
+    if (matches.length > HISTORY_SHOWN + 2) {
+      rows.push(el("tr", null, el("td", { colspan: 5, class: "more-row" }, el("button", { class: "btn small", onclick: () => {
+        this.allMatches = !all;
+        this.history(this.matches);
+      } }, all ? "Mostra meno" : `Mostra tutte (${matches.length})`))));
+    }
     $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita"))]));
   },
 };
@@ -466,12 +489,20 @@ const timeCursor = {
   at(match) { return match && match === this.match ? this.t : null; },
 };
 
+const PITCH_MAX_H = 560;  // px, max-height of .pitch in style.css
 const BENCH = 0.3;       // m above the field (+Y, where the referee parks them): robots out of play
 const TRAIL_S = 3;       // s of trail behind the ball and the robots in the replay
 const HEAT_CELLS = 30;   // heat map cells along the field
 const fmtClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const PHASE_TEXT = { start: "si comincia", kickoff: "calcio d'inizio", play: "in gioco", waiting: "squadra danneggiata",
   paused: "pausa", finished: "finita" };
+
+// Robot body seen from above: the 12-sided prism of IcaroRobot.proto.
+const prism = (R) => Array.from({ length: 12 }, (_, i) => {
+  const a = (15 + 30 * i) * Math.PI / 180;
+  return `${(R * Math.cos(a)).toFixed(4)},${(R * Math.sin(a)).toFixed(4)}`;
+}).join(" ");
+const TRAIL_PARTS = 6;   // a trail fades in this many steps towards its tail
 
 const pitch = {
   geo: null,
@@ -484,25 +515,55 @@ const pitch = {
     if (!g) return false;
     if (this.geo === g) return true;
     this.geo = g;
-    const m = 0.03, svg = $("pitch");
+    const m = 0.06, svg = $("pitch");
     // World (x, y) -> SVG (x, -y): +X to the right (blue goal), +Y up.
     svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - BENCH - m} ${2 * (g.hx + m)} ${2 * g.hy + BENCH + 2 * m}`);
-    const goal = (side) => svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"),
-      x: side < 0 ? -g.goal_back : g.goal_mouth, y: -g.goal_half_w, width: g.goal_back - g.goal_mouth, height: 2 * g.goal_half_w });
-    const bench = svgEl("text", { class: "bench-label", x: -g.hx, y: -g.hy - BENCH + 0.07 });
-    bench.textContent = "fuori gioco";
-    this.layers = { heat: svgEl("g"), trails: svgEl("g", { class: "trails" }), robots: svgEl("g"), ball: svgEl("g") };
-    svg.replaceChildren(
+    // As wide as the field at the highest the drawing gets (max-height of .pitch): no empty bands.
+    svg.parentNode.style.maxWidth = Math.round(PITCH_MAX_H * (g.hx + m) / (g.hy + BENCH / 2 + m)) + "px";
+    const goal = (side) => {
+      const x0 = side < 0 ? -g.goal_back : g.goal_mouth, w = g.goal_back - g.goal_mouth, t = 0.012;
+      return [svgEl("rect", { class: "goal-frame", x: x0 - t, y: -g.goal_half_w - t, width: w + 2 * t, height: 2 * (g.goal_half_w + t) }),
+        svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"), x: x0, y: -g.goal_half_w, width: w, height: 2 * g.goal_half_w })];
+    };
+    const bench = svgEl("text", { class: "bench-label", x: -g.hx + 0.03, y: -g.hy - BENCH + 0.075 });
+    bench.textContent = "FUORI GIOCO";
+    const defs = svgEl("defs");
+    defs.innerHTML = `
+      <filter id="pitch-shadow" x="-50%" y="-50%" width="200%" height="200%">
+        <feDropShadow dx="0.006" dy="0.012" stdDeviation="0.01" flood-color="#000" flood-opacity="0.45"/>
+      </filter>
+      <filter id="pitch-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0.022"/></filter>
+      <radialGradient id="pitch-ball" cx="35%" cy="30%" r="75%">
+        <stop offset="0" stop-color="#ffd2a0"/><stop offset="0.45" stop-color="#ff8a1f"/><stop offset="1" stop-color="#c85400"/>
+      </radialGradient>
+      <radialGradient id="pitch-glow"><stop offset="0" stop-color="#ff8a1f" stop-opacity="0.7"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
+      <radialGradient id="pitch-light" cx="50%" cy="45%" r="70%">
+        <stop offset="0" stop-color="#fff" stop-opacity="0.10"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/>
+      </radialGradient>`;
+    this.layers = { heat: svgEl("g", { filter: "url(#pitch-blur)" }), trails: svgEl("g", { class: "trails" }),
+      robots: svgEl("g", { filter: "url(#pitch-shadow)" }), ball: svgEl("g") };
+    svg.replaceChildren(defs,
+      svgEl("rect", { class: "outside", x: -g.hx - m, y: -g.hy - BENCH - m, width: 2 * (g.hx + m), height: 2 * g.hy + BENCH + 2 * m }),
       svgEl("rect", { class: "bench", x: -g.hx, y: -g.hy - BENCH, width: 2 * g.hx, height: BENCH - 0.03, rx: 0.03 }),
+      ...goal(-1), ...goal(1),
       svgEl("rect", { class: "carpet", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
       svgEl("image", { href: "/field.png", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, preserveAspectRatio: "none" }),
-      goal(-1), goal(1),
-      svgEl("rect", { class: "walls", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
+      svgEl("rect", { x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, fill: "url(#pitch-light)" }),
+      svgEl("rect", { class: "walls", x: -g.hx - 0.012, y: -g.hy - 0.012, width: 2 * g.hx + 0.024, height: 2 * g.hy + 0.024, rx: 0.006 }),
       bench, this.layers.heat, this.layers.trails, this.layers.robots, this.layers.ball);
     return true;
   },
 
-  show(on) { $("pitch-box").classList.toggle("hidden", !on); },
+  // The field is always there; without robots and ball a note says why.
+  show(on, title, text) {
+    $("pitch-empty").classList.toggle("hidden", !!on);
+    if (!on) {
+      $("pitch-empty").querySelector("b").textContent = title || "Nessuna partita in corso";
+      $("pitch-empty").querySelector("span").textContent = text
+        || "Premi ▶ Gioca, oppure scegli una partita giocata per rivederla qui.";
+      if (this.setup()) this.draw({});
+    }
+  },
 
   // state: {ball: [x, y], robots: [{name, team, x, y, yaw, radius, out, damaged}], trails: [{team, points}],
   // heat: [[x0, y0, w, h, share]]}
@@ -510,27 +571,40 @@ const pitch = {
     if (!this.setup()) return;
     const g = this.geo, L = this.layers;
     L.heat.replaceChildren(...(state.heat || []).map(([x, y, w, h, v]) =>
-      svgEl("rect", { class: "heat", x, y: -y - h, width: w, height: h, "fill-opacity": (0.12 + 0.7 * v).toFixed(3) })));
-    L.trails.replaceChildren(...(state.trails || []).filter((tr) => tr.points.length > 1).map((tr) =>
-      svgEl("polyline", { class: "trail " + tr.team, points: tr.points.map(([x, y]) => `${x.toFixed(3)},${(-y).toFixed(3)}`).join(" ") })));
+      svgEl("rect", { class: "heat", x, y: -y - h, width: w, height: h, "fill-opacity": (0.15 + 0.75 * v).toFixed(3) })));
+    // Each trail in parts, more transparent towards its tail.
+    const trails = [];
+    for (const tr of (state.trails || []).filter((tr) => tr.points.length > 1)) {
+      const n = tr.points.length, parts = Math.min(TRAIL_PARTS, n - 1);
+      for (let k = 0; k < parts; k++) {
+        const a = Math.floor(k * (n - 1) / parts), b = Math.floor((k + 1) * (n - 1) / parts);
+        trails.push(svgEl("polyline", { class: "trail " + tr.team, "stroke-opacity": (0.12 + 0.7 * (k + 1) / parts).toFixed(2),
+          points: tr.points.slice(a, b + 1).map(([x, y]) => `${x.toFixed(3)},${(-y).toFixed(3)}`).join(" ") }));
+      }
+    }
+    L.trails.replaceChildren(...trails);
     const robots = (state.robots || []).slice().sort((a, b) => a.name.localeCompare(b.name));
     L.robots.replaceChildren(...robots.map((r, slot) => {
       const R = r.radius || 0.1085;
       const x = r.out ? -g.hx + (slot + 0.5) * g.hx / 2 : r.x, y = r.out ? g.hy + BENCH / 2 : r.y;
       const body = svgEl("g", { transform: `rotate(${(-r.yaw * 180 / Math.PI).toFixed(1)})` });
-      body.append(svgEl("circle", { r: R }),
-        svgEl("path", { class: "front", d: `M ${0.3 * R} ${-0.55 * R} L ${0.95 * R} 0 L ${0.3 * R} ${0.55 * R}` }));
-      const label = svgEl("text", { class: "num", y: 0.028 });
+      body.append(svgEl("polygon", { class: "body", points: prism(R) }),
+        svgEl("circle", { class: "ring", r: (0.9 * R).toFixed(4) }),
+        svgEl("path", { class: "front", d: `M ${0.9 * R} 0 L ${0.58 * R} ${-0.2 * R} L ${0.64 * R} 0 L ${0.58 * R} ${0.2 * R} Z` }));
+      const label = svgEl("text", { class: "num" });
       label.textContent = r.name.slice(1);
       const title = svgEl("title");
       title.textContent = robotName(r.name) + (r.damaged ? " · danneggiato" : r.out ? " · fuori" : "");
       const grp = svgEl("g", { class: `robot ${r.team}${r.out ? " out" : ""}${r.damaged ? " damaged" : ""}`,
         transform: `translate(${x.toFixed(4)} ${(-y).toFixed(4)})` });
-      grp.append(title, body, label);
+      grp.append(title, body, svgEl("circle", { class: "disc", r: (0.36 * R).toFixed(4) }), label);
+      if (r.damaged) grp.append(svgEl("circle", { class: "halo", r: (1.3 * R).toFixed(4) }));
       return grp;
     }));
-    L.ball.replaceChildren(...(state.ball ? [svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1],
-      r: Math.max(g.ball_r, 0.025) })] : []));
+    const br = Math.max(g.ball_r, 0.025);
+    L.ball.replaceChildren(...(state.ball ? [
+      svgEl("circle", { cx: state.ball[0], cy: -state.ball[1], r: 3 * br, fill: "url(#pitch-glow)" }),
+      svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1], r: br, fill: "url(#pitch-ball)" })] : []));
   },
 };
 
@@ -541,7 +615,7 @@ const liveView = {
 
   start() {
     replay.close();
-    pitch.show(false);
+    pitch.show(false, "La partita sta per cominciare…", "Il campo si anima appena Webots manda le prime posizioni.");
     $("pitch-info").textContent = "";
     if (!this.timer) this.timer = setInterval(() => { if (!document.hidden) this.tick(); }, 250);
   },
@@ -597,13 +671,40 @@ const replay = {
     timeCursor.listeners.push((source) => {
       if (source !== "replay" && this.data && timeCursor.match === this.data.id) this.seek(timeCursor.t, true);
     });
+    document.addEventListener("keydown", (e) => this.key(e));
+  },
+
+  // Keys of the replay, on the Partita tab and not while typing in a field.
+  key(e) {
+    if (!this.data || $("tab-partita").classList.contains("hidden") || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag) && e.target.type !== "range") return;
+    const ts = this.data.t, i = this.index(this.t);
+    const step = e.shiftKey ? 10 : 1;
+    let done = true;
+    if (e.key === " ") this.toggle();
+    else if (e.key === "ArrowRight") this.seek(this.t + step);
+    else if (e.key === "ArrowLeft") this.seek(this.t - step);
+    else if (e.key === ".") { this.pause(); this.seek(ts[Math.min(ts.length - 1, i + 1)]); }
+    else if (e.key === ",") { this.pause(); this.seek(ts[Math.max(0, i - 1)]); }
+    else if (e.key === "Home") this.seek(ts[0]);
+    else if (e.key === "End") this.seek(ts[ts.length - 1]);
+    else if (e.key === "g" || e.key === "G") {
+      const next = this.data.events.find((ev) => ev.event === "goal" && ev.t - 2 > this.t + 0.05);
+      const goal = next || this.data.events.find((ev) => ev.event === "goal");
+      if (goal) this.seek(Math.max(ts[0], goal.t - 2)); else toast("In questa partita non ci sono gol");
+    } else done = false;
+    if (done) e.preventDefault();
   },
 
   async open(id) {
     let data;
     try { data = await api("GET", "/api/match/poses?id=" + encodeURIComponent(id)); } catch (e) { data = null; }
     this.close();
-    if (!data || data.t.length < 2) { pitch.show(false); return; }
+    if (!data || data.t.length < 2) {
+      pitch.show(false, "Replay 2D non disponibile", "Questa partita non ha le posizioni (poses.csv): le partite nuove le salvano sempre.");
+      return;
+    }
     this.data = data;
     this.heat = null;
     const t0 = data.t[0], t1 = data.t[data.t.length - 1];
@@ -653,7 +754,7 @@ const replay = {
     const ts = this.data.t;
     if (this.t >= ts[ts.length - 1]) this.t = ts[0];
     this.playing = true;
-    $("rp-play").textContent = "Ferma";
+    $("rp-play").textContent = "❚❚ Ferma";
     let last = performance.now();
     const frame = (now) => {
       if (!this.playing || !this.data) return;
@@ -668,7 +769,7 @@ const replay = {
 
   pause() {
     this.playing = false;
-    $("rp-play").textContent = "Avvia";
+    $("rp-play").textContent = "▶ Avvia";
   },
 
   // Cells of the heat map of `key` (ball or a robot) in a half, positions in play only.
@@ -723,6 +824,8 @@ const replay = {
       if (e.score) score = e.score;
       if (this.t - e.t < 3) near = e;
     }
+    const ts = d.t;
+    $("rp-clock").textContent = `${fmtClock(this.t - ts[0])} / ${fmtClock(ts[ts.length - 1] - ts[0])}`;
     $("pitch-info").textContent = `${half}° tempo · ${num(this.t, 1)} s · gialli ${score.yellow} – ${score.blue} blu · `
       + (PHASE_TEXT[d.phase[i]] || d.phase[i]) + (near ? " · " + eventText(near) : "");
   },
@@ -2349,7 +2452,10 @@ const telemetryTab = {
   async draw() {
     const cols = [...this.chosen].slice(0, 12);
     const svg = $("tel-chart");
-    if (!this.file || !cols.length) {
+    const empty = !this.file || !cols.length;
+    svg.classList.toggle("hidden", empty);
+    $("tel-empty").classList.toggle("hidden", !empty);
+    if (empty) {
       this.chart = drawChart(svg, [], { empty: "Scegli almeno una colonna" });
       legend($("tel-legend"), []);
       return;
@@ -2475,6 +2581,32 @@ const trialTab = {
   },
 };
 
+// ---- Theme: automatic (as the system), light or dark; the choice stays in this browser -----
+
+const THEMES = ["auto", "light", "dark"];
+const THEME_TEXT = { auto: "automatico, come il sistema", light: "chiaro", dark: "scuro" };
+const THEME_ICON = {
+  auto: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
+  light: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  dark: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+};
+
+const theme = {
+  now: "auto",
+  init() {
+    this.set(store.get("theme", "auto"));
+    $("theme").addEventListener("click", () => this.set(THEMES[(THEMES.indexOf(this.now) + 1) % THEMES.length]));
+  },
+  set(name) {
+    this.now = THEMES.includes(name) ? name : "auto";
+    if (this.now === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = this.now;
+    store.set("theme", this.now);
+    $("theme").title = "Tema " + THEME_TEXT[this.now] + " (clic per cambiare)";
+    $("theme").querySelector("svg").innerHTML = THEME_ICON[this.now];
+  },
+};
+
 // ---- Start ---------------------------------------------------------------------------------
 
 function init() {
@@ -2493,6 +2625,7 @@ function init() {
     document.body.replaceChildren(el("main", null, el("div", { class: "card" },
       el("h2", null, "ICARO Sim è chiuso"), el("p", { class: "muted" }, "Puoi chiudere questa scheda. Per riaprirlo, doppio clic su ICARO Sim."))));
   });
+  theme.init();
   env.init();
   matchTab.init();
   seriesTab.init();
