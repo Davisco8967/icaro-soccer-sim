@@ -664,6 +664,13 @@ Implementazione (fase 7):
   `clock` (secondi che restano del tempo), `score`, `ball` `[x, y]`, `robots` (per ognuno
   `name`, `team`, `x`, `y`, `yaw` in rad, `radius`, `out` fuori gioco, `damaged`), `signal`
   (`start`/`stop`) e `banner` (l'ultimo evento, per 3 s).
+- Vista 3D (fase 22): in alto a sinistra punteggio (`GIALLI 1 - 0 BLU`), tempo e orologio, e
+  per 3 s l'ultimo evento, con i testi italiani di `rcj_rules.describe()` (gli stessi di
+  `banner`). Ogni scritta ha sotto una copia scura un po' spostata (`SHADOW` in `referee.py`)
+  per leggerla sul pavimento chiaro della sala. Se la vista segue la palla (`follow` del
+  `Viewpoint` uguale al nome della palla, `match.py --view palla`) e l'arbitro rimette la palla
+  al centro, sposta la vista dello stesso tratto: Webots la muove con la palla solo quando
+  rotola. Lo controlla `test_match_short`.
 
 Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (elenco in
 `docs/KNOBS.md`), prove in `tests/unit/test_referee_rules.py` e nel mondo `test_referee_2026`:

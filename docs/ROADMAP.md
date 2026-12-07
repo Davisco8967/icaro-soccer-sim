@@ -125,7 +125,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | ✅ | Claude di TheFireGaming88 |
 | 20 | Pacchetto unico | 15, 19 | — | ✅ | Claude di TheFireGaming88 |
 | 21 | Rifinitura: velocità, grafica 3D, app | 20 | — | ✅ | Claude di TheFireGaming88 |
-| 22 | Vista 3D della partita | 21 | — | in corso | Claude di TheFireGaming88 |
+| 22 | Vista 3D della partita | 21 | — | fatta | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -499,9 +499,10 @@ sempre (`test_omni_env` guarda il nuovo piano di sopra).
 Guardare una partita in Webots come in tribuna: inquadrature e scritte dell'arbitro chiare.
 **Dipende da**: 21. **Branch**: `claude/zealous-goodall-enuqg8`.
 **File principali**: `scripts/match.py`, `controllers/referee/`, `app/`.
-- [ ] Inquadrature: tribuna (come ora), dall'alto (come il campo 2D dell'app), segui la palla;
-  `match.py --view`, nell'app accanto a "Guarda in 3D"
-- [ ] Scritte dell'arbitro nella vista 3D leggibili su ogni sfondo (ombra) e in italiano come
-  l'app; nell'app dal vivo lo stesso testo degli eventi
+- [x] Inquadrature: tribuna (come ora), dall'alto (come il campo 2D dell'app), segui la palla;
+  `match.py --view`, nell'app accanto a "Guarda in 3D". La vista che segue la palla la ritrova
+  anche dopo un gol (l'arbitro la sposta con la palla; `test_match_short`)
+- [x] Scritte dell'arbitro nella vista 3D leggibili su ogni sfondo (ombra) e in italiano come
+  l'app; nell'app dal vivo lo stesso testo (`banner` di `live.json`)
 - **Accettazione**: test unitari delle inquadrature e dei testi, `make test` verde, foto della
   vista 3D con le tre inquadrature
