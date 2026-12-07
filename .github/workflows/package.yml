@@ -5,11 +5,18 @@ name: Package
 # Python for Windows). Each zip is unzipped in another folder and tested as a team member
 # uses it: the launcher "ICARO Sim" with --selftest (a match, a series, the camera, the test
 # field and a match with programs loaded through the app), with no other Webots and, on
-# Windows, no other Python. On a tag v*, the two zips go to a GitHub release. Also on a pull
-# request that touches the package (paths below), so it is tested before the merge.
+# Windows, no other Python. On a tag v*, the two zips go to a GitHub release; also by hand
+# from the site (Actions -> Package -> Run workflow on main, with the version to publish: the
+# tag is made at the end, only if both zips passed). Also on a pull request that touches the
+# package (paths below), so it is tested before the merge.
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Versione da pubblicare come release (es. v1.0, solo da main); vuoto: solo prova"
+        required: false
+        default: ""
   push:
     tags: ["v*"]
   # A pull request that changes how the package is made or opened tests it before the merge.
@@ -26,10 +33,26 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release || format('dev-{0}', github.run_number) }}
 
 jobs:
+  # A version asked by hand: v and numbers (v1.0, v1.2.3), from main, not already there.
+  version:
+    if: inputs.release != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$VERSION" | grep -Eq '^v[0-9]+(\.[0-9]+)*$' || { echo "versione non valida: $VERSION (es. v1.0)"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "una release si fa solo da main"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" > /dev/null 2>&1; then echo "il tag $VERSION esiste già"; exit 1; fi
+
   mac:
+    needs: version
+    if: ${{ !failure() && !cancelled() }}
     # Apple Silicon runner (macOS 15; macos-14 is no longer offered). Webots R2025a is universal
     # (arm64 and x86_64), its Makefile builds the controllers for both.
     runs-on: macos-15
@@ -77,6 +100,8 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: version
+    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -139,7 +164,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
+    if: ${{ !failure() && !cancelled() && (github.ref_type == 'tag' || inputs.release != '') }}
     needs: [mac, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -155,6 +180,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          gh release create "$GITHUB_REF_NAME" dist/ICARO-Sim-*.zip --repo "$GITHUB_REPOSITORY" \
-            --title "ICARO Sim $GITHUB_REF_NAME" \
+          # By hand the tag is made here, on the commit that was tested.
+          gh release create "$VERSION" dist/ICARO-Sim-*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ICARO Sim $VERSION" \
             --notes "Scarica lo zip del tuo sistema, estrailo e apri ICARO Sim (doppio clic). Istruzioni nel README, sezione \"Il pacchetto unico\"."

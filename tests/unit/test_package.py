@@ -335,6 +335,20 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('set "PATH=%SystemRoot%\\System32;%SystemRoot%"\n', text)
         self.assertIn("python-%s-embed-amd64.zip" % package.PYTHON_VERSION, text)
 
+    def test_release_by_hand(self):
+        """A release also from the site (Run workflow with the version): checked first (v1.0, from
+        main, a new tag), made only if both zips passed, tagged on the commit that was tested."""
+        text = read(".github/workflows/package.yml")
+        self.assertRegex(text, r"workflow_dispatch:\s*\n\s*inputs:\s*\n\s*release:")
+        self.assertIn("inputs.release ||", text)  # the version of the zips
+        self.assertIn("^v[0-9]+(\\.[0-9]+)*$", text)
+        self.assertIn("refs/heads/main", text)
+        self.assertIn("git/ref/tags/$VERSION", text)
+        self.assertEqual(text.count("needs: version"), 2)  # mac and windows wait for the check
+        self.assertIn("needs: [mac, windows]", text)
+        self.assertIn('gh release create "$VERSION"', text)
+        self.assertIn('--target "$GITHUB_SHA"', text)
+
 
 if __name__ == "__main__":
     unittest.main()
