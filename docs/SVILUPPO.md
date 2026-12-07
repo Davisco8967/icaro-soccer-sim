@@ -392,7 +392,19 @@ Insidie:
   `/usr/bin/env DYLD_INSERT_LIBRARIES=<libreria>`: `connect()` restituisce l'errore vero di
   `SO_ERROR` quando dice EISCONN per una connessione che non c'è. Funziona perché Webots è
   firmato ad hoc, senza hardened runtime; passa da `env` perché macOS toglie le variabili
-  `DYLD_*` ai programmi protetti come la shell. Webots aperto a mano resta senza correzione.
+  `DYLD_*` ai programmi protetti come la shell. Appena caricata, la libreria si toglie
+  dall'ambiente: i programmi che Webots lancia non la ricevono (i controller, e
+  `bash -c "otool -l ..."` che Webots esegue su ogni controller: `otool` è arm64e e con una
+  libreria che non lo è si fermerebbe subito). Webots aperto a mano resta senza correzione.
+- **Webots ridotto a icona sul Mac** (anche fuori dal pacchetto): avviato con `--minimize`
+  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2025a non la
+  mostra mai, non inizializza OpenGL e non carica il mondo: resta lì senza scrivere nulla. Capita
+  a ogni avvio con un Webots appena installato, come quello del pacchetto (visto sui runner
+  con macOS 15.7 e 15.8, con e senza la correzione di `connect()`). Con `MainWindow/maximized`
+  vero il costruttore della finestra la mostra prima (`restorePreferredGeometry`), poi Webots
+  la riduce a icona: `scripts/webots_prefs.py` lo imposta prima di ogni avvio ridotto a icona
+  sul Mac (`prepare(..., minimized=True)`, da `webots_command` e `run_worlds.py`). Webots
+  aperto a mano si apre quindi a tutto schermo.
 - **DLL del C++** (Windows): un programma caricato sul campo di prova parte con il `PATH`
   che gli dà `scripts/flash.py`, uguale a quello di `webots-controller`: `lib\controller`,
   `msys64\mingw64\bin` e `msys64\mingw64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).

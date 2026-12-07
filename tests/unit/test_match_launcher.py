@@ -326,6 +326,21 @@ class MacConnectFixTest(unittest.TestCase):
             text = f.read()
         for needed in ("EISCONN", "SO_ERROR", "getpeername", "__DATA,__interpose"):
             self.assertIn(needed, text)
+        # Only in Webots: what Webots starts (otool is arm64e, the library is not) must not get it.
+        self.assertIn("__attribute__((constructor))", text)
+        self.assertIn('unsetenv("DYLD_INSERT_LIBRARIES")', text)
+
+    def test_minimized_webots_gets_its_preferences(self):
+        """On macOS a minimized Webots never loads the world unless its window is saved as
+        maximized: every fast command prepares that (scripts/webots_prefs.py)."""
+        calls = []
+        with mock.patch.object(match.webots_prefs, "prepare",
+                               lambda w, minimized=False: calls.append((w, minimized))), \
+                mock.patch.object(match, "mac_prefix", return_value=[]):
+            fast = match.webots_command("/W/webots", "w.wbt", fast=True)
+            match.webots_command("/W/webots", "w.wbt", fast=False)
+        self.assertIn("--minimize", fast)
+        self.assertEqual(calls, [("/W/webots", True), ("/W/webots", False)])
 
 
 class FindWebotsTest(unittest.TestCase):

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -114,6 +115,19 @@ class TimeoutTest(unittest.TestCase):
 
 
 class FindWebotsTest(unittest.TestCase):
+    def test_minimized_webots_gets_its_preferences(self):
+        """make test on macOS: a minimized Webots loads no world without its window saved as
+        maximized (scripts/webots_prefs.py)."""
+        calls = []
+        with mock.patch.object(run_worlds.webots_prefs, "prepare", lambda w, minimized=False: calls.append(
+                (w, minimized))), mock.patch.object(run_worlds.match, "mac_prefix", return_value=[]), \
+                mock.patch.object(run_worlds, "run", return_value=[]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(run_worlds.main(["--webots", "'/W/Webots.app/Contents/MacOS/webots'",
+                                              "--flags=--batch --minimize", "worlds/test_x.wbt"]), 0)
+            self.assertEqual(calls, [("/W/Webots.app/Contents/MacOS/webots", True)])
+            run_worlds.main(["--webots", "/W/webots", "--flags=--batch", "worlds/test_x.wbt"])
+            self.assertEqual(len(calls), 1)
+
     def test_without_webots_option_and_without_webots(self):
         # make test on Windows passes no --webots: run_worlds looks for Webots itself.
         saved = run_worlds.match.find_webots

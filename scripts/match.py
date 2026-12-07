@@ -313,9 +313,12 @@ def webots_command(webots, world, fast, field_only=False, platform=None):
     window (fase 19) Webots opens on the world without blocking dialogs (--batch), and the
     first time the preferences that show the welcome dialog, the guided tour and the update
     check are set (scripts/webots_prefs.py: also Webots opened by hand starts clean);
-    field_only: only the 3D view, full screen (Esc leaves it). On macOS through mac_prefix()."""
+    field_only: only the 3D view, full screen (Esc leaves it). On macOS through mac_prefix(), and
+    minimized only with the window saved as maximized (webots_prefs.py: otherwise Webots on macOS
+    never loads the world)."""
     cmd = mac_prefix(platform) + [webots]
     if fast:
+        webots_prefs.prepare(webots, minimized=True)
         cmd = headless_prefix() + cmd + ["--batch", "--mode=fast", "--no-rendering", "--minimize"]
     else:
         webots_prefs.prepare(webots)

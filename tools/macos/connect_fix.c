@@ -12,9 +12,13 @@
  *
  * scripts/match.py builds this library (macOS only) and starts Webots with it in
  * DYLD_INSERT_LIBRARIES: connect() gives the real error when it says EISCONN for a socket that
- * is not connected. Nothing else changes.
+ * is not connected. Nothing else changes, and only in Webots: once loaded, the library takes
+ * itself out of the environment, so what Webots starts does not get it (the controllers, and
+ * `bash -c "otool -l ..."` that Webots runs on each controller: otool is arm64e, a library
+ * that is not would stop it at once).
  */
 #include <errno.h>
+#include <stdlib.h>
 #include <sys/socket.h>
 
 static int icaro_connect(int s, const struct sockaddr *address, socklen_t length) {
@@ -35,6 +39,11 @@ static int icaro_connect(int s, const struct sockaddr *address, socklen_t length
     errno = EISCONN;  // really connected
   }
   return result;
+}
+
+// Loaded into this process already: the programs Webots starts inherit its environment.
+__attribute__((constructor)) static void icaro_only_in_webots(void) {
+  unsetenv("DYLD_INSERT_LIBRARIES");
 }
 
 // dyld interposing: every call to connect() in the process goes to icaro_connect().

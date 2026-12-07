@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -113,6 +114,45 @@ class MacTest(unittest.TestCase):
         prefs.apply(prefs.store("darwin", run=fake), "darwin")
         self.assertIn(["defaults", "write", "com.cyberbotics.Webots-R2025a", "General.theme", "-string",
                        "webots_classic.qss"], fake.calls)
+
+
+class MinimizedTest(unittest.TestCase):
+    """Before a start with --minimize: on macOS the window saved as maximized (otherwise
+    Webots R2025a never loads the world), every time; nothing else, nowhere else."""
+
+    def test_mac(self):
+        for before in ({}, {"MainWindow.maximized": "0", "MainWindow.size": "@Size(800 600)"}):
+            fake = FakeDefaults(before)
+            done = prefs.apply(prefs.store("darwin", run=fake), "darwin", minimized=True)
+            self.assertEqual(done, {"MainWindow/maximized": True})
+            self.assertEqual([c for c in fake.calls if c[1] == "write"],
+                             [["defaults", "write", "com.cyberbotics.Webots-R2025a", "MainWindow.maximized", "-bool",
+                               "true"]])
+            self.assertEqual(prefs.apply(prefs.store("darwin", run=fake), "darwin", minimized=True), {})
+
+    def test_elsewhere_nothing(self):
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home)
+        self.assertEqual(prefs.apply(prefs.store("linux", home=home), "linux", minimized=True), {})
+        self.assertFalse(os.path.exists(os.path.join(home, ".config")))
+        reg = FakeWinreg()
+        self.assertEqual(prefs.apply(prefs.store("win32", winreg=reg), "win32", minimized=True), {})
+        self.assertEqual(reg.keys, {})
+
+    def test_prepare_every_time_on_mac(self):
+        webots = tempfile.NamedTemporaryFile(delete=False)
+        webots.close()
+        self.addCleanup(os.remove, webots.name)
+        fake = FakeDefaults()
+        with mock.patch.object(prefs, "system", return_value="darwin"), \
+                mock.patch.object(prefs, "store", return_value=prefs.MacDefaults(fake)), \
+                mock.patch.dict(os.environ, {"ICARO_NO_WEBOTS_PREFS": ""}):
+            prefs.prepare(webots.name, minimized=True)
+            fake.values["MainWindow.maximized"] = "0"  # Webots opened by hand in the meantime
+            prefs.prepare(webots.name, minimized=True)
+        writes = [c for c in fake.calls if c[1] == "write"]
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(fake.values, {"MainWindow.maximized": "1"})
 
 
 class FakeWinreg:

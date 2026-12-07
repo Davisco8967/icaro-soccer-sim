@@ -16,7 +16,15 @@ application "Webots-R2025a" (src/webots/core/WbPreferences.cpp):
 - Windows: the registry, HKEY_CURRENT_USER\\Software\\Cyberbotics\\Webots-R2025a, a subkey per
   group, booleans as the strings "true" / "false" as Qt writes them.
 Only these keys change, and theme and telemetry only when missing (telemetry: off); the rest
-of the preferences stays. Python 3 standard library only.
+of the preferences stays.
+
+Started minimized (--minimize: fast matches, series, `make test`) on macOS, Webots R2025a whose
+window has never been shown never initializes OpenGL, so it loads no world and plays nothing,
+forever (a fresh Webots, as the one of the single package, every time; seen on macOS 15.7 and
+15.8, with and without tools/macos/connect_fix.c). With MainWindow/maximized true the
+constructor of the main window shows it first (WbMainWindow::restorePreferredGeometry), then
+WbGuiApplication minimizes it; so before every minimized start on macOS that key is set (the
+window also opens maximized when Webots is opened by hand). Python 3 standard library only.
 
   python3 scripts/webots_prefs.py          # set them
   python3 scripts/webots_prefs.py --show   # where they are and what would change
@@ -33,6 +41,8 @@ MAC_DOMAIN = "com.cyberbotics." + APPLICATION
 REGISTRY_KEY = "Software\\%s\\%s" % (ORGANIZATION, APPLICATION)
 # Always: no update check and no guided tour.
 ALWAYS = {"General/checkWebotsUpdateOnStartup": False, "Internal/firstLaunch": False}
+# Before every minimized start, macOS only (see above).
+MINIMIZED_MAC = {"MainWindow/maximized": True}
 # Webots' own default theme on each system (WbPreferences.cpp); set only when missing.
 THEMES = {"linux": "webots_night.qss", "darwin": "webots_classic.qss", "win32": "webots_classic.qss"}
 
@@ -207,16 +217,19 @@ def store(platform=sys.platform, home=None, run=subprocess.run, winreg=None):
     return IniFile(conf_path(home or os.path.expanduser("~")))
 
 
-def changes(prefs, platform=sys.platform):
-    """{key: value} still to set for a clean start."""
+def changes(prefs, platform=sys.platform, minimized=False):
+    """{key: value} still to set for a clean start; minimized: for a start with --minimize."""
+    if minimized:
+        wanted = MINIMIZED_MAC if system(platform) == "darwin" else {}
+        return {k: v for k, v in wanted.items() if prefs.get(k) != text(v)}
     todo = {k: v for k, v in ALWAYS.items() if prefs.get(k) != text(v)}
     todo.update({k: v for k, v in if_missing(platform).items() if prefs.get(k) is None})
     return todo
 
 
-def apply(prefs, platform=sys.platform):
+def apply(prefs, platform=sys.platform, minimized=False):
     """Sets what is missing; returns {key: value} set."""
-    todo = changes(prefs, platform)
+    todo = changes(prefs, platform, minimized)
     for key, value in todo.items():
         prefs.set(key, value)
     prefs.save()
@@ -226,15 +239,23 @@ def apply(prefs, platform=sys.platform):
 _done = False
 
 
-def prepare(webots):
-    """Before Webots opens with its window (scripts/match.py webots_command): once per program,
-    only for a Webots that is there (not the made-up paths of the tests), never fatal."""
+def prepare(webots, minimized=False):
+    """Before Webots opens (scripts/match.py webots_command, scripts/run_worlds.py), only for a
+    Webots that is there (not the made-up paths of the tests), never fatal. With its window:
+    once per program. Minimized (--minimize): on macOS every time (a Webots opened by hand in
+    the meantime may have saved its window as not maximized), elsewhere nothing."""
     global _done
-    if _done or not webots or not os.path.isfile(webots) or os.environ.get("ICARO_NO_WEBOTS_PREFS"):
+    if not webots or not os.path.isfile(webots) or os.environ.get("ICARO_NO_WEBOTS_PREFS"):
         return
-    _done = True
+    if minimized:
+        if system() != "darwin":
+            return
+    elif _done:
+        return
+    else:
+        _done = True
     try:
-        apply(store())
+        apply(store(), minimized=minimized)
     except Exception as e:  # noqa: BLE001 - a dialog in Webots is better than no Webots
         print("webots_prefs: %s" % e, file=sys.stderr)
 

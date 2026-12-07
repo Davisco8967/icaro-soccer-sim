@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 import match  # same folder: find_webots, headless_prefix, mac_prefix
+import webots_prefs  # same folder: prepare
 import run_trial  # same folder: stop() ends Webots and what it started
 
 OPEN_CHECK = "world_open_check"
@@ -177,6 +178,9 @@ def main(argv=None):
             return 1
         webots = match.headless_prefix() + match.mac_prefix() + [found]
     flags = shlex.split(args.flags)
+    if "--minimize" in flags:
+        # On macOS a minimized Webots loads no world unless its window is saved as maximized.
+        webots_prefs.prepare(webots[-1], minimized=True)
     # Test worlds first, in a stable order.
     worlds = sorted(args.worlds, key=lambda w: (expected_pass(w) == OPEN_CHECK, w))
     failed = []
