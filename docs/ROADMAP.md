@@ -480,7 +480,9 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
 Il simulatore più veloce e più bello da usare, senza cambiare la fisica né le regole.
 **Dipende da**: 20. **Branch**: `claude/zealous-goodall-enuqg8`.
 **File principali**: `protos/IcaroRobot.proto` (solo la parte visiva e l'ordine dei nodi),
-`protos/RCJHall.proto`, `protos/RCJInfraredField.proto`, `app/ui/`.
+`protos/RCJInfraredField.proto` (pavimento della sala), `scripts/gen_textures.py`, `app/ui/`.
+Test: `tests/unit/test_scene_looks.py`, `tests/unit/test_app.py` (`PageTest`), i mondi di
+sempre (`test_omni_env` guarda il nuovo piano di sopra).
 - [ ] Velocità: meno lavoro per i raggi dei sensori di linea (dispositivi senza forma in un
   nodo solo, corpo del robot in due mesh invece di 12 scatole); misura prima e dopo
 - [ ] Robot in 3D: corpo liscio, fascia del colore della squadra, numero sul piano
