@@ -22,14 +22,16 @@ class RunWorldsTest(unittest.TestCase):
                "WARNING: WARNING: System below the minimal requirements.\n"
                "WARNING: It is not recommended to run Webots as root.\n"
                "ERROR: USER or USERNAME environment variable not set, falling back.\n"
+               'Warning: QProcess: Destroyed while process ("bash") is still running.\n'
                "INFO: test_x: Starting controller\n")
         self.assertEqual(run_worlds.warnings_in(out), [])
 
     def test_world_warnings_are_reported(self):
         out = ("INFO: ok\n"
+               'Warning: QProcess: Destroyed while process ("test_x") is still running.\n'
                "WARNING: RCJInfraredField.proto: texture size is not a power of two\n"
                "ERROR: field.wbt:12: unknown node\n")
-        self.assertEqual(len(run_worlds.warnings_in(out)), 2)
+        self.assertEqual(len(run_worlds.warnings_in(out)), 3)
 
     def test_controller_library_warnings_are_reported(self):
         out = ('Warning: "telemetry emitter" device not found.\n'

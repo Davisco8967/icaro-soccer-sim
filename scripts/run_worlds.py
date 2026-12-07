@@ -39,6 +39,10 @@ IGNORED = (
     "It is not recommended to run Webots as root",
     "USER or USERNAME environment variable not set",
     'Detected locale "C"',
+    # macOS: Webots reads the rpath of each controller with `bash -c "otool -l ..."` and waits
+    # 500 ms (WbController::copyBinaryAndDependencies); the first otool of a Mac (xcrun looking
+    # for the Command Line Tools) can take longer, then the rpath just stays as it is.
+    'QProcess: Destroyed while process ("bash") is still running',
 )
 
 OPEN_CHECK_NODE = """
