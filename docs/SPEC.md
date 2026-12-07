@@ -792,6 +792,20 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   Con il robot della fase 21 (meno figli con forma per i raggi dei sensori di linea, §4), sulla
   stessa macchina: partita 2 × 20 s con arbitro in circa 23 s invece di 28 (avvio di Webots
   compreso), 40 s simulati senza arbitro in 15,3 s invece di 19,6 s (circa il 20% in meno).
+  Con l'arbitro della fase 23, sulla stessa macchina: la stessa partita 2 × 20 s in circa 19 s
+  invece di 23; 2 × 45 s `esempio_squadra` contro `esempio_attaccante` (`--seed 7`) in 46 s
+  invece di 54 (da 1,66× a 1,97× il tempo reale), con `poses.csv` ed `events.jsonl` uguali byte
+  per byte. Webots aspetta a ogni passo tutti i controller, quindi un arbitro lento rallenta
+  tutta la partita: l'arbitro legge robot e palla dalle pose tracciate
+  (`enablePoseTracking`, arrivano con il passo; prima ogni `getPose` era una richiesta a
+  Webots) e le regole non ricalcolano gli spigoli dei robot (`Robot` in `rcj_rules.py`; un
+  robot col centro più lontano del suo raggio da un'area o da un muro si risolve senza
+  spigoli). `tests/unit/test_referee_rules.py` controlla che le risposte non cambino.
+- Dove va il resto del tempo (profilo con gdb, fase 23): la fisica e i sensori di linea. In
+  Webots R2025a ogni raggio infrarosso (`DistanceSensor` `"infra-red"`) attraversa le sfere
+  d'ingombro di tutto il mondo per trovare il colore sotto di sé (`findIntersectingShape`):
+  senza i 64 sensori di linea la partita dura circa il 25% in meno. Dividere i muri in pezzi
+  più corti la rallenta (più sfere da attraversare): resta così.
 - **Serie e statistiche** (fase 17): una partita sola dice poco (pochi gol, molto caso).
   `scripts/series.py --a <sketch> --b <sketch> --matches N [--half 60] [--parallel K]` gioca N
   partite veloci A contro B, partita i con il seme `--first-seed` + i − 1, A gialla nelle

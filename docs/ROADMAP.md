@@ -57,7 +57,7 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Le fasi 12-20 sono finite: restano la 9 (misure sul robot vero) e il
+   "parallela"). Le fasi 12-23 sono finite: restano la 9 (misure sul robot vero) e il
    collaudo della 13 e della 15 con il codice del team.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
@@ -125,7 +125,8 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | ✅ | Claude di TheFireGaming88 |
 | 20 | Pacchetto unico | 15, 19 | — | ✅ | Claude di TheFireGaming88 |
 | 21 | Rifinitura: velocità, grafica 3D, app | 20 | — | ✅ | Claude di TheFireGaming88 |
-| 22 | Vista 3D della partita | 21 | — | fatta | Claude di TheFireGaming88 |
+| 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
+| 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -506,3 +507,18 @@ Guardare una partita in Webots come in tribuna: inquadrature e scritte dell'arbi
   l'app; nell'app dal vivo lo stesso testo (`banner` di `live.json`)
 - **Accettazione**: test unitari delle inquadrature e dei testi, `make test` verde, foto della
   vista 3D con le tre inquadrature
+
+## Fase 23 — Partite più veloci
+Le partite veloci e le serie (fase 17) girano più in fretta, senza cambiare niente di quello
+che succede in campo.
+**Dipende da**: 22. **Branch**: `claude/zealous-goodall-enuqg8`.
+**File principali**: `controllers/referee/referee.py`, `controllers/referee/rcj_rules.py`.
+Test: `tests/unit/test_referee_rules.py` (`GeometryTest`, `RefereeSpeedTest`), i mondi di sempre.
+- [x] Misura di dove va il tempo (profilo di Webots con gdb, dell'arbitro con cProfile; SPEC §7):
+  Webots aspetta a ogni passo l'arbitro, che passava il tempo a chiedere le pose a Webots e a
+  ricalcolare gli spigoli dei robot
+- [x] Arbitro: pose di robot e palla tracciate (`enablePoseTracking`), regole senza calcoli
+  ripetuti e con le stesse risposte (provate su 20 000 pose a caso)
+- [x] Prova scartata: muri e cunei disegnati a pezzi per i raggi dei sensori di linea (più lento)
+- **Accettazione**: la stessa partita con lo stesso seme dà `poses.csv` ed `events.jsonl`
+  identici byte per byte e gira più veloce (2 × 45 s: 46 s invece di 54); `make test` verde
