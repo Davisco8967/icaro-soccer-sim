@@ -1,6 +1,6 @@
 name: diag-mac
 
-# Temporary: why Webots, started with the connect fix, plays no match on the macOS runner.
+# Temporary: why the first Webots of a fresh macOS runner plays nothing (later ones do).
 
 on:
   push:
@@ -12,9 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        include:
+          - {os: macos-15, case: control}
+          - {os: macos-15, case: prefs}
+          - {os: macos-15, case: nominimize}
+          - {os: macos-15-intel, case: nofix}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Webots
@@ -25,12 +29,15 @@ jobs:
           ditto "$RUNNER_TEMP/dmg/Webots.app" webots/Webots.app
           hdiutil detach "$RUNNER_TEMP/dmg"
       - name: Build
-        run: make build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -50 "$RUNNER_TEMP/build.log"; exit 1; }
+        run: make build CONTROLLERS=controllers/test_smoke/ > "$RUNNER_TEMP/build.log" 2>&1 || { tail -50 "$RUNNER_TEMP/build.log"; exit 1; }
       - name: Runs
+        env:
+          CASE: ${{ matrix.case }}
         run: |
           W="$PWD/webots/Webots.app/Contents/MacOS/webots"
           LIB=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import match; print(match.mac_connect_fix())")
-          echo "fix: $LIB"
+          PREFIX="/usr/bin/env DYLD_INSERT_LIBRARIES=$LIB"
+          [ "$CASE" = nofix ] && PREFIX=""
           mkdir -p diag
           watch() {
             name=$1; limit=$2; shift 2
@@ -39,33 +46,36 @@ jobs:
             pid=$!
             for i in $(seq 1 "$limit"); do sleep 1; kill -0 $pid 2>/dev/null || break; done
             if kill -0 $pid 2>/dev/null; then
-              echo "still running after $limit s"
-              ps -ax -o pid,ppid,stat,etime,command | grep -v grep | grep -i "webots\|controller\|referee\|esempio\|test_smoke\|ir_ball\|python" | cut -c1-220
+              echo "HUNG: still running after $limit s"
               screencapture -x "diag/$name.png" || true
               for p in $(pgrep -x webots); do
                 sample "$p" 3 -file "diag/$name-$p.txt" > /dev/null 2>&1 || true
-                echo "--- sample of webots $p (main thread)"
-                awk '/Call graph:/{on=1} on{print} /Total number in stack/{exit}' "diag/$name-$p.txt" | head -120 | cut -c1-200
+                grep -A12 "^Sort by top of stack" "diag/$name-$p.txt" | cut -c1-160
               done
+              defaults read com.cyberbotics.Webots-R2025a 2>&1 | head -40
               pkill -9 -x webots || true
               sleep 2
-              pkill -9 -f "$PWD/controllers/" || true
             else
-              st=0; wait $pid || st=$?; echo "exit status $st"
+              st=0; wait $pid || st=$?; echo "exit status $st after $i s"
             fi
             echo "--- output"
-            head -c 6000 "diag/$name.log"
+            grep -v "^ - \|^$\|You can try\|recent NVIDIA" "diag/$name.log" | head -20
           }
-          SMOKE="--batch --mode=fast --no-rendering --minimize --stdout --stderr worlds/test_smoke.wbt"
-          watch smoke_fix 90 /usr/bin/env DYLD_INSERT_LIBRARIES="$LIB" "$W" $SMOKE
-          watch smoke_nofix 60 "$W" $SMOKE
-          watch smoke_fix_render 90 /usr/bin/env DYLD_INSERT_LIBRARIES="$LIB" "$W" --batch --mode=fast --stdout --stderr worlds/test_smoke.wbt
-          watch match 180 python3 scripts/match.py --fast --half 5
-          echo "######## crash reports"
-          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -10
-          log show --last 10m --style compact --predicate 'process == "webots"' 2>/dev/null | tail -60 | cut -c1-220 || true
+          FAST="--batch --mode=fast --no-rendering --stdout --stderr"
+          case "$CASE" in
+            prefs) python3 scripts/webots_prefs.py; defaults read com.cyberbotics.Webots-R2025a ;;
+          esac
+          if [ "$CASE" = nominimize ]; then
+            watch first 90 $PREFIX "$W" $FAST worlds/test_smoke.wbt
+          else
+            watch first 90 $PREFIX "$W" $FAST --minimize worlds/test_smoke.wbt
+          fi
+          echo "######## preferences after the first run"
+          defaults read com.cyberbotics.Webots-R2025a 2>&1 | head -60
+          watch second 90 $PREFIX "$W" $FAST --minimize worlds/test_smoke.wbt
+          watch third 90 $PREFIX "$W" $FAST --minimize worlds/test_smoke.wbt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: diag-${{ matrix.os }}
+          name: diag-${{ matrix.os }}-${{ matrix.case }}
           path: diag
