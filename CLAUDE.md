@@ -6,12 +6,13 @@ robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
 ## Lavoro in corso (leggi subito)
-La fase 20 della ROADMAP è aperta. **Per cominciare segui `docs/ROADMAP.md`, sezione
+Le fasi 12-20 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
+della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
-- **In corso**: 20 (pacchetto unico, Claude di TheFireGaming88), l'ultima. Fatti
-  `scripts/package.py`, lanciatori, app e test; manca il primo giro del workflow
-  `.github/workflows/package.yml` (Actions → Package → Run workflow). Come funziona e
-  insidie: `docs/SVILUPPO.md` "Il pacchetto unico".
+- **Fase 20 finita**: il pacchetto unico, uno zip per Mac e uno per Windows con Webots dentro
+  (`scripts/package.py`, lanciatori `ICARO Sim.*`); il workflow `.github/workflows/package.yml`
+  li prova come li usa il team e con un tag `v*` crea la release. Come funziona e insidie:
+  `docs/SVILUPPO.md` "Il pacchetto unico".
 - **Fase 12 finita**: uno sketch scritto con i pin del Teensy gira sul robot simulato
   (`sketches/esempio_teensy`, mondo `test_pins`). Scelte e insidie:
   `docs/TEENSY_VIRTUALE.md` §6-§8.

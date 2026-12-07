@@ -4,7 +4,7 @@ Una fase per sessione (o PR) quando possibile. Spunta `[x]` solo quando il crite
 accettazione passa in `make test` / `make unit`. Ogni PR termina con "Verifica a vista su
 macOS": quale mondo aprire e cosa si deve vedere.
 
-**Stato (6 dicembre 2026)**: fasi 0-8 e 10-19 complete. La fase 9 si chiude solo con le
+**Stato (7 dicembre 2026)**: fasi 0-8 e 10-20 complete. La fase 9 si chiude solo con le
 misure sul robot vero (prove registrate e camera); nella 13 e nella 15 resta solo il collaudo
 con il codice del team, che aspetta il suo repository. Le fasi 12-20 sono il lavoro nuovo: il
 **Teensy virtuale** (12-15) e il resto (16-20). Il progetto del Teensy virtuale, con le
@@ -41,10 +41,11 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   giallo 1" … dei robot del campo di prova, Carica e Serial Monitor; "Installa per l'Arduino
   IDE" nella scheda Campo di prova; job CI `arduino` e passo Arduino del job `windows` con
   Arduino CLI vero. Resta il collaudo con il codice vero del team, come per la 13.
-- **Fase 20**: quasi finita (PR "Fase 20 — Pacchetto unico", Claude di TheFireGaming88).
-  `scripts/package.py`, lanciatori e app pronti e coperti dai test; il workflow
-  `package.yml` che fa e prova i due zip non ha ancora girato (GitHub Actions è ferma per un
-  problema di pagamento dell'account).
+- **Fase 20**: finita (PR "Fase 20 — Pacchetto unico"). Uno zip per Mac e uno per Windows
+  con Webots R2025a dentro (`scripts/package.py`); il workflow `package.yml` li fa, li prova
+  come li usa il team (`ICARO Sim --selftest`, senza altri Webots né Python) e con un tag `v*`
+  li mette in una release. I primi giri hanno trovato sei errori che un computer da
+  sviluppo nasconde, ora corretti e coperti dai test (ROADMAP fase 20, "Fatto").
 
 ## Per chi arriva adesso (persona o sessione di Claude)
 
@@ -56,7 +57,8 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Se sei l'unico al lavoro: la 20 (pacchetto unico), l'ultima rimasta.
+   "parallela"). Le fasi 12-20 sono finite: restano la 9 (misure sul robot vero) e il
+   collaudo della 13 e della 15 con il codice del team.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
    titolo `Fase NN — <cosa>`, così gli altri la vedono subito. Una sessione di Claude chiede
@@ -121,7 +123,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 17 | Serie di partite e statistiche | — | tutte | ✅ | Claude di TheFireGaming88 |
 | 18 | Arbitro fedele al 2026 | — (meglio dopo la 17: usa `poses.csv`) | 12-16 | ✅ | Claude di TheFireGaming88 |
 | 19 | Webots dentro l'app | 17 | 12-16, 18 | ✅ | Claude di TheFireGaming88 |
-| 20 | Pacchetto unico | 15, 19 | — | in corso: manca il primo giro di `package.yml` | Claude di TheFireGaming88 |
+| 20 | Pacchetto unico | 15, 19 | — | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -445,8 +447,8 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   e Arduino IDE; su Windows Python embeddable
 - [x] Lanciatori e `find_webots()` preferiscono il pacchetto; su Mac via la quarantena e, per i
   Command Line Tools (non ridistribuibili), l'app offre `xcode-select --install`
-- [ ] `package.yml` (a mano o tag `v*`): Webots con SHA256 fissato, test con il Webots del
-  pacchetto, Release (0,5-1,5 GB per sistema). Scritto, non ancora girato
+- [x] `package.yml` (a mano o tag `v*`): Webots con SHA256 fissato, test con il Webots del
+  pacchetto, Release (0,5-1,5 GB per sistema)
 - **Accettazione**: `test_package` (elenco file, percorsi, lanciatori); il workflow del
   pacchetto verde su macOS e Windows
 - **Fatto**: `scripts/package.py` (`fetch` con Webots R2025a e Python embeddable 3.12.10 a
@@ -460,6 +462,14 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   etichetta con la versione del pacchetto. Workflow `package.yml`: per ogni sistema fa lo
   zip, lo estrae altrove togliendo il Webots della compilazione (e su Windows Python dal
   PATH), lancia `ICARO Sim --selftest`; con un tag `v*` crea la release. Unità
-  `tests/unit/test_package.py`. **Manca**: il primo giro del workflow (a mano da Actions →
-  Package), poi un tag `v1.0` per la prima release. Se fallisce sul Mac, i primi indiziati
-  sono l'OpenGL del runner senza GPU e l'rpath dei controller.
+  `tests/unit/test_package.py`. Il workflow gira anche nelle PR che toccano il pacchetto. I
+  primi giri veri hanno trovato: `macos-14` non più offerto (ora `macos-15`); `sketch.mk` che
+  cercava librerie anche per `teensy_vuoto` (sul Mac il make 3.81 prendeva
+  `librerie/README.md` per una cartella); sul Mac nessuno spazio nei controller per l'rpath
+  del pacchetto (`-Wl,-headerpad_max_install_names` nel `Makefile`); su Windows i programmi
+  caricati senza le DLL del C++ (`mingw64\bin\cpp` nel PATH, come `webots-controller`);
+  da macOS 15.8 e 26.7 Webots R2025a non parte (crede occupate tutte le porte 1234-1244):
+  l'app e i test lo avviano con `tools/macos/connect_fix.c` in `DYLD_INSERT_LIBRARIES`; sul
+  Mac un Webots appena installato e ridotto a icona (`--minimize`) non carica mai il mondo:
+  `webots_prefs.py` salva la finestra come ingrandita prima di ogni avvio così.
+  Insidie in `SVILUPPO.md` "Il pacchetto unico".
