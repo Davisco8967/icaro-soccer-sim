@@ -36,6 +36,13 @@ Un mondo ha al massimo 10 minuti (`TIMEOUT_S` di `scripts/run_worlds.py`; quelli
 quello che ha lanciato, così il mondo dopo parte pulito. Un mondo solo:
 `make test WORLDS="worlds/test_hall.wbt"`.
 
+Webots stesso, raramente, va in crash: nella CI del 7 dicembre 2026 `test_omni_striker` è finito
+con `free(): corrupted unsorted chunks` e uscita 134 mentre riavviava il controller del robot,
+su un commit che non toccava quel mondo; in locale lo stesso mondo è passato 4 volte su 4 con lo
+stesso risultato. Se un mondo fallisce così (uscita 134, `Aborted`, senza un `FAIL` del test),
+rilancialo da solo in locale; se passa, rilancia nella CI solo il job fallito ("Re-run failed
+jobs"). Un `FAIL` scritto dal test invece è un errore vero.
+
 ## Partita
 
 ```sh
@@ -96,11 +103,15 @@ python3 scripts/series.py --a mio_sketch --b esempio_attaccante --matches 20 --h
 - A gioca gialla nelle partite dispari e blu nelle pari; `--a2` / `--b2` danno uno sketch
   diverso al robot 2, `--a-robot` / `--b-robot` una configurazione di `robots/`.
 - `--parallel K`: K partite insieme, una per core del processore (in più rallentano tutte).
+- Dopo ogni partita il terminale scrive quanto manca alla fine (`about 12 min left`): le
+  partite che restano, K alla volta, ognuna lunga quanto la media di quelle finite (`series.eta`).
 - Alla fine: vinte, pari e perse di A, differenza reti media con l'intervallo al 95%, partite
   decise vinte con l'intervallo di Wilson, falli, possesso e il verdetto ("A è meglio",
   "B è meglio", "pari", "gioca più partite"). Tutto in `logs/series_<data>/`; di nuovo con
   `python3 scripts/stats.py logs/series_<data>`.
-- Nell'app: scheda Partita, riquadro "Serie di partite". A sono i Gialli, B i Blu.
+- Nell'app: scheda Partita, riquadro "Serie di partite". A sono i Gialli, B i Blu. Mentre la
+  serie gira, accanto all'avanzamento c'è il tempo che manca ("circa 12 min alla fine"), che
+  scende da solo tra una partita e l'altra.
 
 Si può anche aprire `worlds/match_2v2.wbt` in Webots e premere play: lo sketch di una squadra è
 il campo `controller` dei suoi due robot, la durata è `--half` nei `controllerArgs`

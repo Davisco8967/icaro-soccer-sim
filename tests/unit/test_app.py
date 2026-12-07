@@ -161,6 +161,22 @@ class PosesViewTest(unittest.TestCase):
             shutil.rmtree(folder)
 
 
+class SeriesViewTest(unittest.TestCase):
+    def test_time_left(self):
+        """Fase 24: a running series shows the time left, counting down from its last match."""
+        folder = tempfile.mkdtemp()
+        try:
+            data = {"state": "running", "planned": 4, "parallel": 1, "matches": [{"wall_s": 100.0}]}
+            series.write_series(folder, data)
+            mtime = os.path.getmtime(os.path.join(folder, "series.json"))
+            self.assertAlmostEqual(app.series_view(folder, now=mtime + 30)["eta_s"], 270.0)
+            self.assertEqual(app.series_view(folder, now=mtime + 1000)["eta_s"], 0.0)
+            series.write_series(folder, dict(data, state="finished"))
+            self.assertIsNone(app.series_view(folder)["eta_s"])
+        finally:
+            shutil.rmtree(folder)
+
+
 class CsvTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()

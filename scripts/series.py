@@ -38,6 +38,25 @@ def plan(n, first_seed=1):
     return [(i, first_seed + i - 1, "yellow" if i % 2 else "blue") for i in range(1, n + 1)]
 
 
+def eta(series):
+    """Seconds left to a running series when its last match ended: the matches still to end, K
+    at a time (parallel), each as long as the mean of the ended ones. None before the first
+    ends and once the series is over."""
+    rows = series.get("matches") or []
+    walls = [r["wall_s"] for r in rows if r.get("wall_s")]
+    left = series.get("planned", 0) - len(rows)
+    if series.get("state") != "running" or not walls or left <= 0:
+        return None
+    parallel = max(1, int(series.get("parallel") or 1))
+    return -(-left // parallel) * sum(walls) / len(walls)
+
+
+def eta_text(seconds):
+    """The time left in words, for the terminal and the app."""
+    minutes = round(seconds / 60)
+    return "about 1 min left" if minutes <= 1 else "about %d min left" % minutes
+
+
 def write_series(folder, series):
     match.write_json(os.path.join(folder, "series.json"), series)  # the app reads it meanwhile
 
@@ -159,9 +178,11 @@ def main(argv=None):
 
     def progress(series, row):
         score = row.get("score") or {}
-        print("%d/%d: match %d (seed %d, A %s) yellow %s - %s blue" % (
+        left = eta(series)
+        print("%d/%d: match %d (seed %d, A %s) yellow %s - %s blue%s" % (
             len(series["matches"]), series["planned"], row["number"], row["seed"], row["a_team"],
-            score.get("yellow", "-"), score.get("blue", "-")), flush=True)
+            score.get("yellow", "-"), score.get("blue", "-"), "" if left is None else "   " + eta_text(left)),
+            flush=True)
 
     try:
         series = run_series(a, b, args.matches, args.half, args.parallel, args.first_seed, robots,

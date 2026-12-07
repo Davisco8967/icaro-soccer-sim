@@ -369,11 +369,20 @@ def int_in(value, bounds, what):
     return number
 
 
-def series_view(folder):
-    """series.json of a series folder with its "id" (None before it is written)."""
+def series_view(folder, now=None):
+    """series.json of a series folder with its "id" (None before it is written), and "eta_s",
+    the seconds left to a running series (series.eta, less the time since the file changed)."""
     data = series.read_series(folder)
     if data is not None:
         data["id"] = os.path.basename(folder)
+        left = series.eta(data)
+        if left is not None:
+            try:
+                left -= (time.time() if now is None else now) - os.path.getmtime(os.path.join(folder, "series.json"))
+            except OSError:
+                pass
+            left = max(0.0, left)
+        data["eta_s"] = left
     return data
 
 
