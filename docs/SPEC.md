@@ -820,4 +820,7 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   meglio" se tutto l'intervallo della differenza reti sta sopra 0, "B è meglio" se sotto,
   "pari" se sta dentro ±`EQUIVALENT_GOALS` **[knob]** (0,5 gol a partita), altrimenti "gioca più
   partite". Nell'app: scheda Partita, riquadro "Serie di partite" (A = impostazioni dei Gialli,
-  B = dei Blu), con avanzamento, numeri, grafico e tabella.
+  B = dei Blu), con avanzamento, numeri, grafico e tabella. Tempo che manca (fase 24,
+  `series.eta`): le partite ancora da finire, K alla volta, per la media del tempo reale di
+  quelle finite (`wall_s`); l'app toglie il tempo passato dall'ultima scrittura di
+  `series.json`. Prima della prima partita finita non c'è.

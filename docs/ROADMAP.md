@@ -57,7 +57,7 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Le fasi 12-23 sono finite: restano la 9 (misure sul robot vero) e il
+   "parallela"). Le fasi 12-24 sono finite: restano la 9 (misure sul robot vero) e il
    collaudo della 13 e della 15 con il codice del team.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
@@ -127,6 +127,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 21 | Rifinitura: velocità, grafica 3D, app | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
+| 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -522,3 +523,14 @@ Test: `tests/unit/test_referee_rules.py` (`GeometryTest`, `RefereeSpeedTest`), i
 - [x] Prova scartata: muri e cunei disegnati a pezzi per i raggi dei sensori di linea (più lento)
 - **Accettazione**: la stessa partita con lo stesso seme dà `poses.csv` ed `events.jsonl`
   identici byte per byte e gira più veloce (2 × 45 s: 46 s invece di 54); `make test` verde
+
+## Fase 24 — Serie: tempo che manca
+Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
+**Dipende da**: 23. **Branch**: `claude/zealous-goodall-enuqg8`.
+**File principali**: `scripts/series.py`, `app/icaro_app.py`, `app/ui/app.js`.
+- [x] `series.eta`: partite ancora da finire, K alla volta, per la media del tempo reale di
+  quelle finite; il terminale la scrive dopo ogni partita
+- [x] App: "circa N min alla fine" accanto all'avanzamento della serie, che scende tra una
+  partita e l'altra (il server toglie il tempo passato dall'ultima scrittura di `series.json`)
+- **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
+  (`SeriesViewTest`), `make unit` verde
