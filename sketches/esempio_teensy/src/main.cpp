@@ -1,8 +1,9 @@
 // esempio_teensy: example striker written for a Teensy 4.1 with direct pins, like the code
 // of the real robot (docs/ROADMAP.md fase 12, docs/TEENSY_VIRTUALE.md). No icaro_hal.h:
 // sensors and motors are read and driven through the pins of the default wiring of
-// protos/IcaroRobot.proto (field `wiring`). The same file builds in the Arduino IDE for a
-// Teensy 4.1 and in the simulator (controllers/esempio_teensy, board from sketch.yaml).
+// protos/IcaroRobot.proto (field `wiring`). The same file builds in PlatformIO for a
+// Teensy 4.1 (env:teensy41) and in the simulator (controllers/esempio_teensy, board from
+// platformio.ini).
 // Besides Arduino it uses only icaro_common.h (omni kinematics, ball direction, line escape).
 //
 // Inputs, none of them waits:

@@ -34,12 +34,12 @@ ENV_NAME = "sim"
 NATIVE = "native@1.2.1"  # the version this script was tried with (CI job platformio)
 ROBOTS = ("giallo1", "giallo2", "blu1", "blu2")  # scripts/flash.py ROBOTS
 DEFAULT_BOARD = "TEENSY41"
-ASSIGNMENT = re.compile(r"^CXX_SOURCES\s*=(.*)$")
+ASSIGNMENT = re.compile(r"^CORE_SOURCES\s*=(.*)$")
 
 
 def core_sources(root):
-    """The sources of the simulated core, from libraries/arduino_sim/sketch.mk (CXX_SOURCES
-    without the sketch): one list for make and PlatformIO."""
+    """The sources of the simulated core, from libraries/arduino_sim/sketch.mk (CORE_SOURCES):
+    one list for make and PlatformIO."""
     with open(os.path.join(root, "libraries", "arduino_sim", "sketch.mk"), encoding="utf-8") as f:
         lines = f.read().splitlines()
     text, inside = "", False

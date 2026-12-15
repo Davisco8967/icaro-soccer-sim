@@ -1,10 +1,11 @@
-// SKETCH_NAME: new sketch, made from scripts/templates/sketch_base.ino.
-// The same file runs on the real robot and in the simulator: only use Arduino functions,
+// SKETCH_NAME: new sketch (a PlatformIO project), made from scripts/templates/sketch_base.cpp.
+// The same code runs on the real robot and in the simulator: only use Arduino functions,
 // <icaro_hal.h> and <icaro_common.h> (docs/SPEC.md section 5). Heading 0 = towards the
 // opponent goal at the start.
 //
 // What it does: goes to the ball (IR ring), keeps facing the opponent goal (IMU) and
 // moves away from the white line (line sensors). A starting point to change.
+#include <Arduino.h>
 #include <icaro_common.h>
 #include <icaro_hal.h>
 

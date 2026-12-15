@@ -54,7 +54,8 @@ WORLDS := $(wildcard worlds/*.wbt)
 WEBOTS_FLAGS := --batch --mode=fast --no-rendering --stdout --stderr --minimize
 UNIT_CPP := $(wildcard tests/unit/*.cpp)
 UNIT_CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Ilibraries -Ilibraries/arduino_sim -Ilibraries/icaro_hal
-SKETCHES := $(wildcard sketches/*/*.ino)
+# .ino sketches and the sources of src/ of the PlatformIO projects (scripts/sketches.py).
+SKETCHES := $(wildcard sketches/*/*.ino sketches/*/src/*.cpp sketches/*/src/*/*.cpp)
 FIRMWARE_FLAGS := -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Ilibraries -Ilibraries/arduino_sim \
   -Ilibraries/icaro_hal -Ilibraries/icaro_common
 # The simulated core (docs/TEENSY_VIRTUALE.md §3): checked for the generic board and for
@@ -90,7 +91,8 @@ unit:
 	@for s in $(SKETCHES); do \
 	  flags=$$($(PYTHON) scripts/sketches.py --flags $$s) || exit 1; \
 	  echo "== $$s ($${flags:-generic board}, without Webots)"; \
-	  $(CXX) $(FIRMWARE_FLAGS) $$flags -include Arduino.h -x c++ $$s || exit 1; \
+	  case $$s in *.ino) pre="-include Arduino.h";; *) pre="";; esac; \
+	  $(CXX) $(FIRMWARE_FLAGS) $$flags $$pre -x c++ $$s || exit 1; \
 	done
 	@$(PYTHON) scripts/components.py --header >/dev/null
 	@echo "== simulated core (generic board)"

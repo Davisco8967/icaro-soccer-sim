@@ -131,6 +131,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 
 ```
@@ -538,6 +539,23 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
   partita e l'altra (il server toglie il tempo passato dall'ultima scrittura di `series.json`)
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
+
+## Fase 29 — Sketch come progetti PlatformIO ✅
+Il team programma il robot in VS Code con PlatformIO, in `.cpp` e `.h`: gli sketch del
+simulatore sono progetti PlatformIO e lo stesso `src/` gira sul Teensy e sul robot simulato.
+**Dipende da**: 14. **Branch**: `claude/project-thread-eqv6px`.
+**File principali**: `scripts/sketches.py`, `libraries/arduino_sim/sketch.mk`, `sketches/*/`,
+`app/icaro_app.py`, `app/ui/`, `docs/SVILUPPO.md` "Progetti PlatformIO".
+- [x] `sketches/<nome>/` con `platformio.ini`, `src/` (anche sottocartelle), `include/`, `lib/`:
+  scheda da `board =` dell'ambiente del robot, `-D` di `build_flags`, librerie di `lib/` e di
+  `.pio/libdeps/<ambiente>/` (copiate in `build/librerie/` se il percorso ha spazi)
+- [x] Esempi e modello base convertiti (`src/main.cpp`, `#include <Arduino.h>`); gli sketch
+  `.ino` funzionano ancora
+- [x] "Importa progetto PlatformIO" e "Aggiorna" nell'app (`sketches.py --new N --import DIR`)
+- Da fare a mano: importare il progetto del robot vero su macOS e Windows (Verifica a vista della PR)
+- **Accettazione**: `tests/unit/test_sketches_robots.py` (`PlatformioProjectTest`),
+  `tests/unit/test_app.py` (`test_import_platformio_project`), `make unit` e `make test` verdi,
+  job CI `platformio` e `arduino`
 
 ## Fase 25 — Installer per Windows e Mac
 Prima fase del piano "motore ICARO senza Webots" (`docs/SVILUPPO.md`, "Senza installare
