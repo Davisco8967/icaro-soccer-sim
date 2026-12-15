@@ -136,6 +136,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 | 31 | Interfaccia chiara e curata | 28b | 27a, 29 (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -687,3 +688,18 @@ Ogni pagina dell'app con la stessa struttura e lo stesso stile, chiari in tema c
   riepilogo; Camera a passi (Script, Prova su foto, In campo)
 - **Accettazione**: `tests/unit/test_app.py` verde, nessun errore in console a 1440 px chiaro e scuro e a 390 px
 
+## Fase 33 — Robot e componenti da Fusion ✅
+
+Un robot disegnato in Autodesk Fusion diventa un robot del simulatore, con forma, masse, sensori
+ed elettronica (`docs/FUSION.md`).
+
+- [x] Script `tools/fusion/ICARO Sim Export` per Fusion: `.icaro.zip` con mesh, percorsi, codici,
+      descrizioni, colori, masse (`tests/unit/test_fusion_export.py`).
+- [x] `scripts/fusion_import.py`: ruote, sensori IR, di linea e ultrasuoni, kicker (davanti),
+      dribbler, camera, componenti della libreria e componenti nuovi descritti in Fusion
+      (`icaro tipo=...`), collegamenti adattati; anche `.obj`/`.stl` semplici
+      (`tests/unit/test_fusion_import.py`).
+- [x] `IcaroRobot`: `bodyMeshes`, `bodyMeshColors`, `centerOfMassX/Y`; mondo `test_fusion_robot`.
+- [x] App, scheda Robot: "Importa da Fusion" con anteprima dall'alto, ruoli modificabili, alto e
+      davanti, elettronica riconosciuta (`test_app.py` `test_fusion`).
+- [ ] Prova dello script in Fusion su un robot vero del team.

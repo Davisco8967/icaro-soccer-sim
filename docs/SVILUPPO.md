@@ -332,6 +332,20 @@ PWM vengono dalla maschera `pwmPins` di `boards.h` o da `pin_pwm` dei componenti
 **Cerca un campo** filtra per nome o etichetta (anche il nome del gruppo) e **Solo cambiati**
 lascia i campi cambiati a mano.
 
+**Importa da Fusion** (riquadro Configurazioni, anche dalla palette Ctrl+K) trasforma un export di
+Fusion (`.icaro.zip` dello script, oppure `.obj`/`.stl`) in un robot; formato e nomi riconosciuti in
+`docs/FUSION.md`. **Script per Fusion** apre la cartella `tools/fusion/ICARO Sim Export` e mostra i
+quattro passi da fare in Fusion. Scelto il file, la finestra di revisione manda i suoi byte a
+`POST /api/robot/fusion/analizza` (non scrive niente) e mostra la vista dall'alto con i contorni
+colorati per ruolo, le parti riconosciute con il loro ruolo (una tendina per correggerlo), il
+componente elettronico abbinato, gli avvisi, gli slot dei componenti (con i "nuovo" che l'import
+crea in `componenti/`) e i campi che verranno scritti. **Alto** (automatico, Z, Y), **Davanti**
+(0/90/180/270°) e ogni ruolo cambiato finiscono in `opzioni` e rifanno l'analisi. **Crea robot**
+manda gli stessi byte a `POST /api/robot/fusion/importa` con il nome (come i nomi dei robot:
+`^[a-z][a-z0-9_]{0,30}$`, non `standard`), poi ricarica l'elenco e apre il robot nuovo. Le due
+route ricevono il file come corpo grezzo (`App.RAW_BODY`, massimo 64 MB). Test:
+`test_app.py` (`test_fusion`).
+
 ## Componenti elettronici
 
 Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa
@@ -386,6 +400,31 @@ Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc
 I componenti riusano i modelli fisici del simulatore; un modello nuovo (es. un sensore I2C
 qualsiasi) è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
 Test: `tests/unit/test_components.py`, `test_app.py` (`test_components`).
+
+## Robot da Fusion
+
+Guida per il team e formato del file: `docs/FUSION.md`. Pezzi:
+
+- `tools/fusion/ICARO Sim Export/` — script Python che gira **dentro Fusion** (API `adsk`): per ogni
+  corpo visibile una mesh (`TriangleMeshCalculator`, cm → m), percorso delle occorrenze, Codice
+  parte e Descrizione dei componenti, colore, massa e baricentro; scrive `<nome>.icaro.zip`.
+  Le funzioni senza `adsk` sono provate da `tests/unit/test_fusion_export.py`; l'API usata è
+  elencata in testa al file con le pagine della documentazione Autodesk. Non è mai stato
+  provato in Fusion dalla CI: dopo una modifica va lanciato a mano su un progetto vero.
+- `scripts/fusion_import.py` — `read_export` (zip, `.obj`, `.stl`), `analyze` (gruppi e ruoli,
+  asse in alto dedotto dalle ruote, davanti dal kicker, campi, slot, componenti nuovi dalle righe
+  `icaro ...`, collegamenti adattati) e `import_robot` (scrive `robots/<nome>.json`,
+  `robots/<nome>/mesh_<k>.obj` una per colore, e i componenti nuovi in `componenti/`).
+- `protos/IcaroRobot.proto` — `bodyMeshes` (al massimo 32 file `.obj`/`.stl`, percorsi
+  `../robots/<nome>/...` validi sia da `worlds/` sia da `protos/`) e `bodyMeshColors` disegnano la
+  forma al posto del prisma; `centerOfMassX`/`Y` spostano il baricentro. Il bounding object resta
+  il prisma. `robots.py` controlla i percorsi (`mesh_problems`) e cancellando un robot toglie le sue
+  mesh.
+- App: `POST /api/robot/fusion/analizza` e `/importa` (corpo: i byte del file), `/cartella`.
+
+Test: `tests/unit/test_fusion_import.py` (un robot sintetico Z in alto e Y in alto, ruoli,
+elettronica, file sbagliati), mondo `test_fusion_robot` (il robot di esempio
+`robots/esempio_fusion` sta fermo e dritto sulle ruote con la sua forma).
 
 ## Telemetria e camera
 

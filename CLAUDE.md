@@ -15,6 +15,10 @@ della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP
 - **Fase 29 finita**: gli sketch sono progetti PlatformIO (`platformio.ini`, `src/*.cpp`,
   `include/`, `lib/`), come il codice del robot in VS Code; `.ino` ancora accettati.
   `scripts/sketches.py`, `docs/SVILUPPO.md` "Progetti PlatformIO".
+- **Fase 33 finita**: robot e componenti da Fusion: script `tools/fusion/ICARO Sim Export`
+  (`.icaro.zip`), `scripts/fusion_import.py`, `bodyMeshes` nel PROTO, "Importa da Fusion"
+  nell'app; elettronica dai componenti di `componenti/` o da righe `icaro tipo=...` nella
+  Descrizione di Fusion. `docs/FUSION.md`, `docs/SVILUPPO.md` "Robot da Fusion".
 - **Fase 25 finita**: installer `ICARO-Sim-<V>-windows-setup.exe` (Inno Setup, per utente,
   `tools/windows/icaro_sim.iss`) e `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app`
   (`tools/macos/icaro-sim`), da `scripts/package.py installer`; il workflow Package li installa e

@@ -224,6 +224,7 @@ const palette = {
     items.push({ kind: "Comando", label: "Tema chiaro o scuro", run: () => $("theme").click() });
     items.push({ kind: "Comando", label: "Menu: riduci o allarga", run: () => nav.collapse(!document.body.classList.contains("nav-collapsed")) });
     for (const o of $("project-select").options) items.push({ kind: "Progetto", label: o.value, run: () => project.choose(o.value) });
+    items.push({ kind: "Comando", label: "Importa un robot da Fusion", run: () => { showTab("robot"); fusion.choose(); } });
     for (const o of $("project-robot").options) items.push({ kind: "Robot", label: o.value, run: () => project.chooseRobot(o.value) });
     return items;
   },
@@ -2395,6 +2396,281 @@ const robotTab = {
   },
 };
 
+// ---- Importa da Fusion (scripts/fusion_import.py, docs/FUSION.md) ---------------------------
+
+const FUSION_MAX = 64 << 20;  // MAX_UPLOAD of icaro_app.py
+const ROBOT_NAME = /^[a-z][a-z0-9_]{0,30}$/;  // NAME of scripts/sketches.py
+// Drawing order of the top view (the body under everything) and the colour class of each role.
+const FUSION_ROLES = ["scocca", "elettronica", "motore", "imu", "camera", "dribbler", "kicker", "ultrasuoni", "linea", "ir", "ruota"];
+
+const fusion = {
+  file: null,     // name of the chosen file
+  data: null,     // its bytes (ArrayBuffer), sent again on every analysis and to create the robot
+  options: {},    // {alto, rotazione, ruoli: {indice: ruolo}}
+  result: null,   // the last answer of /api/robot/fusion/analizza
+  seq: 0,
+
+  init() {
+    $("fx-import").addEventListener("click", () => this.choose());
+    $("fx-file").addEventListener("change", (e) => this.open(e.target));
+    $("fx-script").addEventListener("click", () => this.scriptFolder());
+    $("fx-close").addEventListener("click", () => this.close());
+    $("fx-cancel").addEventListener("click", () => this.close());
+    $("fx-create").addEventListener("click", () => this.create());
+    $("fx-name").addEventListener("input", () => this.checkName());
+    $("fx-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+    $("fx-modal").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); this.close(); }
+      e.stopPropagation();  // Alt+N and the replay keys stay out of the dialog
+    });
+    for (const b of $("fx-alto").querySelectorAll("button")) {
+      b.addEventListener("click", () => this.change(() => { this.options.alto = b.dataset.v || null; }));
+    }
+    for (const b of $("fx-rot").querySelectorAll("button")) {
+      b.addEventListener("click", () => this.change(() => { this.options.rotazione = Number(b.dataset.v); }));
+    }
+  },
+
+  choose() { $("fx-file").click(); },
+
+  async scriptFolder() {
+    $("fx-steps").open = true;
+    const res = await act(() => api("POST", "/api/robot/fusion/cartella", {}));
+    if (res) toast("Aperta la cartella dello script: aggiungila in Fusion (passo 1)", "ok");
+  },
+
+  // The suggested robot name: the file name in lower case, letters, digits and _ only.
+  nameFrom(file) {
+    let n = file.replace(/\.(icaro\.zip|zip|obj|stl)$/i, "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+    if (!/^[a-z]/.test(n)) n = "robot_" + n;
+    n = n.slice(0, 31).replace(/_+$/, "");
+    return n === "standard" ? "standard_fusion" : n;
+  },
+
+  async open(input) {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (!/\.(zip|obj|stl)$/i.test(file.name)) { toast("Scegli un file .icaro.zip, .obj o .stl", "bad"); return; }
+    if (file.size > FUSION_MAX) { toast("File troppo grande (massimo 64 MB)", "bad"); return; }
+    this.file = file.name;
+    this.data = await file.arrayBuffer();
+    this.options = {};
+    this.result = null;
+    $("fx-filename").textContent = file.name + " · " + (file.size < 1048576 ? num(file.size / 1024, 0) + " kB"
+      : num(file.size / 1048576, 1) + " MB");
+    $("fx-name").value = this.nameFrom(file.name);
+    this.render();
+    this.checkName();
+    if (await this.analyze()) this.show(true);
+  },
+
+  show(on) {
+    $("fx-modal").classList.toggle("hidden", !on);
+    document.body.classList.toggle("fx-open", on);
+    if (on) { this.back = document.activeElement; $("fx-name").focus(); $("fx-name").select(); }
+    else if (this.back && this.back.focus && document.contains(this.back)) this.back.focus();
+  },
+
+  close() {
+    this.show(false);
+    this.data = null;
+    this.result = null;
+  },
+
+  query(extra) {
+    return "?name=" + encodeURIComponent(this.file) + "&opzioni=" + encodeURIComponent(JSON.stringify(this.options)) + (extra || "");
+  },
+
+  // A change of the options; if the analysis refuses it, the options go back to what they were.
+  async change(how) {
+    const before = JSON.parse(JSON.stringify(this.options));
+    how();
+    if ((await this.analyze()) === false) { this.options = before; this.render(); }
+  },
+
+  // POST /api/robot/fusion/analizza: nothing is written; a newer analysis wins over an older
+  // one. true: done; false: refused (toast); null: overtaken by a newer one.
+  async analyze() {
+    if (!this.data) return false;
+    const seq = ++this.seq;
+    this.busy(true);
+    let res = null;
+    try { res = await api("POST", "/api/robot/fusion/analizza" + this.query(), undefined, this.data); }
+    catch (e) { toast(e.message, "bad"); }
+    if (seq !== this.seq) return null;
+    this.busy(false);
+    if (!res) return false;
+    this.result = res;
+    this.render();
+    return true;
+  },
+
+  busy(on) {
+    $("fx-spin").classList.toggle("hidden", !on);
+    $("fx-body").classList.toggle("fx-busy", on);
+    this.checkName();
+  },
+
+  roleLabel(id) {
+    const r = this.result && (this.result.ruoli || []).find((x) => x.id === id);
+    return r ? r.label : id;
+  },
+
+  setRole(index, role) {
+    this.change(() => { this.options.ruoli = { ...(this.options.ruoli || {}), [String(index)]: role }; });
+  },
+
+  highlight(role) {
+    for (const p of $("fx-top").querySelectorAll("[data-role]")) p.classList.toggle("dim", !!role && p.dataset.role !== role);
+  },
+
+  render() {
+    const r = this.result;
+    for (const b of $("fx-alto").querySelectorAll("button")) b.classList.toggle("on", (this.options.alto || "") === b.dataset.v);
+    const rot = r ? r.rotazione : this.options.rotazione || 0;
+    for (const b of $("fx-rot").querySelectorAll("button")) b.classList.toggle("on", Number(b.dataset.v) === rot);
+    $("fx-alto-auto").textContent = r && !this.options.alto ? "riconosciuto: " + String(r.alto || "?").toUpperCase() : "";
+    this.drawTop();
+    $("fx-warnings").replaceChildren(...((r && r.avvisi) || []).map((w) => el("li", { class: "warn" }, w)));
+    this.renderGroups();
+    this.renderSlots();
+    this.renderFields();
+    this.checkName();
+  },
+
+  // Top view: the outlines of each group in the robot frame (x forward, y left), forward up.
+  drawTop() {
+    const svg = $("fx-top");
+    const prev = this.result && this.result.anteprima;
+    if (!prev) { svg.replaceChildren(); $("fx-legend").replaceChildren(); return; }
+    const E = 1.22 * Math.max(Number(prev.raggio) || 0, 0.05);
+    svg.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
+    const g = svgEl("g", { transform: "matrix(0 -1 -1 0 0 0)" });  // as robotTab.drawTop
+    const order = (role) => { const i = FUSION_ROLES.indexOf(role); return i < 0 ? 1 : i; };
+    const outlines = [...(prev.contorni || [])].sort((a, b) => order(a.ruolo) - order(b.ruolo));
+    const roles = [];
+    for (const c of outlines) {
+      if (!c.punti || c.punti.length < 2) continue;
+      if (!roles.includes(c.ruolo)) roles.push(c.ruolo);
+      const shape = svgEl("polygon", { class: "fx-r fx-r-" + c.ruolo, "data-role": c.ruolo,
+        points: c.punti.map((p) => p[0] + "," + p[1]).join(" ") });
+      shape.append(svgEl("title"));
+      shape.lastChild.textContent = this.roleLabel(c.ruolo);
+      g.append(shape);
+    }
+    const fs = E / 11;
+    const arrow = svgEl("path", { class: "rt-arrow", d: `M0 ${-E * 0.99} l${fs * 0.45} ${fs * 0.7} h${-fs * 0.9} z` });
+    const label = svgEl("text", { class: "rt-text", x: fs * 0.7, y: -E + fs * 0.65, "font-size": fs });
+    label.textContent = "avanti";
+    const bar = svgEl("path", { class: "rt-scale", d: `M${-E * 0.95} ${E * 0.93} h0.05 m-0.05 ${-fs / 3} v${fs / 3} m0.05 0 v${-fs / 3}` });
+    const barText = svgEl("text", { class: "rt-text", x: -E * 0.95 + 0.055 + fs / 4, y: E * 0.95, "font-size": fs });
+    barText.textContent = "5 cm";
+    svg.replaceChildren(g, arrow, label, bar, barText);
+    $("fx-legend").replaceChildren(...roles.sort((a, b) => order(a) - order(b)).map((role) => el("span", {
+      onmouseenter: () => this.highlight(role), onmouseleave: () => this.highlight(null) },
+    el("i", { class: "sw fx-r fx-r-" + role }), this.roleLabel(role))));
+  },
+
+  renderGroups() {
+    const r = this.result;
+    const groups = (r && r.gruppi) || [];
+    const roles = (r && r.ruoli) || [];
+    $("fx-groups").replaceChildren(...groups.map((g) => {
+      const sel = el("select", { "aria-label": "Ruolo di " + g.nome, onchange: (e) => this.setRole(g.indice, e.target.value) },
+        roles.map((x) => el("option", { value: x.id, selected: x.id === g.ruolo }, x.label)));
+      return el("tr", { class: "fx-g", title: g.percorso || g.nome,
+        onmouseenter: () => this.highlight(g.ruolo), onmouseleave: () => this.highlight(null) },
+      el("td", null, el("div", { class: "fx-gname" }, el("i", { class: "sw fx-r fx-r-" + g.ruolo }), el("b", null, g.nome)),
+        el("div", { class: "muted small" }, g.parti === 1 ? "1 corpo" : g.parti + " corpi",
+          g.centro ? ` · ${num(100 * g.centro[0], 1)}, ${num(100 * g.centro[1], 1)} cm` : "")),
+      el("td", null, sel, g.automatico ? null : el("div", { class: "small muted" }, "scelto da te")),
+      el("td", null, g.componente ? el("span", { class: "badge ok mono" }, g.componente) : el("span", { class: "muted small" }, "—")));
+    }));
+    if (!groups.length) $("fx-groups").append(el("tr", null, el("td", { colspan: 3, class: "muted" }, "Nessuna parte nel file.")));
+  },
+
+  // The components {slot: id} the robot gets (and those the import creates in componenti/).
+  renderSlots() {
+    const r = this.result;
+    const slots = Object.entries((r && r.componenti) || {});
+    const fresh = new Map(((r && r.nuovi_componenti) || []).map((c) => [c.id, c]));
+    const comps = robotTab.comps;
+    const slotLabel = (s) => { const x = comps && comps.slots.find((y) => y.id === s); return x ? x.label : s; };
+    const typeLabel = (t) => (comps && comps.types[t]) || t;
+    const known = (id) => comps && comps.components.find((c) => c.id === id);
+    const rows = slots.map(([slot, id]) => {
+      const c = fresh.get(id) || known(id);
+      return el("div", { class: "fx-slot" }, el("span", { class: "fx-lab" }, slotLabel(slot)),
+        el("span", null, el("span", { class: "mono" }, id), c && c.nome ? " · " + c.nome : ""),
+        fresh.has(id) ? el("span", { class: "badge warn", title: "Il file componenti/" + id + ".json viene creato con l'import" }, "nuovo") : null);
+    });
+    const newOnly = [...fresh.values()].filter((c) => !slots.some(([, id]) => id === c.id)).map((c) =>
+      el("div", { class: "fx-slot" }, el("span", { class: "fx-lab" }, typeLabel(c.tipo)),
+        el("span", null, el("span", { class: "mono" }, c.id), c.nome ? " · " + c.nome : ""), el("span", { class: "badge warn" }, "nuovo")));
+    $("fx-slots").replaceChildren(...rows, ...newOnly);
+    if (!rows.length && !newOnly.length) {
+      $("fx-slots").append(el("p", { class: "muted small", style: "margin:0" }, "Nessun componente riconosciuto: l'elettronica " +
+        "resta quella standard (Teensy 4.1). Metti nel Codice parte di Fusion l'id di un componente, o scegli dopo nel riquadro " +
+        "Componenti elettronici."));
+    }
+  },
+
+  renderFields() {
+    const campi = (this.result && this.result.campi) || {};
+    const byName = Object.fromEntries((robotTab.fields || []).map((f) => [f.name, f]));
+    const names = Object.keys(campi);
+    $("fx-fields-n").textContent = names.length;
+    const show = (name, v) => {
+      const lab = LABELS[name];
+      const factor = lab && typeof lab[2] === "number" ? lab[2] : 1;
+      const one = (x) => (typeof x === "number" ? num(x * factor, 3) : Array.isArray(x) ? "(" + x.map((y) => num(y, 3)).join(", ") + ")" : String(x));
+      if (Array.isArray(v) && v.every((x) => typeof x === "number")) return v.map(one).join(", ") + (lab && lab[1] ? " " + lab[1] : "");
+      if (Array.isArray(v)) return v.map(one).join("; ");
+      if (typeof v === "boolean") return v ? "sì" : "no";
+      return one(v) + (typeof v === "number" && lab && lab[1] ? " " + lab[1] : "");
+    };
+    $("fx-fields").replaceChildren(...names.map((n) => {
+      const label = LABELS[n] ? LABELS[n][0] : byName[n] && byName[n].comment ? byName[n].comment : n;
+      return el("tr", null, el("td", null, label, el("div", { class: "mono muted" }, n)), el("td", { class: "fx-val" }, show(n, campi[n])));
+    }));
+  },
+
+  checkName() {
+    const name = $("fx-name").value.trim();
+    let msg = "", bad = false;
+    if (!name) { msg = "Scrivi un nome"; bad = true; }
+    else if (!ROBOT_NAME.test(name)) { msg = "Solo lettere minuscole, cifre e _, inizia con una lettera"; bad = true; }
+    else if (name === "standard") { msg = "«standard» è il robot di default"; bad = true; }
+    else if (STATUS && STATUS.robots.includes(name)) msg = "Esiste già: verrà sostituito";
+    $("fx-name-msg").textContent = msg;
+    $("fx-name-msg").className = "small " + (bad ? "bad-text" : msg ? "warn-text" : "muted");
+    $("fx-name").classList.toggle("invalid", bad);
+    $("fx-create").disabled = bad || !this.result || !$("fx-spin").classList.contains("hidden");
+    return bad ? null : name;
+  },
+
+  // POST /api/robot/fusion/importa: robots/<nome>.json, its meshes and the new components.
+  async create() {
+    const name = this.checkName();
+    if (!name || $("fx-create").disabled) return;
+    if (STATUS && STATUS.robots.includes(name) && !confirm("Il robot " + name + " esiste già. Sostituirlo?")) return;
+    $("fx-create").disabled = true;
+    const res = await act(() => api("POST", "/api/robot/fusion/importa" + this.query("&robot=" + encodeURIComponent(name)),
+      undefined, this.data));
+    this.checkName();
+    if (!res) return;
+    this.close();
+    toast("Creato il robot " + res.robot + " da Fusion", "ok");
+    for (const w of res.avvisi || []) toast(w);
+    await refresh();
+    await robotTab.loadComponents();  // the import may have added components
+    if (robotTab.confirmLeave()) await robotTab.select(res.robot);
+    else robotTab.renderComponents();
+  },
+};
+
 // ---- Omni camera: shared helpers -----------------------------------------------------------
 
 // URL of a file of logs/ (every part of the path encoded), never from the cache.
@@ -3306,6 +3582,7 @@ function init() {
   sketchTab.init();
   fieldTab.init();
   robotTab.init();
+  fusion.init();
   cameraTab.init();
   telemetryTab.init();
   trialTab.init();
