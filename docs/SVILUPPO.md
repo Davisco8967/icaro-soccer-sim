@@ -117,34 +117,69 @@ Si può anche aprire `worlds/match_2v2.wbt` in Webots e premere play: lo sketch 
 il campo `controller` dei suoi due robot, la durata è `--half` nei `controllerArgs`
 dell'arbitro, il log va in `logs/match_<data>.jsonl`.
 
-## Sketch nuovo
+## Progetti PlatformIO
+
+Il robot si programma con **VS Code e PlatformIO**, in file `.cpp` e `.h`; build e upload sul
+Teensy da VS Code. Il simulatore usa la stessa struttura: ogni sketch in `sketches/<nome>/` è
+un progetto PlatformIO, e lo stesso `src/` gira sul Teensy e sul robot simulato.
+
+```
+sketches/robot_ikaro/
+  platformio.ini     [env:teensy41]: platform = teensy, board = teensy41, framework = arduino
+  src/main.cpp       #include <Arduino.h>, setup() e loop() (anche altri .cpp e sottocartelle)
+  include/*.h        header del progetto
+  lib/<Nome>/        librerie private (src/ e include/, come le compila PlatformIO)
+```
 
 ```sh
 python3 scripts/sketches.py --new attaccante_2026                          # dal modello base
-python3 scripts/sketches.py --new attaccante_2026 --from esempio_attaccante  # copia di uno sketch
+python3 scripts/sketches.py --new attaccante_2026 --from esempio_teensy      # copia di uno sketch
+python3 scripts/sketches.py --new robot_ikaro --import ~/Documents/PlatformIO/Projects/robot   # progetto del robot
+python3 scripts/sketches.py --new robot_ikaro --import ~/Documents/PlatformIO/Projects/robot --update
 ```
 
-Crea `sketches/<nome>/<nome>.ino` e il controller Webots `controllers/<nome>/` (un `Makefile`
-che include `libraries/arduino_sim/sketch.mk` e un `.cpp` che include lo sketch). Se crei la
-cartella dello sketch a mano, `make build` scrive da solo il controller che manca. Il nome:
-minuscole, cifre e `_`, al massimo 31 caratteri, deve iniziare con una lettera.
-
-Lo sketch usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`: lo stesso file compila per
-il robot vero (`make unit` lo controlla).
+- **Cosa legge il simulatore.** Tutti i `.cpp` e `.c` di `src/` (sottocartelle comprese),
+  `include/` e `src/` per gli header, la scheda `board = ...` e i `-D` di `build_flags`
+  dell'ambiente del robot: il primo di `default_envs`, altrimenti il primo `[env:...]` con una
+  scheda, mai `[env:sim]`; vale l'eredità da `[env]` e `${env.build_flags}`. Gli altri flag
+  (`-O2`, `-Wall`...) sono per il compilatore del Teensy e restano fuori; un `-D` con spazi o
+  virgolette (`-DNOME=\"x\"`) non passa e una nota lo dice. Senza scheda (gli esempi con
+  `icaro_hal.h`) si usa la scheda generica.
+- **Ogni file `.cpp` include `<Arduino.h>`** come vuole PlatformIO: niente prototipi
+  automatici come con l'`.ino`, una funzione si dichiara prima di usarla (in un `.h`).
+  `make unit` compila ogni `src/*.cpp` senza Webots e senza aggiungere `Arduino.h`.
+- **La scheda** si cambia in `platformio.ini`, come per il robot vero: nell'app, accanto allo
+  sketch, c'è "PlatformIO · Teensy 4.1" al posto del menu.
+- **Il controller** `controllers/<nome>/` è solo un `Makefile` (`SKETCH = <nome>`,
+  `PROJECT = platformio`, la scheda); `libraries/arduino_sim/sketch.mk` chiede a
+  `scripts/sketches.py --libraries <nome>` sorgenti, cartelle, `-D` e librerie (serve Python,
+  che c'è sempre con l'app). `make build` scrive il controller di uno sketch nuovo, e lo
+  riscrive se cambia la scheda o se un `.ino` diventa un progetto.
+- **Il progetto del robot vero** sta nella sua cartella: "Importa progetto PlatformIO" (scheda
+  Sketch dell'app, o `--import`) ne copia `platformio.ini`, `src/`, `include/`, `lib/` e le
+  librerie già scaricate (`.pio/libdeps/`), senza `.pio/build`, `.vscode` e `test/`. Serve per
+  partite e serie; dopo una modifica in VS Code, "Aggiorna" (`--update`) ricopia i sorgenti.
+  Per provarlo su un robot senza copiarlo: "Collega PlatformIO" (sezione "Campo di prova e
+  flash"). In alternativa si apre direttamente `sketches/<nome>/` in VS Code: PlatformIO
+  compila per il Teensy lo stesso `src/` che usa il simulatore.
+- **Gli sketch `.ino`** di prima (`sketches/<nome>/<nome>.ino`, scheda in `sketch.yaml`)
+  funzionano ancora, come l'Arduino IDE (sezione "Campo di prova e flash"); gli esempi del
+  progetto e il modello base sono tutti progetti PlatformIO.
+- Il nome: minuscole, cifre e `_`, al massimo 31 caratteri, deve iniziare con una lettera.
 
 ## Sketch con i pin del Teensy
 
 Uno sketch scritto per il Teensy, con `pinMode`, `digitalRead`, `analogRead`, `pulseIn`,
-interrupt, `IntervalTimer`, `EEPROM`, gira sul robot simulato se sceglie la scheda:
+interrupt, `IntervalTimer`, `EEPROM`, gira sul robot simulato con la sua scheda:
 
 ```sh
-python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino   # -DARDUINO_SIM_BOARD_TEENSY41
+python3 scripts/sketches.py --flags sketches/esempio_teensy/src/main.cpp   # -DARDUINO_SIM_BOARD_TEENSY41 ...
 ```
 
-- La scheda sta in `sketches/<nome>/sketch.yaml` (`default_fqbn: teensy:avr:teensy41` o
-  `teensy40`), lo stesso file che legge Arduino CLI. Si sceglie dal menu accanto allo sketch
-  nella scheda Sketch dell'app; a mano, dopo aver cambiato il file, `make build` ricompila il
-  controller. Una copia di uno sketch tiene la sua scheda.
+- La scheda è `board = teensy41` (o `teensy40`) nel `platformio.ini` del progetto (sezione
+  "Progetti PlatformIO"); dopo averla cambiata, `make build` ricompila il controller. Uno
+  sketch `.ino` la tiene in `sketches/<nome>/sketch.yaml` (`default_fqbn: teensy:avr:teensy41`)
+  e la sceglie dal menu della scheda Sketch dell'app. Una copia di uno sketch tiene la sua scheda.
 - I pin dei dispositivi sono il campo `wiring` del robot (scheda Robot, sezione
   "Collegamenti"; sintassi in `libraries/sim_models/pin_wiring.h`, valori predefiniti in
   SPEC §5). Gli errori (pin che non esiste, pin usato due volte, sensore che il robot non ha)
@@ -163,28 +198,33 @@ python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino  
 
 ## Librerie Arduino
 
-Una libreria (per esempio Adafruit BNO055) si copia in `librerie/<Nome>/`, com'è nella
+Un progetto PlatformIO trova le sue librerie dove le trova PlatformIO: prima `lib/<Nome>/`
+del progetto, poi quelle di `lib_deps` che PlatformIO ha scaricato in
+`.pio/libdeps/<ambiente>/` (basta un build per il Teensy in VS Code; "Importa progetto
+PlatformIO" le copia). Il simulatore non scarica niente: se manca un header, prima fai il build
+in VS Code. Le librerie comuni a tutti gli sketch si copiano in `librerie/<Nome>/`, com'è nella
 cartella `libraries` dell'Arduino IDE o come la scarica `git clone`; lo sketch la usa con
-l'`#include` di sempre. Altre cartelle di librerie (per esempio quella dell'Arduino IDE)
-si aggiungono con `ICARO_LIBRERIE` (separate da `:`, su Windows da `;`); se il percorso visto
-dalla cartella del controller ha spazi o è su un altro disco, `sketch.mk` lo dice e la
-libreria va copiata in `librerie/`.
+l'`#include` di sempre. Altre cartelle di librerie si aggiungono con `ICARO_LIBRERIE`
+(separate da `:`, su Windows da `;`). Una libreria in un percorso che make non sa leggere (con
+spazi, come `.pio/libdeps/teensy41/Adafruit BNO055`, o su un altro disco) si compila da una
+sua copia in `controllers/<nome>/build/librerie/`, rifatta a ogni build.
 
 ```sh
 cd controllers/esempio_bno055 && python3 ../../scripts/sketches.py --libraries esempio_bno055   # cosa compila sketch.mk
-python3 scripts/sketches.py --flags sketches/esempio_bno055/esempio_bno055.ino                 # flag di make unit
+python3 scripts/sketches.py --flags sketches/esempio_bno055/src/main.cpp                       # flag di make unit
 ```
 
 - `scripts/sketches.py` segue gli `#include` dello sketch, degli header che raggiunge e dei
   sorgenti di ogni libreria trovata (senza preprocessore: conta anche un `#include` dentro
-  un `#if`). Si compila `src/` con le sottocartelle (formato 1.5, con `library.properties`),
+  un `#if`). Si compila `src/` con le sottocartelle (formato 1.5, con `library.properties`;
+  o con `library.json`, o in `lib/` e `.pio/libdeps/`, con gli header anche in `include/`),
   altrimenti la cartella e `utility/` (1.0); mai `examples/` ed `extras/`.
 - Vincono gli header dello sketch e del core (`libraries/arduino_sim`, `icaro_hal`,
   `icaro_common`); se due librerie hanno lo stesso header vince quella con lo stesso nome,
   altrimenti la prima (una nota lo dice).
 - `sketch.mk` si ferma con un messaggio se due sorgenti hanno lo stesso nome di file (Webots
-  compila tutti gli oggetti in una cartella) o se una libreria è in un percorso con spazi.
-  Senza librerie in `librerie/` non chiama Python.
+  compila tutti gli oggetti in una cartella) o se un file di una libreria ha spazi nel nome.
+  Per uno sketch `.ino` senza librerie in `librerie/` non chiama Python.
 - La CI (job `adafruit`) prova le librerie Adafruit vere con `tests/adafruit/esempio_bno055`:
   per provarla in locale, copia le tre librerie in `librerie/` e l'esempio in `sketches/`,
   poi `make build` e `ICARO_ADAFRUIT=1` con il mondo `test_bno055` (non vanno nel commit).
@@ -199,9 +239,10 @@ carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'
   "Svuota" lo ferma, "Rimetti a posto" riporta il robot al suo posto. La vista Serial apre la
   porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti). Il riquadro
   "Sensori e pin dal vivo" mostra cosa il programma del robot scelto legge e comanda.
-- **Da PlatformIO**: nella stessa scheda, "Collega PlatformIO" con la cartella del progetto
-  (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie l'ambiente `env:sim`,
-  Upload e Monitor. L'app deve essere aperta: se il campo è spento, l'upload lo accende.
+- **Da PlatformIO** (il modo del team): nella stessa scheda, "Collega PlatformIO" con la
+  cartella del progetto (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie
+  l'ambiente `env:sim`, Upload e Monitor; `env:teensy41` resta quello del Teensy vero. L'app
+  deve essere aperta: se il campo è spento, l'upload lo accende.
 - **Dall'Arduino IDE 2**: nella stessa scheda, "Installa per l'Arduino IDE" (sketchbook vuota:
   quella dell'IDE). Riavviato l'IDE, scheda "ICARO Sim · Teensy 4.1 (virtuale)", porta "ICARO
   Sim · giallo 1" (le porte ci sono con l'app aperta), Carica e Serial Monitor. Da terminale:
@@ -461,7 +502,8 @@ controllers/   un controller Webots per sketch, arbitro, test
 libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agli sketch),
                sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test),
                openmv_sim (la OpenMV simulata: libreria immagine, moduli, runner)
-sketches/      codice del robot, uguale a quello che va sul microcontrollore
+sketches/      codice del robot, progetti PlatformIO (platformio.ini, src/, include/, lib/) uguali a quelli
+               che vanno sul microcontrollore
 librerie/      librerie Arduino degli sketch, una cartella per libreria (come in Arduino IDE)
 openmv/        script della camera omnidirezionale (main.py della OpenMV)
 robots/        configurazioni del robot salvate dall'app

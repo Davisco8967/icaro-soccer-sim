@@ -9,6 +9,9 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 Le fasi 12-24 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 25 finita**: gli sketch sono progetti PlatformIO (`platformio.ini`, `src/*.cpp`,
+  `include/`, `lib/`), come il codice del robot in VS Code; `.ino` ancora accettati.
+  `scripts/sketches.py`, `docs/SVILUPPO.md` "Progetti PlatformIO".
 - **Fase 24 finita**: una serie dice quanto manca alla fine (`series.eta`, terminale e app,
   "circa N min alla fine"). SPEC §7.
 - **Fase 23 finita**: partite veloci circa il 15-20% più rapide con risultati identici: l'arbitro
