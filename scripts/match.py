@@ -22,6 +22,8 @@ front of its own area) plays as robot 1 unless --yellow2 / --blue2 (sketch),
 "none" for no camera) say otherwise. --light, --flicker,
 --audience: the hall around the field (RCJHall, RCJAudience, SPEC §4.6); the omni camera
 reads the flicker from the world file, so it is written into the world that Webots opens.
+--rules FILE.json (fase 32): the referee settings, {"preset": "allenamento", "lop_time": 15}
+(controllers/referee/rcj_rules.py SETTINGS, PRESETS); copied to rules.json in the match folder.
 --seed N (docs/ROADMAP.md fase 17): the noise seeds of the robots become 10 N + 1 .. 10 N + 4
 (yellow 1, yellow 2, blue 1, blue 2); without it they stay those of the world (1 .. 4, as
 --seed 0). Same seed, same match; another seed, other sensor noise and so another match.
@@ -43,9 +45,12 @@ import subprocess
 import sys
 import time
 
-import openmv_scripts
-import robots as robot_configs
-import webots_prefs
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "controllers",
+                                "referee"))
+import rcj_rules  # noqa: E402  (pure Python: the referee settings)
+import openmv_scripts  # noqa: E402
+import robots as robot_configs  # noqa: E402
+import webots_prefs  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_WORLD = os.path.join(ROOT, "worlds", "match_2v2.wbt")
@@ -447,13 +452,38 @@ def set_seed(world, seed, fields):
     return world
 
 
+RULES_FILE = "rules.json"
+
+
+def load_rules(path):
+    """Referee settings of a rules file (JSON), checked: RuntimeError if wrong."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+        if not isinstance(rules, dict):
+            raise ValueError("deve essere un oggetto JSON")
+        rcj_rules.resolve(rules)
+    except (OSError, ValueError) as e:
+        raise RuntimeError("regole dell'arbitro %s: %s" % (path, e))
+    return rules
+
+
+def write_rules(path, rules):
+    """The rules file of a match, after checking it (ValueError if wrong)."""
+    rcj_rules.resolve(rules)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(rules, f, indent=1, sort_keys=True)
+
+
 def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=False, robots=None, fields=None,
-                  cameras=None, hall=None, seed=None):
+                  cameras=None, hall=None, seed=None, rules=None):
     """Text of the match world: sketches, robot configurations ({"yellow": {field: value},
     "blue": ...}), telemetry on every robot, referee log, poses and replay in `folder`, camera
     scripts ({"yellow": "icaro_base"}), hall ({"light", "flicker", "audience"}) and noise seed
     (None: those of the world). Each team setting is one value for both robots or a pair
-    (robot 1, robot 2)."""
+    (robot 1, robot 2). rules: referee settings ({"preset": ..., setting: value}, see
+    rcj_rules.resolve), written to rules.json in `folder`; --half wins over them."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
                     "--poses", world_path(os.path.join(folder, "poses.csv")),
                     "--control", world_path(os.path.join(folder, CONTROL_FILE)),
@@ -462,6 +492,9 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
         referee_args += ["--seed", "%d" % int(seed)]  # coin toss of the first kick-off
     if record:
         referee_args += ["--record", world_path(os.path.join(folder, "replay.html"))]
+    if rules:
+        write_rules(os.path.join(folder, RULES_FILE), rules)
+        referee_args += ["--rules", world_path(os.path.join(folder, RULES_FILE))]
     world = make_world(base, yellow, blue, referee_args)
     fields = fields or robot_configs.proto_fields()
     for team, configs in (robots or {}).items():
@@ -532,7 +565,7 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False):
+         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -544,7 +577,12 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
     info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
     of the 3D view (VIEWS); stream: no Webots window, the 3D view streamed for the app (fase
-    27a: webots_command(); on_line gets the line with the port, see stream_port())."""
+    27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match)."""
+    if rules:
+        try:
+            rcj_rules.resolve(rules)
+        except ValueError as e:
+            raise RuntimeError("regole dell'arbitro: %s" % e)
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2027a or pass --webots")
@@ -566,12 +604,13 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     os.makedirs(folder, exist_ok=True)
     with open(base_world or BASE_WORLD, encoding="utf-8") as f:
         world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots,
-                              cameras=cameras, hall=hall, seed=seed)
+                              cameras=cameras, hall=hall, seed=seed, rules=rules)
     if not fast:
         world = set_view(world, view)
     names = robot_names or {}
     stream = stream and not fast
     info = {"stamp": stamp, "half": half, "fast": fast, "stream": stream, "record": record, "telemetry": telemetry, "seed": seed,
+            "rules": rules or {},
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
     for team in TEAMS:
@@ -652,6 +691,8 @@ def parser():
                    help="shot of the 3D view: from the stand, from above, following the ball")
     p.add_argument("--field-only", action="store_true",
                    help="only the 3D view of the field, full screen (Esc leaves it); not with --fast")
+    p.add_argument("--rules", metavar="FILE.json", default=None,
+                   help='referee settings: {"preset": "ufficiale"|"allenamento"|"solo_gol", "<setting>": value}')
     p.add_argument("--stream", action="store_true",
                    help="no Webots window: stream the 3D view (shown by the app, Partita); not with --fast")
     p.add_argument("--seed", type=int, default=None,
@@ -675,7 +716,8 @@ def main(argv=None):
         robots = {team: tuple(robot_configs.load_config(n, fields) for n in pair) for team, pair in names.items()}
         if args.flicker is not None:
             check_flicker(args.flicker)
-    except robot_configs.UserError as e:
+        rules = load_rules(args.rules) if args.rules else None
+    except (robot_configs.UserError, RuntimeError) as e:
         sys.exit(str(e))
     hall = {"light": args.light, "flicker": args.flicker, "audience": args.audience}
     print("yellow: %s   blue: %s   %g s per half" % (team_text(sketches["yellow"]), team_text(sketches["blue"]),
@@ -686,7 +728,7 @@ def main(argv=None):
     try:
         info = play(sketches["yellow"], sketches["blue"], args.half, args.fast, args.record, args.telemetry, robots,
                     names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall,
-                    seed=args.seed, field_only=args.field_only, view=args.view, stream=args.stream)
+                    seed=args.seed, field_only=args.field_only, view=args.view, stream=args.stream, rules=rules)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])

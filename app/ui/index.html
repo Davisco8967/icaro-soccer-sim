@@ -153,6 +153,27 @@
           <div class="env" id="match-env"></div>
         </div>
       </details>
+      <details class="setup-more rules-card" id="rules-card">
+        <summary>Regole dell'arbitro <span class="muted" id="rules-badge">· Regolamento 2026</span></summary>
+        <div class="setup-more-body">
+          <div class="rules-top">
+            <div class="setup-label">Si parte da</div>
+            <div class="seg" id="rules-preset"></div>
+            <span class="spacer"></span>
+            <button class="btn small" id="rules-reset" title="Torna alle regole del punto di partenza scelto">Ripristina</button>
+            <button class="btn small" id="rules-export" title="Salva queste regole in un file JSON (match.py --rules)">Esporta</button>
+            <label class="btn small" title="Carica regole salvate con Esporta">Importa<input type="file" id="rules-import" accept=".json,application/json" hidden></label>
+          </div>
+          <span class="setup-hint" id="rules-help"></span>
+          <div class="rules-groups" id="rules-groups"></div>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Le regole valgono per le partite e le serie avviate da qui; la durata di un tempo è quella scelta sopra.
+              I valori diversi dal regolamento 2026 sono evidenziati; quelli di una regola spenta sono in grigio.
+              Ogni partita salva le sue regole in <code>rules.json</code> nella sua cartella; con Esporta le stesse
+              regole valgono da terminale: <code>python3 scripts/match.py --rules regole_arbitro.json</code>.</p>
+          </details>
+        </div>
+      </details>
       <div class="setup-foot">
         <div class="play-summary" id="play-summary"></div>
         <button class="btn primary big" id="play">▶ Gioca</button>

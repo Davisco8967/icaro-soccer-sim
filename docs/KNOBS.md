@@ -185,6 +185,10 @@ File: `controllers/referee/rcj_rules.py`
 | `unstick_ball` | `0.30` | m: robots stuck with the ball this close are not parted | Misure del robot |
 | `unstick_gap` | `0.02` | m left between two robots parted | Misure del robot |
 | `team_damaged_goal` | `30.0` | s for each goal while a whole team is damaged at a kick-off | Misure del robot |
+| `goal_tolerance` | `0.02` | m: the ball centre this close to its touching point on the back is a goal | Misure del robot |
+| `ball_out_margin` | `0.03` | m beyond the walls before the ball is out of the field | Palla |
+| `pushed_out_nudge` | `0.12` | m a robot pushed out by an opponent is moved back into the field | Misure del robot |
+| `flip_contact_time` | `1.0` | s: touching an opponent this long before turning over = turned over by it | Misure del robot |
 
 ## Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)
 
@@ -264,4 +268,4 @@ File: `scripts/flash.py`
 |---|---|---|---|
 | `USB_PORT_BASE` | `8650` | TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651). | Simulazione e arbitro |
 
-Totale: 176 knob.
+Totale: 180 knob.

@@ -136,6 +136,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 | 31 | Interfaccia chiara e curata | 28b | 27a, 29 (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 32 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
@@ -687,6 +688,25 @@ Ogni pagina dell'app con la stessa struttura e lo stesso stile, chiari in tema c
 - [x] Costruttore a passi (Configurazione, Componenti, Collegamenti e pin, Misure) con anteprima fissa e
   riepilogo; Camera a passi (Script, Prova su foto, In campo)
 - **Accettazione**: `tests/unit/test_app.py` verde, nessun errore in console a 1440 px chiaro e scuro e a 390 px
+
+## Fase 32 — Arbitro personalizzabile, più preciso ed equo
+Le regole dell'arbitro si scelgono dall'app (o da un file), e l'arbitro sbaglia meno nei casi
+che contano per il risultato.
+**Dipende da**: 18. **Branch**: `claude/project-thread-c8pqs7`.
+**File principali**: `controllers/referee/rcj_rules.py`, `controllers/referee/referee.py`,
+`scripts/match.py`, `scripts/series.py`, `app/`.
+- [x] Gol anche quando la palla rimbalza sul fondo tra due passi di simulazione
+- [x] Gol annullato su spinta in area o con un robot di chi segna fuori campo (regolamento)
+- [x] Spinto fuori solo se l'avversario spinge dal lato del campo; rimesso dentro lontano dal
+  muro o dall'area, non verso il centro
+- [x] Ribaltato da un avversario: rimesso in piedi, non danneggiato (regolamento: "on its own accord")
+- [x] Palla alta dentro il campo in gioco; fuori solo oltre i muri o sopra di essi
+- [x] Ogni regola accendibile e ogni soglia regolabile (`SETTINGS`, `PRESETS`: ufficiale,
+  allenamento, solo gol), `--rules` di arbitro, `match.py`, `series.py`; `rules.json` nella
+  cartella della partita, `match_start` con le regole cambiate
+- [x] App: riquadro "Regole dell'arbitro" nella Partita (vale anche per le serie), esporta e importa
+- **Accettazione**: `tests/unit/test_referee_rules.py` (`AccuracyTest`, `CustomRulesTest`),
+  `test_match_launcher.py` (`test_rules`), `test_app.py`, `make unit` verde
 
 ## Fase 33 — Robot e componenti da Fusion ✅
 

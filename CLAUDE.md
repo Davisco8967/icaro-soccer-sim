@@ -16,6 +16,9 @@ della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP
   `app/app_window.py`; `--browser` per il browser normale). `docs/SVILUPPO.md`.
 - **Release**: il workflow Package mette nel pacchetto della release il Webots compilato da noi e il
   client della vista 3D (`build/wwi`, funziona senza internet). `docs/SVILUPPO.md` "Il Webots di ICARO".
+- **Fase 32 finita**: arbitro personalizzabile (riquadro "Regole dell'arbitro" dell'app,
+  `--rules` di `match.py`/`series.py`, `rcj_rules.SETTINGS`/`PRESETS`) e più preciso ed equo (gol
+  di rimbalzo, gol annullati, spinto fuori, ribaltato da un avversario). SPEC §6.
 - **Fase 26 finita**: Webots R2027a (prima R2025a; su Windows `msys64\ucrt64\bin`) e un Webots
   compilato da noi dal sorgente ufficiale senza i progetti che ICARO non usa
   (`scripts/webots_fork.py`, workflow `Webots ICARO`). `docs/SVILUPPO.md` "Il Webots di ICARO".

@@ -7,6 +7,9 @@ lines.
 controllerArgs (all optional):
   --yellow Y1,Y2 --blue B1,B2   DEF names of the robots of each team
   --ball BALL                   DEF name of the ball
+  --rules PATH.json             referee settings (arbitro personalizzabile): {"preset": "ufficiale" |
+                                "allenamento" | "solo_gol", "<setting>": value, ...}, settings as
+                                rcj_rules.SETTINGS; the options below win over the file
   --half 600                    seconds per half          [knob]
   --lop-time 10                 lack of progress seconds  [knob]
   --penalty 60                  seconds out of play
@@ -55,9 +58,10 @@ def parse_args(argv):
     p.add_argument("--yellow", default="Y1,Y2")
     p.add_argument("--blue", default="B1,B2")
     p.add_argument("--ball", default="BALL")
-    p.add_argument("--half", type=float, default=rules.DEFAULTS["half_length"])
-    p.add_argument("--lop-time", type=float, default=rules.DEFAULTS["lop_time"])
-    p.add_argument("--penalty", type=float, default=rules.DEFAULTS["penalty_time"])
+    p.add_argument("--rules", default=None)
+    p.add_argument("--half", type=float, default=None)
+    p.add_argument("--lop-time", type=float, default=None)
+    p.add_argument("--penalty", type=float, default=None)
     p.add_argument("--log", default=None)
     p.add_argument("--quit-at-end", action="store_true")
     p.add_argument("--record", default=None)
@@ -81,6 +85,21 @@ def write_json_atomic(path, data):
         return False
 
 
+def settings(args):
+    """The referee settings: the rules file, then the options given."""
+    cfg = {}
+    if args.rules:
+        try:
+            with open(args.rules, encoding="utf-8") as f:
+                cfg = rules.resolve(json.load(f))
+        except (OSError, ValueError) as e:
+            sys.exit("referee: rules file %s: %s" % (args.rules, e))
+    for key, value in (("half_length", args.half), ("lop_time", args.lop_time), ("penalty_time", args.penalty)):
+        if value is not None:
+            cfg[key] = value
+    return cfg
+
+
 def default_log_path():
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     return os.path.join("..", "..", "logs", "match_%s.jsonl" % stamp)
@@ -102,8 +121,7 @@ class Referee:
                 self.names[name] = field.getSFString() if field is not None else name
                 robots.append(rules.Robot(name, team, radius=self._number(node, "bodyRadius", 0.1085)))
                 self.channels.add(int(self._number(node, "refereeChannel", 99)))
-        self.match = rules.Match(robots, seed=args.seed, half_length=args.half, lop_time=args.lop_time,
-                                 penalty_time=args.penalty)
+        self.match = rules.Match(robots, seed=args.seed, **settings(args))
         # Webots sends these poses with every step: without tracking, each getPose is a request
         # and an answer, and the robots wait for the referee (a quarter of a fast match).
         for node in list(self.nodes.values()) + [self.ball]:

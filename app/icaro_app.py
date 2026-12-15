@@ -676,6 +676,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             "series": [series_row(s) for s in series.list_series(self.root, limit=20)],
             "omni": self.omni_status(),
             "field": rcj_rules.field_geometry(),
+            "referee": rcj_rules.describe_settings(),
             "campo": {"acceso": self.field is not None and self.field.running},
             "job": job.snapshot(since=10 ** 9) if job else None,
         }
@@ -765,6 +766,21 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             raise UserError("la durata di un tempo va da 5 secondi a 20 minuti")
         return half
 
+    @staticmethod
+    def rules_of(body):
+        """The referee settings of a match or series ("rules": {"preset": ..., setting: value}),
+        checked; None for the official rules."""
+        rules = body.get("rules")
+        if not rules:
+            return None
+        if not isinstance(rules, dict):
+            raise UserError("regole dell'arbitro non valide")
+        try:
+            rcj_rules.resolve(rules)
+        except ValueError as e:
+            raise UserError(str(e))
+        return rules
+
     def match_job(self, query, body):
         """A match. A team's sketch FROM_FIELD: it plays with the programs loaded on its robots
         (test field or Upload from an editor), which the app starts as on the test field.
@@ -775,6 +791,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         configs = {team: tuple(robots.load_config(n, self.fields, self.robots_folder) for n in pair)
                    for team, pair in names.items()}
         half = self.half_of(body)
+        rules = self.rules_of(body)
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
         stream = view3d_of(body) == "app" and not fast  # fase 27a: the 3D view inside the app
         field_only = bool(body.get("field_only")) and not fast and not stream  # fase 19: Webots full screen
@@ -813,7 +830,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                                   webots,
                                   on_start=on_start, on_line=on_line, root=self.root, stamp=stamp,
                                   cameras=cameras, hall=hall, labels=labels, field_only=field_only,
-                                  view=view, stream=stream)
+                                  view=view, stream=stream, rules=rules)
             finally:
                 if extern is not None:
                     extern.stop()
@@ -831,6 +848,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         configs = {team: tuple(robots.load_config(n, self.fields, self.robots_folder) for n in pair)
                    for team, pair in names.items()}
         half = self.half_of(body, 60)
+        rules = self.rules_of(body)
         n = int_in(body.get("matches", 10), SERIES_MATCHES, "partite della serie")
         parallel = int_in(body.get("parallel", 1), SERIES_PARALLEL, "partite insieme")
         webots = self.require_webots()
@@ -852,7 +870,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                                      robots={"a": configs["yellow"], "b": configs["blue"]},
                                      robot_names={"a": names["yellow"], "b": names["blue"]}, webots=webots,
                                      root=self.root, stamp=stamp, on_start=job.attach, on_match=done,
-                                     stopped=lambda: job.stopping, cameras={"a": cameras["yellow"], "b": cameras["blue"]})
+                                     stopped=lambda: job.stopping, cameras={"a": cameras["yellow"], "b": cameras["blue"]},
+                                     rules=rules)
             if data["summary"]:
                 job.log(stats.series_text(data["summary"], "A (%s)" % a, "B (%s)" % b))
             return data
