@@ -1,7 +1,7 @@
 # I.C.A.RO Soccer Sim
 
 Simulatore [Webots](https://cyberbotics.com) per RoboCupJunior **Soccer Infrared** (regolamento
-2026) del team I.C.A.RO: **lo stesso sketch Arduino del robot vero** gioca in un campo 3D
+2026) del team IKARO (laboratorio I.C.A.RO): **lo stesso sketch Arduino del robot vero** gioca in un campo 3D
 regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro automatico.
 
 ## Si comincia così

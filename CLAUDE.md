@@ -1,7 +1,7 @@
 # I.C.A.RO Soccer Sim
 
 Simulatore Webots per RoboCupJunior **Soccer Infrared** (ex Lightweight), regolamento 2026,
-del team I.C.A.RO (Napoli). Scopo principale: far girare **lo stesso codice Arduino C++ del
+del team IKARO (laboratorio I.C.A.RO, IIS Pacinotti-Archimede, Roma). Scopo principale: far girare **lo stesso codice Arduino C++ del
 robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
