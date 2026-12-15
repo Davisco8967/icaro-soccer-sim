@@ -56,82 +56,106 @@
 <main>
   <!-- ======================= Partita ======================= -->
   <section id="tab-partita">
+    <div class="page-head"><div><h1>Partita</h1><p>Scegli sketch e robot delle due squadre, gioca e rivedi la partita.</p></div><div class="page-actions"></div></div>
     <div class="grid two">
       <div class="card team yellow">
-        <h3><i class="swatch yellow"></i>Gialli</h3>
-        <div class="row"><span class="robot-n">Robot 1</span><span class="muted small">robotNumber() 1</span></div>
-        <div class="row">
-          <label class="field"><span>Sketch</span><select id="yellow-sketch"></select></label>
-          <label class="field"><span>Robot</span><select id="yellow-robot" class="robot-select"></select></label>
-        </div>
-        <div class="row hidden" id="yellow-camera-row">
-          <label class="field"><span>Script della camera omni</span><select id="yellow-camera" class="camera-script"></select></label>
-        </div>
-        <div class="row"><span class="robot-n">Robot 2</span><span class="muted small">robotNumber() 2</span>
-          <label class="check small"><input type="checkbox" id="yellow-same" checked> uguale al robot 1</label></div>
-        <div class="hidden" id="yellow2-box">
+        <div class="team-head"><h3><i class="swatch yellow"></i>Gialli</h3><span class="team-role" title="Nella serie di partite la versione A usa le impostazioni dei Gialli">A nella serie</span></div>
+        <div class="robot-block">
+          <div class="robot-title"><span class="robot-n" title="Nel codice: robotNumber() restituisce 1"><i>1</i>Robot 1</span></div>
           <div class="row">
-            <label class="field" id="yellow2-sketch-field"><span>Sketch</span><select id="yellow2-sketch"></select></label>
-            <label class="field"><span>Robot</span><select id="yellow2-robot" class="robot-select"></select></label>
+            <label class="field"><span>Sketch</span><select id="yellow-sketch"></select></label>
+            <label class="field"><span>Robot</span><select id="yellow-robot" class="robot-select"></select></label>
           </div>
-          <div class="row hidden" id="yellow2-camera-row">
-            <label class="field"><span>Script della camera omni</span><select id="yellow2-camera" class="camera-script"></select></label>
+          <div class="row hidden" id="yellow-camera-row">
+            <label class="field"><span>Script della camera omni</span><select id="yellow-camera" class="camera-script"></select></label>
+          </div>
+        </div>
+        <div class="robot-block">
+          <div class="robot-title"><span class="robot-n" title="Nel codice: robotNumber() restituisce 2"><i>2</i>Robot 2</span>
+            <label class="check small"><input type="checkbox" id="yellow-same" checked> uguale al robot 1</label></div>
+          <div class="hidden" id="yellow2-box">
+            <div class="row">
+              <label class="field" id="yellow2-sketch-field"><span>Sketch</span><select id="yellow2-sketch"></select></label>
+              <label class="field"><span>Robot</span><select id="yellow2-robot" class="robot-select"></select></label>
+            </div>
+            <div class="row hidden" id="yellow2-camera-row">
+              <label class="field"><span>Script della camera omni</span><select id="yellow2-camera" class="camera-script"></select></label>
+            </div>
           </div>
         </div>
       </div>
       <div class="card team blue">
-        <h3><i class="swatch blue"></i>Blu</h3>
-        <div class="row"><span class="robot-n">Robot 1</span><span class="muted small">robotNumber() 1</span></div>
-        <div class="row">
-          <label class="field"><span>Sketch</span><select id="blue-sketch"></select></label>
-          <label class="field"><span>Robot</span><select id="blue-robot" class="robot-select"></select></label>
-        </div>
-        <div class="row hidden" id="blue-camera-row">
-          <label class="field"><span>Script della camera omni</span><select id="blue-camera" class="camera-script"></select></label>
-        </div>
-        <div class="row"><span class="robot-n">Robot 2</span><span class="muted small">robotNumber() 2</span>
-          <label class="check small"><input type="checkbox" id="blue-same" checked> uguale al robot 1</label></div>
-        <div class="hidden" id="blue2-box">
+        <div class="team-head"><h3><i class="swatch blue"></i>Blu</h3><span class="team-role" title="Nella serie di partite la versione B usa le impostazioni dei Blu">B nella serie</span></div>
+        <div class="robot-block">
+          <div class="robot-title"><span class="robot-n" title="Nel codice: robotNumber() restituisce 1"><i>1</i>Robot 1</span></div>
           <div class="row">
-            <label class="field" id="blue2-sketch-field"><span>Sketch</span><select id="blue2-sketch"></select></label>
-            <label class="field"><span>Robot</span><select id="blue2-robot" class="robot-select"></select></label>
+            <label class="field"><span>Sketch</span><select id="blue-sketch"></select></label>
+            <label class="field"><span>Robot</span><select id="blue-robot" class="robot-select"></select></label>
           </div>
-          <div class="row hidden" id="blue2-camera-row">
-            <label class="field"><span>Script della camera omni</span><select id="blue2-camera" class="camera-script"></select></label>
+          <div class="row hidden" id="blue-camera-row">
+            <label class="field"><span>Script della camera omni</span><select id="blue-camera" class="camera-script"></select></label>
+          </div>
+        </div>
+        <div class="robot-block">
+          <div class="robot-title"><span class="robot-n" title="Nel codice: robotNumber() restituisce 2"><i>2</i>Robot 2</span>
+            <label class="check small"><input type="checkbox" id="blue-same" checked> uguale al robot 1</label></div>
+          <div class="hidden" id="blue2-box">
+            <div class="row">
+              <label class="field" id="blue2-sketch-field"><span>Sketch</span><select id="blue2-sketch"></select></label>
+              <label class="field"><span>Robot</span><select id="blue2-robot" class="robot-select"></select></label>
+            </div>
+            <div class="row hidden" id="blue2-camera-row">
+              <label class="field"><span>Script della camera omni</span><select id="blue2-camera" class="camera-script"></select></label>
+            </div>
           </div>
         </div>
       </div>
     </div>
-    <div class="card">
-      <div class="row">
-        <span class="muted small">Durata di un tempo</span>
-        <div class="seg" id="half">
-          <button data-v="60">1 min</button><button data-v="120" class="on">2 min</button>
-          <button data-v="300">5 min</button><button data-v="600">10 min</button>
+    <div class="card match-setup">
+      <div class="setup-grid">
+        <div class="setup-group">
+          <div class="setup-label">Durata di un tempo</div>
+          <div class="seg" id="half">
+            <button data-v="60">1 min</button><button data-v="120" class="on">2 min</button>
+            <button data-v="300">5 min</button><button data-v="600">10 min</button>
+          </div>
+          <span class="setup-hint">Si giocano due tempi.</span>
         </div>
-        <span class="muted small" style="margin-left:12px">Modo</span>
-        <div class="seg" id="mode">
-          <button data-v="watch" class="on" title="La partita in 3D in tempo reale">Guarda in 3D</button>
-          <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
+        <div class="setup-group">
+          <div class="setup-label">Come guardarla</div>
+          <div class="seg" id="mode">
+            <button data-v="watch" class="on" title="La partita in 3D in tempo reale">Guarda in 3D</button>
+            <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
+          </div>
+          <div class="watch-only setup-sub">
+            <div class="seg" id="match-where" title="Dove si vede la partita in 3D">
+              <button data-v="app" class="on" title="Qui nella pagina, sopra il campo 2D: la finestra di Webots non si apre">Nell'app</button>
+              <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
+            </div>
+            <div class="seg" id="view" title="Inquadratura della vista 3D">
+              <button data-v="tribuna" class="on" title="Da dietro il lato lungo, come dalla tribuna">Tribuna</button>
+              <button data-v="alto" title="Dall'alto, come il campo 2D qui sotto">Dall'alto</button>
+              <button data-v="palla" title="La camera segue la palla">Segui la palla</button>
+            </div>
+          </div>
+          <label class="check small watch-only window-only" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo, a schermo intero</label>
         </div>
-        <span class="watch-only seg" id="match-where" title="Dove si vede la partita in 3D">
-          <button data-v="app" class="on" title="Qui nella pagina, sopra il campo 2D: la finestra di Webots non si apre">Nell'app</button>
-          <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
-        </span>
-        <span class="watch-only seg" id="view" title="Inquadratura della vista 3D">
-          <button data-v="tribuna" class="on" title="Da dietro il lato lungo, come dalla tribuna">Tribuna</button>
-          <button data-v="alto" title="Dall'alto, come il campo 2D qui sotto">Dall'alto</button>
-          <button data-v="palla" title="La camera segue la palla">Segui la palla</button>
-        </span>
-        <label class="check small watch-only window-only" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo</label>
-        <label class="check small"><input type="checkbox" id="record"> Replay</label>
-        <label class="check small"><input type="checkbox" id="telemetry"> Telemetria</label>
-        <span class="spacer"></span>
-        <button class="btn primary big" id="play">▶ Gioca</button>
+        <div class="setup-group">
+          <div class="setup-label">Da salvare</div>
+          <label class="check opt"><input type="checkbox" id="record"><span><b>Replay 3D</b><small>da riaprire nel browser</small></span></label>
+          <label class="check opt"><input type="checkbox" id="telemetry"><span><b>Telemetria</b><small>sensori e comandi di ogni robot</small></span></label>
+        </div>
       </div>
-      <div class="row">
-        <span class="muted small">Sala</span>
-        <div class="env" id="match-env"></div>
+      <details class="setup-more">
+        <summary>Altre impostazioni <span class="muted" id="env-summary"></span></summary>
+        <div class="setup-more-body">
+          <div class="setup-label">Sala intorno al campo</div>
+          <div class="env" id="match-env"></div>
+        </div>
+      </details>
+      <div class="setup-foot">
+        <div class="play-summary" id="play-summary"></div>
+        <button class="btn primary big" id="play">▶ Gioca</button>
       </div>
     </div>
     <div class="card scoreboard" id="scoreboard">
@@ -140,92 +164,124 @@
         <div class="mid" id="sb-mid">Nessuna partita in corso</div>
         <div class="b"><div class="name" id="sb-blue">Blu</div><div class="goals" id="sb-b">0</div></div>
       </div>
-      <div class="row hidden" id="sb-referee" style="margin-top:10px">
-        <span class="muted small" title="Come l'arbitro in campo: comandi mandati all'arbitro automatico">Arbitro</span>
-        <button class="btn small" data-do="pause">Pausa</button>
-        <button class="btn small" data-do="resume">Riprendi</button>
-        <button class="btn small" data-do="neutral_kickoff">Kick-off neutro</button>
-        <select id="sb-robot" title="Robot da dichiarare danneggiato">
-          <option value="Y1">Giallo 1</option><option value="Y2">Giallo 2</option>
-          <option value="B1">Blu 1</option><option value="B2">Blu 2</option>
-        </select>
-        <button class="btn small" data-do="damaged">Robot danneggiato</button>
+      <div class="referee-bar hidden" id="sb-referee">
+        <span class="setup-label" title="Come l'arbitro in campo: comandi mandati all'arbitro automatico">Arbitro manuale</span>
+        <div class="ref-group">
+          <button class="btn small" data-do="pause">Pausa</button>
+          <button class="btn small" data-do="resume">Riprendi</button>
+          <button class="btn small" data-do="neutral_kickoff">Kick-off neutro</button>
+        </div>
+        <div class="ref-group">
+          <select id="sb-robot" title="Robot da dichiarare danneggiato">
+            <option value="Y1">Giallo 1</option><option value="Y2">Giallo 2</option>
+            <option value="B1">Blu 1</option><option value="B2">Blu 2</option>
+          </select>
+          <button class="btn small" data-do="damaged">Robot danneggiato</button>
+        </div>
       </div>
       <div class="view3d hidden" id="match-3d">
         <div class="view3d-host"></div>
         <div class="row view3d-bar"><span class="muted small view3d-note"></span><span class="spacer"></span>
           <button class="btn small view3d-full" title="Solo la vista 3D, a schermo intero (Esc per uscire)">Schermo intero</button></div>
       </div>
-      <div class="pitch-box" id="pitch-box">
-        <div class="pitch-frame">
-          <svg class="pitch" id="pitch" role="img" aria-label="Il campo visto dall'alto: palla e robot"></svg>
-          <div class="pitch-empty" id="pitch-empty"><div><b>Nessuna partita in corso</b>
-            <span>Premi ▶ Gioca, oppure scegli una partita giocata per rivederla qui.</span></div></div>
-        </div>
-        <div class="replay hidden" id="replay">
-          <div class="rp-bar">
-            <div class="rp-marks" id="rp-marks"></div>
-            <input type="range" id="rp-time" min="0" max="1" step="0.1" value="0" aria-label="Istante del replay">
+      <div class="match-view">
+        <div class="pitch-box" id="pitch-box">
+          <div class="pitch-frame">
+            <svg class="pitch" id="pitch" role="img" aria-label="Il campo visto dall'alto: palla e robot"></svg>
+            <div class="pitch-empty" id="pitch-empty"><div><b>Nessuna partita in corso</b>
+              <span>Premi ▶ Gioca, oppure scegli una partita giocata per rivederla qui.</span></div></div>
           </div>
-          <div class="row">
-            <button class="btn small" id="rp-play" title="Avvia o ferma (barra spaziatrice)">▶ Avvia</button>
-            <span class="rp-clock" id="rp-clock"></span>
-            <div class="seg" id="rp-speed" title="Velocità del replay">
-              <button data-v="1">1×</button><button data-v="4" class="on">4×</button><button data-v="16">16×</button>
+          <div class="small muted pitch-info" id="pitch-info"></div>
+          <div class="replay hidden" id="replay">
+            <div class="rp-bar">
+              <div class="rp-marks" id="rp-marks"></div>
+              <input type="range" id="rp-time" min="0" max="1" step="0.1" value="0" aria-label="Istante del replay">
             </div>
-            <label class="small"><input type="checkbox" id="rp-trails" checked> Scie</label>
-            <select id="rp-heat" title="Dove sono stati, nel tempo di gioco dell'istante scelto">
-              <option value="">Mappa di calore: no</option>
-              <option value="ball">Mappa di calore: palla</option>
-              <option value="Y1">Mappa di calore: Giallo 1</option><option value="Y2">Mappa di calore: Giallo 2</option>
-              <option value="B1">Mappa di calore: Blu 1</option><option value="B2">Mappa di calore: Blu 2</option>
-            </select>
-            <span class="spacer"></span>
-            <select id="rp-tel" class="hidden" title="Apre la telemetria di questo robot allo stesso istante"></select>
+            <div class="rp-controls">
+              <div class="rp-group">
+                <button class="btn small primary" id="rp-play" title="Avvia o ferma (barra spaziatrice)">▶ Avvia</button>
+                <span class="rp-clock" id="rp-clock"></span>
+              </div>
+              <div class="rp-group">
+                <span class="rp-label">Velocità</span>
+                <div class="seg" id="rp-speed" title="Velocità del replay">
+                  <button data-v="1">1×</button><button data-v="4" class="on">4×</button><button data-v="16">16×</button>
+                </div>
+              </div>
+              <div class="rp-group">
+                <span class="rp-label">Mostra</span>
+                <label class="check small"><input type="checkbox" id="rp-trails" checked> Scie</label>
+                <select id="rp-heat" title="Mappa di calore: dove sono stati, nel tempo di gioco dell'istante scelto">
+                  <option value="">Mappa di calore: no</option>
+                  <option value="ball">Calore: palla</option>
+                  <option value="Y1">Calore: Giallo 1</option><option value="Y2">Calore: Giallo 2</option>
+                  <option value="B1">Calore: Blu 1</option><option value="B2">Calore: Blu 2</option>
+                </select>
+              </div>
+              <select id="rp-tel" class="hidden" title="Apre la telemetria di questo robot allo stesso istante"></select>
+            </div>
+            <div class="muted rp-keys"><kbd>spazio</kbd> avvia o ferma · <kbd>←</kbd> <kbd>→</kbd> un secondo
+              (con <kbd>⇧</kbd> dieci) · <kbd>,</kbd> <kbd>.</kbd> un passo · <kbd>G</kbd> prossimo gol</div>
           </div>
-          <div class="muted rp-keys"><kbd>spazio</kbd> avvia o ferma · <kbd>←</kbd> <kbd>→</kbd> un secondo
-            (con <kbd>⇧</kbd> dieci) · <kbd>,</kbd> <kbd>.</kbd> un passo · <kbd>G</kbd> prossimo gol</div>
         </div>
-        <div class="small muted pitch-info" id="pitch-info"></div>
+        <div class="match-side">
+          <div class="setup-label">Cronaca</div>
+          <ul class="events" id="sb-events"></ul>
+          <div class="sb-links hidden" id="sb-links"></div>
+        </div>
       </div>
-      <ul class="events" id="sb-events"></ul>
-      <div class="row hidden" id="sb-links" style="margin-top:10px"></div>
     </div>
     <div class="card" id="series-card">
-      <h2>Serie di partite: confronta due versioni</h2>
-      <p class="muted small">A gioca con le impostazioni dei Gialli, B con quelle dei Blu (sketch, robot e camera qui sopra).
-        Ogni partita ha un seme del rumore diverso; A è giallo nelle partite dispari e blu nelle pari. Partite veloci, senza grafica.</p>
-      <div class="row">
-        <span class="muted small">Partite</span>
-        <div class="seg" id="series-n">
-          <button data-v="4">4</button><button data-v="10" class="on">10</button>
-          <button data-v="20">20</button><button data-v="50">50</button>
+      <div class="card-head"><h2>Serie di partite</h2><span class="muted small">confronta due versioni: A (Gialli) contro B (Blu)</span></div>
+      <details class="help"><summary>Come funziona</summary>
+        <p>A gioca con le impostazioni dei Gialli, B con quelle dei Blu (sketch, robot e camera qui sopra).
+          Ogni partita ha un seme del rumore diverso; A è giallo nelle partite dispari e blu nelle pari.
+          Partite veloci, senza grafica.</p>
+        <p>Il verdetto dice se la differenza è vera o se servono più partite. Grafico: barre = differenza reti A − B
+          di ogni partita (verde vinta da A, rossa persa, grigia pari) · linea = media fin lì · banda = intervallo al 95% della media.</p>
+      </details>
+      <div class="setup-grid series-setup">
+        <div class="setup-group">
+          <div class="setup-label">Partite</div>
+          <div class="seg" id="series-n">
+            <button data-v="4">4</button><button data-v="10" class="on">10</button>
+            <button data-v="20">20</button><button data-v="50">50</button>
+          </div>
         </div>
-        <span class="muted small" style="margin-left:12px" title="Ogni partita usa un core del processore">Insieme</span>
-        <div class="seg" id="series-parallel">
-          <button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="4">4</button>
+        <div class="setup-group">
+          <div class="setup-label" title="Ogni partita usa un core del processore">Insieme</div>
+          <div class="seg" id="series-parallel" title="Ogni partita usa un core del processore">
+            <button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="4">4</button>
+          </div>
         </div>
-        <span class="muted small" style="margin-left:12px">Durata di un tempo</span>
-        <div class="seg" id="series-half">
-          <button data-v="30">30 s</button><button data-v="60" class="on">1 min</button><button data-v="120">2 min</button>
+        <div class="setup-group">
+          <div class="setup-label">Durata di un tempo</div>
+          <div class="seg" id="series-half">
+            <button data-v="30">30 s</button><button data-v="60" class="on">1 min</button><button data-v="120">2 min</button>
+          </div>
         </div>
-        <span class="spacer"></span>
-        <button class="btn primary" id="series-play">▶ Gioca la serie</button>
+        <div class="setup-group setup-go">
+          <button class="btn primary" id="series-play">▶ Gioca la serie</button>
+        </div>
       </div>
-      <div class="hidden" id="series-view">
-        <div class="row series-head">
-          <b id="series-title"></b><span class="muted small" id="series-progress"></span>
-          <span class="spacer"></span><span class="verdict" id="series-verdict"></span>
+      <div class="hidden series-view" id="series-view">
+        <div class="series-head">
+          <div class="series-title-box"><b id="series-title"></b><span class="muted small" id="series-progress"></span></div>
+          <span class="verdict" id="series-verdict"></span>
         </div>
+        <div class="progress" aria-hidden="true"><i id="series-bar"></i></div>
         <ul class="series-numbers" id="series-numbers"></ul>
         <div class="series-chart" id="series-chart"></div>
-        <p class="small muted series-legend">Barre: differenza reti A − B di ogni partita (verde vinta da A, rossa persa, grigia pari) · linea: media fin lì · banda: intervallo al 95% della media.</p>
-        <div class="table-wrap"><table>
-          <thead><tr><th>N.</th><th>Seme</th><th>A gioca</th><th>Gialli – Blu</th><th>A – B</th><th>Falli A / B</th><th>Possesso di A</th></tr></thead>
-          <tbody id="series-rows"></tbody>
-        </table></div>
+        <p class="small muted series-legend"><i class="lg win"></i> vinta da A <i class="lg loss"></i> persa <i class="lg draw"></i> pari
+          <i class="lg mean"></i> media <i class="lg band"></i> intervallo al 95%</p>
+        <details class="series-detail"><summary>Partita per partita</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>N.</th><th>Seme</th><th>A gioca</th><th>Gialli – Blu</th><th>A – B</th><th>Falli A / B</th><th>Possesso di A</th></tr></thead>
+            <tbody id="series-rows"></tbody>
+          </table></div>
+        </details>
       </div>
-      <h3>Serie giocate</h3>
+      <h3 class="sub-title">Serie giocate</h3>
       <div class="table-wrap"><table>
         <thead><tr><th>Quando</th><th>A</th><th>B</th><th>Partite</th><th>V – P – S di A</th><th>Verdetto</th></tr></thead>
         <tbody id="series-history"></tbody>
@@ -233,12 +289,12 @@
     </div>
     <div class="grid two">
       <div class="card">
-        <h2>Partite giocate</h2>
+        <div class="card-head"><h2>Partite giocate</h2><span class="muted small">clicca una riga per rivederla</span></div>
         <div class="table-wrap"><table><thead><tr><th>Quando</th><th>Gialli</th><th>Risultato</th><th>Blu</th><th></th></tr></thead>
           <tbody id="history"></tbody></table></div>
       </div>
       <div class="card">
-        <h2>Apri un mondo in Webots</h2>
+        <div class="card-head"><h2>Apri un mondo in Webots</h2></div>
         <p class="muted small">Si apre Webots con il mondo così com'è: premi play in Webots.</p>
         <div class="row" id="demos"></div>
       </div>
@@ -247,6 +303,7 @@
 
   <!-- ======================= Sketch ======================= -->
   <section id="tab-sketch" class="hidden">
+    <div class="page-head"><div><h1>Codice</h1><p>I programmi dei robot: crea un progetto, compilalo e correggi gli errori.</p></div><div class="page-actions"></div></div>
     <div class="grid side">
       <div class="card">
         <h2>Nuovo sketch</h2>
@@ -287,6 +344,7 @@
 
   <!-- ======================= Campo di prova ======================= -->
   <section id="tab-campo" class="hidden">
+    <div class="page-head"><div><h1>Campo di prova</h1><p>Carica il programma sui robot del campo e guarda sensori, pin e Serial dal vivo.</p></div><div class="page-actions"></div></div>
     <div class="card">
       <div class="row">
         <h2 style="margin:0">Campo di prova</h2>
@@ -375,46 +433,106 @@
 
   <!-- ======================= Robot ======================= -->
   <section id="tab-robot" class="hidden">
-    <div class="grid side">
-      <div class="rb-side">
-      <div class="card">
-        <h2>Configurazioni</h2>
-        <ul class="list" id="robot-list"></ul>
-        <p class="note small" style="margin-top:12px"><b>standard</b> è il robot di default del simulatore. Le altre
-          configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>. Si scelgono per ogni
-          squadra nella scheda Partita.</p>
+    <div class="page-head"><div><h1>Costruttore</h1><p>Configura il robot: misure, motori, sensori, componenti e pin della scheda.</p></div><div class="page-actions"></div></div>
+    <div class="card rb-config" id="rb-config">
+      <div class="rb-head">
+        <span class="rb-step">1</span>
+        <h2>Configurazione</h2>
+        <span class="muted small">quale robot stai modificando</span>
       </div>
-      <div class="card rb-top-card">
-        <h2>Vista dall'alto</h2>
-        <p class="muted small" style="margin:0">In scala, con le modifiche non ancora salvate. Avanti è in alto;
-          passa sopra un pezzo per il suo numero.</p>
-        <svg id="rb-top" class="rb-top" role="img" aria-label="Il robot visto dall'alto"></svg>
-        <div class="rb-legend" id="rb-top-legend"></div>
-      </div>
-      </div>
-      <div>
-        <div class="card">
-          <div class="row">
-            <h2 style="margin:0" id="robot-title">standard</h2>
-            <span class="badge warn hidden" id="robot-dirty">modifiche non salvate</span>
-            <span class="spacer"></span>
-            <button class="btn" id="robot-check" title="Misura diametro, altezza e massa in Webots">Controlla regolamento</button>
-            <button class="btn danger" id="robot-delete">Elimina</button>
-          </div>
-          <div class="row">
-            <label class="field" style="flex:1"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
-            <button class="btn primary" id="robot-save" style="align-self:end">Salva</button>
-          </div>
-          <div class="rules hidden" id="rules"></div>
-          <ul class="errors" id="rules-problems"></ul>
+      <ul class="rb-configs" id="robot-list" aria-label="Configurazioni salvate"></ul>
+      <div class="rb-current">
+        <div class="rb-current-name">
+          <span class="muted small">In modifica</span>
+          <div class="row"><b id="robot-title">standard</b>
+            <span class="badge warn hidden" id="robot-dirty">modifiche non salvate</span></div>
         </div>
+        <div class="rb-actions">
+          <button class="btn hidden" id="robot-revert" title="Torna ai valori salvati di questa configurazione">Annulla modifiche</button>
+          <button class="btn" id="robot-check" title="Misura diametro, altezza e massa in Webots">Controlla regolamento</button>
+          <button class="btn danger" id="robot-delete">Elimina</button>
+        </div>
+      </div>
+      <div class="rb-save">
+        <label class="field"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
+        <button class="btn primary" id="robot-save">Salva</button>
+      </div>
+      <div class="rules hidden" id="rules"></div>
+      <ul class="errors" id="rules-problems"></ul>
+      <details class="help"><summary>Come funziona</summary>
+        <p><b>standard</b> è il robot di default del simulatore e non si cambia: modificalo e salvalo con un altro
+          nome. Le altre configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>, e si
+          scelgono per ogni squadra nella scheda Partita.</p>
+        <p>«Controlla regolamento» misura in Webots diametro, altezza, massa e zona di cattura del robot com'è
+          adesso, anche con le modifiche non salvate.</p>
+      </details>
+    </div>
+
+    <div class="rb-layout">
+      <div class="rb-main">
+        <div class="card" id="comp-card">
+          <div class="rb-head">
+            <span class="rb-step">2</span>
+            <h2>Componenti elettronici</h2>
+            <span class="spacer"></span>
+            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
+            <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
+          </div>
+          <div class="fields rb-slots" id="comp-slots"></div>
+          <ul class="errors" id="comp-errors"></ul>
+          <details class="rb-lib"><summary>Libreria dei componenti <span class="muted small" id="comp-count"></span></summary>
+            <ul class="list" id="comp-list"></ul></details>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Scegli il microcontrollore, il solenoide del kicker, i motori, il driver e il multiplexer: i numeri del
+              loro datasheet diventano i campi del robot (passo 4). Un campo cambiato a mano vince sul componente.</p>
+            <p>I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno; «Importa componente»
+              ne aggiunge uno.</p>
+          </details>
+        </div>
+
+        <div class="card" id="rb-pins-card">
+          <div class="rb-head">
+            <span class="rb-step">3</span>
+            <h2>Collegamenti e pin</h2>
+            <span class="spacer"></span>
+            <span class="muted small" id="rb-pins-board"></span>
+          </div>
+          <div class="rb-pins" id="rb-pins"></div>
+          <div class="rb-legend" id="rb-pins-legend"></div>
+          <ul class="errors" id="rb-pins-errors"></ul>
+          <h3 class="rb-sub">Un dispositivo per riga</h3>
+          <div id="rb-wiring" class="rb-wiring"></div>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Una riga per dispositivo: dice a quali pin della scheda è attaccato. Lo sketch per Teensy legge i
+              dispositivi da questi pin, come sul robot vero. Ogni errore compare sotto la sua riga.</p>
+            <p>La mappa mostra i pin del microcontrollore scelto nei componenti, con quello che ci è attaccato.
+              <span class="mono">~</span> PWM, <span class="mono">SDA</span>/<span class="mono">SCL</span> I2C, <span class="mono">A0</span>… analogici.</p>
+          </details>
+        </div>
+
+        <div class="card rb-fields-card">
+          <div class="rb-head">
+            <span class="rb-step">4</span>
+            <h2>Misure e parametri</h2>
+            <span class="spacer"></span>
+            <button class="btn small" id="robot-open-all">Apri tutti</button>
+            <button class="btn small" id="robot-close-all">Chiudi tutti</button>
+          </div>
+          <div class="rb-filter">
+            <label class="field"><span>Cerca un campo</span>
+              <input type="search" id="robot-filter" placeholder="es. raggio, kicker, wheelAngles" spellcheck="false"></label>
+            <label class="check"><input type="checkbox" id="robot-only-changed"> Solo cambiati</label>
+            <span class="muted small" id="robot-filter-count"></span>
+          </div>
+          <div id="robot-form"></div>
+        </div>
+
         <div class="card hidden" id="pv-card">
-          <div class="row">
-            <h2 style="margin:0">Anteprima camera</h2><span class="spacer"></span>
+          <div class="rb-head">
+            <h2>Anteprima della camera omnidirezionale</h2><span class="spacer"></span>
             <button class="btn primary" id="pv-run" title="Webots mostra cosa vede la OpenMV di questo robot, senza finestra">Anteprima</button>
           </div>
-          <p class="note small" style="margin-top:10px">Cosa vede la camera omnidirezionale di questo robot, anche con le
-            modifiche non ancora salvate: lo specchio, il supporto, l'obiettivo e lo sporco cambiano l'immagine. I cerchi
+          <p class="muted small rb-lead">Cosa vede la OpenMV di questo robot, anche con le modifiche non salvate. I cerchi
             sono i punti del pavimento a 25, 50, 100 e 150 cm dal centro del robot.</p>
           <div class="row">
             <label class="field narrow"><span>Robot x (m)</span><input type="number" id="pv-x" step="0.05" value="-0.35"></label>
@@ -434,71 +552,64 @@
             </div>
           </div>
         </div>
-        <div class="card" id="comp-card">
-          <div class="row">
-            <h2 style="margin:0">Componenti elettronici</h2><span class="spacer"></span>
-            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
-            <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
-          </div>
-          <p class="note small" style="margin-top:10px">Scegli il microcontrollore, il solenoide del kicker, i motori,
-            il driver e il multiplexer: i numeri del loro datasheet diventano i campi del robot qui sotto (un campo
-            cambiato a mano vince). I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno.</p>
-          <div class="fields" id="comp-slots"></div>
-          <ul class="errors" id="comp-errors"></ul>
-          <details class="group" style="margin-top:10px"><summary>Libreria dei componenti</summary>
-            <ul class="list" id="comp-list"></ul></details>
-        </div>
-        <div class="card" id="rb-pins-card">
-          <div class="row">
-            <h2 style="margin:0">Pin della scheda</h2>
-            <span class="muted small" id="rb-pins-board"></span>
-          </div>
-          <p class="muted small" style="margin:6px 0 0">I pin del microcontrollore scelto nei componenti, con quello che
-            i collegamenti ci attaccano (campo <b>Collegamenti</b> qui sotto). <span class="mono">~</span> PWM,
-            <span class="mono">SDA</span>/<span class="mono">SCL</span> I2C.</p>
-          <div class="rb-pins" id="rb-pins"></div>
-          <div class="rb-legend" id="rb-pins-legend"></div>
-          <ul class="errors" id="rb-pins-errors"></ul>
-        </div>
-        <div class="rb-filter">
-          <label class="field" style="flex:1"><span>Cerca un campo</span>
-            <input type="search" id="robot-filter" placeholder="es. raggio, kicker, wheelAngles" spellcheck="false"></label>
-          <label class="check" style="align-self:end"><input type="checkbox" id="robot-only-changed"> Solo cambiati</label>
-          <span class="muted small" id="robot-filter-count" style="align-self:end"></span>
-        </div>
-        <div id="robot-form"></div>
       </div>
+
+      <aside class="rb-aside">
+        <div class="card rb-top-card">
+          <div class="rb-head"><h2>Anteprima</h2><span class="spacer"></span>
+            <span class="muted small">in scala, avanti in alto</span></div>
+          <div class="rb-summary" id="rb-summary"></div>
+          <svg id="rb-top" class="rb-top" role="img" aria-label="Il robot visto dall'alto"></svg>
+          <div class="rb-legend" id="rb-top-legend"></div>
+          <p class="muted small rb-hint">Passa sopra un pezzo per il suo numero. Mostra anche le modifiche non salvate.</p>
+          <div class="rb-savebox hidden" id="rb-savebox">
+            <span><b>Modifiche non salvate</b><span class="muted small" id="rb-savebox-text"></span></span>
+            <button class="btn primary small" id="rb-save-side">Salva</button>
+          </div>
+        </div>
+      </aside>
     </div>
   </section>
 
   <!-- ======================= Camera ======================= -->
   <section id="tab-camera" class="hidden">
-    <div class="grid side">
-      <div class="card">
-        <h2>Nuovo script</h2>
-        <label class="field"><span>Nome</span><input type="text" id="cs-name" placeholder="es. porte_2026" maxlength="31"></label>
-        <label class="field" style="margin-top:10px"><span>Parti da</span><select id="cs-template" class="camera-script"></select></label>
-        <div class="row"><button class="btn primary" id="cs-create">Crea</button></div>
-        <p class="note small" style="margin-top:14px">Uno script è <span class="mono">openmv/&lt;nome&gt;/main.py</span>:
-          lo stesso file che si copia sulla OpenMV vera. Modificalo con l'editor che preferisci (OpenMV IDE, VS Code).</p>
+    <div class="page-head"><div><h1>Camera</h1><p>Scrivi e prova gli script della camera omnidirezionale, su una foto o in campo.</p></div><div class="page-actions"></div></div>
+    <div class="card cam-scripts">
+      <div class="cam-head">
+        <span class="cam-step">1</span><h2>Script</h2>
+        <span class="muted small">i programmi della OpenMV, in <span class="mono">openmv/</span></span>
       </div>
-      <div class="card">
-        <h2>Script della camera</h2>
-        <div id="cs-list"></div>
+      <div class="cam-scripts-body">
+        <div id="cs-list" class="cam-list"></div>
+        <div class="cam-new">
+          <h3>Nuovo script</h3>
+          <label class="field"><span>Nome</span><input type="text" id="cs-name" placeholder="es. porte_2026" maxlength="31"></label>
+          <label class="field"><span>Parti da</span><select id="cs-template" class="camera-script"></select></label>
+          <button class="btn primary" id="cs-create">Crea</button>
+        </div>
       </div>
+      <details class="help"><summary>Come funziona</summary>
+        <p>Uno script è <span class="mono">openmv/&lt;nome&gt;/main.py</span>: lo stesso file che si copia sulla OpenMV
+          vera. Modificalo con l'editor che preferisci (OpenMV IDE, VS Code) e provalo qui sotto su una foto o in campo.</p>
+      </details>
     </div>
 
     <div class="card">
-      <div class="row"><h2 style="margin:0">Prova su foto</h2><span class="spacer"></span>
-        <label class="btn">Carica una foto<input type="file" id="ph-upload" accept="image/*,.bmp" hidden></label></div>
-      <p class="muted small" style="margin:8px 0 10px">Lo script gira sulla foto senza Webots, come sulla camera: stessi tempi,
-        stesse stampe, stessi byte sulla seriale. Va bene una foto della OpenMV vera (JPG, PNG o BMP: la pagina la converte)
-        o una salvata dalla camera simulata. Gli esempi saltano i primi 0,6 s (90 fotogrammi) prima di lavorare.</p>
-      <div class="row">
-        <label class="field" style="flex:1;min-width:220px"><span>Foto</span><select id="off-photo" class="photo-select"></select></label>
+      <div class="cam-head">
+        <span class="cam-step">2</span><h2>Prova su foto</h2><span class="spacer"></span>
+        <label class="btn">Carica una foto<input type="file" id="ph-upload" accept="image/*,.bmp" hidden></label>
+      </div>
+      <p class="muted small cam-lead">Lo script gira sulla foto senza Webots, come sulla camera: stessi tempi, stesse stampe,
+        stessi byte sulla seriale.</p>
+      <div class="cam-empty hidden" id="ph-empty">
+        <b>Ancora nessuna foto</b>
+        <span>Carica una foto della OpenMV vera (JPG, PNG o BMP) o salvane una dalla camera simulata in «In campo».</span>
+      </div>
+      <div class="cam-controls">
+        <label class="field cam-grow"><span>Foto</span><select id="off-photo" class="photo-select"></select></label>
         <label class="field"><span>Script</span><select id="off-script" class="camera-script"></select></label>
         <label class="field narrow"><span>Fotogrammi</span><input type="number" id="off-frames" min="1" max="600" step="10" value="150"></label>
-        <button class="btn primary" id="off-run" style="align-self:end">Esegui</button>
+        <button class="btn primary" id="off-run">Esegui</button>
       </div>
       <div class="omni-view hidden" id="off-result">
         <div><img class="omni-frame" id="off-frame" alt="ultimo fotogramma dello script"></div>
@@ -511,20 +622,70 @@
           <pre class="omni-prints" id="off-prints"></pre>
         </div>
       </div>
+      <details class="help"><summary>Come funziona</summary>
+        <p>Va bene una foto della OpenMV vera (JPG, PNG o BMP: la pagina la converte) o una salvata dalla camera
+          simulata. Gli esempi saltano i primi 0,6 s (90 fotogrammi) prima di lavorare: lascia almeno 150 fotogrammi.</p>
+      </details>
+
+      <div class="cam-tools">
+        <div class="cam-tool">
+          <h3>Soglie LAB</h3>
+          <p class="muted small cam-lead">Trascina sull'immagine intorno a un oggetto per prenderne le soglie, poi
+            aggiustale con i cursori. In viola i pixel dentro le soglie, in azzurro i blob di <span class="mono">find_blobs</span>.
+            Si copiano nello script così come sono.</p>
+          <div class="cam-controls">
+            <label class="field cam-grow"><span>Foto</span><select id="lab-photo" class="photo-select"></select></label>
+            <label class="field narrow"><span>Pixel minimi</span><input type="number" id="lab-pixels" min="1" step="1" value="10"></label>
+            <label class="check small"><input type="checkbox" id="lab-mask" checked> Maschera</label>
+          </div>
+          <div class="cam-placeholder" id="lab-empty">Scegli una foto per prendere le soglie.</div>
+          <div class="omni-view hidden" id="lab-view">
+            <div class="omni-img"><canvas id="lab-canvas" class="drag"></canvas></div>
+            <div>
+              <div class="sliders" id="lab-sliders"></div>
+              <div class="row" style="margin-top:12px">
+                <input type="text" class="mono" id="lab-tuple" readonly style="flex:1">
+                <button class="btn" id="lab-copy">Copia</button>
+              </div>
+              <div class="muted small" id="lab-blobs" style="margin-top:8px"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cam-tool">
+          <h3>Confronta con la foto vera</h3>
+          <p class="muted small cam-lead">Una foto della camera simulata e una della OpenMV vera nella stessa posizione:
+            sposta il cursore per passare dall'una all'altra.</p>
+          <div class="cam-controls">
+            <label class="field cam-grow"><span>Simulazione</span><select id="cmp-a" class="photo-select"></select></label>
+            <label class="field cam-grow"><span>Robot vero</span><select id="cmp-b" class="photo-select"></select></label>
+            <label class="check small"><input type="checkbox" id="cmp-side"> Affiancate</label>
+          </div>
+          <div class="cam-placeholder" id="cmp-empty">Scegli le due foto da confrontare.</div>
+          <div class="cmp-stack" id="cmp-stack">
+            <img id="cmp-img-b" class="hidden" alt="foto vera"><img id="cmp-img-a" class="hidden" alt="foto simulata">
+          </div>
+          <input type="range" id="cmp-slider" min="0" max="100" value="50" aria-label="Simulazione o foto vera">
+        </div>
+      </div>
     </div>
 
     <div class="card">
-      <div class="row"><h2 style="margin:0">In campo</h2><span class="spacer"></span>
+      <div class="cam-head">
+        <span class="cam-step">3</span><h2>In campo</h2><span class="spacer"></span>
         <button class="btn" id="live-snap" disabled title="Salva quello che vede la camera, senza i disegni dello script">Salva foto</button>
-        <button class="btn primary" id="live-run">Avvia in Webots</button></div>
-      <p class="muted small" style="margin:8px 0 10px">Il robot da solo in campo con la camera e lo script scelto. In Webots
-        sposta la palla (Alt + trascina) e guarda qui cosa vede la OpenMV e cosa manda allo sketch. Chiudi Webots per finire.</p>
-      <div class="row">
+        <button class="btn primary" id="live-run">Avvia in Webots</button>
+      </div>
+      <p class="muted small cam-lead">Il robot da solo in campo con la camera e lo script scelto: qui vedi cosa vede la
+        OpenMV e cosa manda allo sketch.</p>
+      <div class="cam-controls">
         <label class="field"><span>Sketch</span><select id="live-sketch"></select></label>
         <label class="field"><span>Robot</span><select id="live-robot" class="robot-select"></select></label>
         <label class="field"><span>Script</span><select id="live-script" class="camera-script"></select></label>
       </div>
       <div class="row"><span class="muted small">Sala</span><div class="env" id="live-env"></div></div>
+      <div class="cam-placeholder" id="live-empty">Premi «Avvia in Webots»: qui compaiono l'immagine della camera e i
+        pacchetti per lo sketch.</div>
       <div class="omni-view hidden" id="live-result">
         <div><img class="omni-frame" id="live-frame" alt="cosa vede la camera"></div>
         <div>
@@ -532,62 +693,41 @@
           <table class="compact" style="margin-top:8px"><tbody id="live-packet"></tbody></table>
         </div>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>Soglie LAB</h2>
-      <p class="muted small" style="margin-bottom:10px">Trascina sull'immagine intorno a un oggetto per prendere le soglie dai
-        suoi pixel, poi aggiustale con i cursori. In viola i pixel dentro le soglie, in azzurro i blob che trova
-        <span class="mono">find_blobs</span>. Le soglie sono quelle della OpenMV: si copiano nello script così come sono.</p>
-      <div class="row">
-        <label class="field" style="flex:1;min-width:220px"><span>Foto</span><select id="lab-photo" class="photo-select"></select></label>
-        <label class="field narrow"><span>Pixel minimi</span><input type="number" id="lab-pixels" min="1" step="1" value="10"></label>
-        <label class="check small" style="align-self:end"><input type="checkbox" id="lab-mask" checked> Maschera</label>
-      </div>
-      <div class="omni-view hidden" id="lab-view">
-        <div class="omni-img"><canvas id="lab-canvas" class="drag"></canvas></div>
-        <div>
-          <div class="sliders" id="lab-sliders"></div>
-          <div class="row" style="margin-top:12px">
-            <input type="text" class="mono" id="lab-tuple" readonly style="flex:1">
-            <button class="btn" id="lab-copy">Copia</button>
-          </div>
-          <div class="muted small" id="lab-blobs" style="margin-top:8px"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Confronta con la foto vera</h2>
-      <p class="muted small" style="margin-bottom:10px">Una foto della camera simulata e una della OpenMV vera nella stessa
-        posizione: sposta il cursore per passare dall'una all'altra.</p>
-      <div class="row">
-        <label class="field" style="flex:1;min-width:200px"><span>Simulazione</span><select id="cmp-a" class="photo-select"></select></label>
-        <label class="field" style="flex:1;min-width:200px"><span>Robot vero</span><select id="cmp-b" class="photo-select"></select></label>
-        <label class="check small" style="align-self:end"><input type="checkbox" id="cmp-side"> Affiancate</label>
-      </div>
-      <div class="cmp-stack" id="cmp-stack">
-        <img id="cmp-img-b" class="hidden" alt="foto vera"><img id="cmp-img-a" class="hidden" alt="foto simulata">
-      </div>
-      <input type="range" id="cmp-slider" min="0" max="100" value="50" style="width:100%;max-width:640px">
+      <details class="help"><summary>Come funziona</summary>
+        <p>Webots si apre con il robot, la palla e lo script scelto. Sposta la palla con Alt + trascina e guarda qui
+          l'immagine e i pacchetti. «Salva foto» aggiunge l'immagine alle foto per le prove. Chiudi Webots per finire.</p>
+      </details>
     </div>
   </section>
 
   <!-- ======================= Telemetria ======================= -->
   <section id="tab-telemetria" class="hidden">
+    <div class="page-head"><div><h1>Telemetria</h1><p>I grafici dei dati registrati in una partita o in una prova.</p></div><div class="page-actions"></div></div>
     <div class="card">
-      <div class="row">
-        <label class="field" style="flex:1;min-width:260px"><span>File</span><select id="tel-file"></select></label>
-        <label class="btn" style="align-self:end">Carica un CSV<input type="file" id="tel-upload" accept=".csv,.txt" hidden></label>
-        <a class="btn hidden" id="tel-download" style="align-self:end;text-decoration:none" download>Scarica</a>
+      <div class="flow-step">
+        <div class="flow-label"><i>1</i>Scegli un file</div>
+        <div class="row tel-file-row">
+          <label class="field tel-file-field"><span>File di telemetria</span><select id="tel-file"></select></label>
+          <label class="btn">Carica un CSV<input type="file" id="tel-upload" accept=".csv,.txt" hidden></label>
+          <a class="btn hidden" id="tel-download" download>Scarica</a>
+        </div>
+        <details class="help"><summary>Come funziona</summary>
+          <p>Per avere i file di una partita spunta <b>Telemetria</b> nella scheda Partita prima di premere Gioca:
+            ogni robot scrive tutti i sensori e i comandi a ogni passo, un file per robot. Puoi anche caricare un CSV
+            qualsiasi con una colonna del tempo.</p>
+          <p>Un clic sul grafico di una partita sposta il replay 2D allo stesso istante, e viceversa.</p>
+        </details>
       </div>
-      <p class="note small" style="margin-top:10px">Per avere i file di una partita spunta <b>Telemetria</b> prima di
-        premere Gioca: ogni robot scrive tutti i sensori e i comandi a ogni passo.</p>
-      <div class="colgroups" id="tel-cols" style="margin-top:12px"></div>
+      <div class="flow-step">
+        <div class="flow-label"><i>2</i>Scegli le colonne</div>
+        <div class="colgroups" id="tel-cols" data-empty="Prima scegli un file: qui compaiono le sue colonne, divise per sensore."></div>
+      </div>
     </div>
     <div class="card">
-      <div class="row"><span class="muted small" id="tel-info">Scegli un file e almeno una colonna.</span><span class="spacer"></span>
-        <span class="muted small">Trascina sul grafico per ingrandire</span>
+      <div class="chart-head">
+        <div class="flow-label"><i>3</i>Grafico</div>
+        <span class="muted small" id="tel-info">Scegli un file e almeno una colonna.</span><span class="spacer"></span>
+        <span class="muted small chart-tip">Trascina sul grafico per ingrandire</span>
         <button class="btn small" id="tel-zoomout">Mostra tutto</button></div>
       <svg class="chart hidden" id="tel-chart"></svg>
       <div class="chart-empty" id="tel-empty"><div>
@@ -601,41 +741,51 @@
 
   <!-- ======================= Taratura ======================= -->
   <section id="tab-taratura" class="hidden">
+    <div class="page-head"><div><h1>Taratura</h1><p>Confronta il robot simulato con quello vero e regola i parametri.</p></div><div class="page-actions"></div></div>
     <div class="card steps">
-      <p class="muted">Tre prove (avanti e indietro, rotazioni, verso la palla) con lo stesso sketch
-        <span class="mono">prova_taratura</span> sul robot vero e in simulazione. Se i valori non coincidono si cambia
-        la configurazione nella scheda Robot e si rifà la prova 1. Procedura completa: <span class="mono">docs/TARATURA.md</span>.</p>
-      <div class="step" style="margin-top:16px">
-        <h3>Prove in simulazione</h3>
+      <div class="tar-intro">
+        <p>Lo stesso sketch <span class="mono">prova_taratura</span> sul robot vero e in simulazione: tre prove
+          (avanti e indietro, rotazioni, verso la palla). Se i valori non coincidono, cambia la configurazione nella
+          scheda Robot e rifai la prova in simulazione.</p>
+        <details class="help"><summary>Come funziona</summary>
+          <p><b>Preparazione</b>: moquette piana, niente intorno, robot fermo e palla 1,5 m davanti. Dopo 2 s lo sketch
+            fa da solo le tre prove e stampa una riga <span class="mono">CSV,…</span> ogni 10 ms sulla seriale.</p>
+          <p>Il confronto calcola, per ogni colonna e prova, l'errore (RMSE) diviso per l'escursione dei valori veri.
+            Quale valore della configurazione toccare per ogni colonna: <span class="mono">docs/TARATURA.md</span>.</p>
+        </details>
+      </div>
+      <div class="step">
+        <h3>Sul robot vero</h3>
+        <p class="muted small">Carica <span class="mono">prova_taratura</span> sul Teensy, apri il Serial Monitor a 115200 e
+          salva tutto il testo in un file (le altre stampe in mezzo vanno bene). Poi caricalo qui.</p>
+        <label class="btn">Carica il file del robot vero<input type="file" id="trial-upload" accept=".csv,.txt" hidden></label>
+      </div>
+      <div class="step">
+        <h3>In simulazione</h3>
+        <p class="muted small">Le stesse prove sul robot simulato, con la configurazione scelta.</p>
         <div class="row">
           <label class="field"><span>Robot</span><select id="trial-robot" class="robot-select"></select></label>
-          <button class="btn primary" id="trial-run" style="align-self:end">Esegui le prove</button>
-          <span class="muted small" id="trial-out" style="align-self:end"></span>
+          <button class="btn primary" id="trial-run">Esegui le prove</button>
+          <span class="muted small" id="trial-out"></span>
         </div>
       </div>
-      <div class="step" style="margin-top:18px">
-        <h3>Prove del robot vero</h3>
-        <p class="muted small">Carica il testo della seriale del robot mentre esegue <span class="mono">prova_taratura</span>
-          (va bene anche con altre stampe in mezzo).</p>
-        <label class="btn">Carica il file<input type="file" id="trial-upload" accept=".csv,.txt" hidden></label>
-      </div>
-      <div class="step" style="margin-top:18px">
+      <div class="step">
         <h3>Confronta</h3>
         <div class="row">
-          <label class="field" style="flex:1;min-width:200px"><span>Simulazione</span><select id="cmp-sim"></select></label>
-          <label class="field" style="flex:1;min-width:200px"><span>Robot vero</span><select id="cmp-real"></select></label>
-          <label class="field" style="width:120px"><span>Tolleranza</span><input type="number" id="cmp-tol" value="0.15" step="0.01" min="0"></label>
-          <button class="btn primary" id="cmp-run" style="align-self:end">Confronta</button>
+          <label class="field grow"><span>Simulazione</span><select id="cmp-sim"></select></label>
+          <label class="field grow"><span>Robot vero</span><select id="cmp-real"></select></label>
+          <label class="field tol" title="Sopra questo valore la colonna è da tarare"><span>Tolleranza</span><input type="number" id="cmp-tol" value="0.15" step="0.01" min="0"></label>
+          <button class="btn primary" id="cmp-run">Confronta</button>
         </div>
       </div>
     </div>
     <div class="card hidden" id="cmp-result">
-      <div class="row"><h2 style="margin:0" id="cmp-summary"></h2></div>
-      <p class="muted small" style="margin-top:6px">Per ogni colonna e prova: errore (RMSE) diviso per l'escursione dei
+      <div class="card-head"><h2 id="cmp-summary"></h2></div>
+      <p class="muted small">Per ogni colonna e prova: errore (RMSE) diviso per l'escursione dei
         valori veri. <b class="ok-text">Verde</b> sotto la tolleranza, <b class="bad-text">rosso</b> da tarare. Clicca un
         valore per il grafico.</p>
-      <div class="grid two" style="margin-top:8px">
-        <table class="compact"><thead id="cmp-head"></thead><tbody id="cmp-table"></tbody></table>
+      <div class="grid two cmp-grid">
+        <div class="table-wrap"><table class="compact"><thead id="cmp-head"></thead><tbody id="cmp-table"></tbody></table></div>
         <div class="follow"><div class="muted small" id="cmp-detail"></div>
           <svg class="chart" id="cmp-chart" style="height:300px"></svg><div class="legend" id="cmp-legend"></div></div>
       </div>
