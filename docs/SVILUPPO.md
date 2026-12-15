@@ -479,6 +479,17 @@ deve conoscerlo. Strade valutate:
 3. **Ibrido**: motore proprio leggero solo per serie di partite veloci senza camera, Webots
    per il resto. Non toglie Webots dal pacchetto.
 
+Seconda proposta del team: partire dal sorgente di Webots R2027a (tag `R2027a`, 3 dicembre
+2026, Apache 2.0), togliere il superfluo e integrarlo, con una versione desktop e una web.
+Misure sul tag: `src/ode` 89.000 righe e `src/wren` 18.000 righe senza Qt (Wren ha già il ramo
+emscripten per il browser); `src/webots/nodes` 68.000 righe, 90 file su 268 con Qt; interfaccia
+(`gui`, `scene_tree`, `editor`, `vrml`) tutta su Qt. Proposta: tenere ODE (con l'attrito
+asimmetrico di Cyberbotics) e Wren e scrivere sopra un motore ICARO piccolo, nativo e in
+WebAssembly; un `hal_engine.cpp` al posto di `hal_webots.cpp`, sketch invariati. Fasi: A
+installer con il pacchetto di oggi, B fisica, C sensori, D arbitro, E grafica e camera omni,
+F app desktop, G web, H Webots fuori dal pacchetto quando tutti i test passano. In attesa della
+scelta del team.
+
 ## Texture
 
 Sono generate da script con la sola libreria standard, e `make unit` controlla che i PNG nel
