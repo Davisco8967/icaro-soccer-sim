@@ -9,6 +9,16 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 Le fasi 12-24 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 26 finita**: Webots R2027a (prima R2025a; su Windows `msys64\ucrt64\bin`) e un Webots
+  compilato da noi dal sorgente ufficiale senza i progetti che ICARO non usa
+  (`scripts/webots_fork.py`, workflow `Webots ICARO`). `docs/SVILUPPO.md` "Il Webots di ICARO".
+- **Fase 29 finita**: gli sketch sono progetti PlatformIO (`platformio.ini`, `src/*.cpp`,
+  `include/`, `lib/`), come il codice del robot in VS Code; `.ino` ancora accettati.
+  `scripts/sketches.py`, `docs/SVILUPPO.md` "Progetti PlatformIO".
+- **Fase 25 finita**: installer `ICARO-Sim-<V>-windows-setup.exe` (Inno Setup, per utente,
+  `tools/windows/icaro_sim.iss`) e `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app`
+  (`tools/macos/icaro-sim`), da `scripts/package.py installer`; il workflow Package li installa e
+  li prova. `docs/SVILUPPO.md` "Gli installer".
 - **Fase 24 finita**: una serie dice quanto manca alla fine (`series.eta`, terminale e app,
   "circa N min alla fine"). SPEC §7.
 - **Fase 23 finita**: partite veloci circa il 15-20% più rapide con risultati identici: l'arbitro

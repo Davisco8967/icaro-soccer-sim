@@ -59,10 +59,12 @@ La scheda è una scelta **di compilazione**, come sul vero:
   primo `#include`, come sul vero;
 - senza scheda resta il core "generico" di prima (gli sketch di esempio con `icaro_hal.h`
   non cambiano);
-- chi sceglie la scheda: per gli sketch in `sketches/`, il file `sketch.yaml` della cartella
-  (`default_fqbn: teensy:avr:teensy41`, il formato di Arduino CLI) e `scripts/sketches.py`
-  scrive `BOARD = teensy41` nel Makefile del controller; in PlatformIO l'ambiente `sim`
-  (fase 14); nell'Arduino IDE il menu Scheda (fase 15).
+- chi sceglie la scheda: per gli sketch in `sketches/`, che sono progetti PlatformIO,
+  `board = teensy41` dell'ambiente del robot in `platformio.ini` (per un vecchio sketch
+  `.ino`, il file `sketch.yaml` della cartella, `default_fqbn: teensy:avr:teensy41`) e
+  `scripts/sketches.py` scrive `BOARD = TEENSY41` nel Makefile del controller; in PlatformIO
+  l'ambiente `sim` (fase 14); nell'Arduino IDE il menu Scheda (fase 15). Progetti PlatformIO
+  in `sketches/`: `docs/SVILUPPO.md` "Progetti PlatformIO".
 
 Tabella della scheda (una `struct` per scheda): pin digitali, pin analogici (`A0`...),
 pin PWM, risoluzioni predefinite di `analogRead` e `analogWrite`, numero di porte seriali,
@@ -332,7 +334,7 @@ discussione senza un motivo scritto qui.
   sketch solo con pin si ferma quando l'arbitro rimette i robot a posto dopo un gol. Con
   `start` il pin è premuto 0,2 s a ogni via (`kButtonPressS`, **[knob]**), come un pulsante
   vero: lo stop non si vede.
-- **Scheda generica.** Senza `sketch.yaml` il core si comporta come prima (stesso numero di
+- **Scheda generica.** Senza scheda (`board =` in `platformio.ini` o `sketch.yaml`) il core si comporta come prima (stesso numero di
   `loop()` per passo, costo zero), così gli sketch d'esempio e il test di determinismo non
   cambiano.
 

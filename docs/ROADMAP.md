@@ -128,9 +128,11 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
-| 26 | Webots R2027a compilato da noi | 20 | 25 | in corso | Claude di TheFireGaming88 |
-| 27b | L'app in una finestra sua | 26 | 27a, 28 | in corso | Claude di TheFireGaming88 |
+| 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
+| 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
+| 27b | L'app in una finestra sua | 26 | 27a, 28 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 
 ```
@@ -539,6 +541,41 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
 
+## Fase 29 — Sketch come progetti PlatformIO ✅
+Il team programma il robot in VS Code con PlatformIO, in `.cpp` e `.h`: gli sketch del
+simulatore sono progetti PlatformIO e lo stesso `src/` gira sul Teensy e sul robot simulato.
+**Dipende da**: 14. **Branch**: `claude/project-thread-eqv6px`.
+**File principali**: `scripts/sketches.py`, `libraries/arduino_sim/sketch.mk`, `sketches/*/`,
+`app/icaro_app.py`, `app/ui/`, `docs/SVILUPPO.md` "Progetti PlatformIO".
+- [x] `sketches/<nome>/` con `platformio.ini`, `src/` (anche sottocartelle), `include/`, `lib/`:
+  scheda da `board =` dell'ambiente del robot, `-D` di `build_flags`, librerie di `lib/` e di
+  `.pio/libdeps/<ambiente>/` (copiate in `build/librerie/` se il percorso ha spazi)
+- [x] Esempi e modello base convertiti (`src/main.cpp`, `#include <Arduino.h>`); gli sketch
+  `.ino` funzionano ancora
+- [x] "Importa progetto PlatformIO" e "Aggiorna" nell'app (`sketches.py --new N --import DIR`)
+- Da fare a mano: importare il progetto del robot vero su macOS e Windows (Verifica a vista della PR)
+- **Accettazione**: `tests/unit/test_sketches_robots.py` (`PlatformioProjectTest`),
+  `tests/unit/test_app.py` (`test_import_platformio_project`), `make unit` e `make test` verdi,
+  job CI `platformio` e `arduino`
+
+## Fase 25 — Installer per Windows e Mac
+Prima fase del piano "motore ICARO senza Webots" (`docs/SVILUPPO.md`, "Senza installare
+Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
+**Dipende da**: 20. **Branch**: `claude/project-thread-1xhm1k`.
+**File principali**: `scripts/package.py`, `tools/windows/icaro_sim.iss`, `tools/macos/icaro-sim`,
+`.github/workflows/package.yml`.
+- [x] `package.py installer --system windows`: `ICARO-Sim-<V>-windows-setup.exe` (Inno Setup),
+  per utente in `%LOCALAPPDATA%\Programs\ICARO-Sim`, menu Start, aggiornamento sopra la
+  versione vecchia, disinstallazione
+- [x] `package.py installer --system mac`: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app`, che
+  apre una copia del pacchetto in `~/Library/ICARO-Sim`
+- [x] Workflow Package: installer fatti, installati come fa il team e provati con
+  `--selftest`; nella release con gli zip
+- [x] Workflow Package verde con gli installer (giro su GitHub: dmg provato su macOS, setup.exe
+  installato, provato con il selftest e disinstallato su Windows)
+- **Accettazione**: `tests/unit/test_package.py` (`InstallerTest`, `WorkflowTest`), `make unit`
+  verde, workflow Package verde
+
 ## Fase 26 — Webots R2027a compilato da noi
 Il progetto passa a Webots R2027a e Webots si compila dal suo sorgente, senza quello che ICARO
 non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
@@ -549,7 +586,7 @@ non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
 - [x] `make unit` e `make test` verdi con Webots R2027a (31 mondi e selftest dell'app, Linux)
 - [x] `webots_fork.py strip`: `projects/` solo con `default/`, liste di `scripts/packaging` ripulite
 - [x] Workflow `Webots ICARO`: compilazione per Mac riuscita
-- [ ] Workflow `Webots ICARO`: compilazione per Windows
+- [x] Workflow `Webots ICARO`: compilazione per Windows
 - [ ] Il pacchetto della release con il Webots compilato da noi (alla fine, prima della release)
 - **Accettazione**: `tests/unit/test_webots_fork.py`, `make test` verde, workflow `Webots ICARO` verde
 ## Fase 27b — L'app in una finestra sua

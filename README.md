@@ -6,7 +6,22 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
 
 ## Si comincia così
 
-**Con il pacchetto unico** (uno zip con Webots dentro e, su Windows, anche Python):
+**Con l'installer** (Webots e, su Windows, Python sono dentro: non si installa altro):
+
+- Windows: dalla pagina **Releases** scarica `ICARO-Sim-<versione>-windows-setup.exe` e
+  aprilo. Non chiede la password di amministratore: installa in
+  `%LOCALAPPDATA%\Programs\ICARO-Sim` e mette **ICARO Sim** nel menu Start (e, se vuoi, sul
+  desktop). Windows la prima volta può chiedere conferma (Ulteriori informazioni → Esegui
+  comunque). Una versione nuova si installa sopra la vecchia: robot, log e sketch restano.
+- Mac: scarica `ICARO-Sim-<versione>-mac.dmg`, aprilo e trascina **ICARO Sim** in
+  Applicazioni. La prima volta macOS può rifiutarlo: Impostazioni di Sistema → Privacy e
+  sicurezza → Apri comunque. Al primo avvio (e a ogni versione nuova) ICARO Sim prepara la sua
+  cartella di lavoro `~/Library/ICARO-Sim` (qualche decina di secondi), poi si apre il
+  Terminale e la pagina nel browser. Servono i Command Line Tools di Apple, come sotto.
+
+Poi scegli gli sketch delle due squadre e premi **▶ Gioca**.
+
+**Con il pacchetto unico** (lo stesso, in uno zip da estrarre):
 
 1. Dalla pagina **Releases** del repository scarica `ICARO-Sim-<versione>-mac.zip` o
    `ICARO-Sim-<versione>-windows.zip` ed estrailo.
@@ -48,17 +63,19 @@ partono lo stesso, perché l'app lancia Webots con una piccola correzione
 | Scheda | A cosa serve |
 |---|---|
 | **Partita** | Sketch e robot di ogni squadra, anche diversi tra robot 1 e robot 2 (togli "uguale al robot 1": attaccante + portiere), con lo script della camera se il robot ce l'ha; durata, "Guarda in 3D" (Webots in tempo reale, senza finestre di benvenuto; "solo campo" per la sola vista 3D) o "Veloce" (solo il risultato), luce della sala e pubblico. Campo 2D dal vivo con punteggio e tempo, anche in "Veloce"; per le partite dello storico **replay 2D** con barra del tempo, eventi, scie, mappa di calore e cursore condiviso con la telemetria; replay 3D e telemetria a un clic. Durante la partita fai l'arbitro: **Pausa**, **Riprendi**, **Kick-off neutro**, **Robot danneggiato**. **Serie di partite** per confrontare due versioni: molte partite veloci con semi diversi, vinte/pari/perse, differenza reti con intervallo al 95% e verdetto ("A è meglio", "gioca più partite"...) |
-| **Sketch** | Crea uno sketch nuovo con un clic, aprilo con il tuo editor (Arduino IDE, VS Code), poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
+| **Sketch** | Crea uno sketch nuovo con un clic (un progetto PlatformIO) o **importa il progetto PlatformIO del robot**, aprilo in VS Code, poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
 | **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento (misure, massa, zona di cattura, LED rossi da coprire). Con la camera omnidirezionale, l'anteprima di cosa vede |
 | **Campo di prova** | Un campo sempre acceso con quattro robot: carica uno sketch su un robot (o fai Upload da PlatformIO con "Collega PlatformIO", o Carica dall'Arduino IDE 2 con "Installa per l'Arduino IDE"), apri il suo Serial come il Serial Monitor, riavvialo, rimetti palla e robot a posto. **Sensori e pin dal vivo**: cosa legge e comanda il programma (motori, IR, linea, ultrasuoni, LED, pin del Teensy virtuale) 4 volte al secondo. I programmi caricati possono poi giocare nella Partita |
 | **Camera** | Gli script della OpenMV (in `openmv/`): provali su una foto, anche della camera vera, e guarda i pacchetti che mandano; trova le soglie LAB trascinando un riquadro sulla palla; guarda la camera in campo e salva le sue foto |
 | **Telemetria** | Grafici di sensori e comandi di ogni robot, con zoom, dalle partite o da un CSV caricato; il cursore segue il replay 2D della partita |
 | **Taratura** | Le prove di `prova_taratura` in simulazione e sul robot vero, poi il confronto: verde ok, rosso da tarare |
 
-Lo sketch che provi è il file `.ino` in `sketches/<nome>/`: è lo stesso che carichi sul robot.
-Usa `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`, oppure i pin del Teensy 4.1 o 4.0 come sul
-robot vero: scegli la scheda accanto allo sketch (scheda Sketch) e i pin dei sensori in
-"Collegamenti" (scheda Robot). Esempio: `esempio_teensy`.
+Lo sketch che provi è un progetto PlatformIO in `sketches/<nome>/` (`platformio.ini`,
+`src/*.cpp`, `include/*.h`, `lib/`): lo stesso codice che da VS Code carichi sul Teensy. Usa i
+pin del Teensy 4.1 o 4.0 come sul robot vero (la scheda è `board = ...` di `platformio.ini`, i
+pin dei sensori sono in "Collegamenti", scheda Robot), oppure `<icaro_hal.h>` e
+`<icaro_common.h>`. Esempio: `esempio_teensy`. Gli sketch `.ino` di prima funzionano ancora.
+Dettagli in [`docs/SVILUPPO.md`](docs/SVILUPPO.md), "Progetti PlatformIO".
 
 ## Limiti
 
@@ -75,8 +92,9 @@ vero; queste cose no:
   e `asm` non compilano: usa `digitalReadFast`/`digitalWriteFast`. `ARM_DWT_CYCCNT` c'è.
 - **Memoria.** Il limite di RAM e flash del Teensy non c'è; `DMAMEM`, `EXTMEM` e `FLASHMEM`
   non fanno niente. Controlla la memoria compilando per il Teensy vero.
-- **Librerie.** Vanno nella cartella `librerie/` (pulsante "Apri librerie" nella scheda
-  Sketch), una cartella per libreria come nella cartella `libraries` dell'Arduino IDE.
+- **Librerie.** Quelle del progetto in `lib/` e quelle di `lib_deps` già scaricate da
+  PlatformIO (`.pio/libdeps/`, dopo il primo build in VS Code); quelle comuni nella cartella
+  `librerie/` (pulsante "Apri librerie" nella scheda Sketch), una cartella per libreria.
   Compilano se usano le funzioni di Arduino (`Wire`, `SPI`, `Serial`...), non se parlano con i
   registri del chip. Sul bus I2C risponde solo la BNO055 dei collegamenti: un altro
   dispositivo dà NACK, come se non fosse collegato.

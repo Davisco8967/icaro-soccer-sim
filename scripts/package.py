@@ -8,11 +8,15 @@ Command Line Tools of Apple, which cannot be shipped: the launcher asks for them
   python3 scripts/package.py build --system mac|windows --webots PATH [--python ZIP]
                                    [--version V] --out DIR
       after `make build`: writes DIR/ICARO-Sim-<V>-<system>.zip
+  python3 scripts/package.py installer --system mac|windows --folder DIR/ICARO-Sim
+                                       [--version V] --out DIR
+      after build: DIR/ICARO-Sim-<V>-windows-setup.exe (Inno Setup, tools/windows/icaro_sim.iss)
+      or DIR/ICARO-Sim-<V>-mac.dmg ("ICARO Sim.app", tools/macos/icaro-sim)
   python3 scripts/package.py list --system mac|windows
       the files of the project that go in the package
 
 What is in ICARO-Sim/ (the workflow .github/workflows/package.yml makes both):
-- the files of the repository (git ls-files) but .github/;
+- the files of the repository (git ls-files) but .github/ and CLAUDE.md;
 - the controllers built (controllers/<name>/<name>, .exe on Windows); on macOS each also
   finds Webots inside the package (rpath @executable_path/../../webots/Webots.app);
 - webots/: Webots.app on macOS, the installed Webots folder on Windows;
@@ -27,6 +31,7 @@ import hashlib
 import json
 import os
 import posixpath
+import re
 import shutil
 import stat
 import subprocess
@@ -43,6 +48,7 @@ WEBOTS_DIR = "webots"
 PYTHON_DIR = "python"
 MANIFEST = "pacchetto.json"
 EXCLUDED = (".github/",)      # files of the repository that are not for the team
+EXCLUDED_NAMES = ("CLAUDE.md",)  # instructions for Claude, wherever they are, not for the team
 # Downloads (url, SHA-256): the same Webots installer as the CI job `windows`.
 WEBOTS_DOWNLOADS = {
     "mac": ("https://github.com/cyberbotics/webots/releases/download/R2027a/webots-R2027a.dmg",
@@ -62,6 +68,13 @@ PYTHON_PATHS = ("app", "scripts", "tools", "tools/arduino", "controllers/campo_p
 WEBOTS_PYTHON_API = WEBOTS_DIR + "/lib/controller/python"
 MAC_RPATH = "@executable_path/../../" + WEBOTS_DIR + "/Webots.app"  # controllers/<name>/<name>
 CHUNK = 1 << 20
+# The installers (docs/SVILUPPO.md "Gli installer").
+APP_NAME = "ICARO Sim"
+MAC_APP = APP_NAME + ".app"
+MAC_PROGRAM = "icaro-sim"                     # Contents/MacOS/icaro-sim, from tools/macos/
+MAC_BUNDLE_ID = "local.icaro.sim"
+INNO_SCRIPT = os.path.join(ROOT, "tools", "windows", "icaro_sim.iss")
+ISCC_PATHS = (r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe", r"C:\Program Files\Inno Setup 6\ISCC.exe")
 
 
 class PackageError(Exception):
@@ -76,7 +89,8 @@ def repo_files(root=ROOT, run=subprocess.run):
     if out.returncode != 0:
         raise PackageError("git ls-files: %s" % out.stderr.decode("utf-8", "replace").strip())
     files = [f for f in out.stdout.decode("utf-8").split("\0") if f]
-    return sorted(f for f in files if not f.startswith(EXCLUDED) and os.path.isfile(os.path.join(root, f)))
+    return sorted(f for f in files if not f.startswith(EXCLUDED) and posixpath.basename(f) not in EXCLUDED_NAMES
+                  and os.path.isfile(os.path.join(root, f)))
 
 
 def program_name(controller, system):
@@ -256,7 +270,7 @@ def zip_folder(folder, zip_path):
 
 def archive(dest, out, system, version, run=subprocess.run):
     """out/ICARO-Sim-<version>-<system>.zip: on macOS with ditto (as the Finder makes it)."""
-    zip_path = os.path.join(out, "%s-%s-%s.zip" % (PACKAGE_DIR, version.replace("/", "-"), system))
+    zip_path = os.path.join(out, base_name(version, system) + ".zip")
     if os.path.exists(zip_path):
         os.remove(zip_path)
     if system == "mac" and sys.platform == "darwin":
@@ -264,6 +278,120 @@ def archive(dest, out, system, version, run=subprocess.run):
             raise PackageError("ditto -c non riuscito")
         return zip_path
     return zip_folder(dest, zip_path)
+
+
+# ---- The installers -----------------------------------------------------------------------------
+
+def numeric_version(version):
+    """The version as four numbers for Windows (VersionInfoVersion): v1.2 -> 1.2.0.0,
+    dev-37 -> 0.0.0.37, anything else -> 0.0.0.0."""
+    m = re.match(r"^v(\d+(?:\.\d+){0,3})$", version)
+    if m:
+        parts = m.group(1).split(".")
+    else:
+        m = re.match(r"^dev-(\d+)$", version)
+        parts = ["0", "0", "0", m.group(1)] if m else []
+    parts = [str(min(int(n), 65535)) for n in parts]
+    return ".".join(parts + ["0"] * (4 - len(parts)))
+
+
+def base_name(version, system):
+    return "%s-%s-%s" % (PACKAGE_DIR, version.replace("/", "-"), system)
+
+
+def info_plist(version):
+    """Info.plist of ICARO Sim.app."""
+    entries = [("CFBundleName", APP_NAME), ("CFBundleDisplayName", APP_NAME),
+               ("CFBundleIdentifier", MAC_BUNDLE_ID), ("CFBundleExecutable", MAC_PROGRAM),
+               ("CFBundlePackageType", "APPL"), ("CFBundleShortVersionString", version),
+               ("CFBundleVersion", numeric_version(version)), ("LSMinimumSystemVersion", "11.0")]
+    body = "".join("  <key>%s</key>\n  <string>%s</string>\n" % (k, xml_escape(v)) for k, v in entries)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+            '<plist version="1.0">\n<dict>\n' + body + '</dict>\n</plist>\n')
+
+
+def xml_escape(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def mac_app(folder, out, version, root=ROOT, run=subprocess.run):
+    """out/ICARO Sim.app: the package folder in Contents/Resources/ICARO-Sim, the program
+    tools/macos/icaro-sim that opens a copy of it (see there why)."""
+    if not os.path.isdir(os.path.join(folder, WEBOTS_DIR, "Webots.app")):
+        raise PackageError("%s non è un pacchetto per Mac (manca webots/Webots.app)" % folder)
+    app = os.path.join(out, MAC_APP)
+    if os.path.exists(app):
+        shutil.rmtree(app)
+    contents = os.path.join(app, "Contents")
+    os.makedirs(os.path.join(contents, "MacOS"))
+    os.makedirs(os.path.join(contents, "Resources"))
+    with open(os.path.join(contents, "Info.plist"), "w", encoding="utf-8") as f:
+        f.write(info_plist(version))
+    program = os.path.join(contents, "MacOS", MAC_PROGRAM)
+    shutil.copyfile(os.path.join(root, "tools", "macos", MAC_PROGRAM), program)
+    os.chmod(program, 0o755)
+    # ditto keeps the symbolic links and the signatures of Webots.app and of the controllers.
+    if run(["ditto", folder, os.path.join(contents, "Resources", PACKAGE_DIR)]).returncode != 0:
+        raise PackageError("ditto del pacchetto in %s non riuscito" % MAC_APP)
+    return app
+
+
+def mac_dmg(app, out, version, run=subprocess.run):
+    """out/ICARO-Sim-<version>-mac.dmg: ICARO Sim.app and a link to Applications, to drag it there."""
+    staging = os.path.join(out, "dmg")
+    if os.path.exists(staging):
+        shutil.rmtree(staging)
+    os.makedirs(staging)
+    if run(["ditto", app, os.path.join(staging, MAC_APP)]).returncode != 0:
+        raise PackageError("ditto di %s non riuscito" % MAC_APP)
+    os.symlink("/Applications", os.path.join(staging, "Applications"))
+    dmg = os.path.join(out, base_name(version, "mac") + ".dmg")
+    if os.path.exists(dmg):
+        os.remove(dmg)
+    cmd = ["hdiutil", "create", "-volname", APP_NAME, "-srcfolder", staging, "-fs", "HFS+",
+           "-format", "UDZO", "-ov", dmg]
+    if run(cmd).returncode != 0:
+        raise PackageError("hdiutil create non riuscito")
+    shutil.rmtree(staging)
+    return dmg
+
+
+def find_iscc(which=shutil.which, isfile=os.path.isfile):
+    found = which("iscc") or which("ISCC.exe")
+    if found:
+        return found
+    for path in ISCC_PATHS:
+        if isfile(path):
+            return path
+    raise PackageError("Inno Setup 6 non trovato (ISCC.exe): installalo da jrsoftware.org")
+
+
+def iscc_command(iscc, folder, out, version, script=INNO_SCRIPT):
+    return [iscc, "/Qp", "/DSourceDir=" + os.path.abspath(folder), "/DAppVersion=" + version,
+            "/DNumVersion=" + numeric_version(version), "/DOutputDir=" + os.path.abspath(out),
+            "/DOutputBase=" + base_name(version, "windows") + "-setup", script]
+
+
+def windows_installer(folder, out, version, iscc=None, run=subprocess.run):
+    """out/ICARO-Sim-<version>-windows-setup.exe, with Inno Setup (tools/windows/icaro_sim.iss)."""
+    if not os.path.isfile(os.path.join(folder, WEBOTS_DIR, "msys64", "ucrt64", "bin", "webots.exe")):
+        raise PackageError("%s non è un pacchetto per Windows (manca webots\\msys64\\ucrt64\\bin\\webots.exe)" % folder)
+    os.makedirs(out, exist_ok=True)
+    if run(iscc_command(iscc or find_iscc(), folder, out, version)).returncode != 0:
+        raise PackageError("Inno Setup (ISCC) non riuscito")
+    return os.path.join(out, base_name(version, "windows") + "-setup.exe")
+
+
+def installer(system, folder, out, version, run=subprocess.run):
+    if not os.path.isfile(os.path.join(folder, MANIFEST)):
+        raise PackageError("%s non è la cartella di un pacchetto (manca %s): prima package.py build" % (folder, MANIFEST))
+    if system == "mac":
+        app = mac_app(folder, out, version, run=run)
+        dmg = mac_dmg(app, out, version, run=run)
+        shutil.rmtree(app)
+        return dmg
+    return windows_installer(folder, out, version, run=run)
 
 
 def main(argv=None):
@@ -279,6 +407,11 @@ def main(argv=None):
     b.add_argument("--version", default="dev")
     b.add_argument("--out", required=True)
     b.add_argument("--no-zip", action="store_true", help="solo la cartella ICARO-Sim")
+    i = sub.add_parser("installer", help="dopo build: l'installer (.exe con Inno Setup, .dmg sul Mac)")
+    i.add_argument("--system", choices=SYSTEMS, required=True)
+    i.add_argument("--folder", required=True, help="la cartella ICARO-Sim fatta da build")
+    i.add_argument("--version", default="dev")
+    i.add_argument("--out", required=True)
     ls = sub.add_parser("list", help="i file del progetto che vanno nel pacchetto")
     ls.add_argument("--system", choices=SYSTEMS, required=True)
     args = p.parse_args(argv)
@@ -286,6 +419,8 @@ def main(argv=None):
         if args.cmd == "fetch":
             for path in fetch(args.system, args.dest):
                 print(path)
+        elif args.cmd == "installer":
+            print(installer(args.system, args.folder, args.out, args.version))
         elif args.cmd == "list":
             for rel in repo_files() + controller_programs(ROOT, args.system):
                 print(rel)

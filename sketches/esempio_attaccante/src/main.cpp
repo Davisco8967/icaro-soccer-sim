@@ -1,5 +1,5 @@
 // esempio_attaccante: example striker (docs/ROADMAP.md fase 5).
-// The same file builds for the real robot (Arduino IDE, with the robot's own
+// The same file builds for the real robot (PlatformIO, with the robot's own
 // icaro_hal implementation) and for the simulator (controllers/esempio_attaccante).
 // It only uses Arduino, icaro_hal.h and icaro_common.h.
 //
@@ -21,6 +21,7 @@
 //   goal and not too far, kick (KICK_POWER passes the 2026 kicker test with the
 //   default robot, see test_kicker). Pushing the ball at the opponent's area also
 //   works: the robot stops at the area and the ball rolls on.
+#include <Arduino.h>
 #include <icaro_common.h>
 #include <icaro_hal.h>
 
