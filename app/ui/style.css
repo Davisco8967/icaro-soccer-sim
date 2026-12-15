@@ -518,3 +518,11 @@ a { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The 3D view inside the app (fase 27a): Webots' web client (<webots-view>, /wwi/). */
+.view3d { margin-top: 14px; }
+.view3d-host { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; border-radius: 10px;
+  overflow: hidden; background: #0d1a12; }
+.view3d-host webots-view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.view3d-host:fullscreen { max-height: none; border-radius: 0; }
+.view3d-bar { margin-top: 6px; }

@@ -26,10 +26,11 @@ import flash_app  # noqa: E402
 import icaro_upload  # noqa: E402
 from sketches import UserError  # noqa: E402
 
-# Webots with campo_prova.wbt and --extern-urls: one URL per "<extern>" robot, then it runs
-# until it is stopped.
+# Webots with campo_prova.wbt and --extern-urls: the port of the 3D view (--stream, fase 27a),
+# one URL per "<extern>" robot, then it runs until it is stopped.
 FAKE_WEBOTS = r"""
 import sys, time
+print("INFO: Streaming server listening on port 1299.")
 for name in ("giallo1", "giallo2", "blu1", "blu2", "campo"):
     print("ipc://1299/%s" % name)
     print("tcp://<ip_address>:1299/%s" % name)
@@ -184,6 +185,7 @@ class FieldTest(unittest.TestCase):
             self.assertEqual((r["programma"], r["acceso"], r["collegato"]), (flash_app.EMPTY, True, True))
             self.assertNotEqual(r["porta"], 0)
         self.assertIn("ipc://1299/campo", state["webots"])
+        self.assertEqual(state["stream"], 1299)  # fase 27a: the page connects its 3D view there
         self.assertEqual(self.field.boards["blu1"].webots_port, 1299)
         self.assertTrue(wait_for(lambda: self.field.state()["palla"] == [0.3, 0.2]))  # the supervisor talks
 
@@ -356,7 +358,7 @@ class ApiTest(unittest.TestCase):
         self.fakes = Fakes(self.folder)
         self.app = app.App(root=self.root)
         self.app.usb_numbers = ANY_PORT
-        self.app.new_field = lambda fast=False: self.fakes.field(self.app.usb_ports(), self.root)
+        self.app.new_field = lambda fast=False, stream=False: self.fakes.field(self.app.usb_ports(), self.root)
         self.server = app.serve(self.app, port=0)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)

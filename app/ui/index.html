@@ -95,15 +95,19 @@
         </div>
         <span class="muted small" style="margin-left:12px">Modo</span>
         <div class="seg" id="mode">
-          <button data-v="watch" class="on" title="Webots apre la partita in 3D in tempo reale">Guarda in 3D</button>
+          <button data-v="watch" class="on" title="La partita in 3D in tempo reale">Guarda in 3D</button>
           <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
         </div>
+        <span class="watch-only seg" id="match-where" title="Dove si vede la partita in 3D">
+          <button data-v="app" class="on" title="Qui nella pagina, sopra il campo 2D: la finestra di Webots non si apre">Nell'app</button>
+          <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
+        </span>
         <span class="watch-only seg" id="view" title="Inquadratura della vista 3D">
           <button data-v="tribuna" class="on" title="Da dietro il lato lungo, come dalla tribuna">Tribuna</button>
           <button data-v="alto" title="Dall'alto, come il campo 2D qui sotto">Dall'alto</button>
           <button data-v="palla" title="La camera segue la palla">Segui la palla</button>
         </span>
-        <label class="check small watch-only" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo</label>
+        <label class="check small watch-only window-only" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo</label>
         <label class="check small"><input type="checkbox" id="record"> Replay</label>
         <label class="check small"><input type="checkbox" id="telemetry"> Telemetria</label>
         <span class="spacer"></span>
@@ -130,6 +134,11 @@
           <option value="B1">Blu 1</option><option value="B2">Blu 2</option>
         </select>
         <button class="btn small" data-do="damaged">Robot danneggiato</button>
+      </div>
+      <div class="view3d hidden" id="match-3d">
+        <div class="view3d-host"></div>
+        <div class="row view3d-bar"><span class="muted small view3d-note"></span><span class="spacer"></span>
+          <button class="btn small view3d-full" title="Solo la vista 3D, a schermo intero (Esc per uscire)">Schermo intero</button></div>
       </div>
       <div class="pitch-box" id="pitch-box">
         <div class="pitch-frame">
@@ -257,17 +266,26 @@
         <span class="badge" id="field-badge">spento</span>
         <span class="muted small" id="field-time"></span>
         <span class="spacer"></span>
-        <label class="check small" title="Senza finestra, il più veloce possibile"><input type="checkbox" id="field-fast"> Veloce</label>
+        <span class="seg" id="field-view3d" title="Dove si vede il campo in 3D">
+          <button data-v="app" class="on" title="Qui nella pagina: la finestra di Webots non si apre">3D nell'app</button>
+          <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
+        </span>
+        <label class="check small" title="Senza grafica, il più veloce possibile"><input type="checkbox" id="field-fast"> Veloce</label>
         <button class="btn primary" id="field-start" data-act="1">Accendi</button>
         <button class="btn" id="field-ball" title="La palla ferma al centro del campo">Palla al centro</button>
         <button class="btn" id="field-all" title="La palla al centro e i robot dove sono partiti">Rimetti tutto a posto</button>
         <button class="btn danger" id="field-stop">Spegni</button>
       </div>
-      <p class="note small" style="margin:12px 0 0">Webots apre il campo con quattro robot: ognuno è un
+      <p class="note small" style="margin:12px 0 0">Webots apre il campo con quattro robot (in 3D qui sotto, o nella sua finestra): ognuno è un
         <b>Teensy collegato via USB</b>. Carica uno sketch da qui, oppure dal tuo editor con <b>Upload</b>
         (PlatformIO, sotto): il robot riparte da <b>setup()</b> e Webots non si chiude. Ogni robot ha la sua
         <b>porta USB</b> per il Serial Monitor; <b>while (!Serial)</b> aspetta che un monitor sia aperto, come sul
         robot vero. Un robot senza programma (o il cui programma si è fermato) resta fermo.</p>
+    </div>
+    <div class="card view3d hidden" id="field-3d" style="margin-top:16px">
+      <div class="view3d-host"></div>
+      <div class="row view3d-bar"><span class="muted small view3d-note"></span><span class="spacer"></span>
+        <button class="btn small view3d-full" title="Solo la vista 3D, a schermo intero (Esc per uscire)">Schermo intero</button></div>
     </div>
     <div class="grid two" id="field-robots" style="margin-top:16px"></div>
     <div class="card" id="io-card" style="margin-top:16px">
