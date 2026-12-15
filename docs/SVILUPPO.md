@@ -76,7 +76,12 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   lungo), `--view alto` (dall'alto, porta blu a destra come il campo 2D dell'app), `--view
   palla` (segue la palla). `match.py` scrive i campi del `Viewpoint` nel mondo della partita
   (`VIEWS`); nell'app è la scelta accanto a "Guarda in 3D". Con `--fast` non serve.
-- Finestra di Webots pulita: senza `--fast` Webots parte con `--batch --mode=realtime`;
+- Vista 3D dentro l'app (fase 27a): `--stream` fa partire Webots ridotto a icona (`--minimize
+  --no-rendering`, su Linux senza schermo con `xvfb-run`) con `--stream=w3d --port=1234`:
+  Webots manda la scena e i suoi cambiamenti su un WebSocket alla prima porta libera da 1234 e
+  lo scrive ("Streaming server listening on port N", letto da `match.stream_port`). Nell'app
+  è "Nell'app" accanto a "Guarda in 3D" (predefinito; "Finestra di Webots" fa come prima).
+- Finestra di Webots pulita: senza `--fast` né `--stream` Webots parte con `--batch --mode=realtime`;
   `--field-only` (casella "solo campo") aggiunge `--fullscreen`. Prima,
   `scripts/webots_prefs.py` toglie dalle preferenze di Webots la ricerca degli aggiornamenti
   e il tour del primo avvio (`--show` per vedere cosa cambia; `ICARO_NO_WEBOTS_PREFS=1` per
@@ -194,7 +199,8 @@ python3 scripts/sketches.py --flags sketches/esempio_bno055/esempio_bno055.ino  
 Il Teensy virtuale (fase 14, `docs/TEENSY_VIRTUALE.md` §4-§5): un programma compilato si
 carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'editor.
 
-- **Dall'app**: scheda "Campo di prova", "Accendi" (con la finestra o veloce). Per ogni robot
+- **Dall'app**: scheda "Campo di prova", "Accendi" (3D nell'app, con la finestra di Webots o
+  veloce). Per ogni robot
   "Carica" compila uno sketch del progetto e lo carica; "Riavvia" è il tasto reset,
   "Svuota" lo ferma, "Rimetti a posto" riporta il robot al suo posto. La vista Serial apre la
   porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti). Il riquadro
@@ -318,6 +324,20 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   casuale generato all'avvio, così altre pagine o altri computer non possono usarla.
 - `app/ui/`: la pagina (HTML, CSS e JavaScript semplice, grafici in SVG). Niente librerie
   esterne né internet: funziona anche offline in gara.
+- Vista 3D nella pagina (fase 27a): Partita e Campo di prova mostrano la scena che Webots manda
+  in streaming (`match.py --stream`) con il client web di Webots (`<webots-view>`, WebGL). La
+  porta arriva alla pagina in `GET /api/match/live` e `GET /api/campo` (`stream`); la pagina
+  si collega a `ws://127.0.0.1:<porta>` in broadcast (comanda l'app, non il client) e, appena
+  la scena è caricata, rimanda `real-time` (il client mette Webots in pausa mentre carica).
+  Il client non è nell'installazione di Webots (solo `resources/web/streaming_viewer`, che lo
+  prende da `cyberbotics.com/wwi/R2027a/`): `app/webview.py` lo serve a `/wwi/` con gli
+  indirizzi riscritti, da `resources/web/wwi` di Webots se un nostro Webots lo porta, se no
+  dalla copia `build/wwi/R2027a/` (circa 4 MB). La copia si riempie da sola: all'avvio
+  dell'app se manca, e file per file quando la pagina li chiede; `python3 app/webview.py
+  fetch` la scarica tutta (per un computer che in gara resta offline). Senza internet e senza
+  copia la pagina lo dice e resta "Finestra di Webots". Il client usa id globali (`view3d`,
+  `canvas`, `progress`...): la pagina non li usa (`tests/unit/test_webview.py`) e ha una sola
+  vista 3D, che passa da una scheda all'altra.
 - Un lavoro alla volta (compilazione, partita, prova) in un thread; la pagina chiede lo stato
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
