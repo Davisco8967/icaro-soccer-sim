@@ -129,7 +129,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
-| 26 | Webots R2027a compilato da noi | 20 | 25 | in corso | Claude di TheFireGaming88 |
+| 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 
