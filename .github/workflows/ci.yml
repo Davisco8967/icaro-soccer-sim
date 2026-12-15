@@ -67,7 +67,7 @@ jobs:
       - name: Toolchain and PlatformIO
         run: |
           command -v g++ && command -v make && command -v xvfb-run && command -v script && python3 -m pip --version || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3 python3-pip bsdutils)
-          python3 -m pip install -q platformio==6.2.0
+          python3 -m pip install -q --break-system-packages platformio==6.2.0  # PEP 668 on Ubuntu 26.04 (Webots R2027a image)
       - name: Build the controllers of the test field
         run: make build CONTROLLERS="controllers/teensy_vuoto/"
       - name: Upload and Serial Monitor from PlatformIO

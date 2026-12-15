@@ -128,6 +128,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
+| 26 | Webots R2027a compilato da noi | 20 | 25 | in corso | Claude di TheFireGaming88 |
 | 27a | Vista 3D dentro l'app | 26 | 27b, 28 | in corso | Claude di TheFireGaming88 |
 
 ```
@@ -536,6 +537,19 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
 
+## Fase 26 — Webots R2027a compilato da noi
+Il progetto passa a Webots R2027a e Webots si compila dal suo sorgente, senza quello che ICARO
+non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
+**Dipende da**: 20. **Branch**: `claude/fase-26-webots-icaro`.
+**File principali**: `scripts/webots_fork.py`, `.github/workflows/webots.yml`, tutti i `.wbt` e
+`.proto`, i percorsi di Webots su Windows (`ucrt64`).
+- [x] Mondi, PROTO, script, test e CI su R2027a; su Windows `msys64\ucrt64\bin`
+- [x] `make unit` e `make test` verdi con Webots R2027a (31 mondi e selftest dell'app, Linux)
+- [x] `webots_fork.py strip`: `projects/` solo con `default/`, liste di `scripts/packaging` ripulite
+- [x] Workflow `Webots ICARO`: compilazione per Mac riuscita
+- [ ] Workflow `Webots ICARO`: compilazione per Windows
+- [ ] Il pacchetto della release con il Webots compilato da noi (alla fine, prima della release)
+- **Accettazione**: `tests/unit/test_webots_fork.py`, `make test` verde, workflow `Webots ICARO` verde
 ## Fase 27a — Vista 3D dentro l'app
 Tutto l'ambiente dentro l'app: la vista 3D della partita e del campo di prova sta nella pagina,
 senza la finestra di Webots. Webots manda la scena in streaming (`--stream`, modo W3D: scena e
