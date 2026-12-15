@@ -361,6 +361,33 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(boards.check_wiring(["kicker = 3"], "uno"), ["scheda sconosciuta: uno"])
         self.assertTrue(boards.check_wiring(['kicker = 3"']))  # a quote would break the world file
 
+    def test_pin_usage(self):
+        # The pin map of the app: the same parser as check_wiring, one use per pin.
+        lines = ["ir 0-1 = 24 A11", "line 0-7 = mux s0=20 s1=21 s2=22 sig=A0", "motor 0 = pwm=2 dir=6",
+                 "encoder 0 = a=45 b=46", "ultrasonic 0 = 10", "ultrasonic 1 = trig=11 echo=12", "kicker = 17",
+                 "battery = A1 ratio=0.2", "imu = bno055 i2c=0x28", "# comment", ""]
+        self.assertEqual(boards.check_wiring(lines), [])
+        self.assertEqual(boards.pin_usage(lines), {
+            24: "ir 0", 25: "ir 1", 14: "mux 0 sig (line)", 20: "mux 0 s0", 21: "mux 0 s1", 22: "mux 0 s2",
+            2: "motor 0 pwm", 6: "motor 0 dir", 45: "encoder 0 a", 46: "encoder 0 b", 10: "ultrasonic 0 trig/echo",
+            11: "ultrasonic 1 trig", 12: "ultrasonic 1 echo", 17: "kicker", 15: "battery", 18: "Wire SDA",
+            19: "Wire SCL"})
+        # A wrong line claims nothing; the first owner of a pin keeps it.
+        self.assertEqual(boards.pin_usage(["kicker = 99", "led 0 = 13", "buzzer = 13"]), {13: "led 0"})
+        self.assertEqual(boards.pin_usage(["imu = bno055 i2c=0x28 sda=17 scl=16"]), {17: "Wire1 SDA", 16: "Wire1 SCL"})
+        self.assertEqual(boards.pin_usage(["kicker = 3"], "uno"), {})
+        # Every line of the shared cases: pin_usage never fails where check_wiring does not.
+        for ok, case in wiring_cases():
+            self.assertIsInstance(boards.pin_usage(case), dict)
+
+    def test_pwm_pins_from_the_header(self):
+        found = {b["id"]: b for b in boards.boards()}
+        self.assertEqual(found["teensy41"]["pwm_pins"][:3], [0, 1, 2])
+        self.assertIn(54, found["teensy41"]["pwm_pins"])
+        self.assertNotIn(16, found["teensy41"]["pwm_pins"])
+        self.assertIn(39, found["teensy40"]["pwm_pins"])
+        self.assertEqual(found["nano"]["pwm_pins"], [3, 5, 6, 9, 10, 11])
+
 
 class SketchBoardTest(TempRoot):
     def test_generic_without_sketch_yaml(self):

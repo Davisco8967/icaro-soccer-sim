@@ -27,18 +27,34 @@ _BOARD_BLOCK = re.compile(
     r"\s*static const I2cPins i2c\[\] = \{(.*)\};\s*\n"
     r"\s*static const BoardInfo b = \{\"(\w+)\", \"([^\"]+)\", true, (\d+),")
 _I2C_PINS = re.compile(r"\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}")
+# The PWM mask of a BoardInfo: the expression after "analog, <count>,".
+_PWM_MASK = re.compile(r"static const BoardInfo b = \{\"(\w+)\", \"[^\"]+\", true, \d+, analog, \d+,\s*(.*?),\s*\n")
+_PWM_TERM = re.compile(r"range\((\d+),\s*(\d+)\)|bits\(\{([^}]*)\}\)")
+
+
+def _pwm_pins(expr):
+    """Pins of a pwmPins expression of boards.h: range(a, b) | bits({...}) | ..."""
+    pins = set()
+    for a, z, listed in _PWM_TERM.findall(expr):
+        if listed:
+            pins.update(int(x) for x in listed.replace(",", " ").split())
+        else:
+            pins.update(range(int(a), int(z) + 1))
+    return sorted(pins)
 
 
 def boards(path=BOARDS_H, folder=None):
-    """[{id, macro, title, digital_pins, analog_pins, i2c}] of the real boards in boards.h,
-    then the microcontrollers of componenti/ (scripts/components.py, `folder`);
+    """[{id, macro, title, digital_pins, analog_pins, pwm_pins, i2c}] of the real boards in
+    boards.h, then the microcontrollers of componenti/ (scripts/components.py, `folder`);
     i2c: [{wire, sda, scl}], the pin pairs of Wire (0), Wire1 (1), Wire2 (2)."""
     with open(path, encoding="utf-8") as f:
         text = f.read()
+    pwm = {board_id: _pwm_pins(expr) for board_id, expr in _PWM_MASK.findall(text)}
     out = []
     for macro, analog, i2c, board_id, title, digital in _BOARD_BLOCK.findall(text):
         out.append({"id": board_id, "macro": macro, "title": title, "digital_pins": int(digital),
                     "analog_pins": [int(x) for x in analog.replace(",", " ").split()],
+                    "pwm_pins": pwm.get(board_id, []),
                     "i2c": [{"wire": int(w), "sda": int(d), "scl": int(c)} for w, d, c in _I2C_PINS.findall(i2c)]})
     return out + components.boards(folder or components.FOLDER)
 
@@ -96,10 +112,22 @@ def _number(text):
 def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
     """Errors (Italian) of the wiring `lines` (the IcaroRobot field `wiring`) on board
     `board_id`; [] if it is right."""
+    return _wiring(lines, board_id, path)[0]
+
+
+def pin_usage(lines, board_id=WIRING_BOARD, path=BOARDS_H):
+    """{pin: use} of the wiring `lines` on board `board_id`, e.g. {2: "motor 0 pwm",
+    14: "ir 3", 18: "Wire SDA"}: the pins check_wiring accepts, line by line (a wrong
+    line claims no pin)."""
+    return _wiring(lines, board_id, path)[1]
+
+
+def _wiring(lines, board_id, path):
+    """(errors, {pin: use}) of the wiring `lines`: check_wiring and pin_usage."""
     b = board(board_id, path)
     if b is None:
-        return ["scheda sconosciuta: %s" % board_id]
-    errors, used, muxes, i2c_devices = [], {}, [], set()
+        return ["scheda sconosciuta: %s" % board_id], {}
+    errors, used, uses, muxes, i2c_devices = [], {}, {}, [], set()
     for n, raw in enumerate(lines, 1):
         def error(msg):
             errors.append("riga %d (%s): %s" % (n, raw, msg))
@@ -202,11 +230,12 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
         if not ok:
             continue
 
-        def claim(pin, what):
+        def claim(pin, what, use=None):
             if used.get(pin, what) != what:
                 error("il pin %d è già usato da %s" % (pin, used[pin]))
                 return False
             used[pin] = what
+            uses.setdefault(pin, use or what)
             return True
 
         def only(*allowed):
@@ -235,10 +264,12 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
                     continue
                 key = (pins["sig"], tuple(select))
                 if key not in muxes:
-                    if not claim(pins["sig"], "mux sig %d" % len(muxes)):
+                    if not claim(pins["sig"], "mux sig %d" % len(muxes),
+                                 "mux %d sig (%s)" % (len(muxes), kind)):
                         continue
-                    if not all(used.get(s, "mux select").startswith("mux select") and claim(s, "mux select")
-                               for s in select):
+                    if not all(used.get(s, "mux select").startswith("mux select")
+                               and claim(s, "mux select", "mux %d s%d" % (len(muxes), i))
+                               for i, s in enumerate(select)):
                         error("i pin di selezione sono già usati")
                         continue
                     muxes.append(key)
@@ -315,9 +346,11 @@ def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
                 error("la batteria vuole ratio= (0..1], il partitore: V_pin = ratio x V_batteria")
                 continue
             pins = {"pin": bare_pins[0]}
-        for p in pins.values():
-            claim(p, name)
-    return errors
+        for role, p in pins.items():
+            if role == "trig" and "echo" not in pins:
+                role = "trig/echo"
+            claim(p, name, name if role == "pin" else "%s %s" % (name, role))
+    return errors, uses
 
 
 def main(argv=None):
