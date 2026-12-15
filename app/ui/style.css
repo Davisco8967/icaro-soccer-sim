@@ -756,6 +756,40 @@ a { color: var(--accent); }
 #tab-partita .series-detail > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; padding: 6px 0; }
 #tab-partita .series-detail table { background: var(--panel); border-radius: 8px; }
 
+/* Telemetria: file, columns, chart */
+#tab-telemetria .flow-step + .flow-step { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+#tab-telemetria .flow-label { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+#tab-telemetria .flow-label i {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal;
+  font-size: 12px; letter-spacing: 0; background: var(--accent-soft); color: var(--accent);
+}
+#tab-telemetria .tel-file-row { align-items: flex-end; }
+#tab-telemetria .tel-file-field { flex: 1; min-width: 260px; }
+#tab-telemetria #tel-download { text-decoration: none; }
+#tab-telemetria .help { margin-top: 10px; }
+#tab-telemetria .colgroups:empty::before {
+  content: attr(data-empty); display: block; color: var(--muted); font-size: 13px; padding: 12px;
+  border: 1px dashed var(--line); border-radius: 10px; text-align: center;
+}
+#tab-telemetria .colgroup { padding: 6px 10px; border-radius: 8px; background: var(--panel-2); }
+#tab-telemetria .colgroup label { padding: 2px 6px; border-radius: 6px; }
+#tab-telemetria .colgroup label:has(input:checked) { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+#tab-telemetria .chart-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+#tab-telemetria .chart-head .flow-label { margin: 0 6px 0 0; }
+
+/* Taratura: three numbered steps, then the result */
+#tab-taratura .tar-intro { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+#tab-taratura .tar-intro p { margin: 0; }
+#tab-taratura .tar-intro .help { margin-top: 10px; }
+#tab-taratura .step + .step { margin-top: 20px; }
+#tab-taratura .step h3 { line-height: 30px; margin-bottom: 2px; }
+#tab-taratura .step .row { align-items: flex-end; }
+#tab-taratura .step .field.grow { flex: 1; min-width: 200px; }
+#tab-taratura .step .field.tol input { width: 110px; }
+#tab-taratura #trial-out { align-self: center; }
+#tab-taratura .cmp-grid { margin-top: 8px; }
+#tab-taratura #cmp-result .card-head h2 { margin: 0; }
+
 @media (max-width: 600px) {
   #tab-partita .match-setup .setup-group + .setup-group { border-left: 0; border-top: 1px solid var(--line); }
   #tab-partita .setup-foot .btn.big { width: 100%; margin-left: 0; }

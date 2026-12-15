@@ -602,18 +602,30 @@
   <!-- ======================= Telemetria ======================= -->
   <section id="tab-telemetria" class="hidden">
     <div class="card">
-      <div class="row">
-        <label class="field" style="flex:1;min-width:260px"><span>File</span><select id="tel-file"></select></label>
-        <label class="btn" style="align-self:end">Carica un CSV<input type="file" id="tel-upload" accept=".csv,.txt" hidden></label>
-        <a class="btn hidden" id="tel-download" style="align-self:end;text-decoration:none" download>Scarica</a>
+      <div class="flow-step">
+        <div class="flow-label"><i>1</i>Scegli un file</div>
+        <div class="row tel-file-row">
+          <label class="field tel-file-field"><span>File di telemetria</span><select id="tel-file"></select></label>
+          <label class="btn">Carica un CSV<input type="file" id="tel-upload" accept=".csv,.txt" hidden></label>
+          <a class="btn hidden" id="tel-download" download>Scarica</a>
+        </div>
+        <details class="help"><summary>Come funziona</summary>
+          <p>Per avere i file di una partita spunta <b>Telemetria</b> nella scheda Partita prima di premere Gioca:
+            ogni robot scrive tutti i sensori e i comandi a ogni passo, un file per robot. Puoi anche caricare un CSV
+            qualsiasi con una colonna del tempo.</p>
+          <p>Un clic sul grafico di una partita sposta il replay 2D allo stesso istante, e viceversa.</p>
+        </details>
       </div>
-      <p class="note small" style="margin-top:10px">Per avere i file di una partita spunta <b>Telemetria</b> prima di
-        premere Gioca: ogni robot scrive tutti i sensori e i comandi a ogni passo.</p>
-      <div class="colgroups" id="tel-cols" style="margin-top:12px"></div>
+      <div class="flow-step">
+        <div class="flow-label"><i>2</i>Scegli le colonne</div>
+        <div class="colgroups" id="tel-cols" data-empty="Prima scegli un file: qui compaiono le sue colonne, divise per sensore."></div>
+      </div>
     </div>
     <div class="card">
-      <div class="row"><span class="muted small" id="tel-info">Scegli un file e almeno una colonna.</span><span class="spacer"></span>
-        <span class="muted small">Trascina sul grafico per ingrandire</span>
+      <div class="chart-head">
+        <div class="flow-label"><i>3</i>Grafico</div>
+        <span class="muted small" id="tel-info">Scegli un file e almeno una colonna.</span><span class="spacer"></span>
+        <span class="muted small chart-tip">Trascina sul grafico per ingrandire</span>
         <button class="btn small" id="tel-zoomout">Mostra tutto</button></div>
       <svg class="chart hidden" id="tel-chart"></svg>
       <div class="chart-empty" id="tel-empty"><div>
@@ -628,40 +640,49 @@
   <!-- ======================= Taratura ======================= -->
   <section id="tab-taratura" class="hidden">
     <div class="card steps">
-      <p class="muted">Tre prove (avanti e indietro, rotazioni, verso la palla) con lo stesso sketch
-        <span class="mono">prova_taratura</span> sul robot vero e in simulazione. Se i valori non coincidono si cambia
-        la configurazione nella scheda Robot e si rifà la prova 1. Procedura completa: <span class="mono">docs/TARATURA.md</span>.</p>
-      <div class="step" style="margin-top:16px">
-        <h3>Prove in simulazione</h3>
+      <div class="tar-intro">
+        <p>Lo stesso sketch <span class="mono">prova_taratura</span> sul robot vero e in simulazione: tre prove
+          (avanti e indietro, rotazioni, verso la palla). Se i valori non coincidono, cambia la configurazione nella
+          scheda Robot e rifai la prova in simulazione.</p>
+        <details class="help"><summary>Come funziona</summary>
+          <p><b>Preparazione</b>: moquette piana, niente intorno, robot fermo e palla 1,5 m davanti. Dopo 2 s lo sketch
+            fa da solo le tre prove e stampa una riga <span class="mono">CSV,…</span> ogni 10 ms sulla seriale.</p>
+          <p>Il confronto calcola, per ogni colonna e prova, l'errore (RMSE) diviso per l'escursione dei valori veri.
+            Quale valore della configurazione toccare per ogni colonna: <span class="mono">docs/TARATURA.md</span>.</p>
+        </details>
+      </div>
+      <div class="step">
+        <h3>Sul robot vero</h3>
+        <p class="muted small">Carica <span class="mono">prova_taratura</span> sul Teensy, apri il Serial Monitor a 115200 e
+          salva tutto il testo in un file (le altre stampe in mezzo vanno bene). Poi caricalo qui.</p>
+        <label class="btn">Carica il file del robot vero<input type="file" id="trial-upload" accept=".csv,.txt" hidden></label>
+      </div>
+      <div class="step">
+        <h3>In simulazione</h3>
+        <p class="muted small">Le stesse prove sul robot simulato, con la configurazione scelta.</p>
         <div class="row">
           <label class="field"><span>Robot</span><select id="trial-robot" class="robot-select"></select></label>
-          <button class="btn primary" id="trial-run" style="align-self:end">Esegui le prove</button>
-          <span class="muted small" id="trial-out" style="align-self:end"></span>
+          <button class="btn primary" id="trial-run">Esegui le prove</button>
+          <span class="muted small" id="trial-out"></span>
         </div>
       </div>
-      <div class="step" style="margin-top:18px">
-        <h3>Prove del robot vero</h3>
-        <p class="muted small">Carica il testo della seriale del robot mentre esegue <span class="mono">prova_taratura</span>
-          (va bene anche con altre stampe in mezzo).</p>
-        <label class="btn">Carica il file<input type="file" id="trial-upload" accept=".csv,.txt" hidden></label>
-      </div>
-      <div class="step" style="margin-top:18px">
+      <div class="step">
         <h3>Confronta</h3>
         <div class="row">
-          <label class="field" style="flex:1;min-width:200px"><span>Simulazione</span><select id="cmp-sim"></select></label>
-          <label class="field" style="flex:1;min-width:200px"><span>Robot vero</span><select id="cmp-real"></select></label>
-          <label class="field" style="width:120px"><span>Tolleranza</span><input type="number" id="cmp-tol" value="0.15" step="0.01" min="0"></label>
-          <button class="btn primary" id="cmp-run" style="align-self:end">Confronta</button>
+          <label class="field grow"><span>Simulazione</span><select id="cmp-sim"></select></label>
+          <label class="field grow"><span>Robot vero</span><select id="cmp-real"></select></label>
+          <label class="field tol" title="Sopra questo valore la colonna è da tarare"><span>Tolleranza</span><input type="number" id="cmp-tol" value="0.15" step="0.01" min="0"></label>
+          <button class="btn primary" id="cmp-run">Confronta</button>
         </div>
       </div>
     </div>
     <div class="card hidden" id="cmp-result">
-      <div class="row"><h2 style="margin:0" id="cmp-summary"></h2></div>
-      <p class="muted small" style="margin-top:6px">Per ogni colonna e prova: errore (RMSE) diviso per l'escursione dei
+      <div class="card-head"><h2 id="cmp-summary"></h2></div>
+      <p class="muted small">Per ogni colonna e prova: errore (RMSE) diviso per l'escursione dei
         valori veri. <b class="ok-text">Verde</b> sotto la tolleranza, <b class="bad-text">rosso</b> da tarare. Clicca un
         valore per il grafico.</p>
-      <div class="grid two" style="margin-top:8px">
-        <table class="compact"><thead id="cmp-head"></thead><tbody id="cmp-table"></tbody></table>
+      <div class="grid two cmp-grid">
+        <div class="table-wrap"><table class="compact"><thead id="cmp-head"></thead><tbody id="cmp-table"></tbody></table></div>
         <div class="follow"><div class="muted small" id="cmp-detail"></div>
           <svg class="chart" id="cmp-chart" style="height:300px"></svg><div class="legend" id="cmp-legend"></div></div>
       </div>
