@@ -97,6 +97,186 @@ function showTab(name) {
   if (name === "taratura") trialTab.show();
 }
 
+// ---- Navigation: sidebar, project, command palette -----------------------------------------
+
+// The sections in sidebar order (Alt+1..7), read from the page.
+const navTabs = () => [...document.querySelectorAll("#tabs button[data-tab]")]
+  .map((b) => ({ tab: b.dataset.tab, label: b.textContent.trim() }));
+
+// Keys typed in a text field belong to the field.
+function typing(e) {
+  const t = e.target;
+  if (!t || !t.tagName) return false;
+  if (t.isContentEditable || t.tagName === "TEXTAREA") return true;
+  return t.tagName === "INPUT" && !/^(range|checkbox|radio|button)$/.test(t.type);
+}
+
+// The project: one sketch and one robot configuration, pre-selected in the selects that take
+// them (the sketch and the robot select keep their own choice afterwards).
+const PROJECT_SKETCH_SELECTS = ["yellow-sketch", "yellow2-sketch", "blue-sketch", "blue2-sketch", "live-sketch"];
+
+const project = {
+  init() {
+    $("project-select").addEventListener("change", () => this.choose($("project-select").value));
+    $("project-robot").addEventListener("change", () => this.chooseRobot($("project-robot").value));
+  },
+  render(st) {
+    const sketches = st.sketches.map((s) => s.name);
+    const robots = st.robots;
+    let name = store.get("project", null);
+    if (!sketches.includes(name)) name = sketches.includes($("yellow-sketch").value) ? $("yellow-sketch").value : sketches[0] || "";
+    let robot = store.get("project-robot", "standard");
+    if (!robots.includes(robot)) robot = robots[0] || "";
+    fill($("project-select"), sketches.map((n) => ({ value: n, label: n })), name);
+    fill($("project-robot"), robots.map((n) => ({ value: n, label: n })), robot);
+    this.crumb();
+  },
+  // Set a select to value (when it has it) as if the user had chosen it.
+  pick(select, value) {
+    if (!select || select.value === value || ![...select.options].some((o) => o.value === value)) return;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  },
+  choose(name) {
+    if (!name) return;
+    store.set("project", name);
+    $("project-select").value = name;
+    for (const id of PROJECT_SKETCH_SELECTS) this.pick($(id), name);
+    this.crumb();
+  },
+  chooseRobot(name) {
+    if (!name) return;
+    store.set("project-robot", name);
+    $("project-robot").value = name;
+    for (const s of document.querySelectorAll(".robot-select")) this.pick(s, name);
+    this.crumb();
+  },
+  crumb() {
+    const name = $("project-select").value, robot = $("project-robot").value;
+    $("crumb").replaceChildren(...(name ? [el("span", { class: "muted" }, "Progetto: "), el("b", null, name),
+      el("span", { class: "muted" }, " · Robot: "), el("b", null, robot || "—")] : []));
+  },
+};
+
+const nav = {
+  init() {
+    this.collapse(store.get("nav-collapsed", false));
+    $("nav-collapse").addEventListener("click", () => this.collapse(!document.body.classList.contains("nav-collapsed")));
+    $("palette-open").addEventListener("click", () => palette.open());
+    if (/Mac|iPhone|iPad/.test(navigator.platform || "")) {
+      $("palette-open").querySelector("kbd").textContent = "⌘ K";
+      $("palette-open").title = "Comandi e sezioni (⌘K)";
+    }
+    document.addEventListener("keydown", (e) => this.key(e));
+    // The sidebar sits under the sticky header, whose height depends on the window width.
+    const header = document.querySelector("header");
+    const fit = () => document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(header);
+    fit();
+  },
+  collapse(on) {
+    document.body.classList.toggle("nav-collapsed", !!on);
+    store.set("nav-collapsed", !!on);
+    $("nav-collapse").title = on ? "Allarga il menu" : "Riduci il menu alle sole icone";
+  },
+  // Ctrl+K / Cmd+K: the palette; Alt+1..7: the sections. The replay keys ignore Ctrl, Cmd and Alt.
+  key(e) {
+    if (palette.node && !palette.node.classList.contains("hidden")) {  // the palette has its own keys
+      if (e.key === "Escape") palette.close();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+      if (e.target && e.target.tagName === "TEXTAREA") return;
+      e.preventDefault();
+      palette.open();
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code || "") && !typing(e)) {
+      const tab = navTabs()[Number(e.code.slice(5)) - 1];
+      if (!tab) return;
+      e.preventDefault();
+      showTab(tab.tab);
+    }
+  },
+};
+
+const palette = {
+  node: null,
+  items: [],
+  shown: [],
+  at: 0,
+  build() {
+    this.input = el("input", { type: "text", class: "palette-input", placeholder: "Cerca una sezione, un comando o un progetto…",
+      "aria-label": "Cerca", autocomplete: "off", spellcheck: "false" });
+    this.list = el("ul", { class: "palette-list", role: "listbox" });
+    const box = el("div", { class: "palette-box", role: "dialog", "aria-modal": "true", "aria-label": "Comandi" },
+      this.input, this.list,
+      el("div", { class: "palette-foot muted" }, el("kbd", null, "↑"), el("kbd", null, "↓"), " scegli · ",
+        el("kbd", null, "Invio"), " apri · ", el("kbd", null, "Esc"), " chiudi"));
+    this.node = el("div", { class: "palette hidden", onmousedown: (e) => { if (e.target === this.node) this.close(); } }, box);
+    document.body.append(this.node);
+    this.input.addEventListener("input", () => { this.at = 0; this.render(); });
+    this.input.addEventListener("keydown", (e) => this.key(e));
+  },
+  collect() {
+    const items = navTabs().map((t, i) => ({ kind: "Sezione", label: t.label, hint: "Alt+" + (i + 1), run: () => showTab(t.tab) }));
+    items.push({ kind: "Comando", label: "Compila tutto", run: () => $("build-all").click() });
+    items.push({ kind: "Comando", label: "Tema chiaro o scuro", run: () => $("theme").click() });
+    items.push({ kind: "Comando", label: "Menu: riduci o allarga", run: () => nav.collapse(!document.body.classList.contains("nav-collapsed")) });
+    for (const o of $("project-select").options) items.push({ kind: "Progetto", label: o.value, run: () => project.choose(o.value) });
+    for (const o of $("project-robot").options) items.push({ kind: "Robot", label: o.value, run: () => project.chooseRobot(o.value) });
+    return items;
+  },
+  open() {
+    if (!this.node) this.build();
+    this.items = this.collect();
+    this.input.value = "";
+    this.at = 0;
+    this.render();
+    this.back = document.activeElement;
+    this.node.classList.remove("hidden");
+    this.input.focus();
+  },
+  close() {
+    if (!this.node || this.node.classList.contains("hidden")) return;
+    this.node.classList.add("hidden");
+    this.input.blur();
+    if (this.back && this.back.focus && document.contains(this.back)) this.back.focus();
+  },
+  render() {
+    const words = this.input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    this.shown = this.items.filter((it) => words.every((w) => (it.kind + " " + it.label).toLowerCase().includes(w)));
+    this.at = Math.max(0, Math.min(this.at, this.shown.length - 1));
+    this.list.replaceChildren(...this.shown.map((it, i) => el("li", {
+      class: i === this.at ? "on" : null, role: "option", "aria-selected": i === this.at ? "true" : "false",
+      onmousemove: () => { if (this.at !== i) { this.at = i; this.mark(); } },
+      onclick: () => this.run(i),
+    }, el("span", { class: "palette-kind" }, it.kind), el("span", { class: "palette-label" }, it.label),
+      it.hint ? el("kbd", null, it.hint) : null)));
+    if (!this.shown.length) this.list.append(el("li", { class: "empty" }, "Niente da mostrare"));
+  },
+  mark() {
+    [...this.list.children].forEach((li, i) => {
+      li.classList.toggle("on", i === this.at);
+      if (i === this.at) li.scrollIntoView({ block: "nearest" });
+    });
+  },
+  run(i) {
+    const it = this.shown[i];
+    this.close();
+    if (it) it.run();
+  },
+  key(e) {
+    if (e.key === "Escape") this.close();
+    else if (e.key === "ArrowDown") { this.at = Math.min(this.shown.length - 1, this.at + 1); this.mark(); }
+    else if (e.key === "ArrowUp") { this.at = Math.max(0, this.at - 1); this.mark(); }
+    else if (e.key === "Enter") this.run(this.at);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+};
+
 // ---- Status and header ---------------------------------------------------------------------
 
 async function refresh() {
@@ -115,6 +295,7 @@ async function refresh() {
   env.fill(st.omni.lights);
   matchTab.teamRows();
   cameraTab.render(st);
+  project.render(st);
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
 
@@ -2722,6 +2903,8 @@ function init() {
       el("h2", null, "ICARO Sim è chiuso"), el("p", { class: "muted" }, "Puoi chiudere questa scheda. Per riaprirlo, doppio clic su ICARO Sim."))));
   });
   theme.init();
+  nav.init();
+  project.init();
   env.init();
   matchTab.init();
   seriesTab.init();
