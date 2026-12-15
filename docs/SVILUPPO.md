@@ -384,7 +384,7 @@ python scripts\package.py installer --system windows --folder dist\ICARO-Sim --v
   `logs\`, `robots\`, sketch nuovi), che in Program Files non sarebbe scrivibile. Menu Start,
   icona sul desktop a scelta, disinstallazione da Impostazioni → App. L'`AppId` è sempre lo
   stesso: una versione nuova aggiorna la vecchia, cancella prima `webots\` e `python\` e
-  lascia i file del team; la disinstallazione toglie i file installati e `build\`.
+  lascia i file del team; la disinstallazione toglie i file installati, `build\`, `webots\` e `python\`.
 - **Mac**: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app` e il collegamento ad Applicazioni.
   L'app ha il pacchetto in `Contents/Resources/ICARO-Sim` e come programma
   `tools/macos/icaro-sim`, che al primo avvio e a ogni versione nuova (confronta
