@@ -17,6 +17,7 @@ Command Line Tools of Apple, which cannot be shipped: the launcher asks for them
 
 What is in ICARO-Sim/ (the workflow .github/workflows/package.yml makes both):
 - the files of the repository (git ls-files) but .github/ and CLAUDE.md;
+- build/wwi, the client of the 3D view, if app/webview.py fetch downloaded it;
 - the controllers built (controllers/<name>/<name>, .exe on Windows); on macOS each also
   finds Webots inside the package (rpath @executable_path/../../webots/Webots.app);
 - webots/: Webots.app on macOS, the installed Webots folder on Windows;
@@ -48,6 +49,7 @@ WEBOTS_DIR = "webots"
 PYTHON_DIR = "python"
 MANIFEST = "pacchetto.json"
 EXCLUDED = (".github/",)      # files of the repository that are not for the team
+WEB_CLIENT_DIR = "build/wwi"  # the client of the 3D view (app/webview.py fetch): in, for no internet
 EXCLUDED_NAMES = ("CLAUDE.md",)  # instructions for Claude, wherever they are, not for the team
 # Downloads (url, SHA-256): the same Webots installer as the CI job `windows`.
 WEBOTS_DOWNLOADS = {
@@ -150,8 +152,10 @@ def download(url, sha256, dest, opener=urllib.request.urlopen):
     return path
 
 
-def fetch(system, dest, opener=urllib.request.urlopen):
-    paths = [download(*WEBOTS_DOWNLOADS[system], dest=dest, opener=opener)]
+def fetch(system, dest, opener=urllib.request.urlopen, webots=True):
+    """The official Webots (not with webots=False: the Webots compiled by us comes from the
+    workflow Webots ICARO) and, for Windows, Python embeddable."""
+    paths = [download(*WEBOTS_DOWNLOADS[system], dest=dest, opener=opener)] if webots else []
     if system == "windows":
         paths.append(download(*PYTHON_DOWNLOAD, dest=dest, opener=opener))
     return paths
@@ -212,6 +216,9 @@ def stage(root, out, system, webots, python_zip=None, version="dev", run=subproc
     programs = controller_programs(root, system)
     copy_files(root, repo_files(root, run=run), dest)
     copy_files(root, programs, dest)
+    web_client = os.path.join(root, *WEB_CLIENT_DIR.split("/"))
+    if os.path.isdir(web_client):
+        shutil.copytree(web_client, os.path.join(dest, *WEB_CLIENT_DIR.split("/")))
     if system == "mac":
         if not webots.rstrip("/").endswith(".app") or not os.path.isdir(webots):
             raise PackageError("--webots deve essere Webots.app")
@@ -400,6 +407,7 @@ def main(argv=None):
     f = sub.add_parser("fetch", help="scarica Webots (e per Windows Python embeddable), SHA-256 controllato")
     f.add_argument("--system", choices=SYSTEMS, required=True)
     f.add_argument("--dest", required=True)
+    f.add_argument("--no-webots", action="store_true", help="senza Webots (si usa quello compilato da noi)")
     b = sub.add_parser("build", help="dopo make build: scrive lo zip del pacchetto")
     b.add_argument("--system", choices=SYSTEMS, required=True)
     b.add_argument("--webots", required=True, help="Webots.app (macOS) o la cartella di Webots (Windows)")
@@ -417,7 +425,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         if args.cmd == "fetch":
-            for path in fetch(args.system, args.dest):
+            for path in fetch(args.system, args.dest, webots=not args.no_webots):
                 print(path)
         elif args.cmd == "installer":
             print(installer(args.system, args.folder, args.out, args.version))

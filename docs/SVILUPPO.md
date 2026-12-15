@@ -712,6 +712,16 @@ nominano nelle liste di `scripts/packaging`: i nostri mondi non usano nessun PRO
 codice. Prossimi pezzi da togliere, uno alla volta e con una compilazione di prova: le API Java
 e MATLAB, ROS, la documentazione.
 
+**Nella release.** Il workflow Package chiama `Webots ICARO` (`workflow_call`, circa 20 minuti)
+quando fa una release (tag `v*` o a mano con la versione) e quando lo si lancia a mano con
+`webots: icaro`; scarica gli artifact `webots-icaro-mac` (`.dmg`) e `webots-icaro-windows`
+(setup `.exe`) e li usa al posto del Webots ufficiale (`package.py fetch --no-webots` scarica
+solo Python embeddable). Nelle prove delle pull request resta il Webots ufficiale R2027a, con
+SHA-256 controllato, che è più veloce. In entrambi i casi `python3 app/webview.py fetch` mette il
+visore della vista 3D in `build/wwi` e `package.py` lo copia nel pacchetto: la vista 3D
+dell'app funziona anche senza internet. La release prende solo gli artifact `ICARO-Sim-*`, non
+gli installer di Webots.
+
 ## Texture
 
 Sono generate da script con la sola libreria standard, e `make unit` controlla che i PNG nel

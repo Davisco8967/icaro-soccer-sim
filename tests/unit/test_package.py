@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "app"))
 import icaro_app  # noqa: E402
 import match  # noqa: E402
 import package  # noqa: E402
+import webview  # noqa: E402
 
 # Python files run by something else than the package's Python: PlatformIO's own Python, and
 # the scripts of the OpenMV camera (the runner executes them).
@@ -151,6 +152,19 @@ class DownloadTest(unittest.TestCase):
                 package.download("https://x/other.dmg", "0" * 64, d, self.opener(data))
             self.assertEqual(sorted(os.listdir(d)), ["webots.dmg"])  # nothing left of the bad one
 
+    def test_fetch_without_webots(self):
+        """With the Webots compiled by us only Python embeddable is downloaded (Windows)."""
+        urls = []
+
+        def opener(url, timeout):
+            urls.append(url)
+            raise OSError("no network in the test")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(package.fetch("mac", d, opener, webots=False), [])
+            with self.assertRaises(OSError):
+                package.fetch("windows", d, opener, webots=False)
+        self.assertEqual(urls, [package.PYTHON_DOWNLOAD[0]])
+
 
 class StageTest(unittest.TestCase):
     """The package folder and its zip, from a small fake project."""
@@ -216,6 +230,20 @@ class StageTest(unittest.TestCase):
         # Again: the old folder goes.
         dest = package.stage(self.root, self.out, "windows", webots, self.python_zip(), run=run)
         self.assertTrue(os.path.isfile(os.path.join(dest, "pacchetto.json")))
+
+    def test_web_client_of_the_3d_view(self):
+        """build/wwi (app/webview.py fetch) goes in: the 3D view works without internet."""
+        webots = os.path.join(self.tmp, "Webots")
+        os.makedirs(os.path.join(webots, "msys64", "ucrt64", "bin"))
+        open(os.path.join(webots, "msys64", "ucrt64", "bin", "webots.exe"), "w", encoding="utf-8").close()
+        self.program("drive.exe")
+        client = os.path.join(self.root, "build", "wwi", "R2027a")
+        os.makedirs(client)
+        with open(os.path.join(client, "WebotsView.js"), "w", encoding="utf-8") as f:
+            f.write("export {}\n")
+        dest = package.stage(self.root, self.out, "windows", webots, self.python_zip(), run=FakeRun(self.FILES))
+        self.assertTrue(os.path.isfile(os.path.join(dest, "build", "wwi", "R2027a", "WebotsView.js")))
+        self.assertTrue(webview.CACHE.startswith(os.path.join(ROOT, *package.WEB_CLIENT_DIR.split("/"))))
 
     def test_mac(self):
         app = os.path.join(self.tmp, "Webots.app")
@@ -448,11 +476,24 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("^v[0-9]+(\\.[0-9]+)*$", text)
         self.assertIn("refs/heads/main", text)
         self.assertIn("git/ref/tags/$VERSION", text)
-        self.assertEqual(text.count("needs: version"), 2)  # mac and windows wait for the check
+        self.assertEqual(text.count("needs: [version, webots]"), 2)  # mac and windows wait for the check
         self.assertIn("needs: [mac, windows]", text)
         self.assertIn('gh release create "$VERSION"', text)
         for name in ("*.zip", "*.exe", "*.dmg"):
             self.assertIn("dist/ICARO-Sim-%s" % name, text)
+
+    def test_release_has_our_webots(self):
+        """Fase 26: a release has the Webots compiled by us and the client of the 3D view."""
+        text = read(".github/workflows/package.yml")
+        self.assertIn("uses: ./.github/workflows/webots.yml", text)
+        self.assertIn("github.ref_type == 'tag' || inputs.release != '' || inputs.webots == 'icaro'", text)
+        for name in ("webots-icaro-mac", "webots-icaro-windows"):
+            self.assertIn("name: %s" % name, text)
+            self.assertIn("name: %s" % name, read(".github/workflows/webots.yml"))
+        self.assertIn("--no-webots", text)
+        self.assertEqual(len(re.findall(r"app[/\\]webview\.py fetch", text)), 2)
+        self.assertIn("pattern: ICARO-Sim-*", text)  # not the Webots installers in the release
+        self.assertIn("workflow_call:", read(".github/workflows/webots.yml"))
 
     def test_installers(self):
         """Both installers are made from the package folder, installed as the team does and
