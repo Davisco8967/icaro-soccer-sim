@@ -128,7 +128,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
-| 25 | Installer per Windows e Mac | 20 | — | in corso | Claude di TheFireGaming88 |
+| 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 
@@ -551,7 +551,8 @@ Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
   apre una copia del pacchetto in `~/Library/ICARO-Sim`
 - [x] Workflow Package: installer fatti, installati come fa il team e provati con
   `--selftest`; nella release con gli zip
-- [ ] Workflow Package verde con gli installer (giro su GitHub)
+- [x] Workflow Package verde con gli installer (giro su GitHub: dmg provato su macOS, setup.exe
+  installato, provato con il selftest e disinstallato su Windows)
 - **Accettazione**: `tests/unit/test_package.py` (`InstallerTest`, `WorkflowTest`), `make unit`
   verde, workflow Package verde
 
