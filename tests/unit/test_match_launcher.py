@@ -69,6 +69,26 @@ class MakeWorldTest(unittest.TestCase):
         # Fase 19: the state of the match for the app's 2D view.
         self.assertIn('"--live"\n    "%s"' % match.world_path(os.path.join(folder, "live.json")), world)
 
+    def test_rules(self):
+        """Arbitro personalizzabile: the rules go to rules.json in the match folder and the
+        referee reads them (--rules); wrong rules are refused before Webots starts."""
+        folder = tempfile.mkdtemp()
+        try:
+            self.assertNotIn('"--rules"', match.prepare_match(self.base, "a", "b", 60, folder))
+            rules = {"preset": "allenamento", "lop_time": 15}
+            world = match.prepare_match(self.base, "a", "b", 60, folder, rules=rules)
+            path = os.path.join(folder, match.RULES_FILE)
+            self.assertIn('"--rules"\n    "%s"' % match.world_path(path), world)
+            self.assertEqual(match.load_rules(path), rules)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"lop_time": "dieci"}')
+            with self.assertRaises(RuntimeError):
+                match.load_rules(path)
+            with self.assertRaises(RuntimeError):
+                match.play("a", "b", rules={"preset": "nessuno"}, webots="none")
+        finally:
+            shutil.rmtree(folder)
+
     def test_seed(self):
         """Fase 17: --seed N gives the robots the noise seeds 10 N + 1 .. 4; without it, those of
         the world (1 .. 4, as seed 0)."""

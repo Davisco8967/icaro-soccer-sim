@@ -636,3 +636,16 @@ a { color: var(--accent); }
 .rb-pins .rb-pin.used, .rb-legend .sw[class*="pk-"] { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
 #tab-robot .rb-filter { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 16px; }
 #tab-robot .rb-none { padding: 14px; }
+
+/* Referee settings (Partita: "Regole dell'arbitro") */
+.rules-card .rules-body { padding: 0 14px 12px; }
+.rules-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 8px 0; }
+.rules-group { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); }
+.rules-group h4 { margin: 0 0 8px; font-size: 13px; }
+.rules-item { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 13px; }
+.rules-item > .name { flex: 1; min-width: 0; }
+.rules-item input[type=number] { width: 78px; }
+.rules-item .unit { color: var(--muted); min-width: 14px; font-size: 12px; }
+.rules-item.changed { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.rules-item.changed > .name { font-weight: 600; }
+.rules-item.off { opacity: .45; }

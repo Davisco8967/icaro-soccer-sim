@@ -707,6 +707,29 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   (riprende da dove si era fermato: `resumed`), `neutral_kickoff` (kick-off neutro, anche
   per uscire da una pausa), `damaged` (il robot indicato è danneggiato). Un file rimasto da
   una partita precedente viene cancellato all'avvio.
+- **Più preciso ed equo** (fase 31): gol anche se la palla rimbalza sul fondo tra due passi
+  (nella porta al passo prima, diretta al fondo abbastanza veloce da toccarlo e ora di ritorno);
+  gol **annullato** (`goal_disallowed`, `reason` `pushing` o `out_of_bounds`) se nello stesso
+  passo c'è una spinta in area o un robot di chi segna è fuori e non spinto: palla al punto
+  neutro libero più lontano (spinta) o più vicino (fuori), si continua senza calcio d'inizio
+  (scelta di modello: il regolamento dice solo che il gol non vale). **Spinto fuori** solo se
+  l'avversario tocca il robot dal lato del campo (direzione entro circa 72° da quella verso il
+  muro o dentro l'area, `PUSH_COS`); il robot viene spostato di `pushed_out_nudge` lontano dal
+  muro o dall'area. **Ribaltato da un avversario** (contatto entro `flip_contact_time` prima di
+  ribaltarsi): l'arbitro lo rimette in piedi dov'è (`righted`), non è danneggiato
+  (regolamento: "turns over on its own accord"). **Palla fuori** solo oltre i muri di
+  `ball_out_margin` o sopra un muro: una palla alta dentro il campo è in gioco.
+- **Arbitro personalizzabile** (fase 31): ogni chiave di `DEFAULTS` è descritta in `SETTINGS`
+  (gruppo, testo, tipo, unità, limiti) e si cambia con un file JSON `{"preset": ..., chiave:
+  valore}` (`--rules` dell'arbitro, `rcj_rules.resolve`: prima `DEFAULTS`, poi il preset, poi
+  le chiavi; valori fuori dai limiti rifiutati). Interruttori: `out_of_bounds`, `pushed_out`,
+  `pushing`, `multiple_defense` (con `multiple_defense_area` `any`/`own`), `lack_of_progress`,
+  `unstick`, `damage_flipped` (con `flipped_by_opponent` `right`/`damage`), `damage_still`,
+  `damage_early_start`, `damage_ball_out`, `damage_repeated`, `team_damaged_goals`,
+  `disallow_goals`; `max_goal_difference` 0 = nessun taglio. Preset (`PRESETS`): `ufficiale`
+  (il regolamento), `allenamento` (penalità e riparazione 15 s, niente danni per robot fermo o
+  falli ripetuti, nessun taglio), `solo_gol` (solo gol, mancanza di progresso e robot
+  incastrati). `--half`, `--lop-time`, `--penalty` vincono sul file.
 - **Zona di cattura** (regolamento: al massimo 1,5 cm): `test_rules_robot` la misura su ogni
   configurazione come profondità della rientranza davanti, cioè la distanza tra l'involucro
   convesso del robot visto dall'alto e il fronte della piastra del kicker sull'asse x. Il

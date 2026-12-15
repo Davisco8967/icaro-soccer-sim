@@ -130,6 +130,23 @@
         <div class="env" id="match-env"></div>
       </div>
     </div>
+    <details class="group rules-card" id="rules-card">
+      <summary>Regole dell'arbitro <span class="badge" id="rules-badge">Regolamento 2026</span></summary>
+      <div class="rules-body">
+        <div class="row">
+          <span class="muted small">Si parte da</span>
+          <div class="seg" id="rules-preset"></div>
+          <span class="spacer"></span>
+          <button class="btn small" id="rules-reset" title="Torna alle regole del punto di partenza scelto">Ripristina</button>
+          <button class="btn small" id="rules-export" title="Salva queste regole in un file JSON (match.py --rules)">Esporta</button>
+          <label class="btn small" title="Carica regole salvate con Esporta">Importa<input type="file" id="rules-import" accept=".json,application/json" hidden></label>
+        </div>
+        <p class="small muted" id="rules-help"></p>
+        <div class="rules-groups" id="rules-groups"></div>
+        <p class="small muted">Valgono per le partite e le serie avviate da qui; la durata di un tempo è quella scelta sopra.
+          I valori cambiati sono evidenziati. Ogni partita salva le sue regole in <code>rules.json</code> nella sua cartella.</p>
+      </div>
+    </details>
     <div class="card scoreboard" id="scoreboard">
       <div class="score">
         <div class="y"><div class="name" id="sb-yellow">Gialli</div><div class="goals" id="sb-y">0</div></div>
