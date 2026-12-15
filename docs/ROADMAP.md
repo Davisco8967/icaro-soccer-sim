@@ -128,7 +128,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
-| 25 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
+| 27 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -536,7 +536,7 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
 
-## Fase 25 — Sketch come progetti PlatformIO ✅
+## Fase 27 — Sketch come progetti PlatformIO ✅
 Il team programma il robot in VS Code con PlatformIO, in `.cpp` e `.h`: gli sketch del
 simulatore sono progetti PlatformIO e lo stesso `src/` gira sul Teensy e sul robot simulato.
 **Dipende da**: 14. **Branch**: `claude/project-thread-eqv6px`.
