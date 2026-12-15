@@ -150,6 +150,12 @@ def configure(env):
         if not os.path.isdir(path):
             sys.stderr.write("ICARO Sim: %s = %s non è una cartella: ricollega PlatformIO dall'app.\n" % (name, path))
             env.Exit(1)
+    if board not in ("TEENSY41", "TEENSY40"):
+        # A microcontroller of componenti/: its table goes into boards_custom.h, as in sketch.mk.
+        sys.path.insert(0, os.path.join(root, "scripts"))
+        import components
+        components.write_header(os.path.join(root, "componenti"),
+                                os.path.join(root, "libraries", "arduino_sim", "boards_custom.h"))
     include, lib, rpath = webots_paths(home)
     path = toolchain_path(home)
     if path:  # Windows: the native builder looks for gcc and g++ on PATH
