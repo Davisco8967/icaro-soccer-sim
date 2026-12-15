@@ -403,7 +403,7 @@ class ApiTest(unittest.TestCase):
 
         def play(yellow, blue, half, fast, record, telemetry, configs, names, webots, **kw):
             calls.append({"sketches": (yellow, blue), "configs": configs, "names": names, "cameras": kw["cameras"],
-                          "field_only": kw["field_only"], "view": kw["view"], "stream": kw["stream"]})
+                          "field_only": kw["field_only"], "view": kw["view"], "stream": kw["stream"], "rules": kw["rules"]})
             return {"stamp": kw["stamp"], "score": {"yellow": 0, "blue": 0}}
 
         def run(body, fast=True):
@@ -440,6 +440,14 @@ class ApiTest(unittest.TestCase):
             # Fase 22: the shot of the 3D view, the stand by default.
             self.assertEqual(same["view"], "tribuna")
             self.assertEqual(run({"yellow": "esempio", "blue": "esempio", "view": "palla"}, fast=False)["view"], "palla")
+            # Referee settings (arbitro personalizzabile): official rules by default, checked.
+            self.assertIsNone(same["rules"])
+            rules = {"preset": "solo_gol", "lop_time": 5}
+            self.assertEqual(run({"yellow": "esempio", "blue": "esempio", "rules": rules})["rules"], rules)
+            for bad in ({"preset": "nessuno"}, {"lop_time": -3}, {"nuova": 1}, ["x"]):
+                status, err = self.client.call("POST", "/api/match", {"yellow": "esempio", "blue": "esempio",
+                                                                      "half": 10, "fast": True, "rules": bad})
+                self.assertEqual(status, 400, (bad, err))
         for body in ({"yellow2": "nessuno"}, {"yellow2_robot": "nessuno"}, {"yellow2_camera": "nessuna"},
                      {"yellow2": flash_app.FROM_FIELD}, {"view": "panoramica"}):
             status, res = self.client.call("POST", "/api/match", dict(body, yellow="esempio", blue="esempio"))
@@ -569,8 +577,9 @@ class ApiTest(unittest.TestCase):
         calls = []
 
         def run_series(a, b, n, half, parallel, robots=None, robot_names=None, webots=None, root=None, stamp=None,
-                       on_start=None, on_match=None, stopped=None, cameras=None):
-            calls.append({"a": a, "b": b, "n": n, "half": half, "parallel": parallel, "names": robot_names})
+                       on_start=None, on_match=None, stopped=None, cameras=None, rules=None):
+            calls.append({"a": a, "b": b, "n": n, "half": half, "parallel": parallel, "names": robot_names,
+                          "rules": rules})
             folder = series.series_folder(stamp, root)
             row = {"number": 1, "seed": 1, "a_team": "yellow", "state": "finished", "result": "W", "for": 2,
                    "against": 0, "fouls_a": 0, "fouls_b": 1, "possession_a": 0.5}
@@ -585,7 +594,7 @@ class ApiTest(unittest.TestCase):
                 mock.patch.object(self.app, "build", lambda job, names: None):
             status, snap = self.client.call("POST", "/api/series", {"yellow": "nuovo", "blue": "esempio",
                                                                      "blue2": "nuovo", "matches": 4, "parallel": 2,
-                                                                     "half": 30})
+                                                                     "half": 30, "rules": {"preset": "allenamento"}})
             self.assertEqual(status, 200, snap)
             end = time.monotonic() + 10
             while self.app.jobs.current.state == "running" and time.monotonic() < end:
@@ -594,7 +603,8 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(job["state"], "done", job)
         self.assertEqual(calls, [{"a": ("nuovo", "nuovo"), "b": ("esempio", "nuovo"), "n": 4, "half": 30.0,
                                   "parallel": 2, "names": {"a": ("standard", "standard"),
-                                                           "b": ("standard", "standard")}}])
+                                                           "b": ("standard", "standard")},
+                                  "rules": {"preset": "allenamento"}}])
         self.assertEqual(job["series"]["matches"][0]["for"], 2)  # progress while it runs
         self.assertTrue(any("partita 1 (seme 1, A gialla)" in line for line in job["lines"]))
         sid = job["result"]["id"]

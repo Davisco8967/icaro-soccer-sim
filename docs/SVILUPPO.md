@@ -95,6 +95,17 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   prima del via, o fuori (o in difesa multipla) 3 volte in un minuto: resta fuori un minuto e
   non rientra al kick-off finché non è "riparato". Il robot tolto vede `startSignal()` falso.
   Le soglie sono in `controllers/referee/rcj_rules.py` (`DEFAULTS`, elenco in `docs/KNOBS.md`).
+- Regole personalizzate (fase 32, SPEC §6): nell'app il riquadro **Regole dell'arbitro** sotto
+  "Gioca" sceglie un punto di partenza (Regolamento 2026, Allenamento, Solo gol) e cambia
+  regola per regola; i valori diversi dal regolamento sono evidenziati, quelli di una regola
+  spenta in grigio. Le scelte restano nel browser, valgono per partite e serie, e si salvano
+  o ricaricano come file (Esporta / Importa). Da terminale lo stesso file:
+  `python3 scripts/match.py --rules regole.json` (anche `series.py --rules`), con
+  `{"preset": "allenamento", "lop_time": 15}`. Ogni partita lo copia in `rules.json` nella sua
+  cartella e l'evento `match_start` elenca le regole diverse dal regolamento. Per aggiungere una
+  regola: chiave in `DEFAULTS`, descrizione in `SETTINGS` (gruppo, testo, tipo, limiti) e, se
+  dipende da un interruttore, `REQUIRES`; l'app costruisce il modulo da sola
+  (`rcj_rules.describe_settings()` nello stato, `refereeRules` in `app.js`).
 
 ## Serie: la versione nuova è davvero migliore?
 

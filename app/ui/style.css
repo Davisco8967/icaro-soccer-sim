@@ -1257,3 +1257,17 @@ body.fx-open { overflow: hidden; }
 #tab-camera .cam-tool h3 { margin: 0; font-size: 15px; }
 #tab-camera #cmp-slider { width: 100%; max-width: 640px; }
 @media (max-width: 860px) { #tab-camera .cam-scripts-body { grid-template-columns: 1fr; } }
+
+/* Partita: "Regole dell'arbitro" (fase 32), inside the match setup */
+#tab-partita .rules-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#tab-partita .rules-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+#tab-partita .rules-group { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); }
+#tab-partita .rules-group h4 { margin: 0 0 6px; font-size: 13px; }
+#tab-partita .rules-item { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 13px; cursor: default; }
+#tab-partita .rules-item > .name { flex: 1; min-width: 0; }
+#tab-partita .rules-item input[type=number] { width: 76px; }
+#tab-partita .rules-item select { max-width: 170px; }
+#tab-partita .rules-item .unit { color: var(--muted); min-width: 14px; font-size: 12px; }
+#tab-partita .rules-item.changed { background: var(--accent-soft); }
+#tab-partita .rules-item.changed > .name { font-weight: 600; }
+#tab-partita .rules-item.off { opacity: .45; }

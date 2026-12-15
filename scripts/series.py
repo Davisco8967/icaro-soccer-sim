@@ -86,12 +86,12 @@ def list_series(root=ROOT, limit=20):
 
 
 def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_names=None, webots=None, root=ROOT,
-               stamp=None, on_start=None, on_match=None, stopped=None, base_world=None, cameras=None):
+               stamp=None, on_start=None, on_match=None, stopped=None, base_world=None, cameras=None, rules=None):
     """Plays the series and returns its series.json. a, b: the sketch of each version, one for
     both robots or a pair (robot 1, robot 2); robots, robot_names, cameras: {"a": ..., "b": ...}
     as match.play() takes them per team. on_start(proc): every Webots started; on_match(series,
     row): after each match, with its row; stopped(): true when the series must stop (no new
-    match starts)."""
+    match starts); rules: referee settings of every match (match.play)."""
     if n < 1:
         raise ValueError("a series has at least one match")
     stamp = stamp or match.reserve_stamp(root, prefix="series_")
@@ -99,7 +99,7 @@ def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_na
     os.makedirs(folder, exist_ok=True)
     robots, robot_names, cameras = robots or {}, robot_names or {}, cameras or {}
     series = {"stamp": stamp, "a": match.team_text(a), "b": match.team_text(b), "half": half, "planned": n,
-              "parallel": parallel, "first_seed": first_seed,
+              "parallel": parallel, "first_seed": first_seed, "rules": rules or {},
               "a_robot": match.team_text(robot_names.get("a", robot_configs.STANDARD)),
               "b_robot": match.team_text(robot_names.get("b", robot_configs.STANDARD)),
               "state": "running", "matches": [], "summary": None}
@@ -117,7 +117,7 @@ def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_na
                           robot_names={team: sides[team][2] for team in sides}, webots=webots, on_start=on_start,
                           cameras={team: sides[team][3] for team in sides},
                           root=root, base_world=base_world, seed=seed, folder=os.path.join(folder, sub),
-                          stamp="%s_%02d" % (stamp, number))
+                          stamp="%s_%02d" % (stamp, number), rules=rules)
         row = {"number": number, "folder": sub, "seed": seed, "a_team": a_team, "state": info["state"],
                "score": info.get("score"), "wall_s": info.get("wall_s")}
         if info["state"] == "finished":
@@ -158,6 +158,7 @@ def parser():
     p.add_argument("--half", type=float, default=60, help="seconds per half")
     p.add_argument("--parallel", type=int, default=1, help="matches at the same time")
     p.add_argument("--first-seed", type=int, default=1, help="seed of the first match (then +1 each)")
+    p.add_argument("--rules", metavar="FILE.json", default=None, help="referee settings (as match.py --rules)")
     p.add_argument("--webots", default=None, help="path of the webots executable")
     return p
 
@@ -169,7 +170,8 @@ def main(argv=None):
     fields = robot_configs.proto_fields()
     try:
         robots = {"a": robot_configs.load_config(args.a_robot, fields), "b": robot_configs.load_config(args.b_robot, fields)}
-    except robot_configs.UserError as e:
+        rules = match.load_rules(args.rules) if args.rules else None
+    except (robot_configs.UserError, RuntimeError) as e:
         sys.exit(str(e))
     a = (args.a, args.a2 or args.a)
     b = (args.b, args.b2 or args.b)
@@ -186,7 +188,7 @@ def main(argv=None):
 
     try:
         series = run_series(a, b, args.matches, args.half, args.parallel, args.first_seed, robots,
-                            {"a": args.a_robot, "b": args.b_robot}, args.webots, on_match=progress)
+                            {"a": args.a_robot, "b": args.b_robot}, args.webots, on_match=progress, rules=rules)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     print("folder: logs/%s" % series["id"])

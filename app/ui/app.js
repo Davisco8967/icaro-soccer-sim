@@ -287,6 +287,7 @@ async function refresh() {
   renderChips(st);
   if (!pitch.geo) pitch.show(false);  // the empty field, until a match or a replay
   matchTab.render(st);
+  refereeRules.render(st);
   sketchTab.render(st);
   robotTab.renderList(st);
   const robotOptions = st.robots.map((r) => ({ value: r, label: r }));
@@ -440,7 +441,9 @@ const DAMAGE_TEXT = {
 // Colour of the dot of an event in the list.
 const EVENT_KIND = { goal: "goal", half_time: "time", match_end: "time", damaged: "damage", team_damaged: "damage",
   out_of_bounds: "foul", pushed_out: "foul", multiple_defense: "foul", pushing: "foul", ball_out: "foul",
-  lack_of_progress: "foul", unstuck: "foul" };
+  lack_of_progress: "foul", unstuck: "foul", goal_disallowed: "foul", righted: "foul" };
+// Why the referee did not grant a goal.
+const DISALLOW_TEXT = { pushing: "spinta in area", out_of_bounds: "un robot di chi segna era fuori campo" };
 const HISTORY_SHOWN = 8;  // matches listed before "Mostra tutte"
 
 function eventText(e) {
@@ -459,6 +462,8 @@ function eventText(e) {
     case "pushing": return "Spinta tra " + (e.robots || []).map(robotName).join(" e ");
     case "lack_of_progress": return "Mancanza di progresso: palla al punto neutro";
     case "ball_out": return "Palla fuori (ultimo tocco " + robotName(e.robot) + ")";
+    case "goal_disallowed": return "Gol dei " + (TEAM_NAMES[e.team] || e.team) + " annullato (" + (DISALLOW_TEXT[e.reason] || e.reason) + ")";
+    case "righted": return "Rimesso in piedi: " + robotName(e.robot) + " (ribaltato da un avversario)";
     default: return e.event;
   }
 }
@@ -631,7 +636,8 @@ const matchTab = {
       el("div", { class: "ps-teams" }, el("i", { class: "swatch yellow" }), el("b", null, "Gialli"), " " + team("yellow"),
         el("span", { class: "ps-vs" }, "contro"), el("i", { class: "swatch blue" }), el("b", null, "Blu"), " " + team("blue")),
       el("div", { class: "ps-more muted" }, [`2 tempi da ${segText("half")}`, how,
-        saved.length ? "salva " + saved.join(" e ") : "senza replay 3D né telemetria", ...room].join(" · ")));
+        saved.length ? "salva " + saved.join(" e ") : "senza replay 3D né telemetria", ...room,
+        "arbitro: " + refereeRules.text()].join(" · ")));
   },
 
   render(st) {
@@ -678,6 +684,7 @@ const matchTab = {
       view3d: this.seg("match-where"),
       field_only: this.seg("mode") !== "fast" && this.seg("match-where") === "window" && $("field-only").checked,
       view: this.seg("view"),
+      rules: refereeRules.value(),
       ...env.value("match-env"),
     };
     const snap = await act(() => api("POST", "/api/match", body));
@@ -1131,6 +1138,140 @@ const replay = {
 const VERDICT_CLASS = { a: "a", b: "b", pari: "pari", more: "more" };
 const pct = (v) => (v === null || v === undefined ? "—" : num(100 * v, 0) + "%");
 
+// ---- Referee settings (Partita: "Regole dell'arbitro") ----------------------------------------
+// The form comes from the status (rcj_rules.describe_settings()): a preset to start from, then
+// the settings changed by hand, kept in the browser. half_length is the "Durata di un tempo" above.
+const refereeRules = {
+  info: null,
+  state: null,   // {preset, settings: {key: value}} (only the changed ones)
+  inputs: {},    // key -> {row, input, spec}
+
+  init() {
+    this.state = store.get("referee-rules", { preset: "ufficiale", settings: {} });
+    $("rules-reset").addEventListener("click", () => { this.state.settings = {}; this.save(); this.fill(); });
+    $("rules-export").addEventListener("click", () => this.export());
+    $("rules-import").addEventListener("change", (ev) => this.import(ev.target));
+  },
+
+  render(st) {
+    if (!st.referee || this.info) return;
+    this.info = st.referee;
+    if (!this.info.presets[this.state.preset]) this.state = { preset: "ufficiale", settings: {} };
+    const seg = $("rules-preset");
+    seg.replaceChildren(...Object.entries(this.info.presets).map(([key, p]) =>
+      el("button", { "data-v": key, title: p.help, onclick: () => { this.state = { preset: key, settings: {} }; this.save(); this.fill(); } }, p.label)));
+    const groups = new Map();
+    for (const spec of this.info.settings) {
+      if (spec.key === "half_length") continue;
+      if (!groups.has(spec.group)) groups.set(spec.group, []);
+      groups.get(spec.group).push(spec);
+    }
+    this.inputs = {};
+    $("rules-groups").replaceChildren(...[...groups].map(([name, specs]) =>
+      el("div", { class: "rules-group" }, el("h4", null, name), ...specs.map((spec) => this.item(spec)))));
+    this.fill();
+  },
+
+  item(spec) {
+    let input;
+    if (spec.kind === "bool") input = el("input", { type: "checkbox" });
+    else if (spec.kind === "choice") input = el("select", null, ...spec.choices.map(([c, text]) => el("option", { value: c }, text)));
+    else input = el("input", { type: "number", min: spec.min, max: spec.max, step: spec.kind === "int" ? 1 : "any" });
+    input.addEventListener("change", () => this.changed(spec, input));
+    const row = el("label", { class: "rules-item", title: spec.help || null },
+      spec.kind === "bool" ? input : null, el("span", { class: "name" }, spec.label),
+      spec.kind === "bool" ? null : input, spec.kind === "bool" ? null : el("span", { class: "unit" }, spec.unit || ""));
+    this.inputs[spec.key] = { row, input, spec };
+    return row;
+  },
+
+  base() { return { ...this.info.defaults, ...this.info.presets[this.state.preset].settings }; },
+  current() { return { ...this.base(), ...this.state.settings }; },
+
+  changed(spec, input) {
+    let v;
+    if (spec.kind === "bool") v = input.checked;
+    else if (spec.kind === "choice") v = input.value;
+    else {
+      v = Number(input.value);
+      if (input.value === "" || !Number.isFinite(v) || v < spec.min || v > spec.max || (spec.kind === "int" && !Number.isInteger(v))) {
+        toast(`${spec.label}: un numero tra ${spec.min} e ${spec.max}${spec.kind === "int" ? " (intero)" : ""}`, "bad");
+        this.fill();
+        return;
+      }
+    }
+    if (v === this.base()[spec.key]) delete this.state.settings[spec.key];
+    else this.state.settings[spec.key] = v;
+    this.save();
+    this.fill();
+  },
+
+  // Inputs from the state: changed values highlighted, settings of a rule that is off greyed.
+  fill() {
+    if (!this.info) return;
+    const cur = this.current();
+    for (const b of $("rules-preset").querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === this.state.preset);
+    for (const { row, input, spec } of Object.values(this.inputs)) {
+      const v = cur[spec.key];
+      if (spec.kind === "bool") input.checked = v; else input.value = v;
+      row.classList.toggle("changed", v !== this.info.defaults[spec.key]);
+      const off = spec.requires && !cur[spec.requires];
+      row.classList.toggle("off", !!off);
+      input.disabled = !!off;
+    }
+    $("rules-badge").textContent = "· " + this.text();
+    $("rules-help").textContent = this.info.presets[this.state.preset].help;
+    matchTab.summary();
+  },
+
+  // "Allenamento · 2 modifiche", for the badge and the summary next to Gioca.
+  text() {
+    if (!this.info || !this.state) return "Regolamento 2026";
+    const n = Object.keys(this.state.settings).length;
+    return this.info.presets[this.state.preset].label + (n ? ` · ${n} ${n === 1 ? "modifica" : "modifiche"}` : "");
+  },
+
+  save() { store.set("referee-rules", this.state); },
+
+  // What a match or series sends (null: the official rules).
+  value() {
+    if (!this.state || (this.state.preset === "ufficiale" && !Object.keys(this.state.settings).length)) return null;
+    return { preset: this.state.preset, ...this.state.settings };
+  },
+
+  export() {
+    const data = JSON.stringify(this.value() || { preset: "ufficiale" }, null, 1);
+    const a = el("a", { href: URL.createObjectURL(new Blob([data], { type: "application/json" })), download: "regole_arbitro.json" });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+
+  async import(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file || !this.info) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const { preset = "ufficiale", ...settings } = data;
+      if (!this.info.presets[preset]) throw new Error("punto di partenza sconosciuto: " + preset);
+      for (const [k, v] of Object.entries(settings)) {
+        const spec = this.info.settings.find((s) => s.key === k);
+        if (!spec) throw new Error("impostazione sconosciuta: " + k);
+        const ok = spec.kind === "bool" ? typeof v === "boolean" : spec.kind === "choice" ? spec.choices.some(([c]) => c === v)
+          : typeof v === "number" && v >= spec.min && v <= spec.max;
+        if (!ok) throw new Error("valore non valido per " + spec.label);
+      }
+      delete settings.half_length;  // the "Durata di un tempo" above decides
+      this.state = { preset, settings };
+      this.save();
+      this.fill();
+      toast("Regole caricate da " + file.name);
+    } catch (e) {
+      toast("File di regole non valido: " + e.message, "bad");
+    }
+  },
+};
+
 const seriesTab = {
   init() {
     $("series-play").dataset.act = "1";
@@ -1144,7 +1285,7 @@ const seriesTab = {
       return;
     }
     Object.assign(body, { matches: Number(matchTab.seg("series-n")), parallel: Number(matchTab.seg("series-parallel")),
-      half: Number(matchTab.seg("series-half")) });
+      half: Number(matchTab.seg("series-half")), rules: refereeRules.value() });
     const snap = await act(() => api("POST", "/api/series", body));
     if (snap) follow(snap);
   },
@@ -3577,6 +3718,7 @@ function init() {
   project.init();
   env.init();
   matchTab.init();
+  refereeRules.init();
   seriesTab.init();
   replay.init();
   sketchTab.init();
