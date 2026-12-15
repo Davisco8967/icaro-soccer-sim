@@ -122,34 +122,82 @@ Si può anche aprire `worlds/match_2v2.wbt` in Webots e premere play: lo sketch 
 il campo `controller` dei suoi due robot, la durata è `--half` nei `controllerArgs`
 dell'arbitro, il log va in `logs/match_<data>.jsonl`.
 
-## Sketch nuovo
+## Progetti PlatformIO
+
+Il robot si programma con **VS Code e PlatformIO**, in file `.cpp` e `.h`; build e upload sul
+Teensy da VS Code. Il simulatore usa la stessa struttura: ogni sketch in `sketches/<nome>/` è
+un progetto PlatformIO, e lo stesso `src/` gira sul Teensy e sul robot simulato.
+
+```
+sketches/robot_ikaro/
+  platformio.ini     [env:teensy41]: platform = teensy, board = teensy41, framework = arduino
+  src/main.cpp       #include <Arduino.h>, setup() e loop() (anche altri .cpp e sottocartelle)
+  include/*.h        header del progetto
+  lib/<Nome>/        librerie private (src/ e include/, come le compila PlatformIO)
+```
 
 ```sh
 python3 scripts/sketches.py --new attaccante_2026                          # dal modello base
-python3 scripts/sketches.py --new attaccante_2026 --from esempio_attaccante  # copia di uno sketch
+python3 scripts/sketches.py --new attaccante_2026 --from esempio_teensy      # copia di uno sketch
+python3 scripts/sketches.py --new robot_ikaro --import ~/Documents/PlatformIO/Projects/robot   # progetto del robot
+python3 scripts/sketches.py --new robot_ikaro --import ~/Documents/PlatformIO/Projects/robot --update
 ```
 
-Crea `sketches/<nome>/<nome>.ino` e il controller Webots `controllers/<nome>/` (un `Makefile`
-che include `libraries/arduino_sim/sketch.mk` e un `.cpp` che include lo sketch). Se crei la
-cartella dello sketch a mano, `make build` scrive da solo il controller che manca. Il nome:
-minuscole, cifre e `_`, al massimo 31 caratteri, deve iniziare con una lettera.
-
-Lo sketch usa solo `Arduino.h`, `<icaro_hal.h>` e `<icaro_common.h>`: lo stesso file compila per
-il robot vero (`make unit` lo controlla).
+- **Cosa legge il simulatore.** Tutti i `.cpp` e `.c` di `src/` (sottocartelle comprese),
+  `include/` e `src/` per gli header, la scheda `board = ...` e i `-D` di `build_flags`
+  dell'ambiente del robot: il primo di `default_envs`, altrimenti il primo `[env:...]` con una
+  scheda, mai `[env:sim]`; vale l'eredità da `[env]` e `${env.build_flags}`. Gli altri flag
+  (`-O2`, `-Wall`...) sono per il compilatore del Teensy e restano fuori; un `-D` con spazi o
+  virgolette (`-DNOME=\"x\"`) non passa e una nota lo dice. Senza scheda (gli esempi con
+  `icaro_hal.h`) si usa la scheda generica.
+- **Sottocartelle di `src/`** (`src/camera/camera.cpp`, `src/motors/motors.h`...): si
+  compilano tutte; un `#include "camera/camera.h"` da `main.cpp` o `"../motors/motors.h"` da
+  un'altra sottocartella funziona come in PlatformIO. Gli header di `include/` e `src/`
+  vengono prima di quelli del simulatore (un vostro `line.h` vince su quello di
+  `icaro_common`); le librerie dopo (il `Wire.h` del simulatore vince). Due sorgenti con lo
+  stesso nome di file (`src/motors/pins.cpp` e il `pins.cpp` del core, o due `movement.cpp`)
+  si compilano lo stesso: Webots mette tutti gli oggetti in una cartella, quindi gli altri
+  passano da un file in `controllers/<nome>/build/sorgenti/` che li include.
+- **Ogni file `.cpp` include `<Arduino.h>`** come vuole PlatformIO: niente prototipi
+  automatici come con l'`.ino`, una funzione si dichiara prima di usarla (in un `.h`).
+  `make unit` compila ogni `src/*.cpp` senza Webots e senza aggiungere `Arduino.h`.
+- **La scheda** si cambia in `platformio.ini`, come per il robot vero: nell'app, accanto allo
+  sketch, c'è "PlatformIO · Teensy 4.1" al posto del menu.
+- **Il controller** `controllers/<nome>/` è solo un `Makefile` (`SKETCH = <nome>`,
+  `PROJECT = platformio`, la scheda); `libraries/arduino_sim/sketch.mk` chiede a
+  `scripts/sketches.py --libraries <nome>` sorgenti, cartelle, `-D` e librerie (serve Python,
+  che c'è sempre con l'app). `make build` scrive il controller di uno sketch nuovo, e lo
+  riscrive se cambia la scheda o se un `.ino` diventa un progetto.
+- **Il progetto del robot vero** sta nella sua cartella: "Importa progetto PlatformIO" (scheda
+  Sketch dell'app, o `--import`) ne copia `platformio.ini`, `src/`, `include/`, `lib/` e le
+  librerie già scaricate (`.pio/libdeps/`); il resto (`.pio/build`, `.vscode`, `.claude`,
+  `test/`...) resta fuori. Gli script della OpenMV del progetto (`openmv/main.py`, o
+  `openmv/<x>/main.py`) vanno in `openmv/<nome>/` (o `openmv/<nome>_<x>/`) del simulatore:
+  sceglilo come script della camera del robot (Partita o Robot) e il codice legge la camera
+  dalla sua seriale come sul robot vero (porta nella configurazione del robot, "Porta dello
+  sketch"). Uno script del simulatore con lo stesso nome non viene mai sovrascritto. Serve
+  per partite e serie; dopo una modifica in VS Code, "Aggiorna" (`--update`) ricopia tutto.
+  Per provarlo su un robot senza copiarlo: "Collega PlatformIO" (sezione "Campo di prova e
+  flash"). In alternativa si apre direttamente `sketches/<nome>/` in VS Code: PlatformIO
+  compila per il Teensy lo stesso `src/` che usa il simulatore.
+- **Gli sketch `.ino`** di prima (`sketches/<nome>/<nome>.ino`, scheda in `sketch.yaml`)
+  funzionano ancora, come l'Arduino IDE (sezione "Campo di prova e flash"); gli esempi del
+  progetto e il modello base sono tutti progetti PlatformIO.
+- Il nome: minuscole, cifre e `_`, al massimo 31 caratteri, deve iniziare con una lettera.
 
 ## Sketch con i pin del Teensy
 
 Uno sketch scritto per il Teensy, con `pinMode`, `digitalRead`, `analogRead`, `pulseIn`,
-interrupt, `IntervalTimer`, `EEPROM`, gira sul robot simulato se sceglie la scheda:
+interrupt, `IntervalTimer`, `EEPROM`, gira sul robot simulato con la sua scheda:
 
 ```sh
-python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino   # -DARDUINO_SIM_BOARD_TEENSY41
+python3 scripts/sketches.py --flags sketches/esempio_teensy/src/main.cpp   # -DARDUINO_SIM_BOARD_TEENSY41 ...
 ```
 
-- La scheda sta in `sketches/<nome>/sketch.yaml` (`default_fqbn: teensy:avr:teensy41` o
-  `teensy40`), lo stesso file che legge Arduino CLI. Si sceglie dal menu accanto allo sketch
-  nella scheda Sketch dell'app; a mano, dopo aver cambiato il file, `make build` ricompila il
-  controller. Una copia di uno sketch tiene la sua scheda.
+- La scheda è `board = teensy41` (o `teensy40`) nel `platformio.ini` del progetto (sezione
+  "Progetti PlatformIO"); dopo averla cambiata, `make build` ricompila il controller. Uno
+  sketch `.ino` la tiene in `sketches/<nome>/sketch.yaml` (`default_fqbn: teensy:avr:teensy41`)
+  e la sceglie dal menu della scheda Sketch dell'app. Una copia di uno sketch tiene la sua scheda.
 - I pin dei dispositivi sono il campo `wiring` del robot (scheda Robot, sezione
   "Collegamenti"; sintassi in `libraries/sim_models/pin_wiring.h`, valori predefiniti in
   SPEC §5). Gli errori (pin che non esiste, pin usato due volte, sensore che il robot non ha)
@@ -168,28 +216,33 @@ python3 scripts/sketches.py --flags sketches/esempio_teensy/esempio_teensy.ino  
 
 ## Librerie Arduino
 
-Una libreria (per esempio Adafruit BNO055) si copia in `librerie/<Nome>/`, com'è nella
+Un progetto PlatformIO trova le sue librerie dove le trova PlatformIO: prima `lib/<Nome>/`
+del progetto, poi quelle di `lib_deps` che PlatformIO ha scaricato in
+`.pio/libdeps/<ambiente>/` (basta un build per il Teensy in VS Code; "Importa progetto
+PlatformIO" le copia). Il simulatore non scarica niente: se manca un header, prima fai il build
+in VS Code. Le librerie comuni a tutti gli sketch si copiano in `librerie/<Nome>/`, com'è nella
 cartella `libraries` dell'Arduino IDE o come la scarica `git clone`; lo sketch la usa con
-l'`#include` di sempre. Altre cartelle di librerie (per esempio quella dell'Arduino IDE)
-si aggiungono con `ICARO_LIBRERIE` (separate da `:`, su Windows da `;`); se il percorso visto
-dalla cartella del controller ha spazi o è su un altro disco, `sketch.mk` lo dice e la
-libreria va copiata in `librerie/`.
+l'`#include` di sempre. Altre cartelle di librerie si aggiungono con `ICARO_LIBRERIE`
+(separate da `:`, su Windows da `;`). Una libreria in un percorso che make non sa leggere (con
+spazi, come `.pio/libdeps/teensy41/Adafruit BNO055`, o su un altro disco) si compila da una
+sua copia in `controllers/<nome>/build/librerie/`, rifatta a ogni build.
 
 ```sh
 cd controllers/esempio_bno055 && python3 ../../scripts/sketches.py --libraries esempio_bno055   # cosa compila sketch.mk
-python3 scripts/sketches.py --flags sketches/esempio_bno055/esempio_bno055.ino                 # flag di make unit
+python3 scripts/sketches.py --flags sketches/esempio_bno055/src/main.cpp                       # flag di make unit
 ```
 
 - `scripts/sketches.py` segue gli `#include` dello sketch, degli header che raggiunge e dei
   sorgenti di ogni libreria trovata (senza preprocessore: conta anche un `#include` dentro
-  un `#if`). Si compila `src/` con le sottocartelle (formato 1.5, con `library.properties`),
+  un `#if`). Si compila `src/` con le sottocartelle (formato 1.5, con `library.properties`;
+  o con `library.json`, o in `lib/` e `.pio/libdeps/`, con gli header anche in `include/`),
   altrimenti la cartella e `utility/` (1.0); mai `examples/` ed `extras/`.
 - Vincono gli header dello sketch e del core (`libraries/arduino_sim`, `icaro_hal`,
   `icaro_common`); se due librerie hanno lo stesso header vince quella con lo stesso nome,
   altrimenti la prima (una nota lo dice).
 - `sketch.mk` si ferma con un messaggio se due sorgenti hanno lo stesso nome di file (Webots
-  compila tutti gli oggetti in una cartella) o se una libreria è in un percorso con spazi.
-  Senza librerie in `librerie/` non chiama Python.
+  compila tutti gli oggetti in una cartella) o se un file di una libreria ha spazi nel nome.
+  Per uno sketch `.ino` senza librerie in `librerie/` non chiama Python.
 - La CI (job `adafruit`) prova le librerie Adafruit vere con `tests/adafruit/esempio_bno055`:
   per provarla in locale, copia le tre librerie in `librerie/` e l'esempio in `sketches/`,
   poi `make build` e `ICARO_ADAFRUIT=1` con il mondo `test_bno055` (non vanno nel commit).
@@ -205,9 +258,10 @@ carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'
   "Svuota" lo ferma, "Rimetti a posto" riporta il robot al suo posto. La vista Serial apre la
   porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti). Il riquadro
   "Sensori e pin dal vivo" mostra cosa il programma del robot scelto legge e comanda.
-- **Da PlatformIO**: nella stessa scheda, "Collega PlatformIO" con la cartella del progetto
-  (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie l'ambiente `env:sim`,
-  Upload e Monitor. L'app deve essere aperta: se il campo è spento, l'upload lo accende.
+- **Da PlatformIO** (il modo del team): nella stessa scheda, "Collega PlatformIO" con la
+  cartella del progetto (quella con `platformio.ini`) e il robot. Poi in VS Code si sceglie
+  l'ambiente `env:sim`, Upload e Monitor; `env:teensy41` resta quello del Teensy vero. L'app
+  deve essere aperta: se il campo è spento, l'upload lo accende.
 - **Dall'Arduino IDE 2**: nella stessa scheda, "Installa per l'Arduino IDE" (sketchbook vuota:
   quella dell'IDE). Riavviato l'IDE, scheda "ICARO Sim · Teensy 4.1 (virtuale)", porta "ICARO
   Sim · giallo 1" (le porte ci sono con l'app aperta), Carica e Serial Monitor. Da terminale:
@@ -466,7 +520,53 @@ Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
   `scripts/match.py`, il workflow, i lanciatori, `Makefile`, `make.cmd`): provato prima del merge.
 
 Ogni zip viene estratto in un'altra cartella e provato come lo usa il team: il lanciatore con
-`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python.
+`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python. Lo stesso
+per gli installer, sotto.
+
+### Gli installer
+
+Dalla stessa cartella `dist/ICARO-Sim` il workflow fa anche gli installer (fase 25), che vanno
+nella release accanto agli zip:
+
+```sh
+python3 scripts/package.py installer --system mac --folder dist/ICARO-Sim --version v1.0 --out dist
+python scripts\package.py installer --system windows --folder dist\ICARO-Sim --version v1.0 --out dist
+```
+
+- **Windows**: `ICARO-Sim-<V>-windows-setup.exe`, fatto con Inno Setup 6 (`ISCC.exe`, già
+  sull'immagine `windows-latest`; in locale da jrsoftware.org) dallo script
+  `tools/windows/icaro_sim.iss`. Installa per l'utente, senza amministratore, in
+  `%LOCALAPPDATA%\Programs\ICARO-Sim`: ICARO Sim scrive nella sua cartella (`build\`,
+  `logs\`, `robots\`, sketch nuovi), che in Program Files non sarebbe scrivibile. Menu Start,
+  icona sul desktop a scelta, disinstallazione da Impostazioni → App. L'`AppId` è sempre lo
+  stesso: una versione nuova aggiorna la vecchia, cancella prima `webots\` e `python\` e
+  lascia i file del team; la disinstallazione toglie i file installati, `build\`, `webots\` e `python\`.
+- **Mac**: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app` e il collegamento ad Applicazioni.
+  L'app ha il pacchetto in `Contents/Resources/ICARO-Sim` e come programma
+  `tools/macos/icaro-sim`, che al primo avvio e a ogni versione nuova (confronta
+  `pacchetto.json`) lo copia con `ditto --noqtn` in `~/Library/ICARO-Sim` e apre lì
+  `ICARO Sim.command` nel Terminale. Perché una copia: dentro l'app la cartella può essere di
+  sola lettura (app aperta dal dmg, o spostata da macOS in un posto nascosto, la "App
+  Translocation") e un'app nuova trascinata sopra la vecchia cancellerebbe robot, log e
+  sketch. Costa lo spazio del pacchetto due volte. `ICARO_SIM_HOME` cambia la cartella (il
+  workflow la usa per provare in una cartella nuova).
+
+Insidie:
+
+- **Firma**: né l'`.exe` né l'app sono firmati. SmartScreen (Windows) e Gatekeeper (Mac)
+  chiedono conferma al primo avvio; per toglierla servono un certificato di firma per Windows
+  e un account Apple Developer (firma e notarizzazione). L'app per Mac non va firmata ad hoc:
+  la cartella del pacchetto dentro cambierebbe la firma a ogni copia.
+- **Niente spazi** nella cartella di installazione (`ICARO-Sim`, `~/Library/ICARO-Sim`): `make`
+  e le ricette degli sketch non li reggono. Un nome utente Windows con spazi finisce comunque
+  nel percorso (`C:\Users\Nome Cognome\...`): da provare su un PC così.
+- **Percorsi lunghi** (Windows): il più lungo del pacchetto è circa 156 caratteri (dentro
+  `webots\projects\samples`), più `C:\Users\<nome>\AppData\Local\Programs\`: resta sotto 259.
+- **Prova nel workflow**: Windows installa in silenzio (`/VERYSILENT`) nella cartella
+  predefinita, controlla menu Start e file, lancia `ICARO Sim.cmd --selftest` dalla cartella
+  installata e disinstalla. Mac monta il dmg, copia l'app come il Finder, la marca come
+  scaricata e lancia `Contents/MacOS/icaro-sim --selftest` (con argomenti il lanciatore gira
+  lì, senza Terminale).
 
 Da terminale, sul sistema del pacchetto e dopo `make build`:
 
@@ -480,7 +580,7 @@ Su Windows `--webots "C:\Program Files\Webots" --python dl\python-3.12.10-embed-
 Sul Mac `make build` usa `webots/Webots.app` se c'è (come nel workflow), altrimenti
 `/Applications/Webots.app`.
 
-Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/`), i controller
+Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/` e senza `CLAUDE.md`, che sono per lo sviluppo), i controller
 compilati, `webots/` (Webots.app sul Mac, la cartella di Webots su Windows), `python/` (Windows)
 e `pacchetto.json` (versione, sistema, Webots, Python). I lanciatori, `make`, `make.cmd` e
 `find_webots()` preferiscono Webots e Python del pacchetto quando ci sono.
@@ -543,6 +643,55 @@ Insidie:
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
+## Senza installare Webots: analisi (dicembre 2026)
+
+Domanda del team: far girare il simulatore senza Webots, con installer per Windows e macOS.
+
+Quanto dipende da Webots oggi (misurato su `main`, `de9295d`):
+
+- **fisica**: robot, ruote omni con attrito asimmetrico (`RCJWorldInfo.proto`), calciatore
+  (`LinearMotor`), dribbler, palla, pareti e porte sono corpi e contatti ODE di Webots;
+  passo di 4 ms (`basicTimeStep`);
+- **sensori**: anello IR (`Receiver` infrarosso), sensori di linea e ultrasuoni
+  (`DistanceSensor` sulla texture del campo), IMU, encoder; i modelli del robot vero
+  (`libraries/sim_models/`, circa 3200 righe) sono già indipendenti, li alimenta solo
+  `libraries/icaro_hal/hal_webots.cpp` (629 righe);
+- **camera omnidirezionale**: un cubo di `Camera` di Webots disegna la scena con OpenGL
+  intorno allo specchio (`docs/CAMERA_OMNI.md`): serve un motore di rendering vero;
+- **arbitro**: `controllers/referee/` usa il `Supervisor` (pose, gol, rimesse);
+- **mondi e robot**: 6 PROTO (`IcaroRobot.proto` da solo 60 KB di geometria generata),
+  31 mondi, 30 dei quali sono test; la vista "Guarda in 3D" è la finestra di Webots;
+- **compilatore**: su Windows sketch e controller si compilano con il `g++` (MinGW) che
+  arriva con Webots; sul Mac servono i Command Line Tools in ogni caso.
+
+Sketch, `icaro_hal.h`, `arduino_sim`, modelli dei sensori, app e regole dell'arbitro
+(`rcj_rules.py`) non dipendono da Webots.
+
+Il pacchetto unico (sopra) già contiene Webots: chi lo scarica non installa Webots e non
+deve conoscerlo. Strade valutate:
+
+1. **Webots dentro, installer veri** (consigliata): dal pacchetto attuale un `.exe` per
+   Windows (Inno Setup, menu Start, disinstallazione) e un `.dmg` per il Mac
+   (`ICARO Sim.app` da trascinare in Applicazioni), fatti dal workflow Package e messi nella
+   release. Costo: giorni. Restano gli avvisi di SmartScreen e Gatekeeper finché non si
+   firmano (certificato Windows, account Apple Developer).
+2. **Motore proprio**: fisica 2,5D, sensori, renderer per la camera omni e vista 3D nel
+   browser da scrivere, 30 test e la taratura da rifare, MinGW da distribuire a parte su
+   Windows. Costo: mesi; rischio alto di perdere fedeltà rispetto a quella già tarata.
+3. **Ibrido**: motore proprio leggero solo per serie di partite veloci senza camera, Webots
+   per il resto. Non toglie Webots dal pacchetto.
+
+Seconda proposta del team: partire dal sorgente di Webots R2027a (tag `R2027a`, 3 dicembre
+2026, Apache 2.0), togliere il superfluo e integrarlo, con una versione desktop e una web.
+Misure sul tag: `src/ode` 89.000 righe e `src/wren` 18.000 righe senza Qt (Wren ha già il ramo
+emscripten per il browser); `src/webots/nodes` 68.000 righe, 90 file su 268 con Qt; interfaccia
+(`gui`, `scene_tree`, `editor`, `vrml`) tutta su Qt. Proposta: tenere ODE (con l'attrito
+asimmetrico di Cyberbotics) e Wren e scrivere sopra un motore ICARO piccolo, nativo e in
+WebAssembly; un `hal_engine.cpp` al posto di `hal_webots.cpp`, sketch invariati. Fasi: A
+installer con il pacchetto di oggi, B fisica, C sensori, D arbitro, E grafica e camera omni,
+F app desktop, G web, H Webots fuori dal pacchetto quando tutti i test passano. In attesa della
+scelta del team.
+
 ## Il Webots di ICARO
 
 Dalla fase 26 il progetto usa Webots **R2027a** (prima R2025a): stessi mondi e PROTO, cambiano
@@ -583,7 +732,8 @@ controllers/   un controller Webots per sketch, arbitro, test
 libraries/     icaro_hal (interfaccia hardware), icaro_common (codice comune agli sketch),
                sim_models (modelli fisici), arduino_sim (shim Arduino), sim_geom e sim_test (test),
                openmv_sim (la OpenMV simulata: libreria immagine, moduli, runner)
-sketches/      codice del robot, uguale a quello che va sul microcontrollore
+sketches/      codice del robot, progetti PlatformIO (platformio.ini, src/, include/, lib/) uguali a quelli
+               che vanno sul microcontrollore
 librerie/      librerie Arduino degli sketch, una cartella per libreria (come in Arduino IDE)
 openmv/        script della camera omnidirezionale (main.py della OpenMV)
 robots/        configurazioni del robot salvate dall'app

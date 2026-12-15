@@ -1,5 +1,5 @@
 // esempio_portiere: example goalkeeper (docs/ROADMAP.md fase 16).
-// The same file builds for the real robot (Arduino IDE, with the robot's own icaro_hal
+// The same file builds for the real robot (PlatformIO, with the robot's own icaro_hal
 // implementation) and for the simulator (controllers/esempio_portiere). It only uses
 // Arduino, icaro_hal.h and icaro_common.h; the goalkeeper itself is icaro::Goalie
 // (libraries/icaro_common/goalie.h), shared with sketches/esempio_squadra.
@@ -15,6 +15,7 @@
 //   line sensors act only near the walls (the robot stands on the line of its area);
 // - without a position (turned too far) it only turns back;
 // - referee stop signal: everything stops.
+#include <Arduino.h>
 #include <icaro_common.h>
 #include <icaro_hal.h>
 

@@ -136,7 +136,9 @@ def main():
 
         sketch = os.path.join(sketchbook, "prova_flash")
         os.makedirs(sketch)
-        shutil.copy(os.path.join(ROOT, "sketches", "prova_flash", "prova_flash.ino"), sketch)
+        # sketches/prova_flash is a PlatformIO project: its main.cpp is a valid .ino too.
+        shutil.copy(os.path.join(ROOT, "sketches", "prova_flash", "src", "main.cpp"),
+                    os.path.join(sketch, "prova_flash.ino"))
         code, out = run(["compile", "--fqbn", FQBN, "--upload", "-p", ROBOT, sketch], show=True)
         if not check(code == 0 and "gira su %s" % ROBOT in out, "compile --upload -p %s" % ROBOT):
             return 1

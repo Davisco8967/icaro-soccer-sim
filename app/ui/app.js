@@ -1217,6 +1217,20 @@ const sketchTab = {
     $("new-create").addEventListener("click", () => this.create());
     $("new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
     $("libraries-open").addEventListener("click", () => act(() => api("POST", "/api/libraries/folder", {})));
+    $("import-folder").value = store.get("import-folder", "");
+    $("import-create").addEventListener("click", () => this.importProject(false));
+    $("import-update").addEventListener("click", () => this.importProject(true));
+  },
+
+  // Importa progetto PlatformIO: a copy of the robot's project in sketches/ (matches, series).
+  async importProject(update) {
+    const name = $("import-name").value.trim(), folder = $("import-folder").value.trim();
+    store.set("import-folder", folder);
+    const res = await act(() => api("POST", "/api/sketch/import", { name, folder, update }));
+    if (!res) return;
+    const cams = res.cameras && res.cameras.length ? " · script della camera: " + res.cameras.join(", ") : "";
+    toast((update ? "Aggiornato " : "Importato ") + name + ": compilalo e mettilo in campo" + cams, "ok");
+    await refresh();
   },
 
   render(st) {
@@ -1234,8 +1248,14 @@ const sketchTab = {
   },
 
   // Board of the sketch (sketch.yaml): the generic core of the icaro_hal.h sketches, or a real
-  // board with its pins and its CPU time (docs/TEENSY_VIRTUALE.md).
+  // board with its pins and its CPU time (docs/TEENSY_VIRTUALE.md). A PlatformIO project has
+  // it in platformio.ini (board = ...), as for the real robot: shown, not chosen here.
   boardSelect(s, boards) {
+    if (s.platformio) {
+      const b = boards.find((x) => x.id === s.board);
+      return el("span", { class: "badge", title: "Progetto PlatformIO: la scheda è board = ... del suo platformio.ini" },
+        "PlatformIO · " + (b ? b.title : s.board));
+    }
     const select = el("select", {
       class: "board-select", "data-act": "1", disabled: job.polling, "aria-label": "Scheda di " + s.name,
       title: "Scheda per cui si compila lo sketch: la generica per gli sketch con icaro_hal.h, " +

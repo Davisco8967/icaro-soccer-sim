@@ -5,7 +5,10 @@ name: Package
 # Python for Windows). Each zip is unzipped in another folder and tested as a team member
 # uses it: the launcher "ICARO Sim" with --selftest (a match, a series, the camera, the test
 # field and a match with programs loaded through the app), with no other Webots and, on
-# Windows, no other Python. On a tag v*, the two zips go to a GitHub release; also by hand
+# Windows, no other Python. From the same folder the installers (scripts/package.py
+# installer): ICARO-Sim-<V>-windows-setup.exe (Inno Setup) and ICARO-Sim-<V>-mac.dmg
+# (ICARO Sim.app); each is installed as the team does and tested with --selftest too.
+# On a tag v*, the two zips and the two installers go to a GitHub release; also by hand
 # from the site (Actions -> Package -> Run workflow on main, with the version to publish: the
 # tag is made at the end, only if both zips passed). Also on a pull request that touches the
 # package (paths below), so it is tested before the merge.
@@ -23,6 +26,8 @@ on:
   pull_request:
     paths:
       - "scripts/package.py"
+      - "tools/windows/**"
+      - "tools/macos/icaro-sim"
       - "scripts/match.py"
       - ".github/workflows/package.yml"
       - "ICARO Sim.*"
@@ -70,6 +75,8 @@ jobs:
         run: make build
       - name: Package
         run: python3 scripts/package.py build --system mac --webots webots/Webots.app --version "$VERSION" --out dist
+      - name: Installer (dmg with ICARO Sim.app)
+        run: python3 scripts/package.py installer --system mac --folder dist/ICARO-Sim --version "$VERSION" --out dist
       - name: Unzip in another folder, as downloaded from a browser
         run: |
           # Nothing of the build is left: the package must work with what it has.
@@ -92,10 +99,26 @@ jobs:
           cd "$RUNNER_TEMP/team/ICARO-Sim"
           ./"ICARO Sim.command" --selftest < /dev/null
           if xattr -p com.apple.quarantine webots/Webots.app >/dev/null 2>&1; then echo "quarantine still there"; exit 1; fi
+      - name: The dmg, as the team installs it (ICARO Sim.app dragged to Applications)
+        run: |
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/icaro-dmg" "dist/ICARO-Sim-$VERSION-mac.dmg"
+          test -L "$RUNNER_TEMP/icaro-dmg/Applications"
+          mkdir "$RUNNER_TEMP/Applications"
+          ditto "$RUNNER_TEMP/icaro-dmg/ICARO Sim.app" "$RUNNER_TEMP/Applications/ICARO Sim.app"
+          hdiutil detach "$RUNNER_TEMP/icaro-dmg"
+          xattr -r -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/Applications/ICARO Sim.app"
+          # The copy of the package that the app opens, in a fresh folder.
+          export ICARO_SIM_HOME="$RUNNER_TEMP/home/ICARO-Sim"
+          "$RUNNER_TEMP/Applications/ICARO Sim.app/Contents/MacOS/icaro-sim" --selftest < /dev/null
+          if xattr -p com.apple.quarantine "$ICARO_SIM_HOME/webots/Webots.app" >/dev/null 2>&1; then echo "quarantine in the copy"; exit 1; fi
+          cmp "$ICARO_SIM_HOME/pacchetto.json" "$RUNNER_TEMP/Applications/ICARO Sim.app/Contents/Resources/ICARO-Sim/pacchetto.json"
       - uses: actions/upload-artifact@v4
         with:
           name: ICARO-Sim-mac
-          path: dist/ICARO-Sim-*-mac.zip
+          path: |
+            dist/ICARO-Sim-*-mac.zip
+            dist/ICARO-Sim-*-mac.dmg
           compression-level: 0
           if-no-files-found: error
 
@@ -127,6 +150,10 @@ jobs:
       - name: Package
         shell: cmd
         run: python scripts\package.py build --system windows --webots "C:\Program Files\Webots" --python "%RUNNER_TEMP%\dl\python-3.12.10-embed-amd64.zip" --version "%VERSION%" --out dist
+      # Inno Setup 6 is on the windows-latest image (ISCC.exe); package.py finds it.
+      - name: Installer (Inno Setup)
+        shell: cmd
+        run: python scripts\package.py installer --system windows --folder dist\ICARO-Sim --version "%VERSION%" --out dist
       - name: Unzip in another folder; no other Webots
         shell: pwsh
         run: |
@@ -134,6 +161,17 @@ jobs:
           New-Item -ItemType Directory "$env:RUNNER_TEMP\team" | Out-Null
           tar -xf "dist\ICARO-Sim-$env:VERSION-windows.zip" -C "$env:RUNNER_TEMP\team"
           if ($LASTEXITCODE -ne 0) { throw "tar exit code $LASTEXITCODE" }
+      - name: Install with the installer, as the team does (per user, default folder)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\ICARO-Sim-$env:VERSION-windows-setup.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 40; throw "installer exit code $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\ICARO-Sim"
+          foreach ($f in 'ICARO Sim.cmd', 'pacchetto.json', 'python\python.exe', 'webots\msys64\ucrt64\bin\webots.exe', 'unins000.exe') {
+            if (-not (Test-Path "$app\$f")) { throw "$f not installed in $app" }
+          }
+          $lnk = [Environment]::GetFolderPath('Programs') + '\ICARO Sim.lnk'
+          if (-not (Test-Path $lnk)) { throw "no Start menu shortcut ($lnk)" }
       # The runner has no GPU: Mesa gives Webots software OpenGL (as in ci.yml), here in the
       # Webots of the package. Not part of the package: a team PC has a graphics card.
       - name: Software OpenGL (Mesa, next to webots-bin.exe of the package)
@@ -142,9 +180,10 @@ jobs:
           curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.1/mesa3d-24.2.1-release-mingw.7z
           if ((Get-FileHash mesa.7z -Algorithm SHA256).Hash -ne 'f8355fa7274d8414f88160f0f0af3469bf0f9f192f84d7a7ffb06a4887ceb214') { throw 'unexpected Mesa archive' }
           7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll x64/libglapi.dll x64/dxil.dll
-          $bin = "$env:RUNNER_TEMP\team\ICARO-Sim\webots\msys64\ucrt64\bin"
-          Copy-Item mesa\*.dll $bin
-          New-Item -ItemType File -Path "$bin\webots-bin.exe.local" | Out-Null
+          foreach ($bin in "$env:RUNNER_TEMP\team\ICARO-Sim\webots\msys64\ucrt64\bin", "$env:LOCALAPPDATA\Programs\ICARO-Sim\webots\msys64\ucrt64\bin") {
+            Copy-Item mesa\*.dll $bin
+            New-Item -ItemType File -Path "$bin\webots-bin.exe.local" | Out-Null
+          }
           Remove-Item -Recurse mesa, mesa.7z
       - name: The launcher with --selftest (PATH of a team PC, without Python)
         shell: cmd
@@ -156,10 +195,28 @@ jobs:
           set "WEBOTS_HOME="
           cd /d "%RUNNER_TEMP%\team\ICARO-Sim"
           call "ICARO Sim.cmd" --selftest < nul
+      - name: The installed ICARO Sim with --selftest, then uninstalled
+        shell: cmd
+        env:
+          MESA_GL_VERSION_OVERRIDE: "3.3"
+          LIBGL_ALWAYS_SOFTWARE: "true"
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          set "WEBOTS_HOME="
+          cd /d "%LOCALAPPDATA%\Programs\ICARO-Sim"
+          call "ICARO Sim.cmd" --selftest < nul || exit /b 1
+          cd /d "%RUNNER_TEMP%"
+          "%LOCALAPPDATA%\Programs\ICARO-Sim\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          rem The uninstaller goes on in a copy of itself: wait for Webots to go.
+          for /l %%i in (1,1,60) do (if not exist "%LOCALAPPDATA%\Programs\ICARO-Sim\webots" exit /b 0) & ping -n 3 127.0.0.1 > nul
+          echo uninstall did not remove webots
+          exit /b 1
       - uses: actions/upload-artifact@v4
         with:
           name: ICARO-Sim-windows
-          path: dist/ICARO-Sim-*-windows.zip
+          path: |
+            dist/ICARO-Sim-*-windows.zip
+            dist/ICARO-Sim-*-windows-setup.exe
           compression-level: 0
           if-no-files-found: error
 
@@ -175,12 +232,12 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: GitHub release with the two zips
+      - name: GitHub release with the two zips and the two installers
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
           # By hand the tag is made here, on the commit that was tested.
-          gh release create "$VERSION" dist/ICARO-Sim-*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$VERSION" dist/ICARO-Sim-*.zip dist/ICARO-Sim-*.exe dist/ICARO-Sim-*.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ICARO Sim $VERSION" \
-            --notes "Scarica lo zip del tuo sistema, estrailo e apri ICARO Sim (doppio clic). Istruzioni nel README, sezione \"Il pacchetto unico\"."
+            --notes "Windows: scarica ICARO-Sim-$VERSION-windows-setup.exe e aprilo. Mac: scarica ICARO-Sim-$VERSION-mac.dmg, trascina ICARO Sim in Applicazioni e aprilo. Gli zip sono la stessa cosa senza installazione. Istruzioni nel README."

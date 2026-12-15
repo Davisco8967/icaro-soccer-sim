@@ -12,6 +12,7 @@
 // Every PRINT_MS it prints one line "CSV,..." on Serial (header first, "CSV_END" at the
 // end). Capture it (simulator: scripts/run_trial.py; robot: serial monitor to a file)
 // and compare the two files with scripts/compare_runs.py.
+#include <Arduino.h>
 #include <icaro_common.h>
 #include <icaro_hal.h>
 
