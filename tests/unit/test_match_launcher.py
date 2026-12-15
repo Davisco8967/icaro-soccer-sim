@@ -253,6 +253,21 @@ class CommandTest(unittest.TestCase):
         self.assertIn("--fullscreen", cmd)
         self.assertNotIn("--fullscreen", match.webots_command("/opt/webots", "w.wbt", fast=True, field_only=True))
 
+    def test_stream_has_no_window(self):
+        """Fase 27a: the 3D view inside the app; Webots streams it, minimized, in real time."""
+        cmd = match.webots_command("/opt/webots", "w.wbt", fast=False, field_only=True, stream=True)
+        for option in ("--batch", "--mode=realtime", "--minimize", "--stream=w3d", "--port=%d" % match.STREAM_PORT):
+            self.assertIn(option, cmd)
+        self.assertNotIn("--fullscreen", cmd)
+        self.assertEqual(cmd[-1], "w.wbt")
+        self.assertNotIn("--stream=w3d", match.webots_command("/opt/webots", "w.wbt", fast=False))
+        self.assertNotIn("--stream=w3d", match.webots_command("/opt/webots", "w.wbt", fast=True))
+
+    def test_stream_port(self):
+        self.assertEqual(match.stream_port("INFO: Streaming server listening on port 1235."), 1235)
+        self.assertIsNone(match.stream_port("ipc://1234/yellow 1"))
+        self.assertTrue(match.parser().parse_args(["--stream"]).stream)
+
 
 class ViewTest(unittest.TestCase):
     """Fase 22: the shot of the 3D view goes into the Viewpoint of the world."""

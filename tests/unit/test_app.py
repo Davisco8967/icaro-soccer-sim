@@ -396,7 +396,7 @@ class ApiTest(unittest.TestCase):
 
         def play(yellow, blue, half, fast, record, telemetry, configs, names, webots, **kw):
             calls.append({"sketches": (yellow, blue), "configs": configs, "names": names, "cameras": kw["cameras"],
-                          "field_only": kw["field_only"], "view": kw["view"]})
+                          "field_only": kw["field_only"], "view": kw["view"], "stream": kw["stream"]})
             return {"stamp": kw["stamp"], "score": {"yellow": 0, "blue": 0}}
 
         def run(body, fast=True):
@@ -421,10 +421,15 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(two["configs"]["yellow"], ({}, {"mass": 1.2}))
             self.assertEqual(two["cameras"], {"yellow": (None, "cam"), "blue": ("cam", None)})
             self.assertIn("esempio / portiere", self.app.jobs.current.snapshot()["title"])
-            # Fase 19: "Solo il campo" only with the 3D window.
+            # Fase 19: "Solo il campo" only with the 3D window (fase 27a: the window of Webots).
             self.assertFalse(same["field_only"])
             self.assertFalse(run({"yellow": "esempio", "blue": "esempio", "field_only": True})["field_only"])
-            self.assertTrue(run({"yellow": "esempio", "blue": "esempio", "field_only": True}, fast=False)["field_only"])
+            window = run({"yellow": "esempio", "blue": "esempio", "field_only": True, "view3d": "window"}, fast=False)
+            self.assertEqual((window["field_only"], window["stream"]), (True, False))
+            # Fase 27a: the 3D view inside the app by default, not with a fast match.
+            inside = run({"yellow": "esempio", "blue": "esempio", "field_only": True}, fast=False)
+            self.assertEqual((inside["field_only"], inside["stream"]), (False, True))
+            self.assertFalse(same["stream"])
             # Fase 22: the shot of the 3D view, the stand by default.
             self.assertEqual(same["view"], "tribuna")
             self.assertEqual(run({"yellow": "esempio", "blue": "esempio", "view": "palla"}, fast=False)["view"], "palla")
@@ -482,8 +487,42 @@ class ApiTest(unittest.TestCase):
             write(os.path.join(folder, "live.json"), json.dumps({"t": 2.5, "ball": [0.1, 0.2], "robots": []}))
             status, res = self.client.call("GET", "/api/match/live")
             self.assertEqual((status, res["live"]["t"], res["live"]["ball"]), (200, 2.5, [0.1, 0.2]))
+            self.assertIsNone(res["stream"])
+            self.app.jobs.current.stream = 1235  # fase 27a: Webots said where it streams the 3D view
+            self.assertEqual(self.client.call("GET", "/api/match/live")[1]["stream"], 1235)
         finally:
             release.set()
+
+    def test_view3d_choice(self):
+        """Fase 27a: the 3D view inside the app unless the Webots window is asked for."""
+        self.assertEqual(app.view3d_of({}), "app")
+        self.assertEqual(app.view3d_of({"view3d": "window"}), "window")
+        with self.assertRaises(UserError):
+            app.view3d_of({"view3d": "altrove"})
+        with self.assertRaises(UserError):
+            self.app.field_start({}, {"view3d": "altrove"})
+
+    def test_web_client_files(self):
+        """Fase 27a: Webots' web client under /wwi/, with its addresses pointing to the app;
+        only with the cookie, only inside its folder."""
+        import webview
+        cache = os.path.join(self.root, "wwi")
+        write(os.path.join(cache, "WebotsView.js"), "import X from './x.js';\nconst u = '%scss/a.css';\n" % webview.REMOTE)
+        write(os.path.join(cache, "fonts", "Arial Black.woff2"), "font")
+
+        def offline(url, timeout):
+            raise urllib.error.URLError("offline")
+
+        self.app._webview = webview.Client(None, cache=cache, opener=offline)
+        cookie = {"Cookie": "icaro_%d=%s" % (self.port, self.app.token)}
+        self.assertEqual(self.raw("/wwi/WebotsView.js")[0], 403)
+        status, text, headers = self.raw("/wwi/WebotsView.js", cookie)
+        self.assertEqual(status, 200)
+        self.assertIn("'/wwi/css/a.css'", text)
+        self.assertTrue(headers["Content-Type"].startswith("text/javascript"))
+        self.assertEqual(self.raw("/wwi/fonts/Arial%20Black.woff2", cookie)[:2], (200, "font"))
+        self.assertEqual(self.raw("/wwi/%2e%2e/icaro_app.py", cookie)[0], 404)
+        self.assertEqual(self.raw("/wwi/nodes/Missing.js", cookie)[0], 502)  # not here, no internet
 
     def test_match_poses(self):
         """The 2D replay of a match (fase 19): poses.csv by column, events, telemetry files."""

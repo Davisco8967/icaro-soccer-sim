@@ -58,6 +58,7 @@ import run_trial  # noqa: E402
 import series  # noqa: E402
 import sketches  # noqa: E402
 import stats  # noqa: E402
+import webview  # noqa: E402  (app/: Webots' web client for the 3D view, fase 27a)
 from sketches import UserError  # noqa: E402
 
 UI_DIR = os.path.join(APP_DIR, "ui")
@@ -89,7 +90,11 @@ MAX_UPLOAD = 64 << 20
 MAX_LINES = 4000
 MIME = {".w3d": "text/plain; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".csv": "text/csv; charset=utf-8",
-        ".json": "application/json", ".jsonl": "text/plain; charset=utf-8", ".svg": "image/svg+xml"}
+        ".json": "application/json", ".jsonl": "text/plain; charset=utf-8", ".svg": "image/svg+xml",
+        ".wasm": "application/wasm", ".data": "application/octet-stream"}
+# Where the 3D view of a match or of the test field is (fase 27a): inside the app (Webots
+# streams it, no Webots window) or in the window of Webots, as before.
+VIEW3D = ("app", "window")
 
 
 # ---- Helpers (tested in tests/unit/test_app.py) --------------------------------------------
@@ -361,6 +366,14 @@ def open_folder(path, platform=sys.platform, popen=subprocess.Popen):
               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def view3d_of(body):
+    """Where the request wants the 3D view (VIEW3D; default inside the app)."""
+    view3d = body.get("view3d") or VIEW3D[0]
+    if view3d not in VIEW3D:
+        raise UserError("vista 3D sconosciuta: %s" % view3d)
+    return view3d
+
+
 def int_in(value, bounds, what):
     """`value` as an int within bounds (low, high); UserError otherwise."""
     try:
@@ -478,6 +491,7 @@ class Job:
         self.proc, self.procs, self.stopping = None, [], False  # procs: all (a series plays several at once)
         self.events_path = None  # referee log of the match, for the live score
         self.series_folder = None  # folder of a series, for its progress
+        self.stream = None  # port of the 3D view streamed by Webots (fase 27a)
         self.started = time.time()
         self.lock = threading.Lock()
 
@@ -518,6 +532,8 @@ class Job:
             snap["live"] = live_state(match.read_events(self.events_path))
         if self.series_folder:
             snap["series"] = series_view(self.series_folder)
+        if self.stream:
+            snap["stream"] = self.stream
         return snap
 
 
@@ -564,6 +580,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         self._boards = None  # board_choices(), read once from boards.h
         self.fields = robots.proto_fields()
         self.server = None
+        self._webview = None  # webview.Client, made at the first file of the 3D view
 
     # -- state
     def webots(self):
@@ -584,6 +601,22 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         if not path:
             raise UserError("Webots non trovato: installa Webots %s" % WEBOTS_VERSION)
         return path
+
+    @property
+    def webview(self):
+        if self._webview is None:
+            webots = self.webots()
+            self._webview = webview.Client(flash.webots_home(webots) if webots else None)
+        return self._webview
+
+    def webview_file(self, rel):
+        """A file of the web client of Webots under /wwi/ (fase 27a): (status, bytes)."""
+        try:
+            return 200, self.webview.get(rel)
+        except webview.NotFound:
+            return 404, b"not found"
+        except OSError as e:
+            return 502, str(e).encode("utf-8")
 
     def sketch_libraries(self, name):
         """The Arduino libraries sketch `name` includes (librerie/ and ICARO_LIBRERIE)."""
@@ -741,7 +774,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                    for team, pair in names.items()}
         half = self.half_of(body)
         fast, record, telemetry = (bool(body.get(k)) for k in ("fast", "record", "telemetry"))
-        field_only = bool(body.get("field_only")) and not fast  # fase 19: the 3D view only, full screen
+        stream = view3d_of(body) == "app" and not fast  # fase 27a: the 3D view inside the app
+        field_only = bool(body.get("field_only")) and not fast and not stream  # fase 19: Webots full screen
         view = body.get("view") or "tribuna"  # fase 22: shot of the 3D view
         if view not in match.VIEWS:
             raise UserError("inquadratura sconosciuta: %s" % view)
@@ -763,16 +797,21 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                     job.log("== camera omni dei %s: script %s" % ({"yellow": "gialli", "blue": "blu"}[team],
                                                                   match.team_text(scripts)))
             extern = self.start_match_robots(programs, flash.webots_home(webots), job) if loaded else None
-            on_start, on_line = job.attach, job.log
+            on_start, log = job.attach, job.log
             if extern is not None:
                 on_start = lambda proc: (extern.attach(proc), job.attach(proc))  # noqa: E731
-                on_line = lambda line: (extern.feed(line), job.log(line))  # noqa: E731
+                log = lambda line: (extern.feed(line), job.log(line))  # noqa: E731
+
+            def on_line(line):
+                job.stream = job.stream or match.stream_port(line)
+                log(line)
+
             try:
                 info = match.play(sketches["yellow"], sketches["blue"], half, fast, record, telemetry, configs, names,
                                   webots,
                                   on_start=on_start, on_line=on_line, root=self.root, stamp=stamp,
                                   cameras=cameras, hall=hall, labels=labels, field_only=field_only,
-                                  view=view)
+                                  view=view, stream=stream)
             finally:
                 if extern is not None:
                     extern.stop()
@@ -856,8 +895,9 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         job = self.jobs.current
         if job is None or job.kind != "match" or not job.events_path:
             return {"live": None, "running": False}
-        return {"live": match.read_live(os.path.dirname(job.events_path)), "running": job.state == "running",
-                "job": job.id}
+        running = job.state == "running"
+        return {"live": match.read_live(os.path.dirname(job.events_path)), "running": running,
+                "job": job.id, "stream": job.stream if running else None}
 
     def match_poses(self, query, body):
         """A finished match for the 2D replay (fase 19): poses.csv by column, the shown events
@@ -1335,6 +1375,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.forbidden()
         if method == "GET" and path == "/field.png":  # the lines of the field, for the 2D view
             return self.send_file(FIELD_TEXTURE)
+        if method == "GET" and path.startswith(webview.LOCAL):  # fase 27a: Webots' web client
+            status, data = self.app.webview_file(urllib.parse.unquote(path[len(webview.LOCAL):]))
+            ext = os.path.splitext(path)[1].lower()
+            kind = MIME.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
+            return self.send(status, data, kind if status == 200 else "text/plain; charset=utf-8")
         if method == "GET" and path.startswith("/ui/"):
             target = os.path.realpath(os.path.join(UI_DIR, path[4:]))
             if not target.startswith(os.path.realpath(UI_DIR) + os.sep):
@@ -1742,6 +1787,8 @@ def main(argv=None):
     print("ICARO Sim: %s" % url)
     print("Lascia aperta questa finestra mentre usi l'app; chiudila (o premi Ctrl+C) per uscire.", flush=True)
     exit_on_signals()
+    if not app.webview.available():  # fase 27a: the 3D view works offline from then on
+        threading.Thread(target=app.webview.fetch_all, kwargs={"log": lambda *a: None}, daemon=True).start()
     if not args.no_browser:
         threading.Timer(0.5, show_page, [url, args.browser]).start()
     try:

@@ -462,9 +462,84 @@ function eventText(e) {
   }
 }
 
+// The 3D view inside the app (fase 27a): Webots started with --stream sends the scene over a
+// WebSocket on its port; its web client (<webots-view>, served by the app at /wwi/ from the
+// Webots installation or a copy of cyberbotics.com/wwi) draws it. The client allows one view
+// per page (global ids "view3d", "canvas" and one WebAssembly renderer): one <webots-view> moves
+// between the boxes (#match-3d, #field-3d) and shows one stream at a time, the one of the tab
+// in sight.
+const view3d = {
+  loading: null,
+  view: null,
+  box: null,   // box id shown
+  port: null,  // port connected
+
+  load() {
+    if (!this.loading) {
+      this.loading = import("/wwi/WebotsView.js").then(() => customElements.whenDefined("webots-view"));
+      this.loading.catch(() => { this.loading = null; });  // try again at the next show()
+    }
+    return this.loading;
+  },
+
+  init(id) {
+    const box = $(id);
+    box.querySelector(".view3d-full").addEventListener("click", () => {
+      const host = box.querySelector(".view3d-host");
+      if (host.requestFullscreen) host.requestFullscreen().catch(() => toast("Lo schermo intero non è permesso qui", "err"));
+    });
+    new ResizeObserver(() => { if (this.box === id && this.view && this.view.resize) this.view.resize(); })
+      .observe(box.querySelector(".view3d-host"));
+  },
+
+  note(id, text) { $(id).querySelector(".view3d-note").textContent = text; },
+
+  async show(id, port) {
+    if (this.box === id && this.port === port) return;
+    if (this.box && this.box !== id) this.hide(this.box);
+    this.box = id;
+    this.port = port;
+    $(id).classList.remove("hidden");
+    this.note(id, "Si collega a Webots…");
+    try {
+      await this.load();
+    } catch (e) {
+      this.note(id, "Il visore 3D di Webots non si carica: la prima volta serve internet (poi resta nel " +
+        "progetto, in build/wwi). Intanto scegli «Finestra di Webots».");
+      return;
+    }
+    if (this.box !== id || this.port !== port) return;
+    if (!this.view) {
+      this.view = document.createElement("webots-view");
+      // The app drives the simulation: no robot windows (each would open its own socket),
+      // no editor, no world list.
+      Object.assign(this.view, { showRobotWindow: false, showIde: false, showWorldSelection: false,
+        showCustomWindow: false, showQuit: false, showReload: false });
+    }
+    const view = this.view;
+    view.onready = () => {
+      // The client pauses Webots while it loads the scene (W3dScene.js, also in broadcast):
+      // the simulation goes on in real time, as Webots started it.
+      view.sendMessage("real-time:-1");
+      if (this.box === id) this.note(id, `Vista 3D da Webots (porta ${port}): trascina per girare, rotellina per lo zoom.`);
+    };
+    view.ondisconnect = () => { if (this.box === id && this.port === port) this.note(id, "Webots si è chiuso."); };
+    $(id).querySelector(".view3d-host").append(view);
+    // Broadcast: the page moves only its own camera; the simulation is driven by the app.
+    view.connect(`ws://${location.hostname}:${port}`, "w3d", true, false, -1, "/wwi/images/loading/default_thumbnail.png");
+  },
+
+  hide(id) {
+    $(id).classList.add("hidden");
+    if (this.box !== id) return;
+    this.box = this.port = null;
+    if (this.view) this.view.close();
+  },
+};
+
 const matchTab = {
   init() {
-    for (const id of ["half", "mode", "view", "series-n", "series-parallel", "series-half"]) {
+    for (const id of ["half", "mode", "match-where", "view", "series-n", "series-parallel", "series-half"]) {
       const seg = $(id);
       const saved = store.get(id, null);
       for (const b of seg.querySelectorAll("button")) {
@@ -479,12 +554,15 @@ const matchTab = {
       $(id).checked = store.get(id, false);
       $(id).addEventListener("change", () => store.set(id, $(id).checked));
     }
-    // "Solo il campo" (fase 19) and the shot (fase 22): only with the 3D window.
+    // Where the 3D view goes (fase 27a) and the shot (fase 22): only with the 3D view; "Solo il
+    // campo" (fase 19) only with the Webots window (in the app: "Schermo intero" on the view).
     const fieldOnly = () => {
       for (const node of document.querySelectorAll("#tab-partita .watch-only")) node.classList.toggle("hidden", this.seg("mode") === "fast");
+      if (this.seg("mode") !== "fast") $("field-only-box").classList.toggle("hidden", this.seg("match-where") !== "window");
     };
-    for (const b of $("mode").querySelectorAll("button")) b.addEventListener("click", fieldOnly);
+    for (const id of ["mode", "match-where"]) for (const b of $(id).querySelectorAll("button")) b.addEventListener("click", fieldOnly);
     fieldOnly();
+    view3d.init("match-3d");
     // The line next to ▶ Gioca says what will be played: it follows every choice of the tab.
     const later = () => setTimeout(() => this.summary(), 0);
     $("tab-partita").addEventListener("change", later);
@@ -596,7 +674,8 @@ const matchTab = {
       ...this.teamBody(),
       half: Number(this.seg("half")), fast: this.seg("mode") === "fast",
       record: $("record").checked, telemetry: $("telemetry").checked,
-      field_only: this.seg("mode") !== "fast" && $("field-only").checked,
+      view3d: this.seg("match-where"),
+      field_only: this.seg("mode") !== "fast" && this.seg("match-where") === "window" && $("field-only").checked,
       view: this.seg("view"),
       ...env.value("match-env"),
     };
@@ -851,7 +930,8 @@ const liveView = {
         $("pitch-info").textContent = `${v.half}° tempo · mancano ${fmtClock(v.clock)} · ${PHASE_TEXT[v.phase] || v.phase}`
           + (v.banner ? " · " + v.banner : "");
       }
-      if (!res.running) this.stop();
+      if (res.running && res.stream && !$("tab-partita").classList.contains("hidden")) view3d.show("match-3d", res.stream);
+      if (!res.running) { this.stop(); view3d.hide("match-3d"); }
     } catch (e) {
       this.stop();
     } finally {
@@ -1261,7 +1341,18 @@ const fieldTab = {
 
   init() {
     $("field-fast").checked = store.get("field-fast", false);
-    $("field-fast").addEventListener("change", () => store.set("field-fast", $("field-fast").checked));
+    const where = () => $("field-view3d").classList.toggle("hidden", $("field-fast").checked);
+    $("field-fast").addEventListener("change", () => { store.set("field-fast", $("field-fast").checked); where(); });
+    where();
+    const seg = $("field-view3d"), saved = store.get("field-view3d", null);
+    for (const b of seg.querySelectorAll("button")) {
+      if (saved !== null) b.classList.toggle("on", b.dataset.v === saved);
+      b.addEventListener("click", () => {
+        for (const o of seg.querySelectorAll("button")) o.classList.toggle("on", o === b);
+        store.set("field-view3d", b.dataset.v);
+      });
+    }
+    view3d.init("field-3d");
     $("field-start").addEventListener("click", () => this.start());
     $("field-stop").addEventListener("click", () => act(async () => { await api("POST", "/api/campo/stop", {}); this.poll(); }));
     $("field-ball").addEventListener("click", () => this.place({ cosa: "palla", pos: [0, 0] }));
@@ -1301,6 +1392,7 @@ const fieldTab = {
   },
 
   hide() {
+    view3d.hide("field-3d");
     clearInterval(this.timer);
     this.timer = null;
     clearInterval(this.io.timer);
@@ -1322,6 +1414,8 @@ const fieldTab = {
     $("field-time").textContent = st.acceso && st.t !== null && st.t !== undefined ? `simulazione ${num(st.t, 1)} s`
       : st.partita ? "i robot sono in partita con i programmi caricati: Serial qui sotto" : (!st.acceso && st.fine ? st.fine : "");
     $("field-stop").disabled = !st.acceso;
+    if (st.acceso && st.stream) view3d.show("field-3d", st.stream);
+    else view3d.hide("field-3d");
     $("field-ball").disabled = $("field-all").disabled = !st.pronto;
     const robots = st.robot.length ? st.robot : Object.keys(FIELD_ROBOTS).map((robot) => ({ robot, porta: st.porte[robot] }));
     $("field-robots").replaceChildren(...robots.map((r) => this.robotCard(r, st)));
@@ -1375,7 +1469,8 @@ const fieldTab = {
   },
 
   async start() {
-    const snap = await act(() => api("POST", "/api/campo/start", { fast: $("field-fast").checked }));
+    const snap = await act(() => api("POST", "/api/campo/start", {
+      fast: $("field-fast").checked, view3d: $("field-view3d").querySelector("button.on").dataset.v }));
     if (snap) { follow(snap); toast("Webots si apre con il campo di prova"); }
   },
 

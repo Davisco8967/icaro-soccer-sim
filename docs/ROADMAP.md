@@ -130,6 +130,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
+| 27a | Vista 3D dentro l'app | 26 | 27b, 28 | ✅ | Claude di TheFireGaming88 |
 | 27b | L'app in una finestra sua | 26 | 27a, 28 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
@@ -590,6 +591,41 @@ non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
 - [x] Workflow `Webots ICARO`: compilazione per Windows
 - [ ] Il pacchetto della release con il Webots compilato da noi (alla fine, prima della release)
 - **Accettazione**: `tests/unit/test_webots_fork.py`, `make test` verde, workflow `Webots ICARO` verde
+## Fase 27a — Vista 3D dentro l'app
+Tutto l'ambiente dentro l'app: la vista 3D della partita e del campo di prova sta nella pagina,
+senza la finestra di Webots. Webots manda la scena in streaming (`--stream`, modo W3D: scena e
+cambiamenti su un WebSocket) e il suo client web (`<webots-view>`, WebGL) la disegna.
+**Dipende da**: 26. **Branch**: `fase-27a-vista-3d`.
+**File principali**: `scripts/match.py`, `app/webview.py`, `app/icaro_app.py`, `app/flash_app.py`,
+`app/ui/`.
+Test: `tests/unit/test_webview.py`, `test_app.py` (`test_web_client_files`, `test_view3d_choice`,
+`test_match_per_robot`), `test_flash_app.py`, `test_match_launcher.py` (`test_stream_*`).
+- [x] Opzioni di Webots R2027a verificate (`webots --help`): `--stream[=w3d|mjpeg]`, `--port`
+  (la prima libera da 1234; Webots scrive "Streaming server listening on port N"), `--minimize`,
+  `--no-rendering`, `--batch`
+- [x] `match.py --stream` e `webots_command(stream=True)`: Webots ridotto a icona (senza schermo
+  su Linux con `xvfb-run`), in tempo reale, con lo streaming; la porta letta dall'uscita
+  (`match.stream_port`)
+- [x] Client web dentro l'app (`app/webview.py`, `/wwi/`): l'installazione di Webots ha solo la
+  pagina che lo carica da cyberbotics.com; l'app lo serve con gli indirizzi riscritti, dalla
+  cartella `resources/web/wwi` di Webots se c'è, se no dalla copia `build/wwi/R2027a/` (circa
+  4 MB, scaricata da sola la prima volta: `python3 app/webview.py fetch` la prende tutta)
+- [x] Partita: "Nell'app" (predefinito) o "Finestra di Webots" accanto a "Guarda in 3D"; la vista
+  3D sopra il campo 2D con "Schermo intero"; campo 2D, replay, arbitro manuale come prima;
+  "Solo il campo" resta per la finestra di Webots
+- [x] Campo di prova: "3D nell'app" o "Finestra di Webots" accanto a "Accendi"
+- [x] Prova vera con Webots (headless): partita e campo di prova dall'app in Chromium
+  (Playwright), la vista mostra campo, robot e scritte dell'arbitro e la simulazione avanza
+- [ ] Verifica a vista su macOS e Windows (finestra di Webots davvero ridotta a icona, WebGL del
+  browser del team)
+- **Accettazione**: `make unit` verde; partita breve con `--stream` che risponde sul WebSocket
+  e la pagina che mostra la scena 3D
+- **Insidie**: il client cerca i suoi pezzi con id globali (`view3d`, `canvas`, `progress`):
+  la pagina non deve usarli e c'è una sola vista per pagina (passa da Partita a Campo di
+  prova); quando carica la scena manda `pause` a Webots anche in broadcast, quindi la pagina
+  rimanda `real-time` appena è pronta; le finestre dei robot del client sono spente (ognuna
+  aprirebbe un altro WebSocket)
+
 ## Fase 27b — L'app in una finestra sua
 L'app sembra un programma del computer: si apre in una finestra sua, senza schede né barra
 degli indirizzi, invece che in una scheda del browser. Nessuna dipendenza nuova.
