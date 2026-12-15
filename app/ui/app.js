@@ -967,7 +967,8 @@ const sketchTab = {
     store.set("import-folder", folder);
     const res = await act(() => api("POST", "/api/sketch/import", { name, folder, update }));
     if (!res) return;
-    toast((update ? "Aggiornato " : "Importato ") + name + ": compilalo e mettilo in campo", "ok");
+    const cams = res.cameras && res.cameras.length ? " · script della camera: " + res.cameras.join(", ") : "";
+    toast((update ? "Aggiornato " : "Importato ") + name + ": compilalo e mettilo in campo" + cams, "ok");
     await refresh();
   },
 

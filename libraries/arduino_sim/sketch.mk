@@ -1,7 +1,8 @@
 # Makefile for a Webots controller that runs the sketch sketches/$(SKETCH)/ (written by
 # scripts/sketches.py), in one of two layouts:
 # - a PlatformIO project ("PROJECT = platformio" in controllers/<name>/Makefile): every
-#   source under src/ is compiled as it is, with include/ and src/ on the include path, the
+#   source under src/ is compiled (a file named like another through a wrapper in
+#   build/sorgenti/), with include/ and src/ first on the include path, the
 #   -D of build_flags and the libraries of lib/, .pio/libdeps/<env>/ and librerie/, all
 #   from `scripts/sketches.py --libraries` (so Python is needed);
 # - an Arduino sketch: controllers/<name>/<name>.cpp includes Arduino.h and the .ino file;
@@ -50,7 +51,9 @@ ifeq ($(strip $(PROJECT)),platformio)
   ifeq ($(filter ICARO_LIBRARIES,$(PROJECT_BUILD)),)
     $(error progetto PlatformIO $(SKETCH): serve Python 3 ($(PYTHON)) per leggerlo)
   endif
-  INCLUDE += $(filter -I%,$(PROJECT_BUILD))
+  # The project's include/ and src/ first (as in PlatformIO: its line.h wins over the core's),
+  # its libraries after the core (-isystem: the core's Wire.h wins).
+  INCLUDE := $(filter -I%,$(PROJECT_BUILD)) $(INCLUDE) $(filter -isystem%,$(PROJECT_BUILD))
   CFLAGS += $(filter -D%,$(PROJECT_BUILD))
   CXX_SOURCES += $(filter %.cpp,$(PROJECT_BUILD))
   C_SOURCES += $(filter %.c,$(PROJECT_BUILD))

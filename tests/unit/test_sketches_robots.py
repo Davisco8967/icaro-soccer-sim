@@ -517,8 +517,8 @@ platform = native@1.2.1
         self.assertEqual([lib.name for lib in libs], ["Motori", "Adafruit BNO055"])
         self.assertEqual(libs[0].sources, [os.path.join(self.dir, "lib", "Motori", "src", "Motori.cpp")])
         base = os.path.join(self.root, "controllers", "robot")
-        includes, sources, defines = sketches.project_build("robot", self.root, env={}, base=base)
-        self.assertEqual(includes[:2], ["../../sketches/robot/include", "../../sketches/robot/src"])
+        own, includes, sources, defines = sketches.project_build("robot", self.root, env={}, base=base)
+        self.assertEqual(own, ["../../sketches/robot/include", "../../sketches/robot/src"])
         self.assertIn("../../sketches/robot/lib/Motori/src", includes)
         self.assertEqual(sources[:2], ["../../sketches/robot/src/main.cpp", "../../sketches/robot/src/strategia/attacco.cpp"])
         self.assertIn("../../sketches/robot/lib/Motori/src/Motori.cpp", sources)
@@ -529,10 +529,59 @@ platform = native@1.2.1
         # PlatformIO names the folders of lib_deps after the library ("Adafruit BNO055"): make
         # cannot take that path, so the build uses a copy in build/librerie/ of the controller.
         base = os.path.join(self.root, "controllers", "robot")
-        includes, sources, _ = sketches.project_build("robot", self.root, env={}, base=base)
+        _, includes, sources, _ = sketches.project_build("robot", self.root, env={}, base=base)
         self.assertIn("build/librerie/Adafruit_BNO055", includes)
         self.assertIn("build/librerie/Adafruit_BNO055/Adafruit_BNO055.cpp", sources)
         self.assertTrue(os.path.isfile(os.path.join(base, "build", "librerie", "Adafruit_BNO055", "Adafruit_BNO055.h")))
+
+    def test_sources_with_the_same_name(self):
+        # src/motori/pins.cpp (the core has pins.cpp) and two movement.cpp: Webots builds every
+        # object into one folder by file name, so the others are built through a wrapper.
+        os.makedirs(os.path.join(self.root, "libraries", "arduino_sim"))
+        shutil.copy(os.path.join(ROOT, "libraries", "arduino_sim", "sketch.mk"),
+                    os.path.join(self.root, "libraries", "arduino_sim"))
+        self.assertIn("pins", sketches.core_source_names(self.root))
+        write(os.path.join(self.dir, "src", "motori", "pins.cpp"), '#include "pins_motori.h"\n')
+        write(os.path.join(self.dir, "src", "a", "movement.cpp"), "")
+        write(os.path.join(self.dir, "src", "b", "movement.cpp"), "")
+        base = os.path.join(self.root, "controllers", "robot")
+        os.makedirs(base)
+        _, _, sources, _ = sketches.project_build("robot", self.root, env={}, base=base)
+        names = [os.path.basename(x) for x in sources]
+        self.assertEqual(len(names), len(set(names)), names)
+        self.assertIn("../../sketches/robot/src/a/movement.cpp", sources)
+        self.assertIn("build/sorgenti/src_b_movement.cpp", sources)
+        self.assertIn("build/sorgenti/src_motori_pins.cpp", sources)
+        with open(os.path.join(base, "build", "sorgenti", "src_motori_pins.cpp"), encoding="utf-8") as f:
+            self.assertIn('#include "../../../../sketches/robot/src/motori/pins.cpp"', f.read())
+        mtime = os.path.getmtime(os.path.join(base, "build", "sorgenti", "src_motori_pins.cpp"))
+        os.utime(os.path.join(base, "build", "sorgenti", "src_motori_pins.cpp"), (mtime - 100, mtime - 100))
+        sketches.project_build("robot", self.root, env={}, base=base)  # unchanged: not rewritten
+        self.assertEqual(os.path.getmtime(os.path.join(base, "build", "sorgenti", "src_motori_pins.cpp")), mtime - 100)
+
+    def test_import_camera_scripts(self):
+        # openmv/ of the robot's project: its main.py runs on the simulated camera.
+        project = os.path.join(self.root, "fuori", "Robot1")
+        shutil.copytree(self.dir, project)
+        write(os.path.join(project, "openmv", "main.py"), "# camera\n")
+        write(os.path.join(project, "openmv", "Prove", "main.py"), "# prova\n")
+        write(os.path.join(project, "openmv", "foto.jpg"), "x")
+        write(os.path.join(project, ".claude", "x.md"), "x")
+        sketches.import_project("robot1", project, self.root)
+        self.assertEqual(self.read("openmv", "robot1", "main.py"), "# camera\n")
+        self.assertEqual(self.read("openmv", "robot1_prove", "main.py"), "# prova\n")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "openmv", "robot1", "foto.jpg")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "sketches", "robot1", ".claude")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "sketches", "robot1", "openmv")))
+        write(os.path.join(project, "openmv", "main.py"), "# camera 2\n")
+        sketches.import_project("robot1", project, self.root, replace=True)
+        self.assertEqual(self.read("openmv", "robot1", "main.py"), "# camera 2\n")
+        # A script of the simulator with that name is never overwritten.
+        write(os.path.join(self.root, "openmv", "minimo", "main.py"), "# del simulatore\n")
+        with self.assertRaises(UserError):
+            sketches.import_project("minimo", project, self.root)
+        self.assertEqual(self.read("openmv", "minimo", "main.py"), "# del simulatore\n")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "sketches", "minimo")))
 
     def test_controller(self):
         sketches.ensure_controller("robot", self.root)

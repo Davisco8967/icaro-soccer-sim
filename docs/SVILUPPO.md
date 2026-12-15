@@ -145,6 +145,14 @@ python3 scripts/sketches.py --new robot_ikaro --import ~/Documents/PlatformIO/Pr
   (`-O2`, `-Wall`...) sono per il compilatore del Teensy e restano fuori; un `-D` con spazi o
   virgolette (`-DNOME=\"x\"`) non passa e una nota lo dice. Senza scheda (gli esempi con
   `icaro_hal.h`) si usa la scheda generica.
+- **Sottocartelle di `src/`** (`src/camera/camera.cpp`, `src/motors/motors.h`...): si
+  compilano tutte; un `#include "camera/camera.h"` da `main.cpp` o `"../motors/motors.h"` da
+  un'altra sottocartella funziona come in PlatformIO. Gli header di `include/` e `src/`
+  vengono prima di quelli del simulatore (un vostro `line.h` vince su quello di
+  `icaro_common`); le librerie dopo (il `Wire.h` del simulatore vince). Due sorgenti con lo
+  stesso nome di file (`src/motors/pins.cpp` e il `pins.cpp` del core, o due `movement.cpp`)
+  si compilano lo stesso: Webots mette tutti gli oggetti in una cartella, quindi gli altri
+  passano da un file in `controllers/<nome>/build/sorgenti/` che li include.
 - **Ogni file `.cpp` include `<Arduino.h>`** come vuole PlatformIO: niente prototipi
   automatici come con l'`.ino`, una funzione si dichiara prima di usarla (in un `.h`).
   `make unit` compila ogni `src/*.cpp` senza Webots e senza aggiungere `Arduino.h`.
@@ -157,8 +165,13 @@ python3 scripts/sketches.py --new robot_ikaro --import ~/Documents/PlatformIO/Pr
   riscrive se cambia la scheda o se un `.ino` diventa un progetto.
 - **Il progetto del robot vero** sta nella sua cartella: "Importa progetto PlatformIO" (scheda
   Sketch dell'app, o `--import`) ne copia `platformio.ini`, `src/`, `include/`, `lib/` e le
-  librerie già scaricate (`.pio/libdeps/`), senza `.pio/build`, `.vscode` e `test/`. Serve per
-  partite e serie; dopo una modifica in VS Code, "Aggiorna" (`--update`) ricopia i sorgenti.
+  librerie già scaricate (`.pio/libdeps/`); il resto (`.pio/build`, `.vscode`, `.claude`,
+  `test/`...) resta fuori. Gli script della OpenMV del progetto (`openmv/main.py`, o
+  `openmv/<x>/main.py`) vanno in `openmv/<nome>/` (o `openmv/<nome>_<x>/`) del simulatore:
+  sceglilo come script della camera del robot (Partita o Robot) e il codice legge la camera
+  dalla sua seriale come sul robot vero (porta nella configurazione del robot, "Porta dello
+  sketch"). Uno script del simulatore con lo stesso nome non viene mai sovrascritto. Serve
+  per partite e serie; dopo una modifica in VS Code, "Aggiorna" (`--update`) ricopia tutto.
   Per provarlo su un robot senza copiarlo: "Collega PlatformIO" (sezione "Campo di prova e
   flash"). In alternativa si apre direttamente `sketches/<nome>/` in VS Code: PlatformIO
   compila per il Teensy lo stesso `src/` che usa il simulatore.

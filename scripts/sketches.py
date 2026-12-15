@@ -387,7 +387,9 @@ def create_sketch(name, template=BASE, root=ROOT, template_file=TEMPLATE):
 def import_project(name, project, root=ROOT, replace=False):
     """Copies the PlatformIO project in folder `project` (the robot's, opened in VS Code) into
     sketches/<name>/, so that matches and series can play it: platformio.ini, src/, include/,
-    lib/ and the lib_deps already downloaded (.pio/libdeps/); not the builds nor .vscode/.
+    lib/ and the lib_deps already downloaded (.pio/libdeps/); not the builds, .vscode/, test/
+    or anything else. Its OpenMV scripts (openmv/) go to the simulator's openmv/
+    (import_camera_scripts).
     With `replace`, sketch `name` (a PlatformIO project) is updated from it. Returns the path
     of the main file."""
     project = os.path.abspath(os.path.expanduser(str(project or "").strip()))
@@ -403,6 +405,10 @@ def import_project(name, project, root=ROOT, replace=False):
             shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
     else:
         _check_new(name, root)
+    for script in camera_script_names(name, project):
+        target = os.path.join(root, OPENMV, script)
+        if os.path.exists(target) and not os.path.isfile(os.path.join(target, IMPORTED)):
+            raise UserError("c'è già uno script della camera openmv/%s: importa il progetto con un altro nome" % script)
     os.makedirs(folder, exist_ok=True)
     shutil.copy2(os.path.join(project, PLATFORMIO_INI), os.path.join(folder, PLATFORMIO_INI))
     for d in (SRC, INCLUDE, LIB, os.path.join(".pio", "libdeps")):
@@ -412,7 +418,56 @@ def import_project(name, project, root=ROOT, replace=False):
         shutil.rmtree(folder, ignore_errors=True)
         raise UserError("nessun file .cpp o .c in %s" % os.path.join(project, SRC))
     ensure_controller(name, root)
-    return sketch_path(name, root)
+    import_camera_scripts(name, project, root)
+    return sketch_path(name, root)  # the camera scripts: camera_script_names(name, project)
+
+
+OPENMV = "openmv"
+IMPORTED = ".importato"  # in openmv/<script>/: the project the script was copied from
+
+
+def project_camera_scripts(project):
+    """The OpenMV scripts of a robot's project: openmv/main.py, and openmv/<x>/main.py of
+    each subfolder, as {suffix: folder} ("" for openmv/ itself)."""
+    top = os.path.join(project, OPENMV)
+    found = {}
+    if os.path.isfile(os.path.join(top, "main.py")):
+        found[""] = top
+    if os.path.isdir(top):
+        for entry in sorted(os.listdir(top)):
+            sub = os.path.join(top, entry)
+            if not entry.startswith(".") and os.path.isfile(os.path.join(sub, "main.py")):
+                found[re.sub(r"[^a-z0-9_]", "_", entry.lower())] = sub
+    return found
+
+
+def camera_script_names(name, project):
+    """Names the camera scripts of `project` get in the simulator's openmv/: <name>, or
+    <name>_<subfolder> (at most 31 characters, as a sketch name)."""
+    return {(name + "_" + suffix if suffix else name)[:31]: folder
+            for suffix, folder in project_camera_scripts(project).items()}
+
+
+def import_camera_scripts(name, project, root=ROOT):
+    """Copies the OpenMV scripts of the robot's project (its openmv/ folder) into the
+    simulator's openmv/<name>/ (or openmv/<name>_<x>/), where the simulated camera runs them
+    (scripts/openmv_scripts.py): the robot reads the camera on its serial port as on the real
+    robot. Only .py files. Returns the names of the scripts written."""
+    written = []
+    for script, source in camera_script_names(name, project).items():
+        target = os.path.join(root, OPENMV, script)
+        if os.path.exists(target) and not os.path.isfile(os.path.join(target, IMPORTED)):
+            raise UserError("c'è già uno script della camera openmv/%s che non viene da un progetto importato: "
+                            "importa con un altro nome" % script)
+        shutil.rmtree(target, ignore_errors=True)
+        os.makedirs(target)
+        with open(os.path.join(target, IMPORTED), "w", encoding="utf-8", newline="\n") as f:
+            f.write("%s\n" % os.path.join(source, "main.py"))
+        for entry in sorted(os.listdir(source)):
+            if entry.endswith(".py") and os.path.isfile(os.path.join(source, entry)):
+                shutil.copy2(os.path.join(source, entry), os.path.join(target, entry))
+        written.append(script)
+    return written
 
 
 # ---- Arduino libraries (docs/TEENSY_VIRTUALE.md §3.7) -------------------------------------
@@ -607,15 +662,83 @@ def library_build(name, root=ROOT, env=None, base=None, notes=None):
     return includes, sources
 
 
+CORE_SOURCES_LINE = re.compile(r"^CORE_SOURCES\s*=(.*)$")
+WRAPPERS = os.path.join("build", "sorgenti")  # under the controller's folder
+
+
+def core_source_names(root=ROOT):
+    """File names (without extension) of the simulated core, from CORE_SOURCES of sketch.mk."""
+    path = os.path.join(root, "libraries", "arduino_sim", "sketch.mk")
+    with open(path if os.path.isfile(path) else os.path.join(ROOT, "libraries", "arduino_sim", "sketch.mk"),
+              encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    text, inside = "", False
+    for line in lines:
+        m = CORE_SOURCES_LINE.match(line)
+        if m or inside:
+            part = m.group(1) if m else line
+            inside = part.rstrip().endswith("\\")
+            text += " " + part.rstrip().rstrip("\\")
+            if not inside:
+                break
+    return {os.path.splitext(os.path.basename(t))[0] for t in text.split() if t.endswith((".cpp", ".c"))}
+
+
+def _unique_sources(sources, base, taken, folder_of):
+    """`sources` (paths relative to `base`) where a file name already used by another source
+    or by the core (`taken`) is replaced by a wrapper in <base>/build/sorgenti/ that #includes
+    it: Webots builds every object into one folder by file name, and a project can have
+    src/motori/pins.cpp next to the core's pins.cpp. Quoted includes of the wrapped file still
+    start from its own folder, and the compiler's messages name it."""
+    out, seen = [], set(taken)
+    for rel in sources:
+        stem, ext = os.path.splitext(os.path.basename(rel))
+        if stem not in seen:
+            seen.add(stem)
+            out.append(rel)
+            continue
+        flat = re.sub(r"[^A-Za-z0-9_]", "_", os.path.splitext(folder_of(rel))[0]).strip("_")
+        stem = flat or stem
+        while stem in seen:
+            stem += "_"
+        seen.add(stem)
+        wrapper = os.path.join(base, WRAPPERS, stem + ext)
+        target = os.path.relpath(os.path.join(base, rel), os.path.dirname(wrapper)).replace(os.sep, "/")
+        text = "// %s: a copy of its name is in the build (scripts/sketches.py _unique_sources)\n#include \"%s\"\n" % (
+            folder_of(rel), target)
+        os.makedirs(os.path.dirname(wrapper), exist_ok=True)
+        old = None
+        if os.path.isfile(wrapper):
+            with open(wrapper, encoding="utf-8") as f:
+                old = f.read()
+        if old != text:  # rewritten only when it changes: make keeps the object otherwise
+            with open(wrapper, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        out.append(_make_path(wrapper, base, folder_of(rel)))
+    return out
+
+
 def project_build(name, root=ROOT, env=None, base=None, notes=None):
-    """(include folders, sources, defines) that sketch.mk adds for PlatformIO sketch `name`:
-    its include/ and src/, every source under src/, the -D of its build_flags, then its
-    libraries (library_build), relative to `base`."""
-    includes, sources = library_build(name, root, env, base, notes)
+    """(own include folders, library include folders, sources, defines) that sketch.mk adds
+    for PlatformIO sketch `name`: its include/ and src/ (searched before the core, as in
+    PlatformIO, so a header of the project like line.h wins), the folders of its libraries
+    (after the core), every source under src/ and of its libraries (wrapped when two have the
+    same file name, _unique_sources), the -D of its build_flags; relative to `base`."""
+    lib_includes, lib_sources = library_build(name, root, env, base, notes)
     base = os.getcwd() if base is None else base
     where = "sketches/%s" % name
-    return ([_make_path(d, base, where) for d in project_include_dirs(name, root)] + includes,
-            [_make_path(s, base, s) for s in project_sources(name, root)] + sources,
+    folder = sketch_dir(name, root)
+    own = [_make_path(s, base, s) for s in project_sources(name, root)]
+
+    def folder_of(rel):
+        full = os.path.normpath(os.path.join(base, rel))
+        try:
+            inside = os.path.relpath(full, folder)
+        except ValueError:
+            return rel
+        return inside.replace(os.sep, "/") if not inside.startswith("..") else rel
+    sources = _unique_sources(own + lib_sources, base, core_source_names(root), folder_of)
+    return ([_make_path(d, base, where) for d in project_include_dirs(name, root)], lib_includes, sources,
             platformio_defines(name, root, notes))
 
 
@@ -662,8 +785,9 @@ def main(argv=None):
             if args.flags:
                 out = sketch_flags(sketch_of_path(args.flags), notes=notes)
             elif is_platformio(args.libraries):
-                includes, sources, defines = project_build(args.libraries, notes=notes)
-                out = " ".join([LIBRARY_OUTPUT] + ["-I" + d for d in includes] + defines + sources)
+                own, includes, sources, defines = project_build(args.libraries, notes=notes)
+                out = " ".join([LIBRARY_OUTPUT] + ["-I" + d for d in own] + ["-isystem" + d for d in includes] +
+                               defines + sources)
             else:
                 includes, sources = library_build(args.libraries, notes=notes)
                 out = " ".join([LIBRARY_OUTPUT] + ["-I" + d for d in includes] + sources)
@@ -684,7 +808,7 @@ def main(argv=None):
                     else create_sketch(args.new, args.template))
         except UserError as e:
             sys.exit(str(e))
-        print("new sketch: %s" % os.path.relpath(path, ROOT))
+        print("%s: %s" % ("updated" if args.update else "new sketch", os.path.relpath(path, ROOT)))
     if args.sync or not args.new:
         for name in sync():
             print("controller written: controllers/%s/" % name)

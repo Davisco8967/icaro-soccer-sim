@@ -914,7 +914,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         name = body.get("name")
         path = sketches.import_project(name, folder, self.root, replace=bool(body.get("update")))
         self.build_errors.pop(name, None)
-        return {"name": name, "path": path}
+        cameras = sorted(sketches.camera_script_names(name, os.path.abspath(os.path.expanduser(folder.strip()))))
+        return {"name": name, "path": path, "cameras": cameras}
 
     def board_choices(self):
         """[{id, title}] of the boards a sketch can be built for: the generic core first."""
