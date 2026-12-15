@@ -30,7 +30,7 @@ def webots_includes(text):
 class FirmwarePortabilityTest(unittest.TestCase):
     def test_no_webots_headers(self):
         files = firmware_files()
-        self.assertTrue(any(f.endswith(".ino") for f in files), "no sketch found")
+        self.assertTrue(any(f.replace(os.sep, "/").endswith("/src/main.cpp") for f in files), "no sketch found")
         for path in files:
             with open(path, encoding="utf-8") as f:
                 found = webots_includes(f.read())

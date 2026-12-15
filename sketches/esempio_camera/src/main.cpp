@@ -1,7 +1,7 @@
 // esempio_camera: example striker with the omni camera (docs/ROADMAP.md fase 11). The camera
 // runs openmv/icaro_base/main.py and sends its packets on Serial1 at 115200;
 // libraries/icaro_common/omni_link.h reads them. The same file builds for the real robot
-// (Arduino IDE, with the robot's own icaro_hal implementation) and for the simulator.
+// (PlatformIO, with the robot's own icaro_hal implementation) and for the simulator.
 //
 // Strategy:
 // - ball: the camera sees it far away and all around the robot. Close up the robot hides it
@@ -25,6 +25,7 @@
 //   in the mirror: the goal is remembered for a moment, and if it disappears while close the
 //   robot backs away from where it was;
 // - referee stop signal: everything stops.
+#include <Arduino.h>
 #include <icaro_common.h>
 #include <icaro_hal.h>
 

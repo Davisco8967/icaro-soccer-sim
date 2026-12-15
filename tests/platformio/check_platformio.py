@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CI job `platformio` (ROADMAP fase 14): the editors' way, with the real PlatformIO.
 
-A PlatformIO project of a Teensy 4.1 robot with sketches/prova_flash as src/prova_flash.ino:
+A PlatformIO project of a Teensy 4.1 robot with the src/main.cpp of sketches/prova_flash:
 - the app links it ("Collega PlatformIO": [env:sim] in its platformio.ini) and opens the test
   field without a window;
 - `pio run -e sim -t upload` builds it for the simulator and uploads it on giallo1;
@@ -69,7 +69,7 @@ def main():
     os.makedirs(os.path.join(project, "src"))
     with open(os.path.join(project, "platformio.ini"), "w", encoding="utf-8") as f:
         f.write(PROJECT_INI)
-    shutil.copy(os.path.join(ROOT, "sketches", "prova_flash", "prova_flash.ino"), os.path.join(project, "src"))
+    shutil.copy(os.path.join(ROOT, "sketches", "prova_flash", "src", "main.cpp"), os.path.join(project, "src"))
     env = dict(os.environ, ICARO_SIM_APP=os.path.join(folder, "app.json"))
 
     app = icaro_app.App()

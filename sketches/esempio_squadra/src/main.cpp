@@ -2,7 +2,7 @@
 // Both robots of the team run this same sketch: robotNumber() (1 or 2, the robot's place in its
 // team) chooses the role. Robot 1, which the referee puts nearer the centre for a kick-off,
 // attacks; robot 2, put in front of its own area, keeps goal. The same file builds for the real
-// robot (Arduino IDE, with the robot's own icaro_hal implementation, where robotNumber() is
+// robot (PlatformIO, with the robot's own icaro_hal implementation, where robotNumber() is
 // set on each robot) and for the simulator (controllers/esempio_squadra).
 //
 // - Striker: as sketches/esempio_attaccante attacking (position from the ultrasonics, circle
@@ -14,6 +14,7 @@
 //   It tells the striker it is there every TEAM_PERIOD_MS.
 // - Both: never touch a wall, never completely inside a penalty area (icaro_common/field.h);
 //   referee stop signal: everything stops.
+#include <Arduino.h>
 #include <icaro_common.h>
 #include <icaro_hal.h>
 
