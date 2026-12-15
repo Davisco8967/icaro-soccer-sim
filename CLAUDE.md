@@ -12,6 +12,9 @@ della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP
 - **Fase 32 finita**: arbitro personalizzabile (riquadro "Regole dell'arbitro" dell'app,
   `--rules` di `match.py`/`series.py`, `rcj_rules.SETTINGS`/`PRESETS`) e più preciso ed equo (gol
   di rimbalzo, gol annullati, spinto fuori, ribaltato da un avversario). SPEC §6.
+- **Fase 29 finita**: gli sketch sono progetti PlatformIO (`platformio.ini`, `src/*.cpp`,
+  `include/`, `lib/`), come il codice del robot in VS Code; `.ino` ancora accettati.
+  `scripts/sketches.py`, `docs/SVILUPPO.md` "Progetti PlatformIO".
 - **Fase 25 finita**: installer `ICARO-Sim-<V>-windows-setup.exe` (Inno Setup, per utente,
   `tools/windows/icaro_sim.iss`) e `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app`
   (`tools/macos/icaro-sim`), da `scripts/package.py installer`; il workflow Package li installa e

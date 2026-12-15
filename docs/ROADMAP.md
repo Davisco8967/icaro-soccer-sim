@@ -130,7 +130,9 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
+| 31 | Interfaccia chiara e curata | 28b | 27a, 29 (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 32 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
@@ -539,6 +541,23 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
 
+## Fase 29 — Sketch come progetti PlatformIO ✅
+Il team programma il robot in VS Code con PlatformIO, in `.cpp` e `.h`: gli sketch del
+simulatore sono progetti PlatformIO e lo stesso `src/` gira sul Teensy e sul robot simulato.
+**Dipende da**: 14. **Branch**: `claude/project-thread-eqv6px`.
+**File principali**: `scripts/sketches.py`, `libraries/arduino_sim/sketch.mk`, `sketches/*/`,
+`app/icaro_app.py`, `app/ui/`, `docs/SVILUPPO.md` "Progetti PlatformIO".
+- [x] `sketches/<nome>/` con `platformio.ini`, `src/` (anche sottocartelle), `include/`, `lib/`:
+  scheda da `board =` dell'ambiente del robot, `-D` di `build_flags`, librerie di `lib/` e di
+  `.pio/libdeps/<ambiente>/` (copiate in `build/librerie/` se il percorso ha spazi)
+- [x] Esempi e modello base convertiti (`src/main.cpp`, `#include <Arduino.h>`); gli sketch
+  `.ino` funzionano ancora
+- [x] "Importa progetto PlatformIO" e "Aggiorna" nell'app (`sketches.py --new N --import DIR`)
+- Da fare a mano: importare il progetto del robot vero su macOS e Windows (Verifica a vista della PR)
+- **Accettazione**: `tests/unit/test_sketches_robots.py` (`PlatformioProjectTest`),
+  `tests/unit/test_app.py` (`test_import_platformio_project`), `make unit` e `make test` verdi,
+  job CI `platformio` e `arduino`
+
 ## Fase 25 — Installer per Windows e Mac
 Prima fase del piano "motore ICARO senza Webots" (`docs/SVILUPPO.md`, "Senza installare
 Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
@@ -586,6 +605,19 @@ robot e la sua scheda mentre lo si cambia.
   `POST /api/robot/pins`), filtro "Cerca un campo" e "Solo cambiati"
 - **Accettazione**: `tests/unit/test_app.py` (`test_robot_pins`), `test_sketches_robots.py`
   (`test_pin_usage`), `make unit` verde
+
+## Fase 31 — Interfaccia chiara e curata
+Ogni pagina dell'app con la stessa struttura e lo stesso stile, chiari in tema chiaro e scuro e sul telefono.
+**Dipende da**: 28b. **Branch**: `claude/fase-31-interfaccia`. **File principali**: `app/ui/`.
+- [x] Sistema visivo in `style.css`: scale di testo, spazi, raggi, ombre, pulsanti, campi, schede,
+  segmenti, tabelle, stati vuoti, avvisi; aiuto richiudibile `details.help`
+- [x] Intestazione di pagina (titolo, a cosa serve, azioni) in tutte le sezioni
+- [x] Partita: gruppi Durata, Come guardarla, Da salvare, Altre impostazioni; riepilogo di cosa si gioca
+  accanto a Gioca; arbitro manuale, campo 2D e cronaca affiancati; serie con barra di avanzamento
+- [x] Telemetria e Taratura a passi numerati
+- [x] Costruttore a passi (Configurazione, Componenti, Collegamenti e pin, Misure) con anteprima fissa e
+  riepilogo; Camera a passi (Script, Prova su foto, In campo)
+- **Accettazione**: `tests/unit/test_app.py` verde, nessun errore in console a 1440 px chiaro e scuro e a 390 px
 
 ## Fase 32 — Arbitro personalizzabile, più preciso ed equo
 Le regole dell'arbitro si scelgono dall'app (o da un file), e l'arbitro sbaglia meno nei casi

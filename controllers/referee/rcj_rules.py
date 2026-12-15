@@ -155,7 +155,7 @@ SETTINGS = {
 }
 
 # Words of the choices in the app.
-CHOICE_TEXT = {"any": "qualsiasi area", "own": "solo la propria", "right": "lo rimette in piedi",
+CHOICE_TEXT = {"any": "qualsiasi area", "own": "solo la propria", "right": "rimesso in piedi",
                "damage": "danneggiato"}
 
 # A setting that means something only while a rule is on (the app greys it out otherwise).
