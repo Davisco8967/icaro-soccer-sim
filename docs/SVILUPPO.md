@@ -90,7 +90,7 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   prima del via, o fuori (o in difesa multipla) 3 volte in un minuto: resta fuori un minuto e
   non rientra al kick-off finché non è "riparato". Il robot tolto vede `startSignal()` falso.
   Le soglie sono in `controllers/referee/rcj_rules.py` (`DEFAULTS`, elenco in `docs/KNOBS.md`).
-- Regole personalizzate (fase 31, SPEC §6): nell'app il riquadro **Regole dell'arbitro** sotto
+- Regole personalizzate (fase 32, SPEC §6): nell'app il riquadro **Regole dell'arbitro** sotto
   "Gioca" sceglie un punto di partenza (Regolamento 2026, Allenamento, Solo gol) e cambia
   regola per regola; i valori diversi dal regolamento sono evidenziati, quelli di una regola
   spenta in grigio. Le scelte restano nel browser, valgono per partite e serie, e si salvano

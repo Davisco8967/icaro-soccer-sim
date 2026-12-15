@@ -707,7 +707,7 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   (riprende da dove si era fermato: `resumed`), `neutral_kickoff` (kick-off neutro, anche
   per uscire da una pausa), `damaged` (il robot indicato è danneggiato). Un file rimasto da
   una partita precedente viene cancellato all'avvio.
-- **Più preciso ed equo** (fase 31): gol anche se la palla rimbalza sul fondo tra due passi
+- **Più preciso ed equo** (fase 32): gol anche se la palla rimbalza sul fondo tra due passi
   (nella porta al passo prima, diretta al fondo abbastanza veloce da toccarlo e ora di ritorno);
   gol **annullato** (`goal_disallowed`, `reason` `pushing` o `out_of_bounds`) se nello stesso
   passo c'è una spinta in area o un robot di chi segna è fuori e non spinto: palla al punto
@@ -719,7 +719,7 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   ribaltarsi): l'arbitro lo rimette in piedi dov'è (`righted`), non è danneggiato
   (regolamento: "turns over on its own accord"). **Palla fuori** solo oltre i muri di
   `ball_out_margin` o sopra un muro: una palla alta dentro il campo è in gioco.
-- **Arbitro personalizzabile** (fase 31): ogni chiave di `DEFAULTS` è descritta in `SETTINGS`
+- **Arbitro personalizzabile** (fase 32): ogni chiave di `DEFAULTS` è descritta in `SETTINGS`
   (gruppo, testo, tipo, unità, limiti) e si cambia con un file JSON `{"preset": ..., chiave:
   valore}` (`--rules` dell'arbitro, `rcj_rules.resolve`: prima `DEFAULTS`, poi il preset, poi
   le chiavi; valori fuori dai limiti rifiutati). Interruttori: `out_of_bounds`, `pushed_out`,

@@ -22,7 +22,7 @@ front of its own area) plays as robot 1 unless --yellow2 / --blue2 (sketch),
 "none" for no camera) say otherwise. --light, --flicker,
 --audience: the hall around the field (RCJHall, RCJAudience, SPEC §4.6); the omni camera
 reads the flicker from the world file, so it is written into the world that Webots opens.
---rules FILE.json (fase 31): the referee settings, {"preset": "allenamento", "lop_time": 15}
+--rules FILE.json (fase 32): the referee settings, {"preset": "allenamento", "lop_time": 15}
 (controllers/referee/rcj_rules.py SETTINGS, PRESETS); copied to rules.json in the match folder.
 --seed N (docs/ROADMAP.md fase 17): the noise seeds of the robots become 10 N + 1 .. 10 N + 4
 (yellow 1, yellow 2, blue 1, blue 2); without it they stay those of the world (1 .. 4, as

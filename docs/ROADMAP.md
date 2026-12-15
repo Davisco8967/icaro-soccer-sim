@@ -131,7 +131,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
-| 31 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 32 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -587,7 +587,7 @@ robot e la sua scheda mentre lo si cambia.
 - **Accettazione**: `tests/unit/test_app.py` (`test_robot_pins`), `test_sketches_robots.py`
   (`test_pin_usage`), `make unit` verde
 
-## Fase 31 — Arbitro personalizzabile, più preciso ed equo
+## Fase 32 — Arbitro personalizzabile, più preciso ed equo
 Le regole dell'arbitro si scelgono dall'app (o da un file), e l'arbitro sbaglia meno nei casi
 che contano per il risultato.
 **Dipende da**: 18. **Branch**: `claude/project-thread-c8pqs7`.
