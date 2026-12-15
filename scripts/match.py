@@ -293,6 +293,7 @@ def headless_prefix():
 # with this library (the reason is in its source).
 MAC_CONNECT_FIX_SOURCE = os.path.join("tools", "macos", "connect_fix.c")
 MAC_CONNECT_FIX = os.path.join("build", "macos", "libicaro_connect_fix.dylib")
+MAC_CLT = "/Library/Developer/CommandLineTools"
 
 
 def mac_connect_fix(root=ROOT, run=subprocess.run):
@@ -308,9 +309,14 @@ def mac_connect_fix(root=ROOT, run=subprocess.run):
     os.makedirs(os.path.dirname(library), exist_ok=True)
     # Into another file first: two matches at once (a series) may build it together.
     part = "%s.%d" % (library, os.getpid())
+    # As in the Makefile: the linker of an Xcode older than the Command Line Tools fails with
+    # "tapi error: unknown architecture", so the compiler of the Command Line Tools is used.
+    env = dict(os.environ)
+    if os.path.exists(os.path.join(MAC_CLT, "usr", "bin", "ld")):
+        env.setdefault("DEVELOPER_DIR", MAC_CLT)
     try:
         res = run(["cc", "-dynamiclib", "-arch", "arm64", "-arch", "x86_64", "-o", part, source],
-                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     except OSError:
         res = None
     if res is None or res.returncode != 0 or not os.path.isfile(part):

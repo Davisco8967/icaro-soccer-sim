@@ -423,6 +423,9 @@ Insidie:
   dall'ambiente: i programmi che Webots lancia non la ricevono (i controller, e
   `bash -c "otool -l ..."` che Webots esegue su ogni controller: `otool` è arm64e e con una
   libreria che non lo è si fermerebbe subito). Webots aperto a mano resta senza correzione.
+  La libreria si compila con `DEVELOPER_DIR` sui Command Line Tools, come il `Makefile`: con un
+  Xcode più vecchio dei Command Line Tools (visto su macOS 27) il suo linker si ferma con "tapi
+  error: unknown architecture", la libreria non nasce e Webots si chiude.
 - **Webots ridotto a icona sul Mac** (anche fuori dal pacchetto): avviato con `--minimize`
   (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2025a non la
   mostra mai, non inizializza OpenGL e non carica il mondo: resta lì senza scrivere nulla. Capita

@@ -325,10 +325,12 @@ class MacConnectFixTest(unittest.TestCase):
         with open(self.source, "w", encoding="utf-8") as f:
             f.write("/* fix */\n")
         self.calls = []
+        self.envs = []
 
     def fake_cc(self, code=0):
         def run(cmd, **kwargs):
             self.calls.append(cmd)
+            self.envs.append(kwargs.get("env"))
             if code == 0:
                 with open(cmd[cmd.index("-o") + 1], "w", encoding="utf-8") as f:
                     f.write("dylib")
@@ -351,6 +353,16 @@ class MacConnectFixTest(unittest.TestCase):
         match.mac_connect_fix(self.root, self.fake_cc())
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(os.listdir(os.path.dirname(library)), [os.path.basename(library)])
+
+    def test_built_with_command_line_tools(self):
+        # Xcode older than the Command Line Tools: "tapi error: unknown architecture".
+        real_exists = os.path.exists
+        clt_ld = os.path.join(match.MAC_CLT, "usr", "bin", "ld")
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("os.path.exists", lambda p: p == clt_ld or real_exists(p)):
+            os.environ.pop("DEVELOPER_DIR", None)
+            match.mac_connect_fix(self.root, self.fake_cc())
+        self.assertEqual(self.envs[0]["DEVELOPER_DIR"], match.MAC_CLT)
 
     def test_no_compiler(self):
         def missing(cmd, **kwargs):
