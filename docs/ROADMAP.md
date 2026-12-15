@@ -131,6 +131,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
 | 27a | Vista 3D dentro l'app | 26 | 27b, 28 | ✅ | Claude di TheFireGaming88 |
+| 27b | L'app in una finestra sua | 26 | 27a, 28 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
@@ -625,6 +626,23 @@ Test: `tests/unit/test_webview.py`, `test_app.py` (`test_web_client_files`, `tes
   rimanda `real-time` appena è pronta; le finestre dei robot del client sono spente (ognuna
   aprirebbe un altro WebSocket)
 
+## Fase 27b — L'app in una finestra sua
+L'app sembra un programma del computer: si apre in una finestra sua, senza schede né barra
+degli indirizzi, invece che in una scheda del browser. Nessuna dipendenza nuova.
+**Dipende da**: 26. **Parallela con**: 27a, 28. **Branch**: `fase-27b-finestra`.
+**File principali**: `app/app_window.py`, `app/icaro_app.py` (`main`, `show_page`).
+Test: `tests/unit/test_app_window.py`.
+- [x] Ricerca di un browser basato su Chromium già presente: Edge su Windows (Program Files,
+  `%LOCALAPPDATA%`, registro `App Paths`), Chrome, Edge, Brave o Chromium su macOS, comandi nel
+  `PATH` su Linux
+- [x] Finestra in modalità app (`--app`) con profilo suo in `build/app-window`
+  (`--user-data-dir`), grandezza iniziale (`--window-size`) solo la prima volta, poi ricordata
+- [x] Senza browser adatto, o se non parte, il browser predefinito come prima; `--browser` per
+  averlo sempre; `--no-browser` e `--selftest` non aprono niente
+- [ ] Verifica a vista su Windows e macOS: doppio clic su ICARO Sim, si apre una finestra senza
+  barra degli indirizzi; chiusa e riaperta, torna della stessa grandezza; Esci chiude il server
+- **Accettazione**: `tests/unit/test_app_window.py` (ricerca con percorsi finti per ogni
+  sistema, riga di comando, ripiego sul browser, opzioni di `main`), `make unit` verde
 
 ## Fase 30 — Componenti elettronici custom
 Il costruttore del robot usa componenti con i numeri del loro datasheet: microcontrollori,
