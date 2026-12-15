@@ -258,6 +258,75 @@ con quei campi (diametro, altezza, massa).
 Nei mondi temporanei (`worlds/.match_*.wbt` e simili, ignorati da git) i campi vengono scritti
 nei nodi `IcaroRobot` da `scripts/robots.py`.
 
+Nella scheda Robot la **Vista dall'alto** (colonna di sinistra, resta in vista mentre si scorre)
+disegna in scala il robot che si sta modificando, anche prima di salvarlo: il prisma del corpo
+con il suo colore, le ruote (`wheelAngles`, `wheelDistance`, `wheelRadius`, `wheelWidth`), i
+sensori IR e di linea sui loro anelli, gli ultrasuoni sul bordo, la bocca con il kicker
+(`mouthDepth`, larga come in `IcaroRobot.proto`), i LED dietro e lo specchio della camera omni.
+Avanti è in alto; passando sopra un pezzo si legge il suo numero (`ir 3`, `ruota 0`…). La card
+**Pin della scheda** mostra tutti i pin del microcontrollore scelto nei componenti (Teensy 4.1
+se nessuno): `~` PWM, `A0`… analogici, `SDA`/`SCL` I2C, e per ogni pin collegato il dispositivo
+(`motor 0 pwm`, `ir 3`, `Wire SDA`), con gli errori dei collegamenti sotto. La calcola
+`POST /api/robot/pins` con `boards.pin_usage()`, lo stesso parser di `check_wiring()`; i pin
+PWM vengono dalla maschera `pwmPins` di `boards.h` o da `pin_pwm` dei componenti. Sopra i campi,
+**Cerca un campo** filtra per nome o etichetta (anche il nome del gruppo) e **Solo cambiati**
+lascia i campi cambiati a mano.
+
+## Componenti elettronici
+
+Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa
+componenti con i numeri del loro datasheet: un file JSON per componente in `componenti/<id>.json`
+(id: lettere minuscole, cifre e `_`). Si scrivono a mano o si importano dall'app ("Importa
+componente"); committali per condividerli con il team. Codice: `scripts/components.py` (solo
+libreria standard, errori in italiano); controllo di tutti i file:
+`python3 scripts/components.py --check`.
+
+```json
+{
+  "formato": 1,
+  "tipo": "solenoide",
+  "nome": "Solenoide 12 V del kicker",
+  "produttore": "...", "codice": "...", "datasheet": "https://...", "note": "...",
+  "parametri": {"forza": 95, "corsa": 0.03, "massa_pistone": 0.1, "impulso": 0.02,
+                "molla_ritorno": 2, "ricarica": 2}
+}
+```
+
+Unità SI come nel PROTO. Tipi e parametri (elenco completo in `PARAMS` di `components.py`):
+
+| Tipo | Parametri | Diventano |
+|---|---|---|
+| `microcontrollore` | `pin_digitali` (max 64), `pin_analogici` (pin di A0, A1...), `pin_pwm`, `i2c` (`[{"wire":0,"sda":18,"scl":19}]`), `risoluzione_adc`, `risoluzione_pwm`, `media_adc`, `vref`, `seriali`, `eeprom`, `f_cpu`, `led_builtin`, `macro`, `fqbn`, `platformio`, `tempi` | una scheda del core simulato |
+| `solenoide` | `forza`, `corsa`, `massa_pistone`, `impulso`, `molla_ritorno`, `ricarica` | `kicker*` |
+| `motore` | `coppia_stallo`, `velocita_vuoto` (rad/s alla ruota: rpm × 0,1047), `tensione_nominale`, `corrente_stallo`, `attrito`, `inerzia_rotore`, `impulsi_giro` | `motor*`, `encoderCountsPerTurn` (o `dribbler*`) |
+| `driver_motori` | `interfaccia` (`pwm_dir` o `in1_in2`), `corrente_max` | `motorMaxTorque` = coppia di stallo × corrente_max / corrente_stallo; controllo dei collegamenti |
+| `multiplexer` | `canali` (8 o 16) | controllo dei collegamenti (s0-s2 o s0-s3) |
+
+**Nel robot**: `robots/<nome>.json` sceglie un componente per slot,
+`{"componenti": {"microcontrollore": "nano", "kicker": "mio_solenoide", "motori": "...",
+"driver_motori": "drv8833", "dribbler": "...", "multiplexer": "cd74hc4067"}}`.
+`robots.set_fields` li espande nei campi del PROTO quando scrive un mondo; un campo scritto a mano
+nella configurazione vince sul componente. Un parametro che il componente non dà resta al default
+del PROTO. I collegamenti (`wiring`) si controllano sulla scheda del microcontrollore scelto (senza:
+Teensy 4.1), con gli ingressi del driver e i canali del multiplexer.
+
+**Microcontrollori**: `components.py --header` scrive `libraries/arduino_sim/boards_custom.h`
+(generato, ignorato da git), che `core_macros.h` include e `boards.h` usa al posto delle sue
+tabelle quando si compila con `-DARDUINO_SIM_BOARD_<ID>` (id in maiuscolo). Lo scrivono da soli
+`sketch.mk` (se `BOARD` non è un Teensy), `make unit`, l'import dall'app e lo script PlatformIO.
+`scripts/boards.py` elenca i microcontrollori insieme ai Teensy: uno sketch li sceglie con
+`default_fqbn` (es. `arduino:avr:nano`, dal campo `fqbn`) o con la board PlatformIO (campo
+`platformio`, es. `nanoatmega328`). Senza `tempi` (ns di ogni chiamata, come `CpuCosts` di
+`boards.h`) le chiamate non costano tempo e `loop()` gira una volta per passo, come il core
+generico; con `tempi` la scheda è "vera". Il core è quello Arduino del simulatore: le API proprie
+di un'altra famiglia (es. `ledcWrite` dell'ESP32) non ci sono, e una macro come `__AVR__` in
+`macro` può far prendere a una libreria strade che qui non compilano.
+
+Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc4051`.
+I componenti riusano i modelli fisici del simulatore; un modello nuovo (es. un sensore I2C
+qualsiasi) è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
+Test: `tests/unit/test_components.py`, `test_app.py` (`test_components`).
+
 ## Telemetria e camera
 
 - `IcaroRobot { telemetry TRUE }` (o `--telemetry`, o la casella nell'app) scrive tutti i
@@ -327,6 +396,19 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   scuro) e la scelta resta nel browser (`localStorage`, chiave `icaro.theme`, letta da uno
   script in testa a `index.html` per non far lampeggiare la pagina). Su un telefono (sotto
   600 px) la pagina non scorre di lato: le tabelle larghe stanno in `.table-wrap`.
+- Navigazione per progetto (fase 28b): le sezioni stanno in una barra a sinistra (`nav#tabs`,
+  gli stessi pulsanti `data-tab` di prima, quindi `showTab()` non cambia), divise in
+  Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita) e Analisi
+  (Telemetria, Taratura). Il pulsante in fondo la riduce alle sole icone (chiave
+  `nav-collapsed`); sotto 600 px diventa una barra orizzontale in alto. In cima alla barra il
+  blocco Progetto: uno sketch (`#project-select`, chiave `project`) e una configurazione del
+  robot (`#project-robot`, chiave `project-robot`); sceglierli li mette in tutte le tendine
+  degli sketch (Partita, Camera) e dei robot (`.robot-select`), che poi restano libere. Il
+  progetto scelto si legge in alto, accanto al nome dell'app. Scorciatoie (oggetti `nav`,
+  `project` e `palette` in `app.js`): Ctrl+K (⌘K sul Mac) apre la palette dei comandi
+  (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…7 (fuori dai campi di
+  testo) porta alle sezioni nell'ordine della barra. Non toccano i tasti del replay, che
+  ignorano Ctrl, ⌘ e Alt.
 - Replay 2D da tastiera, nella scheda Partita e fuori dai campi di testo: spazio avvia o
   ferma, ← → un secondo (con ⇧ dieci), `,` `.` un passo, G il prossimo gol, Home e Fine
   l'inizio e la fine.
@@ -560,6 +642,7 @@ sketches/      codice del robot, uguale a quello che va sul microcontrollore
 librerie/      librerie Arduino degli sketch, una cartella per libreria (come in Arduino IDE)
 openmv/        script della camera omnidirezionale (main.py della OpenMV)
 robots/        configurazioni del robot salvate dall'app
+componenti/    componenti elettronici (microcontrollori, solenoidi, motori, driver, multiplexer)
 scripts/       partite, sketch, robot, taratura, generatori, runner dei test
 tools/         upload sul robot simulato (icaro_upload.py), PlatformIO (platformio/),
                Arduino IDE (arduino/: piattaforma icaro:sim, discovery, monitor)
