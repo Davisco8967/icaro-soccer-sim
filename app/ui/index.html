@@ -228,21 +228,32 @@
         <label class="field"><span>Nome</span><input type="text" id="new-name" placeholder="es. attaccante_2026" maxlength="31"></label>
         <label class="field" style="margin-top:10px"><span>Parti da</span><select id="new-template"></select></label>
         <div class="row"><button class="btn primary" id="new-create">Crea</button></div>
-        <p class="note small" style="margin-top:14px">Il nome: lettere minuscole, cifre e <b>_</b>. L'app crea il file
-          <b>.ino</b> e tutto quello che serve a Webots.</p>
+        <p class="note small" style="margin-top:14px">Il nome: lettere minuscole, cifre e <b>_</b>. L'app crea un
+          progetto <b>PlatformIO</b> (<b>platformio.ini</b>, <b>src/main.cpp</b>, <b>include/</b>, <b>lib/</b>) da aprire
+          in VS Code, e tutto quello che serve a Webots.</p>
+        <h2 style="margin-top:22px">Importa progetto PlatformIO</h2>
+        <p class="note small">Il progetto del robot vero, la cartella con <b>platformio.ini</b>: l'app ne copia
+          <b>src</b>, <b>include</b>, <b>lib</b> e le librerie già scaricate (<b>.pio/libdeps</b>) negli sketch, per
+          giocarci partite e serie. Dopo una modifica in VS Code premi <b>Aggiorna</b>.</p>
+        <label class="field"><span>Cartella del progetto</span><input type="text" id="import-folder"
+          placeholder="es. C:\Users\nome\Documents\PlatformIO\Projects\robot"></label>
+        <label class="field" style="margin-top:10px"><span>Nome dello sketch</span><input type="text" id="import-name"
+          placeholder="es. robot_ikaro" maxlength="31"></label>
+        <div class="row"><button class="btn primary" id="import-create">Importa</button>
+          <button class="btn" id="import-update">Aggiorna</button></div>
         <h2 style="margin-top:22px">Librerie Arduino</h2>
-        <p class="note small">Le librerie che usate sul robot (per esempio Adafruit BNO055) vanno nella cartella
-          <b>librerie</b>, una cartella per libreria come nella cartella <b>libraries</b> dell'Arduino IDE: basta
-          l'<b>#include</b> nello sketch e la compilazione le trova.</p>
+        <p class="note small">Le librerie del progetto stanno nella sua cartella <b>lib</b> o in <b>lib_deps</b>
+          (dopo il primo build in VS Code, in <b>.pio/libdeps</b>). Quelle comuni a tutti gli sketch vanno nella
+          cartella <b>librerie</b>, una cartella per libreria: basta l'<b>#include</b> e la compilazione le trova.</p>
         <div class="row"><button class="btn" id="libraries-open">Apri librerie</button></div>
       </div>
       <div class="card">
         <div class="row"><h2 style="margin:0">I vostri sketch</h2><span class="spacer"></span>
           <label class="field" style="grid-auto-flow:column;align-items:center">Robot per le prove
             <select id="try-robot" class="robot-select"></select></label></div>
-        <p class="note small" style="margin:10px 0">Modifica il file <b>.ino</b> con l'editor che preferisci (Arduino IDE,
-          VS Code): è lo stesso file che va sul robot. Poi qui premi <b>Prova in campo</b>: l'app compila e apre Webots;
-          le stampe di <b>Serial</b> compaiono nella console in basso.</p>
+        <p class="note small" style="margin:10px 0">Apri la cartella dello sketch in VS Code con PlatformIO e modifica i
+          file <b>.cpp</b> e <b>.h</b>: è lo stesso codice che va sul robot. Poi qui premi <b>Prova in campo</b>: l'app
+          compila e apre Webots; le stampe di <b>Serial</b> compaiono nella console in basso.</p>
         <div id="sketch-list"></div>
         <ul class="errors" id="build-errors"></ul>
       </div>

@@ -47,15 +47,30 @@ class NameTest(unittest.TestCase):
 
 class CreateTest(TempRoot):
     def test_from_base_template(self):
+        # The base template is a PlatformIO project: platformio.ini, src/main.cpp, include/, lib/.
         path = sketches.create_sketch("nuovo", root=self.root)
-        self.assertEqual(path, os.path.join(self.root, "sketches", "nuovo", "nuovo.ino"))
-        text = self.read("sketches", "nuovo", "nuovo.ino")
+        self.assertEqual(path, os.path.join(self.root, "sketches", "nuovo", "src", "main.cpp"))
+        text = self.read("sketches", "nuovo", "src", "main.cpp")
         self.assertNotIn("SKETCH_NAME", text)
+        self.assertIn("#include <Arduino.h>", text)
         self.assertIn('Serial.println("nuovo: ready")', text)
+        self.assertIn("nuovo:", self.read("sketches", "nuovo", "platformio.ini"))
+        for d in ("include", "lib"):
+            self.assertTrue(os.path.isdir(os.path.join(self.root, "sketches", "nuovo", d)), d)
+        self.assertTrue(sketches.is_platformio("nuovo", self.root))
         self.assertEqual(self.read("controllers", "nuovo", "Makefile"),
-                         "SKETCH = nuovo\ninclude ../../libraries/arduino_sim/sketch.mk\n")
-        self.assertIn('#include "../../sketches/nuovo/nuovo.ino"', self.read("controllers", "nuovo", "nuovo.cpp"))
+                         "SKETCH = nuovo\nPROJECT = platformio\ninclude ../../libraries/arduino_sim/sketch.mk\n")
+        self.assertEqual(os.listdir(os.path.join(self.root, "controllers", "nuovo")), ["Makefile"])
         self.assertEqual(sketches.list_sketches(self.root), ["esempio", "nuovo"])
+
+    def test_copy_of_a_platformio_project(self):
+        sketches.create_sketch("nuovo", root=self.root)
+        write(os.path.join(self.root, "sketches", "nuovo", "include", "pins.h"), "// pins\n")
+        write(os.path.join(self.root, "sketches", "nuovo", ".pio", "build", "x.o"), "x")
+        sketches.create_sketch("altro", "nuovo", root=self.root)
+        self.assertIn('Serial.println("altro: ready")', self.read("sketches", "altro", "src", "main.cpp"))
+        self.assertEqual(self.read("sketches", "altro", "include", "pins.h"), "// pins\n")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "sketches", "altro", ".pio")))
 
     def test_copy_of_a_sketch(self):
         sketches.create_sketch("copia", "esempio", root=self.root)
@@ -99,12 +114,12 @@ class RealProjectTest(unittest.TestCase):
         try:
             with open(sketches.TEMPLATE, encoding="utf-8") as f:
                 text = f.read().replace("SKETCH_NAME", "prova")
-            path = os.path.join(folder, "prova.ino")
+            path = os.path.join(folder, "main.cpp")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
             inc = ["-I" + os.path.join(ROOT, "libraries", d) for d in ("", "arduino_sim", "icaro_hal", "icaro_common")]
             out = subprocess.run([cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only"] + inc +
-                                 ["-include", "Arduino.h", "-x", "c++", path], capture_output=True, text=True)
+                                 ["-x", "c++", path], capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
         finally:
             shutil.rmtree(folder)
@@ -398,10 +413,11 @@ class SketchBoardTest(TempRoot):
             sketches.set_board("esempio", "uno", self.root)
 
     def test_flags_from_the_command_line(self):
-        # make unit: scripts/sketches.py --flags sketches/<name>/<name>.ino, for every sketch.
+        # make unit: scripts/sketches.py --flags <a source of the sketch>, for every sketch.
         for name in sketches.list_sketches():
             out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "sketches.py"), "--flags",
-                                  "sketches/%s/%s.ino" % (name, name)], capture_output=True, text=True, check=True,
+                                  os.path.relpath(sketches.sketch_path(name), ROOT)], capture_output=True, text=True,
+                                 check=True,
                                  cwd=ROOT)
             self.assertEqual(out.stdout.strip(), sketches.sketch_flags(name, base=ROOT), name)
             self.assertTrue(out.stdout.startswith(sketches.board_flags(name)), name)
@@ -411,6 +427,161 @@ def write(path, text=""):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
+
+
+class PlatformioProjectTest(TempRoot):
+    """A sketch that is a PlatformIO project (the team's way: VS Code, .cpp and .h)."""
+
+    INI = """; robot
+[platformio]
+default_envs = robot
+
+[env]
+build_flags = -DCOMUNE=1
+
+[env:prova]
+platform = teensy
+board = teensy40
+
+[env:robot]
+platform = teensy
+board = teensy41   ; the real robot
+framework = arduino
+build_flags =
+  ${env.build_flags}
+  -DVELOCITA=3 -O2
+  -D PORTIERE
+  -DNOME=\\"ikaro\\"
+lib_deps = adafruit/Adafruit BNO055
+
+[env:sim]
+platform = native@1.2.1
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.dir = os.path.join(self.root, "sketches", "robot")
+        write(os.path.join(self.dir, "platformio.ini"), self.INI)
+        write(os.path.join(self.dir, "src", "main.cpp"), '#include <Arduino.h>\n#include "pins.h"\n#include <Motori.h>\n'
+              '#include <Adafruit_BNO055.h>\nvoid setup() {}\nvoid loop() {}\n')
+        write(os.path.join(self.dir, "src", "strategia", "attacco.cpp"), "void attacca() {}\n")
+        write(os.path.join(self.dir, "include", "pins.h"), "// pins\n")
+        write(os.path.join(self.dir, "lib", "Motori", "src", "Motori.h"), "// motori\n")
+        write(os.path.join(self.dir, "lib", "Motori", "src", "Motori.cpp"), '#include "Motori.h"\n')
+        write(os.path.join(self.dir, "lib", "Motori", "examples", "uso.cpp"), "")
+        libdeps = os.path.join(self.dir, ".pio", "libdeps", "robot", "Adafruit BNO055")
+        write(os.path.join(libdeps, "library.properties"), "name=Adafruit BNO055\n")
+        write(os.path.join(libdeps, "Adafruit_BNO055.h"), "// bno\n")
+        write(os.path.join(libdeps, "Adafruit_BNO055.cpp"), '#include "Adafruit_BNO055.h"\n')
+        write(os.path.join(self.dir, ".pio", "build", "robot", "src", "main.cpp.o"), "")
+        write(os.path.join(self.dir, "test", "test_main.cpp"), "int main() {}\n")
+
+    def test_a_sketch(self):
+        self.assertTrue(sketches.is_platformio("robot", self.root))
+        self.assertFalse(sketches.is_platformio("esempio", self.root))
+        self.assertEqual(sketches.list_sketches(self.root), ["esempio", "robot"])
+        self.assertEqual(sketches.sketch_path("robot", self.root), os.path.join(self.dir, "src", "main.cpp"))
+        self.assertEqual(sketches.project_sources("robot", self.root),
+                         [os.path.join(self.dir, "src", "main.cpp"), os.path.join(self.dir, "src", "strategia", "attacco.cpp")])
+        self.assertEqual(sketches.project_include_dirs("robot", self.root),
+                         [os.path.join(self.dir, "include"), os.path.join(self.dir, "src")])
+        os.makedirs(os.path.join(self.root, "sketches", "vuoto", "src"))  # no source: not a sketch
+        write(os.path.join(self.root, "sketches", "vuoto", "platformio.ini"), "[platformio]\n")
+        self.assertEqual(sketches.list_sketches(self.root), ["esempio", "robot"])
+
+    def test_board_and_defines_of_the_robot_environment(self):
+        self.assertEqual(sketches.platformio_env("robot", self.root)[0], "robot")
+        self.assertEqual(sketches.sketch_board("robot", self.root), "teensy41")
+        notes = []
+        self.assertEqual(sketches.platformio_defines("robot", self.root, notes),
+                         ["-DCOMUNE=1", "-DVELOCITA=3", "-DPORTIERE"])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("NOME", notes[0])
+        # Without default_envs: the first environment with a board, never [env:sim].
+        write(os.path.join(self.dir, "platformio.ini"), "[env:sim]\nboard = teensy40\n[env:a]\nplatform = x\n"
+              "[env:b]\nboard = teensy40\n")
+        self.assertEqual(sketches.platformio_env("robot", self.root)[0], "b")
+        self.assertEqual(sketches.sketch_board("robot", self.root), "teensy40")
+        write(os.path.join(self.dir, "platformio.ini"), "[platformio]\n")
+        self.assertIsNone(sketches.sketch_board("robot", self.root))  # the generic core
+        write(os.path.join(self.dir, "platformio.ini"), "[env:x\nboard\n")
+        with self.assertRaises(UserError):
+            sketches.sketch_board("robot", self.root)
+
+    def test_board_only_in_platformio_ini(self):
+        with self.assertRaises(UserError):
+            sketches.set_board("robot", "teensy40", self.root)
+
+    def test_libraries_of_lib_and_libdeps(self):
+        libs = sketches.sketch_libraries("robot", self.root, env={})
+        self.assertEqual([lib.name for lib in libs], ["Motori", "Adafruit BNO055"])
+        self.assertEqual(libs[0].sources, [os.path.join(self.dir, "lib", "Motori", "src", "Motori.cpp")])
+        base = os.path.join(self.root, "controllers", "robot")
+        includes, sources, defines = sketches.project_build("robot", self.root, env={}, base=base)
+        self.assertEqual(includes[:2], ["../../sketches/robot/include", "../../sketches/robot/src"])
+        self.assertIn("../../sketches/robot/lib/Motori/src", includes)
+        self.assertEqual(sources[:2], ["../../sketches/robot/src/main.cpp", "../../sketches/robot/src/strategia/attacco.cpp"])
+        self.assertIn("../../sketches/robot/lib/Motori/src/Motori.cpp", sources)
+        self.assertFalse([s for s in sources if "/test/" in s or "/.pio/build/" in s or "examples" in s])
+        self.assertEqual(defines, ["-DCOMUNE=1", "-DVELOCITA=3", "-DPORTIERE"])
+
+    def test_library_with_a_space_in_its_folder(self):
+        # PlatformIO names the folders of lib_deps after the library ("Adafruit BNO055"): make
+        # cannot take that path, so the build uses a copy in build/librerie/ of the controller.
+        base = os.path.join(self.root, "controllers", "robot")
+        includes, sources, _ = sketches.project_build("robot", self.root, env={}, base=base)
+        self.assertIn("build/librerie/Adafruit_BNO055", includes)
+        self.assertIn("build/librerie/Adafruit_BNO055/Adafruit_BNO055.cpp", sources)
+        self.assertTrue(os.path.isfile(os.path.join(base, "build", "librerie", "Adafruit_BNO055", "Adafruit_BNO055.h")))
+
+    def test_controller(self):
+        sketches.ensure_controller("robot", self.root)
+        folder = os.path.join(self.root, "controllers", "robot")
+        self.assertEqual(self.read("controllers", "robot", "Makefile"),
+                         "SKETCH = robot\nPROJECT = platformio\nBOARD = TEENSY41\ninclude ../../libraries/arduino_sim/sketch.mk\n")
+        self.assertEqual(os.listdir(folder), ["Makefile"])
+
+    def test_an_ino_that_becomes_a_project(self):
+        # The .cpp written for the .ino goes away with it; a .cpp of the team stays.
+        sketches.ensure_controller("esempio", self.root)
+        folder = os.path.join(self.root, "controllers", "esempio")
+        self.assertTrue(os.path.isfile(os.path.join(folder, "esempio.cpp")))
+        os.remove(os.path.join(self.root, "sketches", "esempio", "esempio.ino"))
+        write(os.path.join(self.root, "sketches", "esempio", "platformio.ini"), "[platformio]\n")
+        write(os.path.join(self.root, "sketches", "esempio", "src", "main.cpp"), "#include <Arduino.h>\n")
+        self.assertTrue(sketches.ensure_controller("esempio", self.root))
+        self.assertEqual(os.listdir(folder), ["Makefile"])
+
+    def test_flags(self):
+        flags = sketches.sketch_flags("robot", self.root, env={}, base=self.root).split()
+        self.assertEqual(flags[:4], ["-DARDUINO_SIM_BOARD_TEENSY41", "-DCOMUNE=1", "-DVELOCITA=3", "-DPORTIERE"])
+        self.assertIn("-Isketches/robot/include", flags)
+        for path in ("sketches/robot/src/main.cpp", "sketches/robot/src/strategia/attacco.cpp", "sketches\\robot\\src\\main.cpp"):
+            self.assertEqual(sketches.sketch_of_path(path), "robot", path)
+        self.assertEqual(sketches.sketch_of_path("sketches/esempio/esempio.ino"), "esempio")
+        self.assertEqual(sketches.sketch_of_path("esempio"), "esempio")
+
+    def test_import(self):
+        project = os.path.join(self.root, "fuori", "robot_vero")
+        shutil.copytree(self.dir, project)
+        shutil.rmtree(os.path.join(project, ".pio", "libdeps"))
+        path = sketches.import_project("vero", project, self.root)
+        copy = os.path.join(self.root, "sketches", "vero")
+        self.assertEqual(path, os.path.join(copy, "src", "main.cpp"))
+        self.assertTrue(os.path.isfile(os.path.join(copy, "lib", "Motori", "src", "Motori.cpp")))
+        for gone in (".pio", "test"):
+            self.assertFalse(os.path.exists(os.path.join(copy, gone)), gone)
+        self.assertTrue(sketches.is_sketch_controller("vero", self.root))
+        with self.assertRaises(UserError):
+            sketches.import_project("vero", project, self.root)  # it exists: only with replace
+        os.remove(os.path.join(project, "src", "strategia", "attacco.cpp"))
+        sketches.import_project("vero", project, self.root, replace=True)
+        self.assertFalse(os.path.exists(os.path.join(copy, "src", "strategia", "attacco.cpp")))
+        for bad in (os.path.join(self.root, "fuori"), os.path.join(self.root, "nessuna")):
+            with self.assertRaises(UserError):
+                sketches.import_project("altro", bad, self.root)
+        with self.assertRaises(UserError):
+            sketches.import_project("esempio", project, self.root, replace=True)  # an .ino sketch
 
 
 class LibrariesTest(TempRoot):
@@ -486,6 +657,11 @@ class LibrariesTest(TempRoot):
         spaced = os.path.join(self.root, "con spazi")
         write(os.path.join(spaced, "Extra", "Extra.h"))
         self.sketch("#include <Extra.h>\n")
+        # A library in a folder make cannot take is built from a copy (build/librerie/)...
+        includes, _ = sketches.library_build("esempio", self.root, {sketches.LIBRARIES_ENV: spaced}, self.root)
+        self.assertEqual(includes, ["build/librerie/Extra"])
+        # ...a file name it cannot take inside the library stays an error.
+        write(os.path.join(spaced, "Extra", "due parole.cpp"))
         with self.assertRaises(UserError):
             sketches.library_build("esempio", self.root, {sketches.LIBRARIES_ENV: spaced}, self.root)
         with self.assertRaises(UserError):
