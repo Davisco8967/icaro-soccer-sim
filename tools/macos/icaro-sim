@@ -1,0 +1,36 @@
+#!/bin/sh
+# macOS: the program of "ICARO Sim.app" (scripts/package.py installer --system mac). The app
+# carries the package in Contents/Resources/ICARO-Sim and opens a copy of it in ~/Library/ICARO-Sim:
+# ICARO Sim writes in its folder (build/, logs/, robots/, new sketches), which inside the app
+# could be read only (opened from the disk image, or moved by macOS to a hidden place). The
+# copy is made again when the version changes: the files of the package are replaced, those
+# of the team stay; Webots is replaced whole. The folder has no spaces (make and the recipes).
+# With arguments (--selftest in the workflow) the launcher runs here; without, it opens in
+# Terminal, as a double click on "ICARO Sim.command": close that window to quit.
+here=$(cd "$(dirname "$0")/../Resources/ICARO-Sim" && pwd) || exit 1
+home_dir=${ICARO_SIM_HOME:-"$HOME/Library/ICARO-Sim"}
+
+fail() {
+  echo "ICARO Sim: $1" >&2
+  /usr/bin/osascript -e "display alert \"ICARO Sim\" message \"$1\"" >/dev/null 2>&1
+  exit 1
+}
+
+if ! cmp -s "$here/pacchetto.json" "$home_dir/pacchetto.json"; then
+  mkdir -p "$home_dir" || fail "non riesco a creare $home_dir"
+  rm -rf "$home_dir/webots"
+  # ditto merges into the folder there, keeps links and signatures; --noqtn leaves out the
+  # mark of the downloaded files (quarantine), which would stop Webots and the controllers.
+  if ! /usr/bin/ditto --noqtn "$here" "$home_dir"; then
+    rm -f "$home_dir/pacchetto.json"  # copied again at the next start
+    fail "copia in $home_dir non riuscita"
+  fi
+  xattr -r -d com.apple.quarantine "$home_dir" 2>/dev/null
+fi
+
+# Finder of old macOS versions passes -psn_...: not an argument for the launcher.
+case "$1" in -psn_*) shift ;; esac
+if [ $# -gt 0 ]; then
+  exec "$home_dir/ICARO Sim.command" "$@"
+fi
+exec /usr/bin/open -a Terminal "$home_dir/ICARO Sim.command"
