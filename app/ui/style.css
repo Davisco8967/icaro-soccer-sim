@@ -889,3 +889,164 @@ li.empty, td.empty { border: 0; background: none; }
 .rb-pins .rb-pin.used, .rb-legend .sw[class*="pk-"] { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
 #tab-robot .rb-filter { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 16px; }
 #tab-robot .rb-none { padding: 14px; }
+
+/* ===== Partita, Telemetria, Taratura: layout of their contents (fase 31) ===== */
+#tab-partita .card-head, #tab-taratura .card-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+#tab-partita .card-head h2, #tab-taratura .card-head h2 { margin: 0; }
+#tab-partita .setup-label, #tab-telemetria .flow-label {
+  font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .55px; color: var(--muted);
+}
+#tab-partita .sub-title { margin-top: 20px; }
+
+/* Team cards: one block per robot, robotNumber() only as a tooltip */
+#tab-partita .team-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+#tab-partita .team-head h3 { margin: 0; font-size: 17px; }
+#tab-partita .team-role { margin-left: auto; font-size: 12px; color: var(--muted); padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); cursor: help; white-space: nowrap; }
+#tab-partita .robot-block { padding: 12px 0 4px; }
+#tab-partita .robot-block + .robot-block { border-top: 1px dashed var(--line); margin-top: 10px; }
+#tab-partita .robot-title { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 24px; }
+#tab-partita .robot-title .check { margin-left: auto; color: var(--muted); }
+#tab-partita .team .robot-n { display: inline-flex; align-items: center; gap: 8px; cursor: help; font-size: 13.5px; }
+#tab-partita .robot-n i { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font-style: normal; font-size: 12px; font-weight: 800; color: #11161d; }
+#tab-partita .team.yellow .robot-n i { background: var(--yellow); }
+#tab-partita .team.blue .robot-n i { background: var(--blue); color: #fff; }
+#tab-partita .robot-block .row + .row { margin-top: 8px; }
+
+/* Match settings: three labelled groups, the hall folded, one primary action */
+#tab-partita .match-setup { padding: 0; overflow: hidden; }
+#tab-partita .setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+#tab-partita .match-setup > .setup-grid { padding: 4px 0; }
+#tab-partita .setup-group { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 18px; min-width: 0; }
+#tab-partita .match-setup .setup-group + .setup-group { border-left: 1px solid var(--line); }
+#tab-partita .setup-hint { font-size: 12.5px; color: var(--muted); }
+#tab-partita .setup-sub { display: flex; }
+#tab-partita .check.opt { align-items: flex-start; gap: 8px; }
+#tab-partita .check.opt input { margin-top: 3px; }
+#tab-partita .check.opt span { display: grid; line-height: 1.3; }
+#tab-partita .check.opt b { font-weight: 600; font-size: 14px; }
+#tab-partita .check.opt small { color: var(--muted); font-size: 12.5px; }
+#tab-partita .setup-more { border-top: 1px solid var(--line); }
+#tab-partita .setup-more > summary { cursor: pointer; padding: 10px 18px; font-size: 13.5px; font-weight: 600; list-style: none; display: flex; gap: 6px; align-items: center; }
+#tab-partita .setup-more > summary::-webkit-details-marker { display: none; }
+#tab-partita .setup-more > summary::before { content: "▸"; color: var(--muted); }
+#tab-partita .setup-more[open] > summary::before { content: "▾"; }
+#tab-partita .setup-more > summary:hover { background: var(--panel-2); }
+#tab-partita .setup-more > summary { flex-wrap: wrap; }
+#tab-partita .setup-more > summary .muted { font-weight: 400; }
+#tab-partita .setup-more-body { display: grid; gap: 8px; padding: 4px 18px 14px; }
+#tab-partita .setup-foot {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 18px;
+  border-top: 1px solid var(--line); background: var(--panel-2);
+}
+#tab-partita .play-summary { flex: 1; min-width: 240px; display: grid; gap: 3px; font-size: 14px; }
+#tab-partita .ps-teams { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+#tab-partita .ps-teams .swatch { width: 10px; height: 10px; border-radius: 3px; }
+#tab-partita .ps-vs { color: var(--muted); padding: 0 4px; }
+#tab-partita .ps-more { font-size: 13px; }
+#tab-partita .setup-foot .btn.big { margin-left: auto; min-width: 180px; }
+
+/* Scoreboard: manual referee, the field and the match report side by side */
+#tab-partita .referee-bar {
+  display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 0; padding: 10px 18px;
+  background: var(--warn-soft); border-bottom: 1px solid var(--line);
+}
+#tab-partita .referee-bar .setup-label { color: var(--warn); }
+#tab-partita .ref-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#tab-partita .ref-group select { padding: 4px 8px; font-size: 13px; }
+#tab-partita .scoreboard > .match-view { margin: 0; }
+#tab-partita .match-view { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 16px 18px 18px; align-items: start; }
+#tab-partita .match-view .pitch-box { margin-top: 0; }
+#tab-partita .match-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; align-self: stretch; }
+#tab-partita .match-side .events { margin: 0; max-height: 520px; flex: 1; }
+#tab-partita .match-side .events li:first-child { border-top: 0; }
+#tab-partita .events:empty::before {
+  content: "Gol, falli e fine dei tempi compaiono qui durante la partita."; display: block;
+  color: var(--muted); font-size: 13px; padding: 14px 12px; text-align: center;
+  border: 1px dashed var(--line); border-radius: 10px;
+}
+#tab-partita .sb-links { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+@media (max-width: 1180px) {
+  #tab-partita .match-view { grid-template-columns: 1fr; }
+  #tab-partita .match-side .events { max-height: 260px; }
+}
+#tab-partita .pitch-info { text-align: center; margin-top: 8px; }
+#tab-partita .replay { margin-top: 10px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+#tab-partita .rp-controls { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-top: 8px; }
+#tab-partita .rp-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#tab-partita .rp-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+#tab-partita .rp-group select, #tab-partita #rp-tel { padding: 4px 8px; font-size: 13px; }
+#tab-partita #rp-tel { margin-left: auto; }
+#tab-partita .rp-controls .seg button { padding: 4px 10px; font-size: 13px; }
+#tab-partita #rp-play { min-width: 92px; }
+#tab-partita .rp-keys { margin-top: 8px; }
+
+/* Series */
+#tab-partita .series-setup { border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+#tab-partita .series-setup .setup-group { padding: 12px 14px; }
+#tab-partita .series-setup .setup-go { justify-content: center; align-items: stretch; }
+#tab-partita .series-view { margin-top: 16px; padding: 14px; border-radius: 10px; background: var(--panel-2); }
+#tab-partita .series-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
+#tab-partita .series-title-box { display: grid; gap: 2px; flex: 1; min-width: 200px; }
+#tab-partita .verdict { font-size: 15px; padding: 6px 14px; }
+#tab-partita .progress { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; margin: 12px 0 4px; }
+#tab-partita .progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .4s; }
+#tab-partita .series-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 12px 0; }
+#tab-partita .series-numbers li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--muted); }
+#tab-partita .series-numbers li b { color: var(--text); font-size: 15px; }
+#tab-partita .series-numbers:empty { display: none; }
+#tab-partita .series-chart svg { background: var(--panel); border-radius: 8px; }
+#tab-partita .series-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 4px; }
+#tab-partita .series-legend .lg { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-left: 8px; }
+#tab-partita .series-legend .lg:first-child { margin-left: 0; }
+#tab-partita .lg.win { background: var(--ok); }
+#tab-partita .lg.loss { background: var(--bad); }
+#tab-partita .lg.draw { background: var(--muted); }
+#tab-partita .lg.mean { height: 3px; background: var(--accent); }
+#tab-partita .lg.band { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#tab-partita .series-detail { margin-top: 8px; }
+#tab-partita .series-detail > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; padding: 6px 0; }
+#tab-partita .series-detail table { background: var(--panel); border-radius: 8px; }
+
+/* Telemetria: file, columns, chart */
+#tab-telemetria .flow-step + .flow-step { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+#tab-telemetria .flow-label { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+#tab-telemetria .flow-label i {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal;
+  font-size: 12px; letter-spacing: 0; background: var(--accent-soft); color: var(--accent);
+}
+#tab-telemetria .tel-file-row { align-items: flex-end; }
+#tab-telemetria .tel-file-field { flex: 1; min-width: 260px; }
+#tab-telemetria #tel-download { text-decoration: none; }
+#tab-telemetria .help { margin-top: 10px; }
+#tab-telemetria .colgroups:empty::before {
+  content: attr(data-empty); display: block; color: var(--muted); font-size: 13px; padding: 12px;
+  border: 1px dashed var(--line); border-radius: 10px; text-align: center;
+}
+#tab-telemetria .colgroup { padding: 6px 10px; border-radius: 8px; background: var(--panel-2); }
+#tab-telemetria .colgroup label { padding: 2px 6px; border-radius: 6px; }
+#tab-telemetria .colgroup label:has(input:checked) { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+#tab-telemetria .chart-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+#tab-telemetria .chart-head .flow-label { margin: 0 6px 0 0; }
+
+/* Taratura: three numbered steps, then the result */
+#tab-taratura .tar-intro { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+#tab-taratura .tar-intro p { margin: 0; }
+#tab-taratura .tar-intro .help { margin-top: 10px; }
+#tab-taratura .step + .step { margin-top: 20px; }
+#tab-taratura .step h3 { line-height: 30px; margin-bottom: 2px; }
+#tab-taratura .step .row { align-items: flex-end; }
+#tab-taratura .step .field.grow { flex: 1; min-width: 200px; }
+#tab-taratura .step .field.tol input { width: 110px; }
+#tab-taratura #trial-out { align-self: center; }
+#tab-taratura .cmp-grid { margin-top: 8px; }
+#tab-taratura #cmp-result .card-head h2 { margin: 0; }
+
+@media (max-width: 600px) {
+  #tab-partita .match-setup .setup-group + .setup-group { border-left: 0; border-top: 1px solid var(--line); }
+  #tab-partita .setup-foot .btn.big { width: 100%; margin-left: 0; }
+  #tab-partita .match-view { padding: 12px; }
+  #tab-partita #rp-tel { margin-left: 0; }
+  #tab-partita .team-role { display: none; }
+}

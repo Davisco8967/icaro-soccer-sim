@@ -485,6 +485,10 @@ const matchTab = {
     };
     for (const b of $("mode").querySelectorAll("button")) b.addEventListener("click", fieldOnly);
     fieldOnly();
+    // The line next to ▶ Gioca says what will be played: it follows every choice of the tab.
+    const later = () => setTimeout(() => this.summary(), 0);
+    $("tab-partita").addEventListener("change", later);
+    $("tab-partita").addEventListener("click", later);
     // The human referee (app/icaro_app.py referee_command): only while a match runs.
     for (const b of $("sb-referee").querySelectorAll("button[data-do]")) {
       b.addEventListener("click", () => act(async () => {
@@ -523,6 +527,32 @@ const matchTab = {
       $(team + "2-sketch-field").classList.toggle("hidden", $(team + "-sketch").value === FROM_FIELD);
       for (const robot of [team, team + "2"]) $(robot + "-camera-row").classList.toggle("hidden", !this.hasCamera(robot));
     }
+    this.summary();
+  },
+
+  // One line with what ▶ Gioca plays: teams, length, how to watch it, what is saved, the hall.
+  summary() {
+    const sketch = (id) => ($(id).value === FROM_FIELD ? "programmi caricati" : $(id).value || "—");
+    const team = (t) => {
+      const one = `${sketch(t + "-sketch")} (${$(t + "-robot").value || "—"})`;
+      if (this.same(t)) return one;
+      const second = $(t + "-sketch").value === FROM_FIELD ? "" : sketch(t + "2-sketch") + " ";
+      return `${one} e ${second}(${$(t + "2-robot").value || "—"})`;
+    };
+    const segText = (id) => $(id).querySelector("button.on").textContent.trim();
+    const fast = this.seg("mode") === "fast";
+    const how = fast ? "veloce, senza grafica"
+      : "in 3D, " + segText("view").toLowerCase() + ($("field-only").checked ? ", solo il campo" : "");
+    const saved = [$("record").checked ? "replay 3D" : null, $("telemetry").checked ? "telemetria" : null].filter(Boolean);
+    const hall = env.value("match-env");
+    const room = [hall.light && hall.light !== "normale" ? "luce " + (LIGHT_LABELS[hall.light] || hall.light).toLowerCase() : null,
+      hall.flicker > 0 ? "sfarfallio " + num(hall.flicker, 2) : null, hall.audience ? "pubblico" : null].filter(Boolean);
+    $("env-summary").textContent = room.length ? "· sala: " + room.join(", ") : "· sala normale, senza pubblico";
+    $("play-summary").replaceChildren(
+      el("div", { class: "ps-teams" }, el("i", { class: "swatch yellow" }), el("b", null, "Gialli"), " " + team("yellow"),
+        el("span", { class: "ps-vs" }, "contro"), el("i", { class: "swatch blue" }), el("b", null, "Blu"), " " + team("blue")),
+      el("div", { class: "ps-more muted" }, [`2 tempi da ${segText("half")}`, how,
+        saved.length ? "salva " + saved.join(" e ") : "senza replay 3D né telemetria", ...room].join(" · ")));
   },
 
   render(st) {
@@ -1044,6 +1074,7 @@ const seriesTab = {
     for (const id of ["series-progress", "series-verdict"]) $(id).textContent = "";
     for (const id of ["series-numbers", "series-chart", "series-rows"]) $(id).replaceChildren();
     $("series-verdict").className = "verdict";
+    $("series-bar").style.width = "0%";
   },
 
   // A series (series.json): summary, chart and one row per match.
@@ -1051,6 +1082,8 @@ const seriesTab = {
     $("series-view").classList.remove("hidden");
     $("series-title").textContent = `A ${s.a} contro B ${s.b}`;
     const played = s.matches.length;
+    $("series-bar").style.width = (100 * Math.min(1, played / Math.max(1, s.planned))).toFixed(1) + "%";
+    $("series-bar").parentNode.classList.toggle("running", !!running);
     const left = running && s.eta_s != null ? Math.round(s.eta_s / 60) : null;
     $("series-progress").textContent = `${played} di ${s.planned} partite da 2 × ${num(s.half, 0)} s`
       + (running ? " · in corso" : s.state === "stopped" ? " · fermata" : "")
