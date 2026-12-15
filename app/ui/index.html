@@ -380,6 +380,20 @@
             </div>
           </div>
         </div>
+        <div class="card" id="comp-card">
+          <div class="row">
+            <h2 style="margin:0">Componenti elettronici</h2><span class="spacer"></span>
+            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
+            <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
+          </div>
+          <p class="note small" style="margin-top:10px">Scegli il microcontrollore, il solenoide del kicker, i motori,
+            il driver e il multiplexer: i numeri del loro datasheet diventano i campi del robot qui sotto (un campo
+            cambiato a mano vince). I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno.</p>
+          <div class="fields" id="comp-slots"></div>
+          <ul class="errors" id="comp-errors"></ul>
+          <details class="group" style="margin-top:10px"><summary>Libreria dei componenti</summary>
+            <ul class="list" id="comp-list"></ul></details>
+        </div>
         <div id="robot-form"></div>
       </div>
     </div>
