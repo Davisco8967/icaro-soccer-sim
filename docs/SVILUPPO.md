@@ -441,6 +441,44 @@ Insidie:
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
+## Senza installare Webots: analisi (dicembre 2026)
+
+Domanda del team: far girare il simulatore senza Webots, con installer per Windows e macOS.
+
+Quanto dipende da Webots oggi (misurato su `main`, `de9295d`):
+
+- **fisica**: robot, ruote omni con attrito asimmetrico (`RCJWorldInfo.proto`), calciatore
+  (`LinearMotor`), dribbler, palla, pareti e porte sono corpi e contatti ODE di Webots;
+  passo di 4 ms (`basicTimeStep`);
+- **sensori**: anello IR (`Receiver` infrarosso), sensori di linea e ultrasuoni
+  (`DistanceSensor` sulla texture del campo), IMU, encoder; i modelli del robot vero
+  (`libraries/sim_models/`, circa 3200 righe) sono già indipendenti, li alimenta solo
+  `libraries/icaro_hal/hal_webots.cpp` (629 righe);
+- **camera omnidirezionale**: un cubo di `Camera` di Webots disegna la scena con OpenGL
+  intorno allo specchio (`docs/CAMERA_OMNI.md`): serve un motore di rendering vero;
+- **arbitro**: `controllers/referee/` usa il `Supervisor` (pose, gol, rimesse);
+- **mondi e robot**: 6 PROTO (`IcaroRobot.proto` da solo 60 KB di geometria generata),
+  31 mondi, 30 dei quali sono test; la vista "Guarda in 3D" è la finestra di Webots;
+- **compilatore**: su Windows sketch e controller si compilano con il `g++` (MinGW) che
+  arriva con Webots; sul Mac servono i Command Line Tools in ogni caso.
+
+Sketch, `icaro_hal.h`, `arduino_sim`, modelli dei sensori, app e regole dell'arbitro
+(`rcj_rules.py`) non dipendono da Webots.
+
+Il pacchetto unico (sopra) già contiene Webots: chi lo scarica non installa Webots e non
+deve conoscerlo. Strade valutate:
+
+1. **Webots dentro, installer veri** (consigliata): dal pacchetto attuale un `.exe` per
+   Windows (Inno Setup, menu Start, disinstallazione) e un `.dmg` per il Mac
+   (`ICARO Sim.app` da trascinare in Applicazioni), fatti dal workflow Package e messi nella
+   release. Costo: giorni. Restano gli avvisi di SmartScreen e Gatekeeper finché non si
+   firmano (certificato Windows, account Apple Developer).
+2. **Motore proprio**: fisica 2,5D, sensori, renderer per la camera omni e vista 3D nel
+   browser da scrivere, 30 test e la taratura da rifare, MinGW da distribuire a parte su
+   Windows. Costo: mesi; rischio alto di perdere fedeltà rispetto a quella già tarata.
+3. **Ibrido**: motore proprio leggero solo per serie di partite veloci senza camera, Webots
+   per il resto. Non toglie Webots dal pacchetto.
+
 ## Texture
 
 Sono generate da script con la sola libreria standard, e `make unit` controlla che i PNG nel
