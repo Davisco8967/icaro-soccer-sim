@@ -450,6 +450,15 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   scuro) e la scelta resta nel browser (`localStorage`, chiave `icaro.theme`, letta da uno
   script in testa a `index.html` per non far lampeggiare la pagina). Su un telefono (sotto
   600 px) la pagina non scorre di lato: le tabelle larghe stanno in `.table-wrap`.
+- Sistema visivo (fase 31): in cima a `style.css` i token (colori dei due temi, scala dei
+  caratteri `--fs-*`, spazi `--sp-*`, raggi, ombre, `--ring` per il fuoco, durate); le regole
+  nuove usano quelli, non numeri sparsi. Componenti comuni: `.btn` con `.primary`, `.ghost`,
+  `.danger` e le misure `.small`/`.large`, `.card-head` (titolo e `.card-actions`), `.badge`,
+  `.empty`, `.seg`. Ogni sezione comincia con `.page-head` (titolo come nella barra, una riga
+  sullo scopo, i pulsanti principali in `.page-actions`). Le spiegazioni lunghe vanno in
+  `<details class="help"><summary>Come funziona</summary>…</details>`, chiuse all'inizio.
+  Attenzione: `--header-h` lo scrive `app.js` misurando l'intestazione, non usarlo per darle
+  un'altezza (si allungherebbe all'infinito); per quello c'è `--bar-h`.
 - Navigazione per progetto (fase 28b): le sezioni stanno in una barra a sinistra (`nav#tabs`,
   gli stessi pulsanti `data-tab` di prima, quindi `showTab()` non cambia), divise in
   Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita) e Analisi
