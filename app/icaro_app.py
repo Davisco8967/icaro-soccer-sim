@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """I.C.A.RO Sim, the app of the simulator (docs/ROADMAP.md fase 10).
 
-  python3 app/icaro_app.py               # opens the app in the browser (or double click "ICARO Sim")
+  python3 app/icaro_app.py               # opens the app in a window of its own (or double click "ICARO Sim")
+  python3 app/icaro_app.py --browser     # opens it in a tab of the default browser instead
   python3 app/icaro_app.py --no-browser  # only prints the address
   python3 app/icaro_app.py --selftest    # plays a short match through the app API and checks it (make test)
 
@@ -43,6 +44,7 @@ ROOT = os.path.dirname(APP_DIR)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(1, os.path.join(ROOT, "controllers", "referee"))  # rcj_rules: pure Python
 
+import app_window  # noqa: E402  (app/: the window of the app, fase 27b)
 import boards  # noqa: E402
 import compare_runs  # noqa: E402
 import flash  # noqa: E402
@@ -1610,10 +1612,21 @@ def exit_on_signals():
             signal.signal(getattr(signal, name), lambda *args: sys.exit(0))
 
 
+def show_page(url, in_browser=False):
+    """Opens the page: in a window of its own (app_window, build/app-window keeps its size) or,
+    with --browser, in the default browser as before fase 27b."""
+    if in_browser:
+        webbrowser.open(url)
+    else:
+        app_window.open_app(url, os.path.join(ROOT, "build", "app-window"))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="I.C.A.RO Sim app.")
     p.add_argument("--port", type=int, default=PORT)
     p.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    p.add_argument("--browser", action="store_true",
+                   help="open the app in the default browser instead of a window of its own")
     p.add_argument("--selftest", action="store_true", help="play a short match through the app and check it")
     args = p.parse_args(argv)
     if args.selftest:
@@ -1629,7 +1642,7 @@ def main(argv=None):
     print("Lascia aperta questa finestra mentre usi l'app; chiudila (o premi Ctrl+C) per uscire.", flush=True)
     exit_on_signals()
     if not args.no_browser:
-        threading.Timer(0.5, webbrowser.open, [url]).start()
+        threading.Timer(0.5, show_page, [url, args.browser]).start()
     try:
         server.serve_forever()
     except (KeyboardInterrupt, SystemExit):
