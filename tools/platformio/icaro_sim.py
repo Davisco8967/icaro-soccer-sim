@@ -82,7 +82,7 @@ def toolchain_path(home, platform=sys.platform):
     if platform != "win32":
         return []
     path = platform_path(platform)
-    mingw = path.join(home, "msys64", "mingw64", "bin")
+    mingw = path.join(home, "msys64", "ucrt64", "bin")
     return [path.join(mingw, "cpp"), mingw, path.join(home, "msys64", "usr", "bin")]
 
 

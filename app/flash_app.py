@@ -288,6 +288,7 @@ class Field(Robots):
         self.world = {}      # the last state of the supervisor: t, palla, robot
         self.buffer = b""
         self.started = None
+        self.stream = None  # port of the 3D view streamed by Webots (fase 27a)
         # Every program writes what it reads and drives (flash.LIVE_ENV, hal_webots.cpp).
         self.live_dir = os.path.join(root, "logs", LIVE_DIR)
         for name, board in self.boards.items():
@@ -361,6 +362,7 @@ class Field(Robots):
             return {"acceso": self.running, "pronto": self.ready and self.running, "fine": self.end,
                     "da": round(time.time() - self.started, 1) if self.started else None,
                     "t": self.world.get("t"), "palla": self.world.get("palla"), "robot": robots,
+                    "stream": self.stream if self.running else None,
                     "supervisore": list(self.supervisor_errors)[-10:], "webots": list(self.lines)[-40:]}
 
     def next_program(self, robot, ended):
@@ -376,6 +378,7 @@ class Field(Robots):
             announced = flash.extern_announced(line)
             with self.lock:
                 self.lines.append(line)
+                self.stream = self.stream or match.stream_port(line)
                 if announced and not self.announced(announced[1], announced[0]) and announced[1] == FIELD_ROBOT:
                     if self.supervisor_port is None:
                         self.supervisor_port = announced[0]
@@ -547,10 +550,11 @@ class FieldMixin:
             raise UserError("manca il Teensy vuoto (controllers/%s): premi Compila tutto e riprova" % EMPTY)
         return [empty], [sys.executable, supervisor]
 
-    def new_field(self, fast=False):
+    def new_field(self, fast=False, stream=False):
+        """stream (fase 27a): no Webots window, the 3D view inside the app."""
         webots = self.require_webots()
         empty, supervisor = self.field_programs()
-        cmd = match.webots_command(webots, os.path.join(self.root, "worlds", FIELD_WORLD), fast)
+        cmd = match.webots_command(webots, os.path.join(self.root, "worlds", FIELD_WORLD), fast, stream=stream)
         cmd[-1:-1] = ["--extern-urls"]  # the robots waiting for a program, on stdout
         return Field(cmd, flash.webots_home(webots), self.root, empty, supervisor, self.usb_ports())
 
@@ -560,7 +564,7 @@ class FieldMixin:
             raise UserError("il campo di prova è spento: accendilo dalla scheda Campo di prova")
         return field
 
-    def open_field(self, fast=False):
+    def open_field(self, fast=False, stream=False):
         """Starts a test field if none is on (the programs the robots had go back on them);
         returns it, not yet ready."""
         with self._field_lock:
@@ -568,7 +572,7 @@ class FieldMixin:
                 return self.field
             if self.match_robots is not None and self.match_robots.running:
                 raise UserError("c'è una partita con i programmi dei robot: aspetta che finisca")
-            field = self.new_field(fast)
+            field = self.new_field(fast, stream)
             field.loaded.update(self.loaded_programs())
             field.start()
             self.field = field
@@ -642,11 +646,15 @@ class FieldMixin:
 
     def field_start(self, query, body):
         fast = bool(body.get("fast"))
+        view3d = body.get("view3d") or "app"
+        if view3d not in ("app", "window"):
+            raise UserError("vista 3D sconosciuta: %s" % view3d)
+        stream = view3d == "app" and not fast
 
         def work(job):
             self.build(job, [EMPTY])
             job.log("== campo di prova: Webots apre %s" % FIELD_WORLD)
-            field = self.open_field(fast)
+            field = self.open_field(fast, stream)
             job.attach(field.proc)
             if not field.wait_ready(START_TIMEOUT_S, on_line=job.log):
                 if not job.stopping:

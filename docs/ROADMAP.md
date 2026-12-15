@@ -42,7 +42,7 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   IDE" nella scheda Campo di prova; job CI `arduino` e passo Arduino del job `windows` con
   Arduino CLI vero. Resta il collaudo con il codice vero del team, come per la 13.
 - **Fase 20**: finita (PR "Fase 20 — Pacchetto unico"). Uno zip per Mac e uno per Windows
-  con Webots R2025a dentro (`scripts/package.py`); il workflow `package.yml` li fa, li prova
+  con Webots R2027a dentro (`scripts/package.py`); il workflow `package.yml` li fa, li prova
   come li usa il team (`ICARO Sim --selftest`, senza altri Webots né Python) e con un tag `v*`
   li mette in una release. I primi giri hanno trovato sei errori che un computer da
   sviluppo nasconde, ora corretti e coperti dai test (ROADMAP fase 20, "Fatto").
@@ -65,7 +65,7 @@ lavorato prima. In ordine:
    al suo utente il permesso prima di aprire la PR.
 4. **Branch.** Una persona usa `fase-NN-<nome>`; una sessione di Claude usa il branch che le
    viene assegnato. Parti da `main` aggiornato.
-5. **Ambiente.** Su un computer del team: Webots R2025a installato, `make build`. In una
+5. **Ambiente.** Su un computer del team: Webots R2027a installato, `make build`. In una
    sessione cloud Webots non c'è: `bash scripts/cloud-setup.sh` (circa 250 MB, una volta per
    sessione). `make unit` gira anche senza Webots.
 6. **Lavora casella per casella.** Commit piccoli in Conventional Commits (inglese). Spunta
@@ -129,9 +129,13 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
+| 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
+| 27a | Vista 3D dentro l'app | 26 | 27b, 28 | ✅ | Claude di TheFireGaming88 |
+| 27b | L'app in una finestra sua | 26 | 27a, 28 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
+| 31 | Interfaccia chiara e curata | 28b | 27a, 29 (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
@@ -143,7 +147,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 
 ## Fase 0 — Infrastruttura ✅
 - [x] Repo, `Makefile` (`build`, `test`), smoke test `worlds/test_smoke.wbt`
-- [x] CI GitHub Actions con immagine `cyberbotics/webots:R2025a-ubuntu22.04`
+- [x] CI GitHub Actions con immagine `cyberbotics/webots:R2027a-ubuntu26.04`
 - [x] `scripts/cloud-setup.sh` per installare Webots nelle sessioni cloud
 - [x] `docs/SPEC.md`, regolamento 2026 in `docs/regolamento/`
 
@@ -452,7 +456,7 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
 **Dipende da**: 15, 19. **Branch**: `fase-20-pacchetto`.
 **File principali**: nuovo `scripts/package.py`, `ICARO Sim.*`, `scripts/match.py`
 (`find_webots`), nuovo `.github/workflows/package.yml`, `README.md`.
-- [x] `package.py`: repo, Webots R2025a in `webots/`, controller compilati, strumenti PlatformIO
+- [x] `package.py`: repo, Webots R2027a in `webots/`, controller compilati, strumenti PlatformIO
   e Arduino IDE; su Windows Python embeddable
 - [x] Lanciatori e `find_webots()` preferiscono il pacchetto; su Mac via la quarantena e, per i
   Command Line Tools (non ridistribuibili), l'app offre `xcode-select --install`
@@ -460,7 +464,7 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   pacchetto, Release (0,5-1,5 GB per sistema)
 - **Accettazione**: `test_package` (elenco file, percorsi, lanciatori); il workflow del
   pacchetto verde su macOS e Windows
-- **Fatto**: `scripts/package.py` (`fetch` con Webots R2025a e Python embeddable 3.12.10 a
+- **Fatto**: `scripts/package.py` (`fetch` con Webots R2027a e Python embeddable 3.12.10 a
   SHA-256 fissato, `build`, `list`): file del repository senza `.github/`, controller compilati,
   `webots/`, `python/` con il `python312._pth` riscritto (cartelle di `PYTHON_PATHS` e API
   Python di Webots), `pacchetto.json`; sul Mac rpath verso il Webots del pacchetto e firma
@@ -477,8 +481,8 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   cercava librerie anche per `teensy_vuoto` (sul Mac il make 3.81 prendeva
   `librerie/README.md` per una cartella); sul Mac nessuno spazio nei controller per l'rpath
   del pacchetto (`-Wl,-headerpad_max_install_names` nel `Makefile`); su Windows i programmi
-  caricati senza le DLL del C++ (`mingw64\bin\cpp` nel PATH, come `webots-controller`);
-  da macOS 15.8 e 26.7 Webots R2025a non parte (crede occupate tutte le porte 1234-1244):
+  caricati senza le DLL del C++ (`ucrt64\bin\cpp` nel PATH, come `webots-controller`);
+  da macOS 15.8 e 26.7 Webots R2027a non parte (crede occupate tutte le porte 1234-1244):
   l'app e i test lo avviano con `tools/macos/connect_fix.c` in `DYLD_INSERT_LIBRARIES`; sul
   Mac un Webots appena installato e ridotto a icona (`--minimize`) non carica mai il mondo:
   `webots_prefs.py` salva la finestra come ingrandita prima di ogni avvio così.
@@ -575,6 +579,72 @@ Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
 - **Accettazione**: `tests/unit/test_package.py` (`InstallerTest`, `WorkflowTest`), `make unit`
   verde, workflow Package verde
 
+## Fase 26 — Webots R2027a compilato da noi
+Il progetto passa a Webots R2027a e Webots si compila dal suo sorgente, senza quello che ICARO
+non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
+**Dipende da**: 20. **Branch**: `claude/fase-26-webots-icaro`.
+**File principali**: `scripts/webots_fork.py`, `.github/workflows/webots.yml`, tutti i `.wbt` e
+`.proto`, i percorsi di Webots su Windows (`ucrt64`).
+- [x] Mondi, PROTO, script, test e CI su R2027a; su Windows `msys64\ucrt64\bin`
+- [x] `make unit` e `make test` verdi con Webots R2027a (31 mondi e selftest dell'app, Linux)
+- [x] `webots_fork.py strip`: `projects/` solo con `default/`, liste di `scripts/packaging` ripulite
+- [x] Workflow `Webots ICARO`: compilazione per Mac riuscita
+- [x] Workflow `Webots ICARO`: compilazione per Windows
+- [ ] Il pacchetto della release con il Webots compilato da noi (alla fine, prima della release)
+- **Accettazione**: `tests/unit/test_webots_fork.py`, `make test` verde, workflow `Webots ICARO` verde
+## Fase 27a — Vista 3D dentro l'app
+Tutto l'ambiente dentro l'app: la vista 3D della partita e del campo di prova sta nella pagina,
+senza la finestra di Webots. Webots manda la scena in streaming (`--stream`, modo W3D: scena e
+cambiamenti su un WebSocket) e il suo client web (`<webots-view>`, WebGL) la disegna.
+**Dipende da**: 26. **Branch**: `fase-27a-vista-3d`.
+**File principali**: `scripts/match.py`, `app/webview.py`, `app/icaro_app.py`, `app/flash_app.py`,
+`app/ui/`.
+Test: `tests/unit/test_webview.py`, `test_app.py` (`test_web_client_files`, `test_view3d_choice`,
+`test_match_per_robot`), `test_flash_app.py`, `test_match_launcher.py` (`test_stream_*`).
+- [x] Opzioni di Webots R2027a verificate (`webots --help`): `--stream[=w3d|mjpeg]`, `--port`
+  (la prima libera da 1234; Webots scrive "Streaming server listening on port N"), `--minimize`,
+  `--no-rendering`, `--batch`
+- [x] `match.py --stream` e `webots_command(stream=True)`: Webots ridotto a icona (senza schermo
+  su Linux con `xvfb-run`), in tempo reale, con lo streaming; la porta letta dall'uscita
+  (`match.stream_port`)
+- [x] Client web dentro l'app (`app/webview.py`, `/wwi/`): l'installazione di Webots ha solo la
+  pagina che lo carica da cyberbotics.com; l'app lo serve con gli indirizzi riscritti, dalla
+  cartella `resources/web/wwi` di Webots se c'è, se no dalla copia `build/wwi/R2027a/` (circa
+  4 MB, scaricata da sola la prima volta: `python3 app/webview.py fetch` la prende tutta)
+- [x] Partita: "Nell'app" (predefinito) o "Finestra di Webots" accanto a "Guarda in 3D"; la vista
+  3D sopra il campo 2D con "Schermo intero"; campo 2D, replay, arbitro manuale come prima;
+  "Solo il campo" resta per la finestra di Webots
+- [x] Campo di prova: "3D nell'app" o "Finestra di Webots" accanto a "Accendi"
+- [x] Prova vera con Webots (headless): partita e campo di prova dall'app in Chromium
+  (Playwright), la vista mostra campo, robot e scritte dell'arbitro e la simulazione avanza
+- [ ] Verifica a vista su macOS e Windows (finestra di Webots davvero ridotta a icona, WebGL del
+  browser del team)
+- **Accettazione**: `make unit` verde; partita breve con `--stream` che risponde sul WebSocket
+  e la pagina che mostra la scena 3D
+- **Insidie**: il client cerca i suoi pezzi con id globali (`view3d`, `canvas`, `progress`):
+  la pagina non deve usarli e c'è una sola vista per pagina (passa da Partita a Campo di
+  prova); quando carica la scena manda `pause` a Webots anche in broadcast, quindi la pagina
+  rimanda `real-time` appena è pronta; le finestre dei robot del client sono spente (ognuna
+  aprirebbe un altro WebSocket)
+
+## Fase 27b — L'app in una finestra sua
+L'app sembra un programma del computer: si apre in una finestra sua, senza schede né barra
+degli indirizzi, invece che in una scheda del browser. Nessuna dipendenza nuova.
+**Dipende da**: 26. **Parallela con**: 27a, 28. **Branch**: `fase-27b-finestra`.
+**File principali**: `app/app_window.py`, `app/icaro_app.py` (`main`, `show_page`).
+Test: `tests/unit/test_app_window.py`.
+- [x] Ricerca di un browser basato su Chromium già presente: Edge su Windows (Program Files,
+  `%LOCALAPPDATA%`, registro `App Paths`), Chrome, Edge, Brave o Chromium su macOS, comandi nel
+  `PATH` su Linux
+- [x] Finestra in modalità app (`--app`) con profilo suo in `build/app-window`
+  (`--user-data-dir`), grandezza iniziale (`--window-size`) solo la prima volta, poi ricordata
+- [x] Senza browser adatto, o se non parte, il browser predefinito come prima; `--browser` per
+  averlo sempre; `--no-browser` e `--selftest` non aprono niente
+- [ ] Verifica a vista su Windows e macOS: doppio clic su ICARO Sim, si apre una finestra senza
+  barra degli indirizzi; chiusa e riaperta, torna della stessa grandezza; Esci chiude il server
+- **Accettazione**: `tests/unit/test_app_window.py` (ricerca con percorsi finti per ogni
+  sistema, riga di comando, ripiego sul browser, opzioni di `main`), `make unit` verde
+
 ## Fase 30 — Componenti elettronici custom
 Il costruttore del robot usa componenti con i numeri del loro datasheet: microcontrollori,
 solenoidi, motoriduttori, schede driver e multiplexer, importabili dall'app.
@@ -604,6 +674,19 @@ robot e la sua scheda mentre lo si cambia.
   `POST /api/robot/pins`), filtro "Cerca un campo" e "Solo cambiati"
 - **Accettazione**: `tests/unit/test_app.py` (`test_robot_pins`), `test_sketches_robots.py`
   (`test_pin_usage`), `make unit` verde
+
+## Fase 31 — Interfaccia chiara e curata
+Ogni pagina dell'app con la stessa struttura e lo stesso stile, chiari in tema chiaro e scuro e sul telefono.
+**Dipende da**: 28b. **Branch**: `claude/fase-31-interfaccia`. **File principali**: `app/ui/`.
+- [x] Sistema visivo in `style.css`: scale di testo, spazi, raggi, ombre, pulsanti, campi, schede,
+  segmenti, tabelle, stati vuoti, avvisi; aiuto richiudibile `details.help`
+- [x] Intestazione di pagina (titolo, a cosa serve, azioni) in tutte le sezioni
+- [x] Partita: gruppi Durata, Come guardarla, Da salvare, Altre impostazioni; riepilogo di cosa si gioca
+  accanto a Gioca; arbitro manuale, campo 2D e cronaca affiancati; serie con barra di avanzamento
+- [x] Telemetria e Taratura a passi numerati
+- [x] Costruttore a passi (Configurazione, Componenti, Collegamenti e pin, Misure) con anteprima fissa e
+  riepilogo; Camera a passi (Script, Prova su foto, In campo)
+- **Accettazione**: `tests/unit/test_app.py` verde, nessun errore in console a 1440 px chiaro e scuro e a 390 px
 
 ## Fase 33 — Robot e componenti da Fusion ✅
 

@@ -4,7 +4,7 @@ with Webots inside. Unzip it, double click ICARO Sim, nothing else to install (o
 Command Line Tools of Apple, which cannot be shipped: the launcher asks for them).
 
   python3 scripts/package.py fetch --system mac|windows --dest DIR
-      downloads the pinned Webots R2025a (and, for Windows, Python embeddable), SHA-256 checked
+      downloads the pinned Webots R2027a (and, for Windows, Python embeddable), SHA-256 checked
   python3 scripts/package.py build --system mac|windows --webots PATH [--python ZIP]
                                    [--version V] --out DIR
       after `make build`: writes DIR/ICARO-Sim-<V>-<system>.zip
@@ -16,7 +16,7 @@ Command Line Tools of Apple, which cannot be shipped: the launcher asks for them
       the files of the project that go in the package
 
 What is in ICARO-Sim/ (the workflow .github/workflows/package.yml makes both):
-- the files of the repository (git ls-files) but .github/;
+- the files of the repository (git ls-files) but .github/ and CLAUDE.md;
 - the controllers built (controllers/<name>/<name>, .exe on Windows); on macOS each also
   finds Webots inside the package (rpath @executable_path/../../webots/Webots.app);
 - webots/: Webots.app on macOS, the installed Webots folder on Windows;
@@ -43,17 +43,18 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE_DIR = "ICARO-Sim"     # the folder in the zip: no spaces (make and the recipes)
 SYSTEMS = ("mac", "windows")
-WEBOTS_VERSION = "R2025a"
+WEBOTS_VERSION = "R2027a"
 WEBOTS_DIR = "webots"
 PYTHON_DIR = "python"
 MANIFEST = "pacchetto.json"
 EXCLUDED = (".github/",)      # files of the repository that are not for the team
+EXCLUDED_NAMES = ("CLAUDE.md",)  # instructions for Claude, wherever they are, not for the team
 # Downloads (url, SHA-256): the same Webots installer as the CI job `windows`.
 WEBOTS_DOWNLOADS = {
-    "mac": ("https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a.dmg",
-            "484f6cc84ca794dd33e410b0bfc030132cc5b163a882c350c1d293d06d87584f"),
-    "windows": ("https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a_setup.exe",
-                "9e326a54c104fc5fc88121e26014a409d1e35f0bbf30e23f3a712e7f842b08e7"),
+    "mac": ("https://github.com/cyberbotics/webots/releases/download/R2027a/webots-R2027a.dmg",
+            "869d8a21562c04dc26544b00738105f18d417d66c8fd9fdc7d225f9d9799156a"),
+    "windows": ("https://github.com/cyberbotics/webots/releases/download/R2027a/webots-R2027a_setup.exe",
+                "439aa7d95462597835356a1204dfed34885a9adfdce478f52fd24a507c59c72f"),
 }
 PYTHON_VERSION = "3.12.10"  # the last 3.12 with Windows binaries; the CI tests 3.12
 PYTHON_DOWNLOAD = ("https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
@@ -88,7 +89,8 @@ def repo_files(root=ROOT, run=subprocess.run):
     if out.returncode != 0:
         raise PackageError("git ls-files: %s" % out.stderr.decode("utf-8", "replace").strip())
     files = [f for f in out.stdout.decode("utf-8").split("\0") if f]
-    return sorted(f for f in files if not f.startswith(EXCLUDED) and os.path.isfile(os.path.join(root, f)))
+    return sorted(f for f in files if not f.startswith(EXCLUDED) and posixpath.basename(f) not in EXCLUDED_NAMES
+                  and os.path.isfile(os.path.join(root, f)))
 
 
 def program_name(controller, system):
@@ -219,8 +221,8 @@ def stage(root, out, system, webots, python_zip=None, version="dev", run=subproc
             raise PackageError("ditto di Webots.app non riuscito")
         relocate_mac_programs(dest, programs, run=run)
     else:
-        if not os.path.isfile(os.path.join(webots, "msys64", "mingw64", "bin", "webots.exe")):
-            raise PackageError("--webots deve essere la cartella di Webots (con msys64\\mingw64\\bin\\webots.exe)")
+        if not os.path.isfile(os.path.join(webots, "msys64", "ucrt64", "bin", "webots.exe")):
+            raise PackageError("--webots deve essere la cartella di Webots (con msys64\\ucrt64\\bin\\webots.exe)")
         shutil.copytree(webots, os.path.join(dest, WEBOTS_DIR), symlinks=True)
     python = None
     if system == "windows":
@@ -373,8 +375,8 @@ def iscc_command(iscc, folder, out, version, script=INNO_SCRIPT):
 
 def windows_installer(folder, out, version, iscc=None, run=subprocess.run):
     """out/ICARO-Sim-<version>-windows-setup.exe, with Inno Setup (tools/windows/icaro_sim.iss)."""
-    if not os.path.isfile(os.path.join(folder, WEBOTS_DIR, "msys64", "mingw64", "bin", "webots.exe")):
-        raise PackageError("%s non è un pacchetto per Windows (manca webots\\msys64\\mingw64\\bin\\webots.exe)" % folder)
+    if not os.path.isfile(os.path.join(folder, WEBOTS_DIR, "msys64", "ucrt64", "bin", "webots.exe")):
+        raise PackageError("%s non è un pacchetto per Windows (manca webots\\msys64\\ucrt64\\bin\\webots.exe)" % folder)
     os.makedirs(out, exist_ok=True)
     if run(iscc_command(iscc or find_iscc(), folder, out, version)).returncode != 0:
         raise PackageError("Inno Setup (ISCC) non riuscito")

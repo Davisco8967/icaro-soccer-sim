@@ -28,7 +28,9 @@ Poi scegli gli sketch delle due squadre e premi **▶ Gioca**.
    - Windows: se dice che un percorso è troppo lungo, estrai in una cartella corta, ad esempio
      `C:\ICARO`.
 2. Nella cartella `ICARO-Sim` doppio clic su **ICARO Sim** (`ICARO Sim.command` su Mac,
-   `ICARO Sim.cmd` su Windows). Si apre una pagina nel browser.
+   `ICARO Sim.cmd` su Windows). L'app si apre in una finestra sua, come un programma (senza
+   schede né barra degli indirizzi), con Microsoft Edge su Windows e con Chrome, Edge, Brave o
+   Chromium su Mac se c'è; altrimenti si apre una pagina nel browser.
    - Mac: la prima volta può rifiutarlo. Tasto destro → Apri, poi Apri (su macOS 15:
      Impostazioni di Sistema → Privacy e sicurezza → Apri comunque). Al primo avvio ICARO Sim
      toglie il segno "scaricato da internet" da Webots e dai controller (qualche secondo).
@@ -40,7 +42,7 @@ Poi scegli gli sketch delle due squadre e premi **▶ Gioca**.
 
 **Senza pacchetto** (chi lavora sul simulatore):
 
-1. Installa **Webots R2025a** ([download](https://github.com/cyberbotics/webots/releases/tag/R2025a)).
+1. Installa **Webots R2027a** ([download](https://github.com/cyberbotics/webots/releases/tag/R2027a)).
    - Mac: anche i Command Line Tools (nel Terminale: `xcode-select --install`).
    - Windows: anche Python 3 da [python.org](https://www.python.org/downloads/windows/), con la
      casella "Add python.exe to PATH" spuntata.
@@ -50,7 +52,7 @@ Poi scegli gli sketch delle due squadre e premi **▶ Gioca**.
 La finestra del terminale che si apre insieme alla pagina è l'app: lasciala aperta, chiudila
 (o premi **Esci** nella pagina) per uscire. Su Linux: `python3 app/icaro_app.py`.
 
-Mac con macOS 15.8, 26.7 o successivi: Webots R2025a aperto a mano (doppio clic su Webots o su
+Mac con macOS 15.8, 26.7 o successivi: Webots R2027a aperto a mano (doppio clic su Webots o su
 un mondo) si chiude subito con "failed to open TCP server in the port range [1234-1244]". Non
 dipende da noi: lo provoca un cambiamento di macOS. Le partite e i mondi aperti da ICARO Sim
 partono lo stesso, perché l'app lancia Webots con una piccola correzione

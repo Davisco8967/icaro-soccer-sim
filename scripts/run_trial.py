@@ -102,7 +102,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     webots = match.find_webots(args.webots)
     if not webots:
-        sys.exit("Webots not found: install Webots R2025a or pass --webots")
+        sys.exit("Webots not found: install Webots R2027a or pass --webots")
     try:
         n = run(webots, args.world, args.out, args.timeout)
     except RuntimeError as e:

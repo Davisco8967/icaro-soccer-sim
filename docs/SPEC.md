@@ -11,7 +11,7 @@ valori attuali: `docs/KNOBS.md` (generato da `scripts/knobs.py`); come misurarli
 
 ## 1. Convenzioni
 
-- Webots **R2025a** esatto. Coordinate ENU, unità SI (m, kg, s, rad).
+- Webots **R2027a** esatto. Coordinate ENU, unità SI (m, kg, s, rad).
 - Origine mondo: centro del campo, quota della moquette. **+X** lungo il lato lungo,
   verso la porta **blu**; porta **gialla** a −X. **+Z** in alto.
 - Frame robot: +X avanti (direzione del kicker), +Y sinistra, +Z alto.
@@ -120,7 +120,7 @@ cambia):
   bianca verso il davanti.
 - Ogni raggio dei sensori di linea (64 ogni 4 ms in una partita) prova tutti i figli diretti
   del `Robot` che contengono una forma (`WbNodeUtilities::findIntersectingShape` in Webots
-  R2025a). Per questo i dispositivi senza forma (ricevitori, emettitore, sensori di linea, a
+  R2027a). Per questo i dispositivi senza forma (ricevitori, emettitore, sensori di linea, a
   ultrasuoni, della bocca, IMU) stanno in nodi `Pose` e le parti del piano di sopra in una
   `Pose` sola. `tests/unit/test_scene_looks.py` controlla che resti così: rimettere un sensore
   direttamente nel `Robot` rende la simulazione più lenta senza altri segni.
@@ -154,7 +154,7 @@ Implementazione (fase 3):
   leggero per 4 robot in tempo reale; `test_drive` misura velocità entro l'1% della
   cinematica ideale e deriva nulla). Materiale `omni wheel`, knob in `RCJWorldInfo`:
   `wheelCarpetFriction` (1,0, lungo il rotolamento) e `wheelLateralFriction` (0, lungo
-  l'asse). Attenzione all'ordine in Webots R2025a: sul fianco di un `Cylinder` la prima
+  l'asse). Attenzione all'ordine in Webots R2027a: sul fianco di un `Cylinder` la prima
   direzione d'attrito è l'asse del cilindro, e con tre valori il terzo (della moquette)
   si somma agli altri due, quindi resta 0 (`WbSimulationCluster.cpp`).
 - Il cilindro di contatto della ruota è largo 4 mm anche se la ruota disegnata è 2 cm: una
@@ -756,10 +756,10 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   - *Guarda in 3D*: Webots parte con `--batch` (nessuna finestra di benvenuto o di
     aggiornamento) e `--mode=realtime`; "solo campo" aggiunge `--fullscreen` (solo la vista
     3D, Esc per uscire). Prima di aprirlo `scripts/webots_prefs.py` mette nelle preferenze di
-    Webots R2025a `General/checkWebotsUpdateOnStartup` e `Internal/firstLaunch` a falso, e
-    tema e telemetria solo se mancano (Linux: `~/.config/Cyberbotics/Webots-R2025a.conf`;
-    macOS: `defaults` del dominio `com.cyberbotics.Webots-R2025a`; Windows: registro
-    `HKCU\Software\Cyberbotics\Webots-R2025a`). `ICARO_NO_WEBOTS_PREFS=1` lo salta;
+    Webots R2027a `General/checkWebotsUpdateOnStartup` e `Internal/firstLaunch` a falso, e
+    tema e telemetria solo se mancano (Linux: `~/.config/Cyberbotics/Webots-R2027a.conf`;
+    macOS: `defaults` del dominio `com.cyberbotics.Webots-R2027a`; Windows: registro
+    `HKCU\Software\Cyberbotics\Webots-R2027a`). `ICARO_NO_WEBOTS_PREFS=1` lo salta;
     `python3 scripts/webots_prefs.py --show` dice cosa cambierebbe.
   - *Sensori e pin dal vivo*: se la variabile d'ambiente `ICARO_LIVE` (`flash.LIVE_ENV`) nomina
     un file, la HAL lo riscrive al massimo ogni 0,25 s di tempo reale (`kLivePeriod` in
@@ -802,7 +802,7 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   robot col centro più lontano del suo raggio da un'area o da un muro si risolve senza
   spigoli). `tests/unit/test_referee_rules.py` controlla che le risposte non cambino.
 - Dove va il resto del tempo (profilo con gdb, fase 23): la fisica e i sensori di linea. In
-  Webots R2025a ogni raggio infrarosso (`DistanceSensor` `"infra-red"`) attraversa le sfere
+  Webots R2027a ogni raggio infrarosso (`DistanceSensor` `"infra-red"`) attraversa le sfere
   d'ingombro di tutto il mondo per trovare il colore sotto di sé (`findIntersectingShape`):
   senza i 64 sensori di linea la partita dura circa il 25% in meno. Dividere i muri in pezzi
   più corti la rallenta (più sfere da attraversare): resta così.

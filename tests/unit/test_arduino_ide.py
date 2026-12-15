@@ -260,10 +260,10 @@ class RecipeToolsTest(unittest.TestCase):
         with mock.patch.object(ia.subprocess, "call", return_value=0) as call:
             self.assertEqual(ia.main(["run", "C:\\Webots", "g++", "-c", "a b.cpp", "-o", "x.o"]), 0)
         argv, env = call.call_args[0][0], call.call_args[1]["env"]
-        self.assertEqual(argv[0], os.path.join("C:\\Webots", "msys64", "mingw64", "bin", "g++.exe"))
+        self.assertEqual(argv[0], os.path.join("C:\\Webots", "msys64", "ucrt64", "bin", "g++.exe"))
         self.assertEqual(argv[1:], ["-c", "a b.cpp", "-o", "x.o"])
         first = ia.icaro_sim.toolchain_path("C:\\Webots", "win32")
-        self.assertEqual(first[1], "C:\\Webots\\msys64\\mingw64\\bin")
+        self.assertEqual(first[1], "C:\\Webots\\msys64\\ucrt64\\bin")
         self.assertTrue(env["PATH"].startswith(os.pathsep.join(first) + os.pathsep), env["PATH"])
 
 

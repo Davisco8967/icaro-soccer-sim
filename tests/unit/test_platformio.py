@@ -60,7 +60,7 @@ class HelpersTest(unittest.TestCase):
     def test_toolchain_on_windows_only(self):
         self.assertEqual(icaro_sim.toolchain_path("/usr/local/webots", platform="linux"), [])
         path = icaro_sim.toolchain_path("C:\\Webots", platform="win32")
-        self.assertTrue(path[0].endswith("cpp") and "mingw64" in path[1])  # as make.cmd
+        self.assertTrue(path[0].endswith("cpp") and "ucrt64" in path[1])  # as make.cmd
 
     def test_upload_command(self):
         cmd = icaro_sim.upload_command("/sim", 'robot "2026"$x', python="/usr/bin/python3")

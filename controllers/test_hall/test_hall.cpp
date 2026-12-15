@@ -3,7 +3,7 @@
 //   the worlds before the hall, "finestra" comes low from the side and casts shadows;
 // - the audience stands outside the walls, is visual only (Pose and Shape, no Solid) and wears
 //   shirts of many colours, yellow, blue and orange among them. The PROTOs are not generated
-//   again after reading their inside: Webots R2025a crashes if a controller holds nodes of a
+//   again after reading their inside: Webots R2027a crashes if a controller holds nodes of a
 //   PROTO that is regenerated.
 #include <cmath>
 #include <set>

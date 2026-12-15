@@ -253,6 +253,21 @@ class CommandTest(unittest.TestCase):
         self.assertIn("--fullscreen", cmd)
         self.assertNotIn("--fullscreen", match.webots_command("/opt/webots", "w.wbt", fast=True, field_only=True))
 
+    def test_stream_has_no_window(self):
+        """Fase 27a: the 3D view inside the app; Webots streams it, minimized, in real time."""
+        cmd = match.webots_command("/opt/webots", "w.wbt", fast=False, field_only=True, stream=True)
+        for option in ("--batch", "--mode=realtime", "--minimize", "--stream=w3d", "--port=%d" % match.STREAM_PORT):
+            self.assertIn(option, cmd)
+        self.assertNotIn("--fullscreen", cmd)
+        self.assertEqual(cmd[-1], "w.wbt")
+        self.assertNotIn("--stream=w3d", match.webots_command("/opt/webots", "w.wbt", fast=False))
+        self.assertNotIn("--stream=w3d", match.webots_command("/opt/webots", "w.wbt", fast=True))
+
+    def test_stream_port(self):
+        self.assertEqual(match.stream_port("INFO: Streaming server listening on port 1235."), 1235)
+        self.assertIsNone(match.stream_port("ipc://1234/yellow 1"))
+        self.assertTrue(match.parser().parse_args(["--stream"]).stream)
+
 
 class ViewTest(unittest.TestCase):
     """Fase 22: the shot of the 3D view goes into the Viewpoint of the world."""
@@ -416,8 +431,8 @@ class MacConnectFixTest(unittest.TestCase):
 
 
 class FindWebotsTest(unittest.TestCase):
-    WIN_ALL = os.path.join(r"C:\Program Files", "Webots", "msys64", "mingw64", "bin", "webots.exe")
-    WIN_USER = os.path.join(r"C:\Users\team\AppData\Local", "Programs", "Webots", "msys64", "mingw64", "bin",
+    WIN_ALL = os.path.join(r"C:\Program Files", "Webots", "msys64", "ucrt64", "bin", "webots.exe")
+    WIN_USER = os.path.join(r"C:\Users\team\AppData\Local", "Programs", "Webots", "msys64", "ucrt64", "bin",
                             "webots.exe")
 
     def find(self, env, existing):
@@ -431,7 +446,7 @@ class FindWebotsTest(unittest.TestCase):
 
     def test_webots_home_first(self):
         env = {"WEBOTS_HOME": r"D:\Webots", "ProgramFiles": r"C:\Program Files"}
-        mine = os.path.join(r"D:\Webots", "msys64", "mingw64", "bin", "webots.exe")
+        mine = os.path.join(r"D:\Webots", "msys64", "ucrt64", "bin", "webots.exe")
         self.assertEqual(self.find(env, {self.WIN_ALL, mine}), mine)
 
     def test_macos_and_linux_defaults(self):

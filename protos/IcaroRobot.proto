@@ -1,4 +1,4 @@
-#VRML_SIM R2025a utf8
+#VRML_SIM R2027a utf8
 # template language: javascript
 # I.C.A.RO robot for RoboCupJunior Soccer Infrared 2026 (docs/SPEC.md §4), parametric.
 # Origin on the floor under the centre, +X forward (kicker side), +Y left, +Z up.
