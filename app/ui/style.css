@@ -235,6 +235,8 @@ a:hover { color: var(--accent-2); }
 /* Fields */
 label.field { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 label.field > span { font-weight: 600; }
+/* Stacked fields and the button under them in a card keep the same rhythm */
+.card > label.field + label.field, .card > label.field + .btn, .card > label.field + .row { margin-top: 10px; }
 select, textarea,
 input[type=text], input[type=number], input[type=search], input[type=password], input[type=email], input[type=url] {
   background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
@@ -345,7 +347,8 @@ details.help b, details.help strong { color: var(--text); }
 details.help ul, details.help ol { padding-left: 30px; }
 
 /* ---- 4. Shell ----------------------------------------------------------------------------- */
-:root { --header-h: 56px; --console-h: 40px; --nav-w: 224px; }
+/* --header-h is the measured height of the header (app.js sets it); --bar-h is the design height. */
+:root { --bar-h: 55px; --header-h: 56px; --console-h: 40px; --nav-w: 224px; }
 body.nav-collapsed { --nav-w: 64px; }
 body.console-open { --console-h: 300px; }
 
@@ -358,7 +361,7 @@ header {
   -webkit-backdrop-filter: saturate(1.4) blur(8px);
   border-bottom: 1px solid var(--line);
 }
-.bar { display: flex; align-items: center; gap: 10px; padding: 0 var(--sp-5) 0 var(--sp-4); min-height: var(--header-h); flex-wrap: wrap; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 0 var(--sp-5) 0 var(--sp-4); min-height: var(--bar-h); flex-wrap: wrap; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 750; font-size: var(--fs-lg); letter-spacing: .2px; margin-right: 4px; white-space: nowrap; }
 .brand svg { width: 28px; height: 28px; flex: none; }
 .brand span { color: var(--accent); }
@@ -800,7 +803,6 @@ li.empty, td.empty { border: 0; background: none; }
 
 /* Phones */
 @media (max-width: 600px) {
-  :root { --header-h: auto; }
   main { padding: var(--sp-3) var(--sp-3) var(--sp-6); }
   main > section { gap: var(--sp-3); }
   .bar { padding: 8px 12px; gap: 8px; }
