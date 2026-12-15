@@ -382,6 +382,19 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   scuro) e la scelta resta nel browser (`localStorage`, chiave `icaro.theme`, letta da uno
   script in testa a `index.html` per non far lampeggiare la pagina). Su un telefono (sotto
   600 px) la pagina non scorre di lato: le tabelle larghe stanno in `.table-wrap`.
+- Navigazione per progetto (fase 28b): le sezioni stanno in una barra a sinistra (`nav#tabs`,
+  gli stessi pulsanti `data-tab` di prima, quindi `showTab()` non cambia), divise in
+  Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita) e Analisi
+  (Telemetria, Taratura). Il pulsante in fondo la riduce alle sole icone (chiave
+  `nav-collapsed`); sotto 600 px diventa una barra orizzontale in alto. In cima alla barra il
+  blocco Progetto: uno sketch (`#project-select`, chiave `project`) e una configurazione del
+  robot (`#project-robot`, chiave `project-robot`); sceglierli li mette in tutte le tendine
+  degli sketch (Partita, Camera) e dei robot (`.robot-select`), che poi restano libere. Il
+  progetto scelto si legge in alto, accanto al nome dell'app. Scorciatoie (oggetti `nav`,
+  `project` e `palette` in `app.js`): Ctrl+K (⌘K sul Mac) apre la palette dei comandi
+  (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…7 (fuori dai campi di
+  testo) porta alle sezioni nell'ordine della barra. Non toccano i tasti del replay, che
+  ignorano Ctrl, ⌘ e Alt.
 - Replay 2D da tastiera, nella scheda Partita e fuori dai campi di testo: spazio avvia o
   ferma, ← → un secondo (con ⇧ dieci), `,` `.` un passo, G il prossimo gol, Home e Fine
   l'inizio e la fine.
