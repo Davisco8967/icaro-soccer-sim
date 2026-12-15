@@ -3,3 +3,5 @@
 *.bat text eol=crlf
 *.sh text eol=lf
 *.command text eol=lf
+# Not in the "Source code" archives of the GitHub releases (scripts/package.py leaves it out of the package).
+CLAUDE.md export-ignore

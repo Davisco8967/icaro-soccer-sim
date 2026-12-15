@@ -1,4 +1,4 @@
-#VRML_SIM R2025a utf8
+#VRML_SIM R2027a utf8
 # template language: javascript
 # RoboCupJunior IR ball v2 (robocup-junior/ir-golf-ball), docs/SPEC.md §3.
 # A Robot so that its controller can emit: an omnidirectional infra-red Emitter sends

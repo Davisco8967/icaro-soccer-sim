@@ -125,7 +125,7 @@ class RealProjectTest(unittest.TestCase):
             shutil.rmtree(folder)
 
 
-WORLD = """#VRML_SIM R2025a utf8
+WORLD = """#VRML_SIM R2027a utf8
 DEF Y1 IcaroRobot {
   translation 0 0 0
   mass 1.2
@@ -189,7 +189,7 @@ class FormatTest(unittest.TestCase):
 
 
 class ChoiceFieldTest(unittest.TestCase):
-    PROTO = """#VRML_SIM R2025a utf8
+    PROTO = """#VRML_SIM R2027a utf8
 PROTO X [
   field SFString{"cono", "iperbole", "profilo"} shape "cono"  # mirror shape
   field SFString   name   "x"

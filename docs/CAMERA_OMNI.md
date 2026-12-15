@@ -172,7 +172,7 @@ mostralo come "fino all'orizzonte" sopra i 10 m.
   viste: è la parte più pesante, poi il runner Python). `test_omni_striker` (12,8 s simulati):
   267 s su un runner Linux normale, 380 s in cloud, 520 s su Windows, oltre 600 s su un runner
   lento. `make test` completo ~20 minuti in cloud.
-- **Webots R2025a va in crash** se un controller supervisor tiene nodi interni di un PROTO
+- **Webots R2027a va in crash** se un controller supervisor tiene nodi interni di un PROTO
   e poi il PROTO viene rigenerato (cambiando un suo campo). Vedi il commento in
   `controllers/test_hall/test_hall.cpp`.
 - Il controller sim_test `place()` sposta un nodo e azzera le velocità.
@@ -224,7 +224,7 @@ Comandi:
 
 ## 7. Vincoli da non dimenticare
 
-- Webots **R2025a** esatto; Python **solo libreria standard**; nessuna dipendenza nuova senza chiedere.
+- Webots **R2027a** esatto; Python **solo libreria standard**; nessuna dipendenza nuova senza chiedere.
 - Codice e commenti in inglese; documenti e interfaccia in italiano.
 - Windows: niente `M_PI` in C++, `encoding="utf-8"` in ogni `open()` di testo, rami per Windows
   nelle chiamate solo Unix (`tests/unit/test_windows_portability.py` ne controlla due).

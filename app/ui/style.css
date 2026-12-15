@@ -842,6 +842,13 @@ li.empty, td.empty { border: 0; background: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
+/* The 3D view inside the app (fase 27a): Webots' web client (<webots-view>, /wwi/). */
+.view3d { margin-top: 14px; }
+.view3d-host { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; border-radius: 10px;
+  overflow: hidden; background: #0d1a12; }
+.view3d-host webots-view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.view3d-host:fullscreen { max-height: none; border-radius: 0; }
+.view3d-bar { margin-top: 6px; }
 
 /* Robot tab: top view, pin map and field filter (scheda Robot) */
 #tab-robot .rb-top { display: block; width: 100%; max-width: 300px; aspect-ratio: 1; margin: 8px auto 4px; }
@@ -918,7 +925,7 @@ li.empty, td.empty { border: 0; background: none; }
 #tab-partita .setup-group { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 18px; min-width: 0; }
 #tab-partita .match-setup .setup-group + .setup-group { border-left: 1px solid var(--line); }
 #tab-partita .setup-hint { font-size: 12.5px; color: var(--muted); }
-#tab-partita .setup-sub { display: flex; }
+#tab-partita .setup-sub { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 #tab-partita .check.opt { align-items: flex-start; gap: 8px; }
 #tab-partita .check.opt input { margin-top: 3px; }
 #tab-partita .check.opt span { display: grid; line-height: 1.3; }
@@ -955,6 +962,7 @@ li.empty, td.empty { border: 0; background: none; }
 #tab-partita .scoreboard > .match-view { margin: 0; }
 #tab-partita .match-view { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 16px 18px 18px; align-items: start; }
 #tab-partita .match-view .pitch-box { margin-top: 0; }
+#tab-partita .scoreboard > #match-3d { margin: 14px 18px 0; }
 #tab-partita .match-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; align-self: stretch; }
 #tab-partita .match-side .events { margin: 0; max-height: 520px; flex: 1; }
 #tab-partita .match-side .events li:first-child { border-top: 0; }

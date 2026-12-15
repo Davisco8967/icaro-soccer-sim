@@ -1,4 +1,4 @@
-#VRML_SIM R2025a utf8
+#VRML_SIM R2027a utf8
 # template language: javascript
 # WorldInfo for every I.C.A.RO world: time step and contact knobs (docs/SPEC.md).
 # Contact materials: "carpet" (floor and wedges), "wall", "goal" (RCJInfraredField),
@@ -55,7 +55,7 @@ PROTO RCJWorldInfo [
       // Silicone roller: a soft contact (spring of about 5000 N/m at 4 ms) that keeps its grip.
       {m1: 'ball', m2: 'dribbler', mu: [checked(fields.ballDribblerFriction, 'ballDribblerFriction', 0, 10)],
        rolling: none, bounce: 0, softCFM: 0.01},
-      // Asymmetric (Webots WbSimulationCluster.cpp, R2025a): on a Cylinder side the first
+      // Asymmetric (Webots WbSimulationCluster.cpp, R2027a): on a Cylinder side the first
       // friction direction is the cylinder axis, i.e. the wheel axle. With three values the
       // last one belongs to the carpet and is added to both, so it stays 0.
       {m1: 'omni wheel', m2: 'carpet', rolling: none, bounce: 0,

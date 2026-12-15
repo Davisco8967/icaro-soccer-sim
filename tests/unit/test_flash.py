@@ -39,7 +39,7 @@ class HelpersTest(unittest.TestCase):
     def test_webots_home(self):
         self.assertEqual(flash.webots_home("/Applications/Webots.app/Contents/MacOS/webots", env={}),
                          "/Applications/Webots.app")
-        self.assertEqual(flash.webots_home("C:\\Program Files\\Webots\\msys64\\mingw64\\bin\\webots.exe", env={}),
+        self.assertEqual(flash.webots_home("C:\\Program Files\\Webots\\msys64\\ucrt64\\bin\\webots.exe", env={}),
                          "C:\\Program Files\\Webots")
         self.assertEqual(flash.webots_home("/usr/local/webots/webots", env={}), "/usr/local/webots")
         self.assertEqual(flash.webots_home("/usr/local/webots/webots", env={"WEBOTS_HOME": "/opt/w"}), "/opt/w")
@@ -59,10 +59,10 @@ class HelpersTest(unittest.TestCase):
         mac = flash.controller_env("/Applications/Webots.app", 1234, "blu2", base={}, platform="darwin")
         self.assertEqual(mac["DYLD_LIBRARY_PATH"], "/Applications/Webots.app/Contents/lib/controller")
         win = flash.controller_env("C:\\W", 1234, "blu1", base={"PATH": "C:\\Windows"}, platform="win32")
-        # The order of webots-controller: lib\controller, mingw64\bin, mingw64\bin\cpp (the
+        # The order of webots-controller: lib\controller, ucrt64\bin, ucrt64\bin\cpp (the
         # DLLs of the C++ runtime), then the caller's PATH.
-        self.assertEqual(win["PATH"].split(";"), ["C:\\W\\lib\\controller", "C:\\W\\msys64\\mingw64\\bin",
-                                                  "C:\\W\\msys64\\mingw64\\bin\\cpp", "C:\\Windows"])
+        self.assertEqual(win["PATH"].split(";"), ["C:\\W\\lib\\controller", "C:\\W\\msys64\\ucrt64\\bin",
+                                                  "C:\\W\\msys64\\ucrt64\\bin\\cpp", "C:\\Windows"])
         self.assertNotIn("LD_LIBRARY_PATH", win)
 
     def test_webots_port_of(self):
@@ -71,7 +71,7 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(flash.webots_port_of({}), 1234)
 
     def test_extern_announced(self):
-        # Webots R2025a --extern-urls (worlds/campo_prova.wbt, and a match after half time).
+        # Webots R2027a --extern-urls (worlds/campo_prova.wbt, and a match after half time).
         self.assertEqual(flash.extern_announced("ipc://1290/giallo1"), (1290, "giallo1"))
         self.assertEqual(flash.extern_announced("ipc://1234/yellow%201\r"), (1234, "yellow 1"))
         self.assertIsNone(flash.extern_announced("tcp://<ip_address>:1290/giallo1"))

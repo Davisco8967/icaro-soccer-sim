@@ -5,7 +5,7 @@ da terminale, i test e come è fatto il progetto.
 
 ## Requisiti
 
-- Webots **R2025a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
+- Webots **R2027a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
   Webots, su Mac `Webots.app`). Nel pacchetto unico è già dentro ([sotto](#il-pacchetto-unico)).
 - macOS: Command Line Tools (`xcode-select --install`). Linux: `make`, `g++`, `xvfb`.
 - Windows 10/11: Python 3 da python.org con "Add python.exe to PATH". `make`, `sh` e `g++` sono
@@ -14,7 +14,7 @@ da terminale, i test e come è fatto il progetto.
 ## Comandi
 
 ```sh
-make app     # apre l'app nel browser (come il doppio clic su ICARO Sim)
+make app     # apre l'app in una finestra sua (come il doppio clic su ICARO Sim)
 make build   # compila tutti i controller (e crea quelli degli sketch nuovi)
 make unit    # test senza Webots: C++, sketch compilati come per il microcontrollore, Python
 make test    # compila, lancia ogni worlds/test_*.wbt senza grafica, poi l'autotest dell'app
@@ -76,7 +76,12 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   lungo), `--view alto` (dall'alto, porta blu a destra come il campo 2D dell'app), `--view
   palla` (segue la palla). `match.py` scrive i campi del `Viewpoint` nel mondo della partita
   (`VIEWS`); nell'app è la scelta accanto a "Guarda in 3D". Con `--fast` non serve.
-- Finestra di Webots pulita: senza `--fast` Webots parte con `--batch --mode=realtime`;
+- Vista 3D dentro l'app (fase 27a): `--stream` fa partire Webots ridotto a icona (`--minimize
+  --no-rendering`, su Linux senza schermo con `xvfb-run`) con `--stream=w3d --port=1234`:
+  Webots manda la scena e i suoi cambiamenti su un WebSocket alla prima porta libera da 1234 e
+  lo scrive ("Streaming server listening on port N", letto da `match.stream_port`). Nell'app
+  è "Nell'app" accanto a "Guarda in 3D" (predefinito; "Finestra di Webots" fa come prima).
+- Finestra di Webots pulita: senza `--fast` né `--stream` Webots parte con `--batch --mode=realtime`;
   `--field-only` (casella "solo campo") aggiunge `--fullscreen`. Prima,
   `scripts/webots_prefs.py` toglie dalle preferenze di Webots la ricerca degli aggiornamenti
   e il tour del primo avvio (`--show` per vedere cosa cambia; `ICARO_NO_WEBOTS_PREFS=1` per
@@ -258,7 +263,8 @@ python3 scripts/sketches.py --flags sketches/esempio_bno055/src/main.cpp        
 Il Teensy virtuale (fase 14, `docs/TEENSY_VIRTUALE.md` §4-§5): un programma compilato si
 carica su un robot mentre Webots gira, e il suo `Serial` arriva al monitor dell'editor.
 
-- **Dall'app**: scheda "Campo di prova", "Accendi" (con la finestra o veloce). Per ogni robot
+- **Dall'app**: scheda "Campo di prova", "Accendi" (3D nell'app, con la finestra di Webots o
+  veloce). Per ogni robot
   "Carica" compila uno sketch del progetto e lo carica; "Riavvia" è il tasto reset,
   "Svuota" lo ferma, "Rimetti a posto" riporta il robot al suo posto. La vista Serial apre la
   porta USB del robot come un Serial Monitor (`while (!Serial)` va avanti). Il riquadro
@@ -450,8 +456,34 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 - `app/icaro_app.py`: server web con la sola libreria standard di Python. Ascolta solo su
   `127.0.0.1` (porta 8642 o la successiva libera) e ogni chiamata all'API vuole il codice
   casuale generato all'avvio, così altre pagine o altri computer non possono usarla.
+- La finestra (fase 27b, `app/app_window.py`): all'avvio l'app apre la pagina con un browser
+  basato su Chromium già presente, in modalità app (`--app=URL`: niente schede né barra degli
+  indirizzi) e con un profilo tutto suo in `build/app-window` (`--user-data-dir`), che tiene
+  la finestra separata dal browser di tutti i giorni e ne ricorda grandezza e posizione
+  (`--window-size` solo la prima volta). Cerca Microsoft Edge su Windows (Program Files,
+  `%LOCALAPPDATA%`, poi la chiave del registro `App Paths`; poi Chrome), Chrome, Edge, Brave o
+  Chromium in `/Applications` o `~/Applications` su macOS, i comandi `google-chrome`,
+  `chromium`, `microsoft-edge`… nel `PATH` su Linux. Se non ne trova o non parte, apre il
+  browser predefinito come prima. `--browser` apre sempre il browser predefinito, `--no-browser`
+  nessuno dei due; `--selftest` (e quindi la CI) non apre niente. Il pulsante Esci chiude il
+  server come sempre; la finestra resta aperta con "ICARO Sim è chiuso" e si chiude a mano.
+  Test in `tests/unit/test_app_window.py` (percorsi, `PATH` e registro finti).
 - `app/ui/`: la pagina (HTML, CSS e JavaScript semplice, grafici in SVG). Niente librerie
   esterne né internet: funziona anche offline in gara.
+- Vista 3D nella pagina (fase 27a): Partita e Campo di prova mostrano la scena che Webots manda
+  in streaming (`match.py --stream`) con il client web di Webots (`<webots-view>`, WebGL). La
+  porta arriva alla pagina in `GET /api/match/live` e `GET /api/campo` (`stream`); la pagina
+  si collega a `ws://127.0.0.1:<porta>` in broadcast (comanda l'app, non il client) e, appena
+  la scena è caricata, rimanda `real-time` (il client mette Webots in pausa mentre carica).
+  Il client non è nell'installazione di Webots (solo `resources/web/streaming_viewer`, che lo
+  prende da `cyberbotics.com/wwi/R2027a/`): `app/webview.py` lo serve a `/wwi/` con gli
+  indirizzi riscritti, da `resources/web/wwi` di Webots se un nostro Webots lo porta, se no
+  dalla copia `build/wwi/R2027a/` (circa 4 MB). La copia si riempie da sola: all'avvio
+  dell'app se manca, e file per file quando la pagina li chiede; `python3 app/webview.py
+  fetch` la scarica tutta (per un computer che in gara resta offline). Senza internet e senza
+  copia la pagina lo dice e resta "Finestra di Webots". Il client usa id globali (`view3d`,
+  `canvas`, `progress`...): la pagina non li usa (`tests/unit/test_webview.py`) e ha una sola
+  vista 3D, che passa da una scheda all'altra.
 - Un lavoro alla volta (compilazione, partita, prova) in un thread; la pagina chiede lo stato
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
@@ -503,7 +535,7 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 
 ## Il pacchetto unico
 
-Uno zip per Mac e uno per Windows con Webots R2025a dentro, i controller già compilati e, per
+Uno zip per Mac e uno per Windows con Webots R2027a dentro, i controller già compilati e, per
 Windows, Python embeddable: chi lo scarica non installa nient'altro (sul Mac i Command Line
 Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
 `scripts/package.py`; il workflow `.github/workflows/package.yml` li fa tutti e due:
@@ -580,7 +612,7 @@ Su Windows `--webots "C:\Program Files\Webots" --python dl\python-3.12.10-embed-
 Sul Mac `make build` usa `webots/Webots.app` se c'è (come nel workflow), altrimenti
 `/Applications/Webots.app`.
 
-Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/`), i controller
+Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/` e senza `CLAUDE.md`, che sono per lo sviluppo), i controller
 compilati, `webots/` (Webots.app sul Mac, la cartella di Webots su Windows), `python/` (Windows)
 e `pacchetto.json` (versione, sistema, Webots, Python). I lanciatori, `make`, `make.cmd` e
 `find_webots()` preferiscono Webots e Python del pacchetto quando ci sono.
@@ -611,7 +643,7 @@ Insidie:
   pacchetto.
 - **Webots e macOS 15.8 / 26.7** (anche fuori dal pacchetto): prima di ascoltare sulla sua
   porta Webots prova a collegarsi a `localhost` lì e, se ci riesce, la crede occupata. Il Qt
-  6.5.3 di Webots R2025a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
+  6.5.3 di Webots R2027a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
   una connessione rifiutata rispondeva EINVAL, da 15.8 e 26.7 risponde EISCONN (con
   ECONNREFUSED ancora in `SO_ERROR`). Così Webots trova occupate tutte le porte da 1234 a 1244
   e si chiude ("failed to open TCP server"). Sui runner di GitHub non parte con macOS 15.8.2 e
@@ -629,7 +661,7 @@ Insidie:
   Xcode più vecchio dei Command Line Tools (visto su macOS 27) il suo linker si ferma con "tapi
   error: unknown architecture", la libreria non nasce e Webots si chiude.
 - **Webots ridotto a icona sul Mac** (anche fuori dal pacchetto): avviato con `--minimize`
-  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2025a non la
+  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2027a non la
   mostra mai, non inizializza OpenGL e non carica il mondo: resta lì senza scrivere nulla. Capita
   a ogni avvio con un Webots appena installato, come quello del pacchetto (visto sui runner
   con macOS 15.7 e 15.8, con e senza la correzione di `connect()`). Con `MainWindow/maximized`
@@ -639,7 +671,7 @@ Insidie:
   aperto a mano si apre quindi a tutto schermo.
 - **DLL del C++** (Windows): un programma caricato sul campo di prova parte con il `PATH`
   che gli dà `scripts/flash.py`, uguale a quello di `webots-controller`: `lib\controller`,
-  `msys64\mingw64\bin` e `msys64\mingw64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
+  `msys64\ucrt64\bin` e `msys64\ucrt64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
@@ -691,6 +723,26 @@ WebAssembly; un `hal_engine.cpp` al posto di `hal_webots.cpp`, sketch invariati.
 installer con il pacchetto di oggi, B fisica, C sensori, D arbitro, E grafica e camera omni,
 F app desktop, G web, H Webots fuori dal pacchetto quando tutti i test passano. In attesa della
 scelta del team.
+
+## Il Webots di ICARO
+
+Dalla fase 26 il progetto usa Webots **R2027a** (prima R2025a): stessi mondi e PROTO, cambiano
+la riga `#VRML_SIM R2027a utf8`, l'immagine Docker della CI (`cyberbotics/webots:R2027a-ubuntu26.04`),
+gli installer scaricati (SHA-256 in `scripts/package.py` e in `.github/workflows/ci.yml`) e, su
+Windows, la cartella di Webots: `msys64\ucrt64\bin` invece di `msys64\mingw64\bin` (Webots
+R2027a si compila con MSYS2 UCRT64). Le preferenze di Webots stanno sotto `Webots-R2027a`.
+
+Webots compilato da noi: il workflow `.github/workflows/webots.yml` prende il sorgente di Webots
+(github.com/cyberbotics/webots, tag `R2027a`, licenza Apache 2.0), toglie quello che ICARO non
+usa con `python3 scripts/webots_fork.py strip <sorgente>` e lo compila per Mac e Windows con gli
+stessi passi dei workflow di Webots (`make distrib`); il risultato è un artifact (il `.dmg` e
+il setup `.exe` di Webots). Oggi `strip` toglie tutte le cartelle di `projects/` tranne
+`default/` (robot, esempi, oggetti, veicoli, persone: circa 7.900 file) e le righe che le
+nominano nelle liste di `scripts/packaging`: i nostri mondi non usano nessun PROTO di Webots
+(`tests/unit/test_webots_fork.py` lo controlla). Si compila tutto solo prima di una release
+(scelta del team): le prove di tutti i giorni usano Webots R2027a ufficiale, che è lo stesso
+codice. Prossimi pezzi da togliere, uno alla volta e con una compilazione di prova: le API Java
+e MATLAB, ROS, la documentazione.
 
 ## Texture
 

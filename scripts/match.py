@@ -81,6 +81,11 @@ VIEWS = {
     "palla": {"position": "0 -1.6 1.21", "orientation": "-0.2999 0.2999 0.9056 1.6698",
               "follow": '"ball"', "followType": '"Tracking Shot"', "followSmoothness": "0"},
 }
+# The 3D view inside the app (fase 27a): Webots streams the scene (--stream, W3D: the scene
+# and its changes over a WebSocket, drawn by the browser with Webots' web client) on the
+# first free port from this one, and says which on stdout.
+STREAM_PORT = 1234
+STREAM_LINE = re.compile(r"Streaming server listening on port (\d+)")
 
 
 def write_json(path, data, attempts=20):
@@ -254,7 +259,7 @@ def make_world(base, yellow, blue, referee_args):
 
 
 def webots_candidates(env, root=ROOT):
-    """Where Webots R2025a may be: first the Webots of the single package (webots/ next to
+    """Where Webots R2027a may be: first the Webots of the single package (webots/ next to
     the project, scripts/package.py), then WEBOTS_HOME, then the default install folders of
     macOS, Linux and Windows (for all users or only for the current one)."""
     homes = [os.path.join(root, "webots", "Webots.app"), os.path.join(root, "webots")]
@@ -267,7 +272,7 @@ def webots_candidates(env, root=ROOT):
     candidates = []
     for home in homes:
         candidates += [os.path.join(home, "Contents", "MacOS", "webots"),            # macOS
-                       os.path.join(home, "msys64", "mingw64", "bin", "webots.exe"),  # Windows
+                       os.path.join(home, "msys64", "ucrt64", "bin", "webots.exe"),  # Windows
                        os.path.join(home, "webots")]                                  # Linux
     return candidates
 
@@ -294,7 +299,7 @@ def headless_prefix():
     return []
 
 
-# macOS 15.8, 26.7 and later: Webots R2025a finds every port busy and quits, unless started
+# macOS 15.8, 26.7 and later: Webots R2027a finds every port busy and quits, unless started
 # with this library (the reason is in its source).
 MAC_CONNECT_FIX_SOURCE = os.path.join("tools", "macos", "connect_fix.c")
 MAC_CONNECT_FIX = os.path.join("build", "macos", "libicaro_connect_fix.dylib")
@@ -344,7 +349,7 @@ def mac_prefix(platform=None, root=ROOT, run=subprocess.run):
     return ["/usr/bin/env", "DYLD_INSERT_LIBRARIES=" + library] if library else []
 
 
-def webots_command(webots, world, fast, field_only=False, platform=None):
+def webots_command(webots, world, fast, field_only=False, platform=None, stream=False):
     """Command line of Webots for `world`. The controllers' prints always come out on the
     standard output (the app shows them); --fast: no window, as fast as possible. With a
     window (fase 19) Webots opens on the world without blocking dialogs (--batch), and the
@@ -352,15 +357,27 @@ def webots_command(webots, world, fast, field_only=False, platform=None):
     check are set (scripts/webots_prefs.py: also Webots opened by hand starts clean);
     field_only: only the 3D view, full screen (Esc leaves it). On macOS through mac_prefix(), and
     minimized only with the window saved as maximized (webots_prefs.py: otherwise Webots on macOS
-    never loads the world)."""
+    never loads the world). stream (fase 27a): in real time with the window minimized (without
+    a display on Linux, as --fast) and the scene streamed for the 3D view of the app
+    (stream_port() finds the port in the output); field_only does not apply."""
     cmd = mac_prefix(platform) + [webots]
     if fast:
         webots_prefs.prepare(webots, minimized=True)
         cmd = headless_prefix() + cmd + ["--batch", "--mode=fast", "--no-rendering", "--minimize"]
+    elif stream:
+        webots_prefs.prepare(webots, minimized=True)
+        cmd = headless_prefix() + cmd + ["--batch", "--mode=realtime", "--no-rendering", "--minimize",
+                                         "--stream=w3d", "--port=%d" % STREAM_PORT]
     else:
         webots_prefs.prepare(webots)
         cmd += ["--batch", "--mode=realtime"] + (["--fullscreen"] if field_only else [])
     return cmd + ["--stdout", "--stderr", world]
+
+
+def stream_port(line):
+    """The port of the 3D stream if `line` (Webots output) announces it, else None."""
+    m = STREAM_LINE.search(line)
+    return int(m.group(1)) if m else None
 
 
 def read_events(log_path):
@@ -548,7 +565,7 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None, field_only=False, view="tribuna", rules=None):
+         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -559,7 +576,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     (robot 1, robot 2). A team's sketch EXTERN: its robots wait for programs (the caller
     starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
     info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
-    of the 3D view (VIEWS); rules: referee settings (prepare_match)."""
+    of the 3D view (VIEWS); stream: no Webots window, the 3D view streamed for the app (fase
+    27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match)."""
     if rules:
         try:
             rcj_rules.resolve(rules)
@@ -567,7 +585,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
             raise RuntimeError("regole dell'arbitro: %s" % e)
     webots = find_webots(webots)
     if not webots:
-        raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
+        raise RuntimeError("Webots not found: install Webots R2027a or pass --webots")
     sketches = {"yellow": per_robot(yellow), "blue": per_robot(blue)}
     for sketch in set(sketches["yellow"] + sketches["blue"]):
         if sketch != EXTERN and not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
@@ -590,7 +608,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     if not fast:
         world = set_view(world, view)
     names = robot_names or {}
-    info = {"stamp": stamp, "half": half, "fast": fast, "record": record, "telemetry": telemetry, "seed": seed,
+    stream = stream and not fast
+    info = {"stamp": stamp, "half": half, "fast": fast, "stream": stream, "record": record, "telemetry": telemetry, "seed": seed,
             "rules": rules or {},
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
@@ -608,7 +627,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     proc = None
     try:
         # Own process group (macOS, Linux; ignored on Windows): run_trial.stop() ends it all.
-        cmd = webots_command(webots, path, fast, field_only)
+        cmd = webots_command(webots, path, fast, field_only, stream=stream)
         if EXTERN in sketches["yellow"] + sketches["blue"]:
             cmd[-1:-1] = ["--extern-urls"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
@@ -674,6 +693,8 @@ def parser():
                    help="only the 3D view of the field, full screen (Esc leaves it); not with --fast")
     p.add_argument("--rules", metavar="FILE.json", default=None,
                    help='referee settings: {"preset": "ufficiale"|"allenamento"|"solo_gol", "<setting>": value}')
+    p.add_argument("--stream", action="store_true",
+                   help="no Webots window: stream the 3D view (shown by the app, Partita); not with --fast")
     p.add_argument("--seed", type=int, default=None,
                    help="noise seed: the robots get 10 N + 1 .. 4 (default: those of the world)")
     for team in TEAMS:
@@ -707,7 +728,7 @@ def main(argv=None):
     try:
         info = play(sketches["yellow"], sketches["blue"], args.half, args.fast, args.record, args.telemetry, robots,
                     names, args.webots, on_line=None if args.fast else print, cameras=cameras, hall=hall,
-                    seed=args.seed, field_only=args.field_only, view=args.view, rules=rules)
+                    seed=args.seed, field_only=args.field_only, view=args.view, stream=args.stream, rules=rules)
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     folder = os.path.join("logs", info["id"])

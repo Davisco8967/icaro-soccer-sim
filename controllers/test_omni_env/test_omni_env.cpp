@@ -205,7 +205,10 @@ int main() {
     check(p[0] > p[2] && p[2] > 40, "face up does not see the sky: rgb %d %d %d", p[2], p[1], p[0]);
   }
   // Sideways the tube is not seen: the depth is the wall (short wall at x = 1.215 m ahead).
-  const double *pos = self->getPosition();
+  // A copy: the array getPosition() returns is only valid until the next step, and with
+  // R2027a on Windows it is reused, so the balls below were placed around the wrong point.
+  const double *selfPos = self->getPosition();
+  const double pos[3] = {selfPos[0], selfPos[1], selfPos[2]};
   const double wallAhead = 1.215 - pos[0] - cfg.envCenter.x;
   const double sideDepth = v.depth[0]->getRangeImage()[mid * res + mid];
   info("depth ahead %.4f m, wall at %.4f m", sideDepth, wallAhead);

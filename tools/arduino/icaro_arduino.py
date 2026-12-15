@@ -308,12 +308,12 @@ def size_report(program):
 
 
 def run_tool(webots_home, tool, args, environ=None):
-    """Windows: a compiler of Webots (MinGW, msys64/mingw64/bin) with its folders on PATH, as
+    """Windows: a compiler of Webots (MinGW, msys64/ucrt64/bin) with its folders on PATH, as
     make.cmd and PlatformIO do: cc1plus and the linker find their DLLs only there."""
     env = dict(os.environ if environ is None else environ)
     path = icaro_sim.toolchain_path(webots_home, "win32")
     env["PATH"] = os.pathsep.join(path + [env.get("PATH", "")])
-    exe = os.path.join(webots_home, "msys64", "mingw64", "bin", tool + ".exe")
+    exe = os.path.join(webots_home, "msys64", "ucrt64", "bin", tool + ".exe")
     return subprocess.call([exe] + list(args), env=env)
 
 
@@ -322,7 +322,7 @@ def find_webots_home(explicit=None):
     import match
     webots = match.find_webots(explicit)
     if not webots:
-        raise InstallError("non trovo Webots R2025a: installalo, oppure indica dove con --webots")
+        raise InstallError("non trovo Webots R2027a: installalo, oppure indica dove con --webots")
     return flash.webots_home(webots)
 
 

@@ -1,4 +1,4 @@
-#VRML_SIM R2025a utf8
+#VRML_SIM R2027a utf8
 # template language: javascript
 # RoboCupJunior Soccer Infrared field, rules 2026 (docs/SPEC.md §2).
 # Origin at the field centre on the carpet, +X towards the blue goal, +Z up.
