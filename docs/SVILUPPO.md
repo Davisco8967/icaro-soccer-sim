@@ -5,7 +5,7 @@ da terminale, i test e come è fatto il progetto.
 
 ## Requisiti
 
-- Webots **R2025a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
+- Webots **R2027a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
   Webots, su Mac `Webots.app`). Nel pacchetto unico è già dentro ([sotto](#il-pacchetto-unico)).
 - macOS: Command Line Tools (`xcode-select --install`). Linux: `make`, `g++`, `xvfb`.
 - Windows 10/11: Python 3 da python.org con "Add python.exe to PATH". `make`, `sh` e `g++` sono
@@ -492,7 +492,7 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 
 ## Il pacchetto unico
 
-Uno zip per Mac e uno per Windows con Webots R2025a dentro, i controller già compilati e, per
+Uno zip per Mac e uno per Windows con Webots R2027a dentro, i controller già compilati e, per
 Windows, Python embeddable: chi lo scarica non installa nient'altro (sul Mac i Command Line
 Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
 `scripts/package.py`; il workflow `.github/workflows/package.yml` li fa tutti e due:
@@ -569,7 +569,7 @@ Su Windows `--webots "C:\Program Files\Webots" --python dl\python-3.12.10-embed-
 Sul Mac `make build` usa `webots/Webots.app` se c'è (come nel workflow), altrimenti
 `/Applications/Webots.app`.
 
-Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/`), i controller
+Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/` e senza `CLAUDE.md`, che sono per lo sviluppo), i controller
 compilati, `webots/` (Webots.app sul Mac, la cartella di Webots su Windows), `python/` (Windows)
 e `pacchetto.json` (versione, sistema, Webots, Python). I lanciatori, `make`, `make.cmd` e
 `find_webots()` preferiscono Webots e Python del pacchetto quando ci sono.
@@ -600,7 +600,7 @@ Insidie:
   pacchetto.
 - **Webots e macOS 15.8 / 26.7** (anche fuori dal pacchetto): prima di ascoltare sulla sua
   porta Webots prova a collegarsi a `localhost` lì e, se ci riesce, la crede occupata. Il Qt
-  6.5.3 di Webots R2025a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
+  6.5.3 di Webots R2027a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
   una connessione rifiutata rispondeva EINVAL, da 15.8 e 26.7 risponde EISCONN (con
   ECONNREFUSED ancora in `SO_ERROR`). Così Webots trova occupate tutte le porte da 1234 a 1244
   e si chiude ("failed to open TCP server"). Sui runner di GitHub non parte con macOS 15.8.2 e
@@ -618,7 +618,7 @@ Insidie:
   Xcode più vecchio dei Command Line Tools (visto su macOS 27) il suo linker si ferma con "tapi
   error: unknown architecture", la libreria non nasce e Webots si chiude.
 - **Webots ridotto a icona sul Mac** (anche fuori dal pacchetto): avviato con `--minimize`
-  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2025a non la
+  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2027a non la
   mostra mai, non inizializza OpenGL e non carica il mondo: resta lì senza scrivere nulla. Capita
   a ogni avvio con un Webots appena installato, come quello del pacchetto (visto sui runner
   con macOS 15.7 e 15.8, con e senza la correzione di `connect()`). Con `MainWindow/maximized`
@@ -628,7 +628,7 @@ Insidie:
   aperto a mano si apre quindi a tutto schermo.
 - **DLL del C++** (Windows): un programma caricato sul campo di prova parte con il `PATH`
   che gli dà `scripts/flash.py`, uguale a quello di `webots-controller`: `lib\controller`,
-  `msys64\mingw64\bin` e `msys64\mingw64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
+  `msys64\ucrt64\bin` e `msys64\ucrt64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
@@ -680,6 +680,26 @@ WebAssembly; un `hal_engine.cpp` al posto di `hal_webots.cpp`, sketch invariati.
 installer con il pacchetto di oggi, B fisica, C sensori, D arbitro, E grafica e camera omni,
 F app desktop, G web, H Webots fuori dal pacchetto quando tutti i test passano. In attesa della
 scelta del team.
+
+## Il Webots di ICARO
+
+Dalla fase 26 il progetto usa Webots **R2027a** (prima R2025a): stessi mondi e PROTO, cambiano
+la riga `#VRML_SIM R2027a utf8`, l'immagine Docker della CI (`cyberbotics/webots:R2027a-ubuntu26.04`),
+gli installer scaricati (SHA-256 in `scripts/package.py` e in `.github/workflows/ci.yml`) e, su
+Windows, la cartella di Webots: `msys64\ucrt64\bin` invece di `msys64\mingw64\bin` (Webots
+R2027a si compila con MSYS2 UCRT64). Le preferenze di Webots stanno sotto `Webots-R2027a`.
+
+Webots compilato da noi: il workflow `.github/workflows/webots.yml` prende il sorgente di Webots
+(github.com/cyberbotics/webots, tag `R2027a`, licenza Apache 2.0), toglie quello che ICARO non
+usa con `python3 scripts/webots_fork.py strip <sorgente>` e lo compila per Mac e Windows con gli
+stessi passi dei workflow di Webots (`make distrib`); il risultato è un artifact (il `.dmg` e
+il setup `.exe` di Webots). Oggi `strip` toglie tutte le cartelle di `projects/` tranne
+`default/` (robot, esempi, oggetti, veicoli, persone: circa 7.900 file) e le righe che le
+nominano nelle liste di `scripts/packaging`: i nostri mondi non usano nessun PROTO di Webots
+(`tests/unit/test_webots_fork.py` lo controlla). Si compila tutto solo prima di una release
+(scelta del team): le prove di tutti i giorni usano Webots R2027a ufficiale, che è lo stesso
+codice. Prossimi pezzi da togliere, uno alla volta e con una compilazione di prova: le API Java
+e MATLAB, ROS, la documentazione.
 
 ## Texture
 

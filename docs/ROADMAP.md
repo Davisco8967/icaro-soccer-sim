@@ -42,7 +42,7 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   IDE" nella scheda Campo di prova; job CI `arduino` e passo Arduino del job `windows` con
   Arduino CLI vero. Resta il collaudo con il codice vero del team, come per la 13.
 - **Fase 20**: finita (PR "Fase 20 — Pacchetto unico"). Uno zip per Mac e uno per Windows
-  con Webots R2025a dentro (`scripts/package.py`); il workflow `package.yml` li fa, li prova
+  con Webots R2027a dentro (`scripts/package.py`); il workflow `package.yml` li fa, li prova
   come li usa il team (`ICARO Sim --selftest`, senza altri Webots né Python) e con un tag `v*`
   li mette in una release. I primi giri hanno trovato sei errori che un computer da
   sviluppo nasconde, ora corretti e coperti dai test (ROADMAP fase 20, "Fatto").
@@ -65,7 +65,7 @@ lavorato prima. In ordine:
    al suo utente il permesso prima di aprire la PR.
 4. **Branch.** Una persona usa `fase-NN-<nome>`; una sessione di Claude usa il branch che le
    viene assegnato. Parti da `main` aggiornato.
-5. **Ambiente.** Su un computer del team: Webots R2025a installato, `make build`. In una
+5. **Ambiente.** Su un computer del team: Webots R2027a installato, `make build`. In una
    sessione cloud Webots non c'è: `bash scripts/cloud-setup.sh` (circa 250 MB, una volta per
    sessione). `make unit` gira anche senza Webots.
 6. **Lavora casella per casella.** Commit piccoli in Conventional Commits (inglese). Spunta
@@ -129,6 +129,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
+| 26 | Webots R2027a compilato da noi | 20 | 25 | ✅ | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
@@ -143,7 +144,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 
 ## Fase 0 — Infrastruttura ✅
 - [x] Repo, `Makefile` (`build`, `test`), smoke test `worlds/test_smoke.wbt`
-- [x] CI GitHub Actions con immagine `cyberbotics/webots:R2025a-ubuntu22.04`
+- [x] CI GitHub Actions con immagine `cyberbotics/webots:R2027a-ubuntu26.04`
 - [x] `scripts/cloud-setup.sh` per installare Webots nelle sessioni cloud
 - [x] `docs/SPEC.md`, regolamento 2026 in `docs/regolamento/`
 
@@ -452,7 +453,7 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
 **Dipende da**: 15, 19. **Branch**: `fase-20-pacchetto`.
 **File principali**: nuovo `scripts/package.py`, `ICARO Sim.*`, `scripts/match.py`
 (`find_webots`), nuovo `.github/workflows/package.yml`, `README.md`.
-- [x] `package.py`: repo, Webots R2025a in `webots/`, controller compilati, strumenti PlatformIO
+- [x] `package.py`: repo, Webots R2027a in `webots/`, controller compilati, strumenti PlatformIO
   e Arduino IDE; su Windows Python embeddable
 - [x] Lanciatori e `find_webots()` preferiscono il pacchetto; su Mac via la quarantena e, per i
   Command Line Tools (non ridistribuibili), l'app offre `xcode-select --install`
@@ -460,7 +461,7 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   pacchetto, Release (0,5-1,5 GB per sistema)
 - **Accettazione**: `test_package` (elenco file, percorsi, lanciatori); il workflow del
   pacchetto verde su macOS e Windows
-- **Fatto**: `scripts/package.py` (`fetch` con Webots R2025a e Python embeddable 3.12.10 a
+- **Fatto**: `scripts/package.py` (`fetch` con Webots R2027a e Python embeddable 3.12.10 a
   SHA-256 fissato, `build`, `list`): file del repository senza `.github/`, controller compilati,
   `webots/`, `python/` con il `python312._pth` riscritto (cartelle di `PYTHON_PATHS` e API
   Python di Webots), `pacchetto.json`; sul Mac rpath verso il Webots del pacchetto e firma
@@ -477,8 +478,8 @@ Uno zip per Mac e uno per Windows, con Webots dentro: si scompatta e doppio clic
   cercava librerie anche per `teensy_vuoto` (sul Mac il make 3.81 prendeva
   `librerie/README.md` per una cartella); sul Mac nessuno spazio nei controller per l'rpath
   del pacchetto (`-Wl,-headerpad_max_install_names` nel `Makefile`); su Windows i programmi
-  caricati senza le DLL del C++ (`mingw64\bin\cpp` nel PATH, come `webots-controller`);
-  da macOS 15.8 e 26.7 Webots R2025a non parte (crede occupate tutte le porte 1234-1244):
+  caricati senza le DLL del C++ (`ucrt64\bin\cpp` nel PATH, come `webots-controller`);
+  da macOS 15.8 e 26.7 Webots R2027a non parte (crede occupate tutte le porte 1234-1244):
   l'app e i test lo avviano con `tools/macos/connect_fix.c` in `DYLD_INSERT_LIBRARIES`; sul
   Mac un Webots appena installato e ridotto a icona (`--minimize`) non carica mai il mondo:
   `webots_prefs.py` salva la finestra come ingrandita prima di ogni avvio così.
@@ -574,6 +575,20 @@ Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
   installato, provato con il selftest e disinstallato su Windows)
 - **Accettazione**: `tests/unit/test_package.py` (`InstallerTest`, `WorkflowTest`), `make unit`
   verde, workflow Package verde
+
+## Fase 26 — Webots R2027a compilato da noi
+Il progetto passa a Webots R2027a e Webots si compila dal suo sorgente, senza quello che ICARO
+non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
+**Dipende da**: 20. **Branch**: `claude/fase-26-webots-icaro`.
+**File principali**: `scripts/webots_fork.py`, `.github/workflows/webots.yml`, tutti i `.wbt` e
+`.proto`, i percorsi di Webots su Windows (`ucrt64`).
+- [x] Mondi, PROTO, script, test e CI su R2027a; su Windows `msys64\ucrt64\bin`
+- [x] `make unit` e `make test` verdi con Webots R2027a (31 mondi e selftest dell'app, Linux)
+- [x] `webots_fork.py strip`: `projects/` solo con `default/`, liste di `scripts/packaging` ripulite
+- [x] Workflow `Webots ICARO`: compilazione per Mac riuscita
+- [x] Workflow `Webots ICARO`: compilazione per Windows
+- [ ] Il pacchetto della release con il Webots compilato da noi (alla fine, prima della release)
+- **Accettazione**: `tests/unit/test_webots_fork.py`, `make test` verde, workflow `Webots ICARO` verde
 
 ## Fase 30 — Componenti elettronici custom
 Il costruttore del robot usa componenti con i numeri del loro datasheet: microcontrollori,

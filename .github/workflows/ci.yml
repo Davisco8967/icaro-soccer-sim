@@ -15,7 +15,7 @@ jobs:
 
   webots:
     runs-on: ubuntu-latest
-    container: cyberbotics/webots:R2025a-ubuntu22.04
+    container: cyberbotics/webots:R2027a-ubuntu26.04
     # About 10 min on a usual runner; the omni camera worlds take more than twice that on a
     # slow one (scripts/run_worlds.py TIMEOUTS).
     timeout-minutes: 45
@@ -31,7 +31,7 @@ jobs:
   # as headingDeg() (docs/TEENSY_VIRTUALE.md §3.7).
   adafruit:
     runs-on: ubuntu-latest
-    container: cyberbotics/webots:R2025a-ubuntu22.04
+    container: cyberbotics/webots:R2027a-ubuntu26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -60,14 +60,14 @@ jobs:
   # PlatformIO is installed only here, pinned.
   platformio:
     runs-on: ubuntu-latest
-    container: cyberbotics/webots:R2025a-ubuntu22.04
+    container: cyberbotics/webots:R2027a-ubuntu26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain and PlatformIO
         run: |
           command -v g++ && command -v make && command -v xvfb-run && command -v script && python3 -m pip --version || (apt-get update -qq && apt-get install -y -qq make g++ xvfb python3 python3-pip bsdutils)
-          python3 -m pip install -q platformio==6.2.0
+          python3 -m pip install -q --break-system-packages platformio==6.2.0  # PEP 668 on Ubuntu 26.04 (Webots R2027a image)
       - name: Build the controllers of the test field
         run: make build CONTROLLERS="controllers/teensy_vuoto/"
       - name: Upload and Serial Monitor from PlatformIO
@@ -80,7 +80,7 @@ jobs:
   # pinned (tests/arduino/get_arduino_cli.py).
   arduino:
     runs-on: ubuntu-latest
-    container: cyberbotics/webots:R2025a-ubuntu22.04
+    container: cyberbotics/webots:R2027a-ubuntu26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -104,26 +104,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Webots R2025a
+      - name: Install Webots R2027a
         shell: pwsh
         run: |
-          curl.exe -sSL -o webots-setup.exe https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a_setup.exe
-          if ((Get-FileHash webots-setup.exe -Algorithm SHA256).Hash -ne '9e326a54c104fc5fc88121e26014a409d1e35f0bbf30e23f3a712e7f842b08e7') { throw 'unexpected Webots installer' }
+          curl.exe -sSL -o webots-setup.exe https://github.com/cyberbotics/webots/releases/download/R2027a/webots-R2027a_setup.exe
+          if ((Get-FileHash webots-setup.exe -Algorithm SHA256).Hash -ne '439aa7d95462597835356a1204dfed34885a9adfdce478f52fd24a507c59c72f') { throw 'unexpected Webots installer' }
           $p = Start-Process -FilePath .\webots-setup.exe -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Webots installer exit code $($p.ExitCode)" }
           Remove-Item webots-setup.exe
-          if (-not (Test-Path 'C:\Program Files\Webots\msys64\mingw64\bin\webots.exe')) { throw 'webots.exe not installed' }
+          if (-not (Test-Path 'C:\Program Files\Webots\msys64\ucrt64\bin\webots.exe')) { throw 'webots.exe not installed' }
       - name: Unit tests (g++ of Webots)
         shell: cmd
         run: |
-          rem PATH of a team PC: Windows and Python only. The runner also has C:\mingw64,
+          rem PATH of a team PC: Windows and Python only. The runner also has C:\ucrt64,
           rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
           set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
           call make.cmd unit
       - name: Build controllers
         shell: cmd
         run: |
-          rem PATH of a team PC: Windows and Python only. The runner also has C:\mingw64,
+          rem PATH of a team PC: Windows and Python only. The runner also has C:\ucrt64,
           rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
           set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
           call make.cmd build
@@ -133,7 +133,7 @@ jobs:
           curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.1/mesa3d-24.2.1-release-mingw.7z
           if ((Get-FileHash mesa.7z -Algorithm SHA256).Hash -ne 'f8355fa7274d8414f88160f0f0af3469bf0f9f192f84d7a7ffb06a4887ceb214') { throw 'unexpected Mesa archive' }
           7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll x64/libglapi.dll x64/dxil.dll
-          $bin = 'C:\Program Files\Webots\msys64\mingw64\bin'
+          $bin = 'C:\Program Files\Webots\msys64\ucrt64\bin'
           Copy-Item mesa\*.dll $bin
           New-Item -ItemType File -Path "$bin\webots-bin.exe.local" | Out-Null
           Remove-Item -Recurse mesa, mesa.7z
@@ -143,7 +143,7 @@ jobs:
           MESA_GL_VERSION_OVERRIDE: "3.3"
           LIBGL_ALWAYS_SOFTWARE: "true"
         run: |
-          rem PATH of a team PC: Windows and Python only. The runner also has C:\mingw64,
+          rem PATH of a team PC: Windows and Python only. The runner also has C:\ucrt64,
           rem Strawberry and Git, whose DLLs once hid a make.cmd that did not work elsewhere.
           set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
           call make.cmd test
@@ -162,7 +162,7 @@ jobs:
         if: failure()
         shell: cmd
         run: |
-          set "PATH=C:\Program Files\Webots\msys64\mingw64\bin\cpp;C:\Program Files\Webots\msys64\mingw64\bin;C:\Program Files\Webots\msys64\usr\bin;%PATH%"
+          set "PATH=C:\Program Files\Webots\msys64\ucrt64\bin\cpp;C:\Program Files\Webots\msys64\ucrt64\bin;C:\Program Files\Webots\msys64\usr\bin;%PATH%"
           g++ --version
           where libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll
           dir /b C:\Windows\System32\libstdc* C:\Windows\System32\libgcc* C:\Windows\System32\libwinpthread* 2>nul

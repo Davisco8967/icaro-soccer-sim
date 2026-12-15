@@ -1,5 +1,5 @@
 /*
- * Webots R2025a on macOS 15.8, 26.7 and later.
+ * Webots R2027a on macOS 15.8, 26.7 and later.
  *
  * Before listening on its port (1234 by default) Webots tries a connection to localhost on it
  * and takes the port as busy if it succeeds (src/webots/gui/WbTcpServer.cpp). Qt 6.5.3, inside

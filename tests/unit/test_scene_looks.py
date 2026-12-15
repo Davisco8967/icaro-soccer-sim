@@ -2,7 +2,7 @@
 
 - The drawn textures (robot numbers, hall floor) are what scripts/gen_textures.py renders.
 - The direct children of the Robot node stay few: each ray of a line sensor tests every one
-  of them that has a Shape inside (WbNodeUtilities::findIntersectingShape in Webots R2025a),
+  of them that has a Shape inside (WbNodeUtilities::findIntersectingShape in Webots R2027a),
   64 rays every 4 ms in a match. Devices without a Shape sit in Pose nodes, the parts on the
   top plate in one Pose, and the body is two meshes instead of 12 boxes. Moving one of them
   back makes the simulation slower without any other sign: this test catches it.

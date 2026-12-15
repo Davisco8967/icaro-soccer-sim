@@ -8,7 +8,7 @@ using simmodels::hallFromWorld;
 
 int main() {
   // No hall: the defaults.
-  simmodels::Hall h = hallFromWorld("#VRML_SIM R2025a utf8\nDirectionalLight {\n  intensity 2\n}\n");
+  simmodels::Hall h = hallFromWorld("#VRML_SIM R2027a utf8\nDirectionalLight {\n  intensity 2\n}\n");
   assert(!h.present && h.flicker == simmodels::kHallFlicker && h.mainsHz == simmodels::kHallMainsHz);
   // Defaults inside an empty node, and the fields when written.
   h = hallFromWorld("RCJHall {\n}\n");

@@ -249,7 +249,7 @@ def make_world(base, yellow, blue, referee_args):
 
 
 def webots_candidates(env, root=ROOT):
-    """Where Webots R2025a may be: first the Webots of the single package (webots/ next to
+    """Where Webots R2027a may be: first the Webots of the single package (webots/ next to
     the project, scripts/package.py), then WEBOTS_HOME, then the default install folders of
     macOS, Linux and Windows (for all users or only for the current one)."""
     homes = [os.path.join(root, "webots", "Webots.app"), os.path.join(root, "webots")]
@@ -262,7 +262,7 @@ def webots_candidates(env, root=ROOT):
     candidates = []
     for home in homes:
         candidates += [os.path.join(home, "Contents", "MacOS", "webots"),            # macOS
-                       os.path.join(home, "msys64", "mingw64", "bin", "webots.exe"),  # Windows
+                       os.path.join(home, "msys64", "ucrt64", "bin", "webots.exe"),  # Windows
                        os.path.join(home, "webots")]                                  # Linux
     return candidates
 
@@ -289,7 +289,7 @@ def headless_prefix():
     return []
 
 
-# macOS 15.8, 26.7 and later: Webots R2025a finds every port busy and quits, unless started
+# macOS 15.8, 26.7 and later: Webots R2027a finds every port busy and quits, unless started
 # with this library (the reason is in its source).
 MAC_CONNECT_FIX_SOURCE = os.path.join("tools", "macos", "connect_fix.c")
 MAC_CONNECT_FIX = os.path.join("build", "macos", "libicaro_connect_fix.dylib")
@@ -529,7 +529,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     of the 3D view (VIEWS)."""
     webots = find_webots(webots)
     if not webots:
-        raise RuntimeError("Webots not found: install Webots R2025a or pass --webots")
+        raise RuntimeError("Webots not found: install Webots R2027a or pass --webots")
     sketches = {"yellow": per_robot(yellow), "blue": per_robot(blue)}
     for sketch in set(sketches["yellow"] + sketches["blue"]):
         if sketch != EXTERN and not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):

@@ -178,7 +178,7 @@ def main(argv=None):
     else:
         found = match.find_webots()
         if not found:
-            print("Webots not found: install Webots R2025a, set WEBOTS_HOME or pass --webots")
+            print("Webots not found: install Webots R2027a, set WEBOTS_HOME or pass --webots")
             return 1
         webots = match.headless_prefix() + match.mac_prefix() + [found]
     flags = shlex.split(args.flags)

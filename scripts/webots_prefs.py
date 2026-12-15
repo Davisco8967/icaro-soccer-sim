@@ -2,23 +2,23 @@
 """Webots preferences for a clean 3D view (docs/ROADMAP.md fase 19): Webots opens on the
 world, without the "new version" dialog, the guided tour or the update check.
 
-Webots R2025a reads them at startup (src/webots/gui/WbGuiApplication.cpp, WbMainWindow.cpp):
+Webots R2027a reads them at startup (src/webots/gui/WbGuiApplication.cpp, WbMainWindow.cpp):
 - no General/theme or no General/telemetry: the "new version" dialog (theme, telemetry);
 - Internal/firstLaunch true and no world on the command line: the guided tour;
 - General/checkWebotsUpdateOnStartup true: the dialog proposing a newer Webots (the project
-  needs exactly R2025a).
+  needs exactly R2027a).
 They live where Qt's QSettings puts the preferences of organization "Cyberbotics",
-application "Webots-R2025a" (src/webots/core/WbPreferences.cpp):
-- Linux: ~/.config/Cyberbotics/Webots-R2025a.conf, INI (the group General is [%General]);
-- macOS: the domain com.cyberbotics.Webots-R2025a (~/Library/Preferences/<domain>.plist), keys
+application "Webots-R2027a" (src/webots/core/WbPreferences.cpp):
+- Linux: ~/.config/Cyberbotics/Webots-R2027a.conf, INI (the group General is [%General]);
+- macOS: the domain com.cyberbotics.Webots-R2027a (~/Library/Preferences/<domain>.plist), keys
   with "." for "/" (General.checkWebotsUpdateOnStartup); written with `defaults`, because
   cfprefsd caches the file and would overwrite a direct edit;
-- Windows: the registry, HKEY_CURRENT_USER\\Software\\Cyberbotics\\Webots-R2025a, a subkey per
+- Windows: the registry, HKEY_CURRENT_USER\\Software\\Cyberbotics\\Webots-R2027a, a subkey per
   group, booleans as the strings "true" / "false" as Qt writes them.
 Only these keys change, and theme and telemetry only when missing (telemetry: off); the rest
 of the preferences stays.
 
-Started minimized (--minimize: fast matches, series, `make test`) on macOS, Webots R2025a whose
+Started minimized (--minimize: fast matches, series, `make test`) on macOS, Webots R2027a whose
 window has never been shown never initializes OpenGL, so it loads no world and plays nothing,
 forever (a fresh Webots, as the one of the single package, every time; seen on macOS 15.7 and
 15.8, with and without tools/macos/connect_fix.c). With MainWindow/maximized true the
@@ -36,7 +36,7 @@ import subprocess
 import sys
 
 ORGANIZATION = "Cyberbotics"
-APPLICATION = "Webots-R2025a"
+APPLICATION = "Webots-R2027a"
 MAC_DOMAIN = "com.cyberbotics." + APPLICATION
 REGISTRY_KEY = "Software\\%s\\%s" % (ORGANIZATION, APPLICATION)
 # Always: no update check and no guided tour.
@@ -208,7 +208,7 @@ class Registry:
 
 
 def store(platform=sys.platform, home=None, run=subprocess.run, winreg=None):
-    """Where the preferences of Webots R2025a live on this system."""
+    """Where the preferences of Webots R2027a live on this system."""
     platform = system(platform)
     if platform == "darwin":
         return MacDefaults(run)

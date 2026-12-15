@@ -146,7 +146,7 @@ class SlotsTest(Folder):
         self.assertEqual(robots.only_changes({"componenti": {}}, self.fields), {})
 
     def test_world_gets_the_fields(self):
-        world = "#VRML_SIM R2025a utf8\nDEF Y1 IcaroRobot {\n  name \"y1\"\n}\n"
+        world = "#VRML_SIM R2027a utf8\nDEF Y1 IcaroRobot {\n  name \"y1\"\n}\n"
         out = robots.set_fields(world, {"componenti": {"kicker": "sol"}, "mass": 1.3}, self.fields, "Y1")
         self.assertIn("  kickerForce 90\n", out)
         self.assertIn("  mass 1.3\n", out)

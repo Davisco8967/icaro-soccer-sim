@@ -9,6 +9,9 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 Le fasi 12-24 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 26 finita**: Webots R2027a (prima R2025a; su Windows `msys64\ucrt64\bin`) e un Webots
+  compilato da noi dal sorgente ufficiale senza i progetti che ICARO non usa
+  (`scripts/webots_fork.py`, workflow `Webots ICARO`). `docs/SVILUPPO.md` "Il Webots di ICARO".
 - **Fase 29 finita**: gli sketch sono progetti PlatformIO (`platformio.ini`, `src/*.cpp`,
   `include/`, `lib/`), come il codice del robot in VS Code; `.ino` ancora accettati.
   `scripts/sketches.py`, `docs/SVILUPPO.md` "Progetti PlatformIO".
@@ -79,8 +82,8 @@ quello che è finito e scrivi cosa manca sotto la fase. Rebase su `main` prima d
 - `docs/regolamento/` — regolamento ufficiale 2026 (asciidoc) e disegno del campo.
 
 ## Vincoli
-- Webots **R2025a** esatto: ogni `.wbt`/`.proto` inizia con `#VRML_SIM R2025a utf8`.
-  `EXTERNPROTO` solo verso proto locali in `protos/` o URL fissati al tag `R2025a`.
+- Webots **R2027a** esatto: ogni `.wbt`/`.proto` inizia con `#VRML_SIM R2027a utf8`.
+  `EXTERNPROTO` solo verso proto locali in `protos/` o URL fissati al tag `R2027a`.
 - Coordinate ENU, unità SI. Convenzioni assi in SPEC §1.
 - Robot e test: C++17. Arbitro: Python 3, solo libreria standard. Script: Python stdlib.
   Nessuna nuova dipendenza senza chiedere.

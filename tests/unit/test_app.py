@@ -59,12 +59,12 @@ class HelpersTest(unittest.TestCase):
         top = tempfile.mkdtemp()
         try:
             layouts = {"linux": ("webots", ""), "mac": (os.path.join("Contents", "MacOS", "webots"), "Contents"),
-                       "win": (os.path.join("msys64", "mingw64", "bin", "webots.exe"), "")}
+                       "win": (os.path.join("msys64", "ucrt64", "bin", "webots.exe"), "")}
             for name, (exe, home) in layouts.items():
                 base = os.path.join(top, name)
                 write(os.path.join(base, exe), "")
-                write(os.path.join(base, home, "resources", "version.txt"), "R2025a\n")
-                self.assertEqual(app.webots_version(os.path.join(base, exe)), "R2025a", name)
+                write(os.path.join(base, home, "resources", "version.txt"), "R2027a\n")
+                self.assertEqual(app.webots_version(os.path.join(base, exe)), "R2027a", name)
             self.assertIsNone(app.webots_version(os.path.join(top, "nothing", "webots")))
             self.assertIsNone(app.webots_version(None))
         finally:
