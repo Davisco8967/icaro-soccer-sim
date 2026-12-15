@@ -981,6 +981,29 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         return {"errors": robots.wiring_problems(lines, config, self.fields),
                 "board": boards.board(robots.wiring_board(config))}
 
+    def robot_pins(self, query, body):
+        """The pin map of a configuration being edited (scheda Robot, "Pin della scheda"):
+        its board, {pin: use} of its wiring (the field "wiring" or the PROTO default) and
+        the errors of that wiring."""
+        config = body.get("config")
+        config = {} if config is None else config
+        if not isinstance(config, dict):
+            raise UserError("serve config (un oggetto)")
+        known = robots.configurable(self.fields)
+        config = {k: v for k, v in config.items() if k in known or k == robots.SLOTS_KEY}
+        lines = config.get("wiring")
+        if lines is None:
+            lines = {f["name"]: f["default"] for f in self.fields}.get("wiring") or []
+        if not isinstance(lines, list):
+            raise UserError("wiring deve essere una lista di righe")
+        robots.format_value("MFString", lines)
+        if config.get(robots.SLOTS_KEY):
+            robots.expand({robots.SLOTS_KEY: config[robots.SLOTS_KEY]})
+        board_id = robots.wiring_board(config)
+        return {"board": boards.board(board_id),
+                "pins": {str(p): use for p, use in sorted(boards.pin_usage(lines, board_id).items())},
+                "errors": robots.wiring_problems(lines, config, self.fields)}
+
     # ---- Electronic components (scripts/components.py, scheda Robot "Componenti") ------
     def components_list(self, query, body):
         """The components of componenti/ (with the error of a wrong file), the slots of the
@@ -1184,6 +1207,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/robot/delete"): "robot_delete",
         ("POST", "/api/robot/check"): "robot_check",
         ("POST", "/api/robot/wiring"): "robot_wiring",
+        ("POST", "/api/robot/pins"): "robot_pins",
         ("GET", "/api/componenti"): "components_list",
         ("POST", "/api/componenti/importa"): "components_import",
         ("POST", "/api/componenti/elimina"): "components_delete",
