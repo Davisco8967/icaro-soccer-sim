@@ -346,46 +346,105 @@
 
   <!-- ======================= Robot ======================= -->
   <section id="tab-robot" class="hidden">
-    <div class="grid side">
-      <div class="rb-side">
-      <div class="card">
-        <h2>Configurazioni</h2>
-        <ul class="list" id="robot-list"></ul>
-        <p class="note small" style="margin-top:12px"><b>standard</b> è il robot di default del simulatore. Le altre
-          configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>. Si scelgono per ogni
-          squadra nella scheda Partita.</p>
+    <div class="card rb-config" id="rb-config">
+      <div class="rb-head">
+        <span class="rb-step">1</span>
+        <h2>Configurazione</h2>
+        <span class="muted small">quale robot stai modificando</span>
       </div>
-      <div class="card rb-top-card">
-        <h2>Vista dall'alto</h2>
-        <p class="muted small" style="margin:0">In scala, con le modifiche non ancora salvate. Avanti è in alto;
-          passa sopra un pezzo per il suo numero.</p>
-        <svg id="rb-top" class="rb-top" role="img" aria-label="Il robot visto dall'alto"></svg>
-        <div class="rb-legend" id="rb-top-legend"></div>
-      </div>
-      </div>
-      <div>
-        <div class="card">
-          <div class="row">
-            <h2 style="margin:0" id="robot-title">standard</h2>
-            <span class="badge warn hidden" id="robot-dirty">modifiche non salvate</span>
-            <span class="spacer"></span>
-            <button class="btn" id="robot-check" title="Misura diametro, altezza e massa in Webots">Controlla regolamento</button>
-            <button class="btn danger" id="robot-delete">Elimina</button>
-          </div>
-          <div class="row">
-            <label class="field" style="flex:1"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
-            <button class="btn primary" id="robot-save" style="align-self:end">Salva</button>
-          </div>
-          <div class="rules hidden" id="rules"></div>
-          <ul class="errors" id="rules-problems"></ul>
+      <ul class="rb-configs" id="robot-list" aria-label="Configurazioni salvate"></ul>
+      <div class="rb-current">
+        <div class="rb-current-name">
+          <span class="muted small">In modifica</span>
+          <div class="row"><b id="robot-title">standard</b>
+            <span class="badge warn hidden" id="robot-dirty">modifiche non salvate</span></div>
         </div>
+        <div class="rb-actions">
+          <button class="btn hidden" id="robot-revert" title="Torna ai valori salvati di questa configurazione">Annulla modifiche</button>
+          <button class="btn" id="robot-check" title="Misura diametro, altezza e massa in Webots">Controlla regolamento</button>
+          <button class="btn danger" id="robot-delete">Elimina</button>
+        </div>
+      </div>
+      <div class="rb-save">
+        <label class="field"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
+        <button class="btn primary" id="robot-save">Salva</button>
+      </div>
+      <div class="rules hidden" id="rules"></div>
+      <ul class="errors" id="rules-problems"></ul>
+      <details class="help"><summary>Come funziona</summary>
+        <p><b>standard</b> è il robot di default del simulatore e non si cambia: modificalo e salvalo con un altro
+          nome. Le altre configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>, e si
+          scelgono per ogni squadra nella scheda Partita.</p>
+        <p>«Controlla regolamento» misura in Webots diametro, altezza, massa e zona di cattura del robot com'è
+          adesso, anche con le modifiche non salvate.</p>
+      </details>
+    </div>
+
+    <div class="rb-layout">
+      <div class="rb-main">
+        <div class="card" id="comp-card">
+          <div class="rb-head">
+            <span class="rb-step">2</span>
+            <h2>Componenti elettronici</h2>
+            <span class="spacer"></span>
+            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
+            <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
+          </div>
+          <div class="fields rb-slots" id="comp-slots"></div>
+          <ul class="errors" id="comp-errors"></ul>
+          <details class="rb-lib"><summary>Libreria dei componenti <span class="muted small" id="comp-count"></span></summary>
+            <ul class="list" id="comp-list"></ul></details>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Scegli il microcontrollore, il solenoide del kicker, i motori, il driver e il multiplexer: i numeri del
+              loro datasheet diventano i campi del robot (passo 4). Un campo cambiato a mano vince sul componente.</p>
+            <p>I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno; «Importa componente»
+              ne aggiunge uno.</p>
+          </details>
+        </div>
+
+        <div class="card" id="rb-pins-card">
+          <div class="rb-head">
+            <span class="rb-step">3</span>
+            <h2>Collegamenti e pin</h2>
+            <span class="spacer"></span>
+            <span class="muted small" id="rb-pins-board"></span>
+          </div>
+          <div class="rb-pins" id="rb-pins"></div>
+          <div class="rb-legend" id="rb-pins-legend"></div>
+          <ul class="errors" id="rb-pins-errors"></ul>
+          <h3 class="rb-sub">Un dispositivo per riga</h3>
+          <div id="rb-wiring" class="rb-wiring"></div>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Una riga per dispositivo: dice a quali pin della scheda è attaccato. Lo sketch per Teensy legge i
+              dispositivi da questi pin, come sul robot vero. Ogni errore compare sotto la sua riga.</p>
+            <p>La mappa mostra i pin del microcontrollore scelto nei componenti, con quello che ci è attaccato.
+              <span class="mono">~</span> PWM, <span class="mono">SDA</span>/<span class="mono">SCL</span> I2C, <span class="mono">A0</span>… analogici.</p>
+          </details>
+        </div>
+
+        <div class="card rb-fields-card">
+          <div class="rb-head">
+            <span class="rb-step">4</span>
+            <h2>Misure e parametri</h2>
+            <span class="spacer"></span>
+            <button class="btn small" id="robot-open-all">Apri tutti</button>
+            <button class="btn small" id="robot-close-all">Chiudi tutti</button>
+          </div>
+          <div class="rb-filter">
+            <label class="field"><span>Cerca un campo</span>
+              <input type="search" id="robot-filter" placeholder="es. raggio, kicker, wheelAngles" spellcheck="false"></label>
+            <label class="check"><input type="checkbox" id="robot-only-changed"> Solo cambiati</label>
+            <span class="muted small" id="robot-filter-count"></span>
+          </div>
+          <div id="robot-form"></div>
+        </div>
+
         <div class="card hidden" id="pv-card">
-          <div class="row">
-            <h2 style="margin:0">Anteprima camera</h2><span class="spacer"></span>
+          <div class="rb-head">
+            <h2>Anteprima della camera omnidirezionale</h2><span class="spacer"></span>
             <button class="btn primary" id="pv-run" title="Webots mostra cosa vede la OpenMV di questo robot, senza finestra">Anteprima</button>
           </div>
-          <p class="note small" style="margin-top:10px">Cosa vede la camera omnidirezionale di questo robot, anche con le
-            modifiche non ancora salvate: lo specchio, il supporto, l'obiettivo e lo sporco cambiano l'immagine. I cerchi
+          <p class="muted small rb-lead">Cosa vede la OpenMV di questo robot, anche con le modifiche non salvate. I cerchi
             sono i punti del pavimento a 25, 50, 100 e 150 cm dal centro del robot.</p>
           <div class="row">
             <label class="field narrow"><span>Robot x (m)</span><input type="number" id="pv-x" step="0.05" value="-0.35"></label>
@@ -405,71 +464,63 @@
             </div>
           </div>
         </div>
-        <div class="card" id="comp-card">
-          <div class="row">
-            <h2 style="margin:0">Componenti elettronici</h2><span class="spacer"></span>
-            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
-            <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
-          </div>
-          <p class="note small" style="margin-top:10px">Scegli il microcontrollore, il solenoide del kicker, i motori,
-            il driver e il multiplexer: i numeri del loro datasheet diventano i campi del robot qui sotto (un campo
-            cambiato a mano vince). I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno.</p>
-          <div class="fields" id="comp-slots"></div>
-          <ul class="errors" id="comp-errors"></ul>
-          <details class="group" style="margin-top:10px"><summary>Libreria dei componenti</summary>
-            <ul class="list" id="comp-list"></ul></details>
-        </div>
-        <div class="card" id="rb-pins-card">
-          <div class="row">
-            <h2 style="margin:0">Pin della scheda</h2>
-            <span class="muted small" id="rb-pins-board"></span>
-          </div>
-          <p class="muted small" style="margin:6px 0 0">I pin del microcontrollore scelto nei componenti, con quello che
-            i collegamenti ci attaccano (campo <b>Collegamenti</b> qui sotto). <span class="mono">~</span> PWM,
-            <span class="mono">SDA</span>/<span class="mono">SCL</span> I2C.</p>
-          <div class="rb-pins" id="rb-pins"></div>
-          <div class="rb-legend" id="rb-pins-legend"></div>
-          <ul class="errors" id="rb-pins-errors"></ul>
-        </div>
-        <div class="rb-filter">
-          <label class="field" style="flex:1"><span>Cerca un campo</span>
-            <input type="search" id="robot-filter" placeholder="es. raggio, kicker, wheelAngles" spellcheck="false"></label>
-          <label class="check" style="align-self:end"><input type="checkbox" id="robot-only-changed"> Solo cambiati</label>
-          <span class="muted small" id="robot-filter-count" style="align-self:end"></span>
-        </div>
-        <div id="robot-form"></div>
       </div>
+
+      <aside class="rb-aside">
+        <div class="card rb-top-card">
+          <div class="rb-head"><h2>Anteprima</h2><span class="spacer"></span>
+            <span class="muted small">in scala, avanti in alto</span></div>
+          <div class="rb-summary" id="rb-summary"></div>
+          <svg id="rb-top" class="rb-top" role="img" aria-label="Il robot visto dall'alto"></svg>
+          <div class="rb-legend" id="rb-top-legend"></div>
+          <p class="muted small rb-hint">Passa sopra un pezzo per il suo numero. Mostra anche le modifiche non salvate.</p>
+          <div class="rb-savebox hidden" id="rb-savebox">
+            <span><b>Modifiche non salvate</b><span class="muted small" id="rb-savebox-text"></span></span>
+            <button class="btn primary small" id="rb-save-side">Salva</button>
+          </div>
+        </div>
+      </aside>
     </div>
   </section>
 
   <!-- ======================= Camera ======================= -->
   <section id="tab-camera" class="hidden">
-    <div class="grid side">
-      <div class="card">
-        <h2>Nuovo script</h2>
-        <label class="field"><span>Nome</span><input type="text" id="cs-name" placeholder="es. porte_2026" maxlength="31"></label>
-        <label class="field" style="margin-top:10px"><span>Parti da</span><select id="cs-template" class="camera-script"></select></label>
-        <div class="row"><button class="btn primary" id="cs-create">Crea</button></div>
-        <p class="note small" style="margin-top:14px">Uno script è <span class="mono">openmv/&lt;nome&gt;/main.py</span>:
-          lo stesso file che si copia sulla OpenMV vera. Modificalo con l'editor che preferisci (OpenMV IDE, VS Code).</p>
+    <div class="card cam-scripts">
+      <div class="cam-head">
+        <span class="cam-step">1</span><h2>Script</h2>
+        <span class="muted small">i programmi della OpenMV, in <span class="mono">openmv/</span></span>
       </div>
-      <div class="card">
-        <h2>Script della camera</h2>
-        <div id="cs-list"></div>
+      <div class="cam-scripts-body">
+        <div id="cs-list" class="cam-list"></div>
+        <div class="cam-new">
+          <h3>Nuovo script</h3>
+          <label class="field"><span>Nome</span><input type="text" id="cs-name" placeholder="es. porte_2026" maxlength="31"></label>
+          <label class="field"><span>Parti da</span><select id="cs-template" class="camera-script"></select></label>
+          <button class="btn primary" id="cs-create">Crea</button>
+        </div>
       </div>
+      <details class="help"><summary>Come funziona</summary>
+        <p>Uno script è <span class="mono">openmv/&lt;nome&gt;/main.py</span>: lo stesso file che si copia sulla OpenMV
+          vera. Modificalo con l'editor che preferisci (OpenMV IDE, VS Code) e provalo qui sotto su una foto o in campo.</p>
+      </details>
     </div>
 
     <div class="card">
-      <div class="row"><h2 style="margin:0">Prova su foto</h2><span class="spacer"></span>
-        <label class="btn">Carica una foto<input type="file" id="ph-upload" accept="image/*,.bmp" hidden></label></div>
-      <p class="muted small" style="margin:8px 0 10px">Lo script gira sulla foto senza Webots, come sulla camera: stessi tempi,
-        stesse stampe, stessi byte sulla seriale. Va bene una foto della OpenMV vera (JPG, PNG o BMP: la pagina la converte)
-        o una salvata dalla camera simulata. Gli esempi saltano i primi 0,6 s (90 fotogrammi) prima di lavorare.</p>
-      <div class="row">
-        <label class="field" style="flex:1;min-width:220px"><span>Foto</span><select id="off-photo" class="photo-select"></select></label>
+      <div class="cam-head">
+        <span class="cam-step">2</span><h2>Prova su foto</h2><span class="spacer"></span>
+        <label class="btn">Carica una foto<input type="file" id="ph-upload" accept="image/*,.bmp" hidden></label>
+      </div>
+      <p class="muted small cam-lead">Lo script gira sulla foto senza Webots, come sulla camera: stessi tempi, stesse stampe,
+        stessi byte sulla seriale.</p>
+      <div class="cam-empty hidden" id="ph-empty">
+        <b>Ancora nessuna foto</b>
+        <span>Carica una foto della OpenMV vera (JPG, PNG o BMP) o salvane una dalla camera simulata in «In campo».</span>
+      </div>
+      <div class="cam-controls">
+        <label class="field cam-grow"><span>Foto</span><select id="off-photo" class="photo-select"></select></label>
         <label class="field"><span>Script</span><select id="off-script" class="camera-script"></select></label>
         <label class="field narrow"><span>Fotogrammi</span><input type="number" id="off-frames" min="1" max="600" step="10" value="150"></label>
-        <button class="btn primary" id="off-run" style="align-self:end">Esegui</button>
+        <button class="btn primary" id="off-run">Esegui</button>
       </div>
       <div class="omni-view hidden" id="off-result">
         <div><img class="omni-frame" id="off-frame" alt="ultimo fotogramma dello script"></div>
@@ -482,20 +533,70 @@
           <pre class="omni-prints" id="off-prints"></pre>
         </div>
       </div>
+      <details class="help"><summary>Come funziona</summary>
+        <p>Va bene una foto della OpenMV vera (JPG, PNG o BMP: la pagina la converte) o una salvata dalla camera
+          simulata. Gli esempi saltano i primi 0,6 s (90 fotogrammi) prima di lavorare: lascia almeno 150 fotogrammi.</p>
+      </details>
+
+      <div class="cam-tools">
+        <div class="cam-tool">
+          <h3>Soglie LAB</h3>
+          <p class="muted small cam-lead">Trascina sull'immagine intorno a un oggetto per prenderne le soglie, poi
+            aggiustale con i cursori. In viola i pixel dentro le soglie, in azzurro i blob di <span class="mono">find_blobs</span>.
+            Si copiano nello script così come sono.</p>
+          <div class="cam-controls">
+            <label class="field cam-grow"><span>Foto</span><select id="lab-photo" class="photo-select"></select></label>
+            <label class="field narrow"><span>Pixel minimi</span><input type="number" id="lab-pixels" min="1" step="1" value="10"></label>
+            <label class="check small"><input type="checkbox" id="lab-mask" checked> Maschera</label>
+          </div>
+          <div class="cam-placeholder" id="lab-empty">Scegli una foto per prendere le soglie.</div>
+          <div class="omni-view hidden" id="lab-view">
+            <div class="omni-img"><canvas id="lab-canvas" class="drag"></canvas></div>
+            <div>
+              <div class="sliders" id="lab-sliders"></div>
+              <div class="row" style="margin-top:12px">
+                <input type="text" class="mono" id="lab-tuple" readonly style="flex:1">
+                <button class="btn" id="lab-copy">Copia</button>
+              </div>
+              <div class="muted small" id="lab-blobs" style="margin-top:8px"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cam-tool">
+          <h3>Confronta con la foto vera</h3>
+          <p class="muted small cam-lead">Una foto della camera simulata e una della OpenMV vera nella stessa posizione:
+            sposta il cursore per passare dall'una all'altra.</p>
+          <div class="cam-controls">
+            <label class="field cam-grow"><span>Simulazione</span><select id="cmp-a" class="photo-select"></select></label>
+            <label class="field cam-grow"><span>Robot vero</span><select id="cmp-b" class="photo-select"></select></label>
+            <label class="check small"><input type="checkbox" id="cmp-side"> Affiancate</label>
+          </div>
+          <div class="cam-placeholder" id="cmp-empty">Scegli le due foto da confrontare.</div>
+          <div class="cmp-stack" id="cmp-stack">
+            <img id="cmp-img-b" class="hidden" alt="foto vera"><img id="cmp-img-a" class="hidden" alt="foto simulata">
+          </div>
+          <input type="range" id="cmp-slider" min="0" max="100" value="50" aria-label="Simulazione o foto vera">
+        </div>
+      </div>
     </div>
 
     <div class="card">
-      <div class="row"><h2 style="margin:0">In campo</h2><span class="spacer"></span>
+      <div class="cam-head">
+        <span class="cam-step">3</span><h2>In campo</h2><span class="spacer"></span>
         <button class="btn" id="live-snap" disabled title="Salva quello che vede la camera, senza i disegni dello script">Salva foto</button>
-        <button class="btn primary" id="live-run">Avvia in Webots</button></div>
-      <p class="muted small" style="margin:8px 0 10px">Il robot da solo in campo con la camera e lo script scelto. In Webots
-        sposta la palla (Alt + trascina) e guarda qui cosa vede la OpenMV e cosa manda allo sketch. Chiudi Webots per finire.</p>
-      <div class="row">
+        <button class="btn primary" id="live-run">Avvia in Webots</button>
+      </div>
+      <p class="muted small cam-lead">Il robot da solo in campo con la camera e lo script scelto: qui vedi cosa vede la
+        OpenMV e cosa manda allo sketch.</p>
+      <div class="cam-controls">
         <label class="field"><span>Sketch</span><select id="live-sketch"></select></label>
         <label class="field"><span>Robot</span><select id="live-robot" class="robot-select"></select></label>
         <label class="field"><span>Script</span><select id="live-script" class="camera-script"></select></label>
       </div>
       <div class="row"><span class="muted small">Sala</span><div class="env" id="live-env"></div></div>
+      <div class="cam-placeholder" id="live-empty">Premi «Avvia in Webots»: qui compaiono l'immagine della camera e i
+        pacchetti per lo sketch.</div>
       <div class="omni-view hidden" id="live-result">
         <div><img class="omni-frame" id="live-frame" alt="cosa vede la camera"></div>
         <div>
@@ -503,44 +604,10 @@
           <table class="compact" style="margin-top:8px"><tbody id="live-packet"></tbody></table>
         </div>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>Soglie LAB</h2>
-      <p class="muted small" style="margin-bottom:10px">Trascina sull'immagine intorno a un oggetto per prendere le soglie dai
-        suoi pixel, poi aggiustale con i cursori. In viola i pixel dentro le soglie, in azzurro i blob che trova
-        <span class="mono">find_blobs</span>. Le soglie sono quelle della OpenMV: si copiano nello script così come sono.</p>
-      <div class="row">
-        <label class="field" style="flex:1;min-width:220px"><span>Foto</span><select id="lab-photo" class="photo-select"></select></label>
-        <label class="field narrow"><span>Pixel minimi</span><input type="number" id="lab-pixels" min="1" step="1" value="10"></label>
-        <label class="check small" style="align-self:end"><input type="checkbox" id="lab-mask" checked> Maschera</label>
-      </div>
-      <div class="omni-view hidden" id="lab-view">
-        <div class="omni-img"><canvas id="lab-canvas" class="drag"></canvas></div>
-        <div>
-          <div class="sliders" id="lab-sliders"></div>
-          <div class="row" style="margin-top:12px">
-            <input type="text" class="mono" id="lab-tuple" readonly style="flex:1">
-            <button class="btn" id="lab-copy">Copia</button>
-          </div>
-          <div class="muted small" id="lab-blobs" style="margin-top:8px"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Confronta con la foto vera</h2>
-      <p class="muted small" style="margin-bottom:10px">Una foto della camera simulata e una della OpenMV vera nella stessa
-        posizione: sposta il cursore per passare dall'una all'altra.</p>
-      <div class="row">
-        <label class="field" style="flex:1;min-width:200px"><span>Simulazione</span><select id="cmp-a" class="photo-select"></select></label>
-        <label class="field" style="flex:1;min-width:200px"><span>Robot vero</span><select id="cmp-b" class="photo-select"></select></label>
-        <label class="check small" style="align-self:end"><input type="checkbox" id="cmp-side"> Affiancate</label>
-      </div>
-      <div class="cmp-stack" id="cmp-stack">
-        <img id="cmp-img-b" class="hidden" alt="foto vera"><img id="cmp-img-a" class="hidden" alt="foto simulata">
-      </div>
-      <input type="range" id="cmp-slider" min="0" max="100" value="50" style="width:100%;max-width:640px">
+      <details class="help"><summary>Come funziona</summary>
+        <p>Webots si apre con il robot, la palla e lo script scelto. Sposta la palla con Alt + trascina e guarda qui
+          l'immagine e i pacchetti. «Salva foto» aggiunge l'immagine alle foto per le prove. Chiudi Webots per finire.</p>
+      </details>
     </div>
   </section>
 
