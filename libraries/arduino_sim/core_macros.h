@@ -9,6 +9,13 @@
 
 #define ARDUINO_SIM 1
 
+// The microcontrollers of componenti/*.json (scripts/components.py --header writes this
+// file; it is not in git): ARDUINO_SIM_BOARD_<ID> selects one, and the file then defines
+// ARDUINO_SIM_CUSTOM_BOARD, F_CPU, the board's own macros and the numbers boards.h needs.
+#if !defined(ARDUINO_SIM_BOARD_TEENSY41) && !defined(ARDUINO_SIM_BOARD_TEENSY40) && __has_include("boards_custom.h")
+#include "boards_custom.h"
+#endif
+
 #if defined(ARDUINO_SIM_BOARD_TEENSY41) || defined(ARDUINO_SIM_BOARD_TEENSY40)
 #define ARDUINO_SIM_TEENSY4 1
 #define ARDUINO_SIM_REAL_BOARD 1
@@ -23,7 +30,7 @@
 #endif
 #define USB_SERIAL 1
 #define LAYOUT_US_ENGLISH 1
-#elif defined(ARDUINO_SIM_BOARD)
+#elif defined(ARDUINO_SIM_BOARD) && !defined(ARDUINO_SIM_CUSTOM_BOARD)
 #error "unknown ARDUINO_SIM_BOARD: see libraries/arduino_sim/boards.h"
 #endif
 

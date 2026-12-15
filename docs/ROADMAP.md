@@ -129,6 +129,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
+| 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -552,3 +553,19 @@ simulatore sono progetti PlatformIO e lo stesso `src/` gira sul Teensy e sul rob
 - **Accettazione**: `tests/unit/test_sketches_robots.py` (`PlatformioProjectTest`),
   `tests/unit/test_app.py` (`test_import_platformio_project`), `make unit` e `make test` verdi,
   job CI `platformio` e `arduino`
+
+## Fase 30 — Componenti elettronici custom
+Il costruttore del robot usa componenti con i numeri del loro datasheet: microcontrollori,
+solenoidi, motoriduttori, schede driver e multiplexer, importabili dall'app.
+**Dipende da**: 12, 13. **Branch**: `claude/project-thread-z65zz3`.
+**File principali**: `scripts/components.py`, `componenti/`, `scripts/robots.py`, `scripts/boards.py`,
+`libraries/arduino_sim/boards.h` e `core_macros.h`, `app/`.
+- [x] Formato `componenti/<id>.json` con tipo, testi e parametri; controllo con errori in italiano
+- [x] Slot del robot (`"componenti"` in `robots/<nome>.json`) espansi nei campi di `IcaroRobot`;
+  un campo a mano vince; collegamenti controllati su scheda, driver e multiplexer
+- [x] Microcontrollori come schede del core simulato (`boards_custom.h` generato), riconosciuti
+  da FQBN e board PlatformIO
+- [x] App: riquadro "Componenti elettronici" nella scheda Robot, import e libreria
+- [ ] Tipi con un modello fisico nuovo (sensori I2C qualsiasi, LED, batterie)
+- **Accettazione**: `tests/unit/test_components.py`, `tests/unit/test_app.py` (`test_components`),
+  `make unit` verde

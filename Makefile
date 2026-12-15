@@ -94,6 +94,7 @@ unit:
 	  case $$s in *.ino) pre="-include Arduino.h";; *) pre="";; esac; \
 	  $(CXX) $(FIRMWARE_FLAGS) $$flags $$pre -x c++ $$s || exit 1; \
 	done
+	@$(PYTHON) scripts/components.py --header >/dev/null
 	@echo "== simulated core (generic board)"
 	@$(CXX) $(FIRMWARE_FLAGS) $(CORE_SOURCES)
 	@for b in $(CORE_BOARDS); do \

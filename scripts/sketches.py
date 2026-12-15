@@ -236,7 +236,9 @@ def set_board(name, board_id, root=ROOT):
     # What the file holds besides the board (e.g. Arduino CLI profiles) stays as it is.
     text = FQBN_LINE.sub("", text.replace(YAML_HEADER, "")).strip("\n")
     if board_id:
-        text = (YAML_HEADER + "default_fqbn: teensy:avr:%s\n" % board_id + text).strip("\n")
+        # A microcontroller of componenti/ has its own FQBN (e.g. arduino:avr:nano).
+        fqbn = boards.board(board_id).get("fqbn") or "teensy:avr:%s" % board_id
+        text = (YAML_HEADER + "default_fqbn: %s\n" % fqbn + text).strip("\n")
     if text:
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text + "\n")

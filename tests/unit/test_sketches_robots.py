@@ -323,7 +323,7 @@ def wiring_cases():
 
 class BoardsTest(unittest.TestCase):
     def test_boards_from_the_header(self):
-        found = {b["id"]: b for b in boards.boards()}
+        found = {b["id"]: b for b in boards.boards() if not b.get("component")}
         self.assertEqual(sorted(found), ["teensy40", "teensy41"])
         t41, t40 = found["teensy41"], found["teensy40"]
         self.assertEqual((t41["macro"], t41["title"], t41["digital_pins"]), ("TEENSY41", "Teensy 4.1", 55))

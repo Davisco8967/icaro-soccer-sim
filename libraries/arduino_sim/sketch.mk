@@ -32,6 +32,18 @@ CXXFLAGS = -std=c++17
 ifneq ($(strip $(BOARD)),)
 CFLAGS += -DARDUINO_SIM_BOARD_$(strip $(BOARD))
 endif
+# A board that is not a Teensy is a microcontroller of componenti/: its table is written
+# into boards_custom.h (scripts/components.py), which core_macros.h includes.
+ifneq ($(filter-out TEENSY41 TEENSY40,$(strip $(BOARD))),)
+  ifeq ($(OS),Windows_NT)
+    BOARD_PYTHON ?= python
+  else
+    BOARD_PYTHON ?= python3
+  endif
+  ifeq ($(filter ICARO_BOARDS_OK,$(shell $(BOARD_PYTHON) $(ROOT)/scripts/components.py --header)),)
+    $(error scheda $(BOARD): serve Python 3 ($(BOARD_PYTHON)) per scrivere boards_custom.h da componenti/)
+  endif
+endif
 # The macros the real build gives every file (ARDUINO, TEENSYDUINO...): a library's source
 # sees them before its first #include.
 CFLAGS += -include $(ROOT)/libraries/arduino_sim/core_macros.h

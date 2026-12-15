@@ -602,6 +602,42 @@ class ApiTest(unittest.TestCase):
         status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 33"]}})
         self.assertEqual((status, res["config"]), (200, {"wiring": ["kicker = 33"]}))
 
+    def test_components(self):
+        # Scheda Robot, "Componenti elettronici": import, slots, fields, wiring on the board.
+        folder = os.path.join(self.root, "componenti")
+        with mock.patch.object(app.robots, "COMPONENTS", [folder]):
+            status, res = self.client.call("GET", "/api/componenti")
+            self.assertEqual((status, res["components"]), (200, []))
+            self.assertIn("kicker", [s["id"] for s in res["slots"]])
+            self.assertIn("forza", [p["name"] for p in res["params"]["solenoide"]])
+            text = json.dumps({"tipo": "solenoide", "nome": "Prova", "parametri": {"forza": 90}})
+            status, res = self.client.call("POST", "/api/componenti/importa", {"text": text, "filename": "sol.json"})
+            self.assertEqual((status, res["id"]), (200, "sol"))
+            self.assertTrue(os.path.isfile(os.path.join(folder, "sol.json")))
+            self.assertEqual(self.client.call("POST", "/api/componenti/importa", {"text": text, "filename": "sol.json"})[0], 400)
+            bad = json.dumps({"tipo": "solenoide", "parametri": {"forza": 0}})
+            status, res = self.client.call("POST", "/api/componenti/importa", {"text": bad, "filename": "b.json"})
+            self.assertEqual(status, 400)
+            self.assertIn("forza", res["error"])
+            status, res = self.client.call("POST", "/api/componenti/campi", {"componenti": {"kicker": "sol"}})
+            self.assertEqual(res["fields"], {"kickerForce": [90.0, "kicker"]})
+            status, res = self.client.call("POST", "/api/robot/save",
+                                           {"name": "con_sol", "config": {"componenti": {"kicker": "sol"}}})
+            self.assertEqual((status, res["config"]), (200, {"componenti": {"kicker": "sol"}}))
+            self.assertEqual(self.client.call("POST", "/api/robot/save",
+                                              {"name": "x", "config": {"componenti": {"motori": "sol"}}})[0], 400)
+            # The wiring is checked on the robot's microcontroller.
+            status, res = self.client.call("POST", "/api/robot/wiring", {"lines": ["led 0 = 13"],
+                                           "config": {"componenti": {"microcontrollore": "nano"}}})
+            self.assertEqual(status, 400)  # no "nano" in this componenti/
+            shutil.copy(os.path.join(ROOT, "componenti", "nano.json"), folder)
+            status, res = self.client.call("POST", "/api/robot/wiring", {"lines": ["led 0 = 13", "led 1 = 24"],
+                                           "config": {"componenti": {"microcontrollore": "nano"}}})
+            self.assertEqual((status, res["board"]["id"]), (200, "nano"))
+            self.assertEqual(res["errors"], ["riga 2 (led 1 = 24): il pin 24 non esiste sulla Arduino Nano (ATmega328P)"])
+            self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 200)
+            self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 400)
+
     def test_sketch_libraries(self):
         # Scheda Sketch: the libraries of librerie/ a sketch includes; a newer library file
         # means the sketch needs a new build.
@@ -632,7 +668,9 @@ class ApiTest(unittest.TestCase):
         # Scheda Sketch: the board of a sketch goes into its sketch.yaml; the controller follows.
         st = self.client.call("GET", "/api/status")[1]
         self.assertEqual(st["sketches"][0]["board"], "generic")
-        self.assertEqual([b["id"] for b in st["boards"]], ["generic", "teensy41", "teensy40"])
+        # Then the microcontrollers of componenti/ (scripts/components.py).
+        self.assertEqual([b["id"] for b in st["boards"]][:3], ["generic", "teensy41", "teensy40"])
+        self.assertIn("nano", [b["id"] for b in st["boards"]])
         self.assertEqual(st["boards"][1]["title"], "Teensy 4.1")
         status, res = self.client.call("POST", "/api/sketch/board", {"name": "esempio", "board": "teensy41"})
         self.assertEqual((status, res["board"], res["state"]), (200, "teensy41", "da compilare"))

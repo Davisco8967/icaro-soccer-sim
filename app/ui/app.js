@@ -1459,6 +1459,10 @@ function sameValue(a, b) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
   }
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (a && b && typeof a === "object" && typeof b === "object") {  // e.g. "componenti": {slot: id}
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].every((k) => sameValue(a[k], b[k]));
+  }
   return a === b;
 }
 const toHex = (c) => "#" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
@@ -1469,12 +1473,16 @@ const robotTab = {
   selected: "standard",
   saved: {},   // configuration as saved
   edit: {},    // configuration being edited (only values different from the defaults)
+  comps: null,      // GET /api/componenti: library, slots, parameters of each type
+  compFields: {},   // {field: [value, slot]} given by the components of this.edit
 
   init() {
     $("robot-save").addEventListener("click", () => this.save());
     $("robot-delete").addEventListener("click", () => this.remove());
     $("robot-check").dataset.act = "1";
     $("robot-check").addEventListener("click", () => this.check());
+    $("comp-import").addEventListener("click", () => $("comp-file").click());
+    $("comp-file").addEventListener("change", (e) => this.importComponent(e.target));
     $("pv-run").dataset.act = "1";
     $("pv-run").addEventListener("click", () => this.runPreview());
     for (const id of ["pv-x", "pv-y", "pv-h", "pv-bx", "pv-by"]) {
@@ -1488,6 +1496,7 @@ const robotTab = {
       const res = await act(() => api("GET", "/api/robot/fields"));
       if (!res) return;
       this.fields = res.fields;
+      await this.loadComponents();
       await this.select(store.get("robot", "standard"));
     }
   },
@@ -1515,7 +1524,86 @@ const robotTab = {
     $("rules").classList.add("hidden");
     $("rules-problems").replaceChildren();
     if (STATUS) this.renderList(STATUS);
+    await this.componentsChanged();
+  },
+
+  // ---- Electronic components (scripts/components.py): a slot of the robot takes one -----
+  async loadComponents() {
+    const res = await act(() => api("GET", "/api/componenti"));
+    if (res) this.comps = res;
+  },
+
+  slots() { return this.edit.componenti || {}; },
+
+  async setSlot(slot, id) {
+    const slots = { ...this.slots() };
+    if (id) slots[slot] = id; else delete slots[slot];
+    if (Object.keys(slots).length) this.edit.componenti = slots; else delete this.edit.componenti;
+    $("robot-dirty").classList.toggle("hidden", !this.dirty());
+    await this.componentsChanged();
+  },
+
+  async componentsChanged() {
+    $("comp-errors").replaceChildren();
+    this.compFields = {};
+    if (Object.keys(this.slots()).length) {
+      const res = await act(() => api("POST", "/api/componenti/campi", { componenti: this.slots() }));
+      if (res) this.compFields = res.fields;
+    }
+    this.renderComponents();
     this.renderForm();
+  },
+
+  renderComponents() {
+    if (!this.comps) return;
+    const { components, slots, types, params } = this.comps;
+    const ok = components.filter((c) => !c.errore);
+    $("comp-slots").replaceChildren(...slots.map((s) => {
+      const chosen = this.slots()[s.id] || "";
+      const choices = ok.filter((c) => c.tipo === s.tipo);
+      const sel = el("select", { onchange: (e) => this.setSlot(s.id, e.target.value) },
+        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "quello del robot (campi)"),
+        choices.map((c) => el("option", { value: c.id, selected: c.id === chosen }, c.nome || c.id)));
+      const info = ok.find((c) => c.id === chosen);
+      return el("div", { class: "f" + (chosen ? " changed" : ""), title: types[s.tipo] },
+        el("div", { class: "lab" }, s.label, el("span", { class: "unit" }, types[s.tipo].toLowerCase())),
+        sel,
+        el("div", { class: "def" }, info ? [info.codice || info.produttore || "",
+          info.datasheet ? el("a", { href: info.datasheet, target: "_blank", rel: "noopener" }, " datasheet") : null]
+          : choices.length ? "" : "nessun " + types[s.tipo].toLowerCase() + " in componenti/"));
+    }));
+    $("comp-list").replaceChildren(...components.map((c) => el("li", { title: c.note || c.errore || "" },
+      el("span", { style: "flex:1;text-align:left" }, el("span", { class: "mono" }, c.id), " ",
+      c.errore ? el("span", { class: "bad-text small" }, c.errore)
+        : el("span", null, c.nome || "", " ", el("span", { class: "muted small" }, types[c.tipo] + " · " +
+          Object.entries(c.parametri).filter(([, v]) => typeof v !== "object").slice(0, 3).map(([k, v]) => {
+            const p = (params[c.tipo] || []).find((x) => x.name === k);
+            return k + " " + v + (p && p.unit ? " " + p.unit : "");
+          }).join(", ")))),
+      el("button", { class: "btn small", title: "Toglie il file da componenti/", onclick: () => this.deleteComponent(c.id) }, "−"))));
+  },
+
+  async importComponent(input) {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    const text = await file.text();
+    let res = await act(() => api("POST", "/api/componenti/importa", { text, filename: file.name }));
+    if (!res && confirm("Se esiste già un componente con questo nome, vuoi sostituirlo?")) {
+      res = await act(() => api("POST", "/api/componenti/importa", { text, filename: file.name, replace: true }));
+    }
+    if (!res) return;
+    toast("Importato " + res.id + " (" + this.comps.types[res.component.tipo].toLowerCase() + ")");
+    await this.loadComponents();
+    await this.componentsChanged();
+  },
+
+  async deleteComponent(id) {
+    if (!confirm("Togliere il componente " + id + " da componenti/?")) return;
+    if (!(await act(() => api("POST", "/api/componenti/elimina", { id })))) return;
+    for (const [slot, c] of Object.entries(this.slots())) if (c === id) await this.setSlot(slot, "");
+    await this.loadComponents();
+    await this.componentsChanged();
   },
 
   dirty() {
@@ -1524,10 +1612,12 @@ const robotTab = {
     return [...keys].some((k) => !sameValue(a[k], b[k]));
   },
 
-  value(f) { return f.name in this.edit ? this.edit[f.name] : f.default; },
+  // A field set by hand wins over a component, a component over the PROTO default.
+  base(f) { return f.name in this.compFields ? this.compFields[f.name][0] : f.default; },
+  value(f) { return f.name in this.edit ? this.edit[f.name] : this.base(f); },
 
   setValue(f, v) {
-    if (sameValue(v, f.default)) delete this.edit[f.name]; else this.edit[f.name] = v;
+    if (sameValue(v, this.base(f))) delete this.edit[f.name]; else this.edit[f.name] = v;
     $("robot-dirty").classList.toggle("hidden", !this.dirty());
   },
 
@@ -1675,7 +1765,8 @@ const robotTab = {
       input,
       presetButtons.length ? el("div", { class: "presets" }, presetButtons) : null,
       el("div", { class: "def" }, def !== "" ? "default: " + (f.type === "SFBool" ? (f.default ? "sì" : "no") : def) : "",
-        f.name in this.edit ? el("button", { class: "reset", onclick: () => change(f.default) }, "ripristina") : null),
+        f.name in this.compFields ? el("span", { class: "muted" }, " · dal componente " + this.slots()[this.compFields[f.name][1]]) : null,
+        f.name in this.edit ? el("button", { class: "reset", onclick: () => change(this.base(f)) }, "ripristina") : null),
     ].filter(Boolean));
     return box;
   },
