@@ -1,0 +1,50 @@
+#VRML_SIM R2027a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_fusion_robot: a robot imported from Fusion (robots/esempio_fusion, docs/FUSION.md) stands on its wheels with its shape."
+  ]
+}
+Viewpoint {
+  orientation -0.3 0.3 0.9 1.7
+  position 0 -0.8 0.6
+}
+DEF FLOOR Solid {
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.13 0.47 0.2
+        roughness 1
+        metalness 0
+      }
+      geometry DEF FLOOR_PLANE Plane {
+        size 4 4
+      }
+    }
+  ]
+  name "carpet floor"
+  contactMaterial "carpet"
+  boundingObject USE FLOOR_PLANE
+}
+DEF FUSION IcaroRobot {
+  bodyHeight 0.14
+  bodyMeshColors [0 0 0, 0.2 0.2 0.25, 0.7 0.7 0.7, 0.1 0.5 0.1]
+  bodyMeshes ["../robots/esempio_fusion/mesh_0.obj" "../robots/esempio_fusion/mesh_1.obj" "../robots/esempio_fusion/mesh_2.obj" "../robots/esempio_fusion/mesh_3.obj"]
+  bodyRadius 0.1
+  centerOfMassHeight 0.04
+  irRingRadius 0.08997
+  irSensorAngles [0 45 90 135 180 225 270 315]
+  mass 1.05
+  wheelDistance 0.08499
+  wheelMass 0.04
+  wiring ["ir 0-7 = 24 25 26 27 28 29 30 31" "line 0-15 = mux s0=20 s1=21 s2=22 s3=23 sig=A0" "motor 0 = in1=2 in2=6" "motor 1 = in1=3 in2=7" "motor 2 = in1=4 in2=8" "motor 3 = in1=5 in2=9" "encoder 0 = a=45 b=46" "encoder 1 = a=47 b=48" "encoder 2 = a=49 b=50" "encoder 3 = a=51 b=52" "ultrasonic 0 = 10" "ultrasonic 1 = 11" "ultrasonic 2 = 40" "ultrasonic 3 = 41" "kicker = 17" "dribbler = pwm=12" "ball = A2" "battery = A1 ratio=0.2" "led 0 = 13" "led 1 = 42" "buzzer = 43" "button = 44 switch" "imu = bno055 i2c=0x28"]
+  name "esempio_fusion"
+}
+Robot {
+  name "test_fusion_robot"
+  controller "test_fusion_robot"
+  supervisor TRUE
+}

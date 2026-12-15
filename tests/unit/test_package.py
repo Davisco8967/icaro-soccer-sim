@@ -26,7 +26,8 @@ import webview  # noqa: E402
 
 # Python files run by something else than the package's Python: PlatformIO's own Python, and
 # the scripts of the OpenMV camera (the runner executes them).
-NOT_OUR_PYTHON = ("tests/", "openmv/", "tools/platformio/", "libraries/openmv_sim/scripts/")
+# tools/fusion: runs inside Autodesk Fusion, with Fusion's own Python.
+NOT_OUR_PYTHON = ("tests/", "openmv/", "tools/platformio/", "libraries/openmv_sim/scripts/", "tools/fusion/")
 
 
 def git_available():

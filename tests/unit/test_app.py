@@ -37,6 +37,13 @@ def write(path, text):
         f.write(text)
 
 
+# A 10 cm cube on the floor, as Fusion exports an .obj (Importa da Fusion).
+CUBE_OBJ = ("".join("v %g %g %g\n" % (x, y, z) for x in (-0.05, 0.05) for y in (-0.05, 0.05) for z in (0, 0.1))
+            + "".join("f %d %d %d\n" % f for f in ((1, 3, 4), (1, 4, 2), (5, 6, 8), (5, 8, 7), (1, 2, 6), (1, 6, 5),
+                                                  (3, 7, 8), (3, 8, 4), (1, 5, 7), (1, 7, 3), (2, 4, 8), (2, 8, 6)))
+            ).encode("utf-8")
+
+
 class HelpersTest(unittest.TestCase):
     def test_clean(self):
         self.assertEqual(app.clean({"a": [1.0, float("nan")], "b": float("inf"), "c": "x"}),
@@ -698,6 +705,49 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(res["board"]["pwm_pins"], [3, 5, 6, 9, 10, 11])
             self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 200)
             self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 400)
+
+    def test_fusion(self):
+        # Scheda Robot, "Importa da Fusion": the file is the body, the options a JSON in the query.
+        folder = os.path.join(self.root, "componenti")
+        os.makedirs(folder)
+        opts = urllib.parse.quote(json.dumps({"rotazione": 90}))
+        name = urllib.parse.quote("Robot prova.obj")
+        with mock.patch.object(app.robots, "COMPONENTS", [folder]):
+            status, res = self.client.call("POST", "/api/robot/fusion/analizza?name=%s&opzioni=%s" % (name, opts),
+                                           raw=CUBE_OBJ)
+            self.assertEqual(status, 200, res)
+            for key in ("gruppi", "ruoli", "campi", "componenti", "avvisi", "anteprima"):
+                self.assertIn(key, res)
+            self.assertEqual(res["rotazione"], 90)
+            self.assertFalse([k for k in res if k.startswith("_")])  # no vertices sent to the page
+            self.assertTrue(res["gruppi"])
+            self.assertIn(res["gruppi"][0]["ruolo"], [r["id"] for r in res["ruoli"]])
+            self.assertFalse(os.path.exists(os.path.join(self.root, "robots")))  # the analysis writes nothing
+            for path, raw in (("/api/robot/fusion/analizza?name=a.obj", b""),  # no file
+                              ("/api/robot/fusion/analizza?name=a.obj&opzioni=%7B", CUBE_OBJ),  # options not JSON
+                              ("/api/robot/fusion/analizza?name=a.obj&opzioni=%5B%5D", CUBE_OBJ),  # not an object
+                              ("/api/robot/fusion/analizza?name=a.icaro.zip", b"PK not a zip"),  # FusionError
+                              ("/api/robot/fusion/importa?name=a.obj&robot=Brutto%20nome", CUBE_OBJ),
+                              ("/api/robot/fusion/importa?name=a.obj&robot=standard", CUBE_OBJ),
+                              ("/api/robot/fusion/importa?name=a.obj", CUBE_OBJ)):
+                status, res = self.client.call("POST", path, raw=raw)
+                self.assertEqual(status, 400, (path, res))
+                self.assertIsInstance(res.get("error"), str)
+            status, res = self.client.call(
+                "POST", "/api/robot/fusion/importa?name=%s&robot=cubo&opzioni=%s" % (name, opts), raw=CUBE_OBJ)
+            self.assertEqual((status, res.get("robot")), (200, "cubo"), res)
+            self.assertIsInstance(res["config"], dict)
+            self.assertTrue(os.path.isfile(os.path.join(self.root, "robots", "cubo.json")))
+            self.assertIn("cubo", self.client.call("GET", "/api/status")[1]["robots"])
+            self.assertEqual(self.client.call("GET", "/api/robot?name=cubo")[0], 200)
+        # "Script per Fusion" opens the folder of the script, if the project has it.
+        opened = []
+        self.app.open_folder = opened.append
+        self.assertEqual(self.client.call("POST", "/api/robot/fusion/cartella", {})[0], 400)
+        script = os.path.join(self.root, "tools", "fusion", "ICARO Sim Export")
+        os.makedirs(script)
+        self.assertEqual((self.client.call("POST", "/api/robot/fusion/cartella", {})[0], opened), (200, [script]))
+        self.assertTrue(os.path.isdir(os.path.join(ROOT, "tools", "fusion", "ICARO Sim Export")))  # the real one
 
     def test_sketch_libraries(self):
         # Scheda Sketch: the libraries of librerie/ a sketch includes; a newer library file

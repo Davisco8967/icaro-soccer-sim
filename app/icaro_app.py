@@ -50,6 +50,7 @@ import compare_runs  # noqa: E402
 import components  # noqa: E402
 import flash  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
+import fusion_import  # noqa: E402
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
 import rcj_rules  # noqa: E402  (the field the 2D view draws, as the referee sees it)
@@ -59,7 +60,7 @@ import series  # noqa: E402
 import sketches  # noqa: E402
 import stats  # noqa: E402
 import webview  # noqa: E402  (app/: Webots' web client for the 3D view, fase 27a)
-from sketches import UserError  # noqa: E402
+from sketches import NAME, UserError  # noqa: E402
 
 UI_DIR = os.path.join(APP_DIR, "ui")
 LOGS = os.path.join(ROOT, "logs")
@@ -87,6 +88,7 @@ COMPILER_LINE = re.compile(r"^(.+?):(\d+):(?:(\d+):)? (fatal error|error|warning
 UPLOAD_NAME = re.compile(r"[^A-Za-z0-9._-]")
 MAX_JSON = 1 << 20
 MAX_UPLOAD = 64 << 20
+FUSION_SCRIPT = os.path.join("tools", "fusion", "ICARO Sim Export")  # the script that runs inside Fusion
 MAX_LINES = 4000
 MIME = {".w3d": "text/plain; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".csv": "text/csv; charset=utf-8",
@@ -1113,6 +1115,60 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         self._boards = None
         return {"deleted": body.get("id")}
 
+    # ---- Robot from Fusion (scripts/fusion_import.py, scheda Robot "Importa da Fusion") ----
+    @staticmethod
+    def fusion_request(query, data):
+        """(file name, options) of a Fusion request: the file is the body, the options are the
+        JSON of the query parameter "opzioni"."""
+        filename = (query.get("name") or [""])[0]
+        if not data:
+            raise UserError("file vuoto: scegli l'export di Fusion (.icaro.zip, .obj o .stl)")
+        text = (query.get("opzioni") or [""])[0]
+        try:
+            options = json.loads(text) if text else {}
+        except ValueError:
+            raise UserError("opzioni non valide")
+        if not isinstance(options, dict):
+            raise UserError("opzioni non valide")
+        return filename, options
+
+    def fusion_analyze(self, query, data):
+        """What the import would make of an export of Fusion: groups and their roles, fields,
+        components, warnings and the top view. Writes nothing."""
+        filename, options = self.fusion_request(query, data)
+        try:
+            export = fusion_import.read_export(data, filename)
+            return fusion_import.public(fusion_import.analyze(export, options, components_folder=robots.COMPONENTS[0]))
+        except fusion_import.FusionError as e:
+            raise UserError(str(e))
+
+    def fusion_import_robot(self, query, data):
+        """Writes robots/<robot>.json and its meshes (and the new components) from an export."""
+        filename, options = self.fusion_request(query, data)
+        name = (query.get("robot") or [""])[0]
+        if not NAME.match(name):
+            raise UserError("nome del robot non valido: solo lettere minuscole, cifre e _, inizia con una lettera")
+        if name == robots.STANDARD:
+            raise UserError("«standard» è il robot di default: scegli un altro nome")
+        try:
+            result = fusion_import.import_robot(data, filename, name, options, robots_folder=self.robots_folder,
+                                                components_folder=robots.COMPONENTS[0])
+        except fusion_import.FusionError as e:
+            raise UserError(str(e))
+        slots = (result.get("config") or {}).get(robots.SLOTS_KEY) or {}
+        if slots.get("microcontrollore"):  # a new board for the simulated core
+            components.write_header(robots.COMPONENTS[0])
+        self._boards = None
+        return result
+
+    def open_fusion_folder(self, query, body):
+        """The folder of the script ICARO Sim Export, to add it to Fusion (docs/FUSION.md)."""
+        folder = os.path.join(self.root, FUSION_SCRIPT)
+        if not os.path.isdir(folder):
+            raise UserError("cartella dello script non trovata: %s" % FUSION_SCRIPT.replace(os.sep, "/"))
+        self.open_folder(folder)
+        return {"opened": folder}
+
     def robot_delete(self, query, body):
         robots.delete_config(body.get("name"), self.robots_folder)
         return {"deleted": body.get("name")}
@@ -1271,6 +1327,9 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/robot/check"): "robot_check",
         ("POST", "/api/robot/wiring"): "robot_wiring",
         ("POST", "/api/robot/pins"): "robot_pins",
+        ("POST", "/api/robot/fusion/analizza"): "fusion_analyze",
+        ("POST", "/api/robot/fusion/importa"): "fusion_import_robot",
+        ("POST", "/api/robot/fusion/cartella"): "open_fusion_folder",
         ("GET", "/api/componenti"): "components_list",
         ("POST", "/api/componenti/importa"): "components_import",
         ("POST", "/api/componenti/elimina"): "components_delete",
@@ -1285,7 +1344,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         **omni_app.ROUTES,
         **flash_app.ROUTES,
     }
-    RAW_BODY = ("/api/upload",) + flash_app.RAW_BODY
+    RAW_BODY = ("/api/upload", "/api/robot/fusion/analizza", "/api/robot/fusion/importa") + flash_app.RAW_BODY
 
 
 # ---- HTTP ---------------------------------------------------------------------------------
