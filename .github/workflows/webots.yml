@@ -87,6 +87,7 @@ jobs:
         shell: powershell
         run: choco install -y openjdk --version=18.0.2
       - name: Strip
+        shell: pwsh
         run: python icaro/scripts/webots_fork.py strip webots
       - name: Dependencies (as Webots)
         run: |
