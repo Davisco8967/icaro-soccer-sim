@@ -128,6 +128,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
+| 27b | L'app in una finestra sua | 26 | 27a, 28 | in corso | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -534,3 +535,21 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
   partita e l'altra (il server toglie il tempo passato dall'ultima scrittura di `series.json`)
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
+
+## Fase 27b — L'app in una finestra sua
+L'app sembra un programma del computer: si apre in una finestra sua, senza schede né barra
+degli indirizzi, invece che in una scheda del browser. Nessuna dipendenza nuova.
+**Dipende da**: 26. **Parallela con**: 27a, 28. **Branch**: `fase-27b-finestra`.
+**File principali**: `app/app_window.py`, `app/icaro_app.py` (`main`, `show_page`).
+Test: `tests/unit/test_app_window.py`.
+- [x] Ricerca di un browser basato su Chromium già presente: Edge su Windows (Program Files,
+  `%LOCALAPPDATA%`, registro `App Paths`), Chrome, Edge, Brave o Chromium su macOS, comandi nel
+  `PATH` su Linux
+- [x] Finestra in modalità app (`--app`) con profilo suo in `build/app-window`
+  (`--user-data-dir`), grandezza iniziale (`--window-size`) solo la prima volta, poi ricordata
+- [x] Senza browser adatto, o se non parte, il browser predefinito come prima; `--browser` per
+  averlo sempre; `--no-browser` e `--selftest` non aprono niente
+- [ ] Verifica a vista su Windows e macOS: doppio clic su ICARO Sim, si apre una finestra senza
+  barra degli indirizzi; chiusa e riaperta, torna della stessa grandezza; Esci chiude il server
+- **Accettazione**: `tests/unit/test_app_window.py` (ricerca con percorsi finti per ogni
+  sistema, riga di comando, ripiego sul browser, opzioni di `main`), `make unit` verde

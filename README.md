@@ -13,7 +13,9 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
    - Windows: se dice che un percorso è troppo lungo, estrai in una cartella corta, ad esempio
      `C:\ICARO`.
 2. Nella cartella `ICARO-Sim` doppio clic su **ICARO Sim** (`ICARO Sim.command` su Mac,
-   `ICARO Sim.cmd` su Windows). Si apre una pagina nel browser.
+   `ICARO Sim.cmd` su Windows). L'app si apre in una finestra sua, come un programma (senza
+   schede né barra degli indirizzi), con Microsoft Edge su Windows e con Chrome, Edge, Brave o
+   Chromium su Mac se c'è; altrimenti si apre una pagina nel browser.
    - Mac: la prima volta può rifiutarlo. Tasto destro → Apri, poi Apri (su macOS 15:
      Impostazioni di Sistema → Privacy e sicurezza → Apri comunque). Al primo avvio ICARO Sim
      toglie il segno "scaricato da internet" da Webots e dai controller (qualche secondo).

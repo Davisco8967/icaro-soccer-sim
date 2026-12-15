@@ -14,7 +14,7 @@ da terminale, i test e come è fatto il progetto.
 ## Comandi
 
 ```sh
-make app     # apre l'app nel browser (come il doppio clic su ICARO Sim)
+make app     # apre l'app in una finestra sua (come il doppio clic su ICARO Sim)
 make build   # compila tutti i controller (e crea quelli degli sketch nuovi)
 make unit    # test senza Webots: C++, sketch compilati come per il microcontrollore, Python
 make test    # compila, lancia ogni worlds/test_*.wbt senza grafica, poi l'autotest dell'app
@@ -316,6 +316,18 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 - `app/icaro_app.py`: server web con la sola libreria standard di Python. Ascolta solo su
   `127.0.0.1` (porta 8642 o la successiva libera) e ogni chiamata all'API vuole il codice
   casuale generato all'avvio, così altre pagine o altri computer non possono usarla.
+- La finestra (fase 27b, `app/app_window.py`): all'avvio l'app apre la pagina con un browser
+  basato su Chromium già presente, in modalità app (`--app=URL`: niente schede né barra degli
+  indirizzi) e con un profilo tutto suo in `build/app-window` (`--user-data-dir`), che tiene
+  la finestra separata dal browser di tutti i giorni e ne ricorda grandezza e posizione
+  (`--window-size` solo la prima volta). Cerca Microsoft Edge su Windows (Program Files,
+  `%LOCALAPPDATA%`, poi la chiave del registro `App Paths`; poi Chrome), Chrome, Edge, Brave o
+  Chromium in `/Applications` o `~/Applications` su macOS, i comandi `google-chrome`,
+  `chromium`, `microsoft-edge`… nel `PATH` su Linux. Se non ne trova o non parte, apre il
+  browser predefinito come prima. `--browser` apre sempre il browser predefinito, `--no-browser`
+  nessuno dei due; `--selftest` (e quindi la CI) non apre niente. Il pulsante Esci chiude il
+  server come sempre; la finestra resta aperta con "ICARO Sim è chiuso" e si chiude a mano.
+  Test in `tests/unit/test_app_window.py` (percorsi, `PATH` e registro finti).
 - `app/ui/`: la pagina (HTML, CSS e JavaScript semplice, grafici in SVG). Niente librerie
   esterne né internet: funziona anche offline in gara.
 - Un lavoro alla volta (compilazione, partita, prova) in un thread; la pagina chiede lo stato
