@@ -109,11 +109,14 @@ class RobotChildrenTest(unittest.TestCase):
 
     def test_body_is_two_meshes(self):
         shapes = [line for name, line in robot_children() if name == "Shape"]
-        self.assertEqual(len(shapes), 2)
         with open(PROTO, encoding="utf-8") as f:
             lines = f.read().split("\n")
-        for line in shapes:
-            self.assertIn("geometry IndexedFaceSet {", "\n".join(lines[line:line + 10]))
+        # The prism in two meshes, or the shape imported from Fusion (bodyMeshes, docs/FUSION.md).
+        prism = [line for line in shapes if "geometry IndexedFaceSet {" in "\n".join(lines[line:line + 10])]
+        imported = [line for line in shapes if "geometry Mesh {" in "\n".join(lines[line:line + 10])]
+        self.assertEqual(len(prism), 2)
+        self.assertEqual(len(imported), 1)
+        self.assertEqual(len(shapes), 3)
 
     def test_devices_inside_poses(self):
         with open(PROTO, encoding="utf-8") as f:

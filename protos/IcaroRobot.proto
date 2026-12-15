@@ -28,6 +28,13 @@ PROTO IcaroRobot [
   field SFFloat    groundClearance      0.008              # [knob] Body bottom above the floor.
   field SFFloat    mass                 1.45               # [knob] SPEC §4: total, wheels included.
   field SFFloat    centerOfMassHeight   0.035              # [knob] SPEC §4: low centre of mass.
+  field SFFloat    centerOfMassX        0                  # [knob] m forward of the centre (robots from Fusion, docs/FUSION.md).
+  field SFFloat    centerOfMassY        0                  # [knob] m left of the centre.
+  # Shape of a robot imported from Fusion (docs/FUSION.md): OBJ files relative to worlds/
+  # (e.g. "../robots/mio/mesh_0.obj"), drawn instead of the prism, one colour each. The
+  # bounding object stays the prism of bodyRadius and bodyHeight, sized on the shape.
+  field MFString   bodyMeshes           []
+  field MFColor    bodyMeshColors       []
   field MFFloat    wheelAngles          [45 135 225 315]   # [knob] SPEC §4.1: degrees CCW from forward, 3 or more.
   field SFFloat    wheelRadius          0.025              # [knob] SPEC §4.1.
   field SFFloat    wheelDistance        0.085              # [knob] SPEC §4.1: centre to the wheel mid plane.
@@ -586,6 +593,25 @@ PROTO IcaroRobot [
     customData "%<= customData >%"
     contactMaterial "robot"
     children [
+      %< const meshes = fields.bodyMeshes.value.filter((u) => /^[A-Za-z0-9_.\/-]+\.(obj|stl|dae)$/i.test(u)).slice(0, 32);
+         if (meshes.length !== fields.bodyMeshes.value.length) console.error('bodyMeshes: only up to 32 .obj, .stl or .dae paths are used.');
+         const meshColors = fields.bodyMeshColors.value;
+         for (let i = 0; i < meshes.length; i++) {
+           const c = i < meshColors.length ? meshColors[i] : fields.bodyColor.value; >%
+      Shape {
+        appearance PBRAppearance {
+          baseColor %<= v3(c.r, c.g, c.b) >%
+          roughness 0.5
+          metalness 0
+        }
+        geometry Mesh {
+          url [
+            "%<= meshes[i] >%"
+          ]
+        }
+      }
+      %< }
+         if (meshes.length === 0) { >%
       # Body: the prism and the mouth of the bounding object, in two meshes; the lower part is
       # see-through, to watch the wheels.
       Shape {
@@ -625,6 +651,7 @@ PROTO IcaroRobot [
           creaseAngle 0.6
         }
       }
+      %< } >%
       # On the top plate, for people (the sensors do not need them): team band, disc with the
       # robot number, front arrow and LEDs.
       Pose {
@@ -1209,7 +1236,7 @@ PROTO IcaroRobot [
       density -1
       mass %<= f(bodyMass) >%
       centerOfMass [
-        0 0 %<= f(comH) >%
+        %<= f(Math.max(-R, Math.min(R, fields.centerOfMassX.value))) >% %<= f(Math.max(-R, Math.min(R, fields.centerOfMassY.value))) >% %<= f(comH) >%
       ]
       inertiaMatrix [
         %<= f(ixx) >% %<= f(ixx) >% %<= f(izz) >%

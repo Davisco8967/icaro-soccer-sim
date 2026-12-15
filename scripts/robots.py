@@ -212,8 +212,22 @@ def wiring_problems(lines, config, fields):
     return errors
 
 
+# A shape imported from Fusion (scripts/fusion_import.py): a mesh file under robots/, as seen
+# from worlds/ and protos/ (both next to robots/).
+MESH_PATH = re.compile(r"^\.\./robots/[a-z][a-z0-9_]{0,30}/[A-Za-z0-9_.\-]{1,64}\.(obj|stl)$")
+MAX_MESHES = 32  # the PROTO draws at most these
+
+
+def mesh_problems(lines, config, fields):
+    """Errors (Italian) of bodyMeshes: paths of mesh files under robots/<name>/."""
+    if len(lines) > MAX_MESHES:
+        return ["al massimo %d file di forma" % MAX_MESHES]
+    return ["%s: serve un file .obj o .stl in robots/<nome>/, scritto ../robots/<nome>/<file>" % line
+            for line in lines if not MESH_PATH.match(line)]
+
+
 # Checks of a whole value beyond its type: field -> function(value, config, fields) -> [errors].
-CHECKS = {"wiring": wiring_problems}
+CHECKS = {"wiring": wiring_problems, "bodyMeshes": mesh_problems}
 
 
 # Folder of the components (a list, so the tests and the app can point it elsewhere).
@@ -359,3 +373,10 @@ def delete_config(name, folder=FOLDER):
     if not isinstance(name, str) or not NAME.match(name) or not os.path.isfile(config_path(name, folder)):
         raise UserError("configurazione robot sconosciuta: %s" % (name,))
     os.remove(config_path(name, folder))
+    shape = os.path.join(folder, name)  # meshes of a robot imported from Fusion
+    if os.path.isdir(shape):
+        for f in os.listdir(shape):
+            if re.match(r"^mesh_\d+\.obj$", f):
+                os.remove(os.path.join(shape, f))
+        if not os.listdir(shape):
+            os.rmdir(shape)
