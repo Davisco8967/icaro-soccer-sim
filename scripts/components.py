@@ -432,7 +432,7 @@ def check_wiring_components(lines, config, folder=FOLDER):
 # ---- Boards of the simulated core -------------------------------------------------------
 
 def boards(folder=FOLDER):
-    """[{id, macro, title, digital_pins, analog_pins, i2c, fqbn, platformio, component}] of the
+    """[{id, macro, title, digital_pins, analog_pins, pwm_pins, i2c, fqbn, platformio, component}] of the
     microcontrollers, as scripts/boards.py lists the boards of boards.h; files with an error
     are left out."""
     out = []
@@ -442,6 +442,7 @@ def boards(folder=FOLDER):
         p = c["parametri"]
         out.append({"id": c["id"], "macro": c["id"].upper(), "title": c.get("nome") or c["id"],
                     "digital_pins": p["pin_digitali"], "analog_pins": list(p["pin_analogici"]),
+                    "pwm_pins": sorted(p["pin_pwm"]),
                     "i2c": [dict(b) for b in p.get("i2c", [])], "fqbn": p.get("fqbn", ""),
                     "platformio": p.get("platformio", ""), "component": True})
     return out

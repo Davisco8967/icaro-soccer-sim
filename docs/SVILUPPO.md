@@ -258,6 +258,20 @@ con quei campi (diametro, altezza, massa).
 Nei mondi temporanei (`worlds/.match_*.wbt` e simili, ignorati da git) i campi vengono scritti
 nei nodi `IcaroRobot` da `scripts/robots.py`.
 
+Nella scheda Robot la **Vista dall'alto** (colonna di sinistra, resta in vista mentre si scorre)
+disegna in scala il robot che si sta modificando, anche prima di salvarlo: il prisma del corpo
+con il suo colore, le ruote (`wheelAngles`, `wheelDistance`, `wheelRadius`, `wheelWidth`), i
+sensori IR e di linea sui loro anelli, gli ultrasuoni sul bordo, la bocca con il kicker
+(`mouthDepth`, larga come in `IcaroRobot.proto`), i LED dietro e lo specchio della camera omni.
+Avanti è in alto; passando sopra un pezzo si legge il suo numero (`ir 3`, `ruota 0`…). La card
+**Pin della scheda** mostra tutti i pin del microcontrollore scelto nei componenti (Teensy 4.1
+se nessuno): `~` PWM, `A0`… analogici, `SDA`/`SCL` I2C, e per ogni pin collegato il dispositivo
+(`motor 0 pwm`, `ir 3`, `Wire SDA`), con gli errori dei collegamenti sotto. La calcola
+`POST /api/robot/pins` con `boards.pin_usage()`, lo stesso parser di `check_wiring()`; i pin
+PWM vengono dalla maschera `pwmPins` di `boards.h` o da `pin_pwm` dei componenti. Sopra i campi,
+**Cerca un campo** filtra per nome o etichetta (anche il nome del gruppo) e **Solo cambiati**
+lascia i campi cambiati a mano.
+
 ## Componenti elettronici
 
 Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa

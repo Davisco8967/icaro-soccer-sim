@@ -347,12 +347,21 @@
   <!-- ======================= Robot ======================= -->
   <section id="tab-robot" class="hidden">
     <div class="grid side">
+      <div class="rb-side">
       <div class="card">
         <h2>Configurazioni</h2>
         <ul class="list" id="robot-list"></ul>
         <p class="note small" style="margin-top:12px"><b>standard</b> è il robot di default del simulatore. Le altre
           configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>. Si scelgono per ogni
           squadra nella scheda Partita.</p>
+      </div>
+      <div class="card rb-top-card">
+        <h2>Vista dall'alto</h2>
+        <p class="muted small" style="margin:0">In scala, con le modifiche non ancora salvate. Avanti è in alto;
+          passa sopra un pezzo per il suo numero.</p>
+        <svg id="rb-top" class="rb-top" role="img" aria-label="Il robot visto dall'alto"></svg>
+        <div class="rb-legend" id="rb-top-legend"></div>
+      </div>
       </div>
       <div>
         <div class="card">
@@ -409,6 +418,24 @@
           <ul class="errors" id="comp-errors"></ul>
           <details class="group" style="margin-top:10px"><summary>Libreria dei componenti</summary>
             <ul class="list" id="comp-list"></ul></details>
+        </div>
+        <div class="card" id="rb-pins-card">
+          <div class="row">
+            <h2 style="margin:0">Pin della scheda</h2>
+            <span class="muted small" id="rb-pins-board"></span>
+          </div>
+          <p class="muted small" style="margin:6px 0 0">I pin del microcontrollore scelto nei componenti, con quello che
+            i collegamenti ci attaccano (campo <b>Collegamenti</b> qui sotto). <span class="mono">~</span> PWM,
+            <span class="mono">SDA</span>/<span class="mono">SCL</span> I2C.</p>
+          <div class="rb-pins" id="rb-pins"></div>
+          <div class="rb-legend" id="rb-pins-legend"></div>
+          <ul class="errors" id="rb-pins-errors"></ul>
+        </div>
+        <div class="rb-filter">
+          <label class="field" style="flex:1"><span>Cerca un campo</span>
+            <input type="search" id="robot-filter" placeholder="es. raggio, kicker, wheelAngles" spellcheck="false"></label>
+          <label class="check" style="align-self:end"><input type="checkbox" id="robot-only-changed"> Solo cambiati</label>
+          <span class="muted small" id="robot-filter-count" style="align-self:end"></span>
         </div>
         <div id="robot-form"></div>
       </div>

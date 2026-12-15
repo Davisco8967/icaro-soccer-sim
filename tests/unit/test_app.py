@@ -571,6 +571,23 @@ class ApiTest(unittest.TestCase):
         status, res = self.client.call("POST", "/api/robot/save", {"name": "fili", "config": {"wiring": ["kicker = 33"]}})
         self.assertEqual((status, res["config"]), (200, {"wiring": ["kicker = 33"]}))
 
+    def test_robot_pins(self):
+        # Scheda Robot, "Pin della scheda": the board and the use of each wired pin.
+        status, res = self.client.call("POST", "/api/robot/pins", {"config": {}})
+        self.assertEqual((status, res["board"]["id"], res["errors"]), (200, "teensy41", []))
+        self.assertEqual((res["pins"]["2"], res["pins"]["18"], res["pins"]["24"]), ("motor 0 pwm", "Wire SDA", "ir 0"))
+        self.assertIn("pwm_pins", res["board"])
+        status, res = self.client.call("POST", "/api/robot/pins",
+                                       {"config": {"wiring": ["kicker = 33", "led 0 = 99"], "mass": 1.2}})
+        self.assertEqual((status, res["pins"]), (200, {"33": "kicker"}))
+        self.assertEqual(res["errors"], ["riga 2 (led 0 = 99): il pin 99 non esiste sulla Teensy 4.1"])
+        # The robot's own devices: with 3 wheels there is no motor 3.
+        status, res = self.client.call("POST", "/api/robot/pins",
+                                       {"config": {"wiring": ["motor 3 = pwm=5 dir=9"], "wheelAngles": [0, 120, 240]}})
+        self.assertEqual(res["errors"], ["riga 1 (motor 3 = pwm=5 dir=9): il robot ha 3 motori (da 0 a 2)"])
+        for body in ({"config": []}, {"config": {"wiring": "kicker = 3"}}, {"config": {"wiring": ['a"b']}}):
+            self.assertEqual(self.client.call("POST", "/api/robot/pins", body)[0], 400, body)
+
     def test_components(self):
         # Scheda Robot, "Componenti elettronici": import, slots, fields, wiring on the board.
         folder = os.path.join(self.root, "componenti")
@@ -604,6 +621,11 @@ class ApiTest(unittest.TestCase):
                                            "config": {"componenti": {"microcontrollore": "nano"}}})
             self.assertEqual((status, res["board"]["id"]), (200, "nano"))
             self.assertEqual(res["errors"], ["riga 2 (led 1 = 24): il pin 24 non esiste sulla Arduino Nano (ATmega328P)"])
+            # The pin map on the microcontroller of the robot.
+            status, res = self.client.call("POST", "/api/robot/pins", {"config": {
+                "componenti": {"microcontrollore": "nano"}, "wiring": ["led 0 = 13", "ball = A7"]}})
+            self.assertEqual((status, res["board"]["id"], res["pins"]), (200, "nano", {"13": "led 0", "21": "ball"}))
+            self.assertEqual(res["board"]["pwm_pins"], [3, 5, 6, 9, 10, 11])
             self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 200)
             self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 400)
 
