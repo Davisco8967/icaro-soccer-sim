@@ -1,0 +1,13 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "script",
+    "id": "",
+    "author": "IKARO - laboratorio I.C.A.RO",
+    "description": {
+        "": "Exports the robot design for ICARO Sim (.icaro.zip: meshes, masses, part numbers).",
+        "it": "Esporta il robot per ICARO Sim (.icaro.zip: forme, masse, codici dei componenti)."
+    },
+    "version": "1.0.0",
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}
