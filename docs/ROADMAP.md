@@ -132,7 +132,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
-| 31 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -605,7 +605,7 @@ robot e la sua scheda mentre lo si cambia.
 - **Accettazione**: `tests/unit/test_app.py` (`test_robot_pins`), `test_sketches_robots.py`
   (`test_pin_usage`), `make unit` verde
 
-## Fase 31 — Robot e componenti da Fusion ✅
+## Fase 33 — Robot e componenti da Fusion ✅
 
 Un robot disegnato in Autodesk Fusion diventa un robot del simulatore, con forma, masse, sensori
 ed elettronica (`docs/FUSION.md`).
