@@ -63,5 +63,8 @@ Name: "{autodesktop}\ICARO Sim"; Filename: "{app}\ICARO Sim.cmd"; WorkingDir: "{
 Filename: "{app}\ICARO Sim.cmd"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,ICARO Sim}"; Flags: postinstall nowait skipifsilent shellexec
 
 [UninstallDelete]
-; What the app compiled. Robots, logs and sketches of the team stay in the folder.
+; What the app compiled, and Webots and Python whole (with what they wrote there after the
+; installation). Robots, logs and sketches of the team stay in the folder.
 Type: filesandordirs; Name: "{app}\build"
+Type: filesandordirs; Name: "{app}\webots"
+Type: filesandordirs; Name: "{app}\python"
