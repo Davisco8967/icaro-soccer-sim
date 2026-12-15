@@ -128,6 +128,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
+| 25 | Installer per Windows e Mac | 20 | — | in corso | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -534,3 +535,20 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
   partita e l'altra (il server toglie il tempo passato dall'ultima scrittura di `series.json`)
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
+
+## Fase 25 — Installer per Windows e Mac
+Prima fase del piano "motore ICARO senza Webots" (`docs/SVILUPPO.md`, "Senza installare
+Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
+**Dipende da**: 20. **Branch**: `claude/project-thread-1xhm1k`.
+**File principali**: `scripts/package.py`, `tools/windows/icaro_sim.iss`, `tools/macos/icaro-sim`,
+`.github/workflows/package.yml`.
+- [x] `package.py installer --system windows`: `ICARO-Sim-<V>-windows-setup.exe` (Inno Setup),
+  per utente in `%LOCALAPPDATA%\Programs\ICARO-Sim`, menu Start, aggiornamento sopra la
+  versione vecchia, disinstallazione
+- [x] `package.py installer --system mac`: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app`, che
+  apre una copia del pacchetto in `~/Library/ICARO-Sim`
+- [x] Workflow Package: installer fatti, installati come fa il team e provati con
+  `--selftest`; nella release con gli zip
+- [ ] Workflow Package verde con gli installer (giro su GitHub)
+- **Accettazione**: `tests/unit/test_package.py` (`InstallerTest`, `WorkflowTest`), `make unit`
+  verde, workflow Package verde

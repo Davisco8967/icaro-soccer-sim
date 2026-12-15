@@ -364,7 +364,53 @@ Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
   `scripts/match.py`, il workflow, i lanciatori, `Makefile`, `make.cmd`): provato prima del merge.
 
 Ogni zip viene estratto in un'altra cartella e provato come lo usa il team: il lanciatore con
-`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python.
+`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python. Lo stesso
+per gli installer, sotto.
+
+### Gli installer
+
+Dalla stessa cartella `dist/ICARO-Sim` il workflow fa anche gli installer (fase 25), che vanno
+nella release accanto agli zip:
+
+```sh
+python3 scripts/package.py installer --system mac --folder dist/ICARO-Sim --version v1.0 --out dist
+python scripts\package.py installer --system windows --folder dist\ICARO-Sim --version v1.0 --out dist
+```
+
+- **Windows**: `ICARO-Sim-<V>-windows-setup.exe`, fatto con Inno Setup 6 (`ISCC.exe`, già
+  sull'immagine `windows-latest`; in locale da jrsoftware.org) dallo script
+  `tools/windows/icaro_sim.iss`. Installa per l'utente, senza amministratore, in
+  `%LOCALAPPDATA%\Programs\ICARO-Sim`: ICARO Sim scrive nella sua cartella (`build\`,
+  `logs\`, `robots\`, sketch nuovi), che in Program Files non sarebbe scrivibile. Menu Start,
+  icona sul desktop a scelta, disinstallazione da Impostazioni → App. L'`AppId` è sempre lo
+  stesso: una versione nuova aggiorna la vecchia, cancella prima `webots\` e `python\` e
+  lascia i file del team; la disinstallazione toglie i file installati e `build\`.
+- **Mac**: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app` e il collegamento ad Applicazioni.
+  L'app ha il pacchetto in `Contents/Resources/ICARO-Sim` e come programma
+  `tools/macos/icaro-sim`, che al primo avvio e a ogni versione nuova (confronta
+  `pacchetto.json`) lo copia con `ditto --noqtn` in `~/Library/ICARO-Sim` e apre lì
+  `ICARO Sim.command` nel Terminale. Perché una copia: dentro l'app la cartella può essere di
+  sola lettura (app aperta dal dmg, o spostata da macOS in un posto nascosto, la "App
+  Translocation") e un'app nuova trascinata sopra la vecchia cancellerebbe robot, log e
+  sketch. Costa lo spazio del pacchetto due volte. `ICARO_SIM_HOME` cambia la cartella (il
+  workflow la usa per provare in una cartella nuova).
+
+Insidie:
+
+- **Firma**: né l'`.exe` né l'app sono firmati. SmartScreen (Windows) e Gatekeeper (Mac)
+  chiedono conferma al primo avvio; per toglierla servono un certificato di firma per Windows
+  e un account Apple Developer (firma e notarizzazione). L'app per Mac non va firmata ad hoc:
+  la cartella del pacchetto dentro cambierebbe la firma a ogni copia.
+- **Niente spazi** nella cartella di installazione (`ICARO-Sim`, `~/Library/ICARO-Sim`): `make`
+  e le ricette degli sketch non li reggono. Un nome utente Windows con spazi finisce comunque
+  nel percorso (`C:\Users\Nome Cognome\...`): da provare su un PC così.
+- **Percorsi lunghi** (Windows): il più lungo del pacchetto è circa 156 caratteri (dentro
+  `webots\projects\samples`), più `C:\Users\<nome>\AppData\Local\Programs\`: resta sotto 259.
+- **Prova nel workflow**: Windows installa in silenzio (`/VERYSILENT`) nella cartella
+  predefinita, controlla menu Start e file, lancia `ICARO Sim.cmd --selftest` dalla cartella
+  installata e disinstalla. Mac monta il dmg, copia l'app come il Finder, la marca come
+  scaricata e lancia `Contents/MacOS/icaro-sim --selftest` (con argomenti il lanciatore gira
+  lì, senza Terminale).
 
 Da terminale, sul sistema del pacchetto e dopo `make build`:
 
