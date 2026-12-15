@@ -36,6 +36,8 @@ File: `protos/IcaroRobot.proto`
 | `groundClearance` | `0.008` | Body bottom above the floor. | Misure del robot |
 | `mass` | `1.45` | SPEC §4: total, wheels included. | Misure del robot |
 | `centerOfMassHeight` | `0.035` | SPEC §4: low centre of mass. | Palla |
+| `centerOfMassX` | `0` | m forward of the centre (robots from Fusion, docs/FUSION.md). | Palla |
+| `centerOfMassY` | `0` | m left of the centre. | Palla |
 | `wheelAngles` | `[45 135 225 315]` | SPEC §4.1: degrees CCW from forward, 3 or more. | Misure del robot |
 | `wheelRadius` | `0.025` | SPEC §4.1. | Misure del robot |
 | `wheelDistance` | `0.085` | SPEC §4.1: centre to the wheel mid plane. | Misure del robot |
@@ -266,4 +268,4 @@ File: `scripts/flash.py`
 |---|---|---|---|
 | `USB_PORT_BASE` | `8650` | TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651). | Simulazione e arbitro |
 
-Totale: 178 knob.
+Totale: 180 knob.

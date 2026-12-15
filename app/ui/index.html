@@ -478,6 +478,29 @@
         <label class="field"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
         <button class="btn primary" id="robot-save">Salva</button>
       </div>
+      <div class="fx-start">
+        <button class="btn primary" id="fx-import" title="Un file .icaro.zip dello script ICARO Sim Export, oppure un .obj o .stl esportato da Fusion">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          Importa da Fusion</button>
+        <input type="file" id="fx-file" accept=".zip,.obj,.stl" class="hidden">
+        <button class="btn small" id="fx-script" title="Apre la cartella dello script ICARO Sim Export da aggiungere a Fusion">Script per Fusion</button>
+      </div>
+      <details class="fx-steps" id="fx-steps">
+        <summary>Come si esporta da Fusion</summary>
+        <ol>
+          <li>In Fusion, <b>Utilità › Componenti aggiuntivi › Script e componenti aggiuntivi</b> (Shift+S), scheda Script:
+            <b>+</b> accanto a "Script personali" e scegli la cartella <span class="mono">ICARO Sim Export</span>
+            (si apre con <b>Script per Fusion</b>). Basta la prima volta.</li>
+          <li>Dai ai componenti nomi che dicono cosa sono (<i>Ruota 1</i>, <i>TSSP</i>, <i>Kicker</i>, <i>OpenMV</i>…)
+            oppure metti nel <b>Codice parte</b> l'id di un componente (es. <span class="mono">drv8833</span>): così
+            arriva anche l'elettronica.</li>
+          <li>Assegna i materiali veri (le masse) e appoggia il robot sul piano XY (o XZ se hai Y in alto).</li>
+          <li>Lancia <b>ICARO Sim Export</b>: salva <span class="mono">&lt;nome&gt;.icaro.zip</span>, che poi scegli
+            con <b>Importa da Fusion</b>.</li>
+        </ol>
+        <p class="muted small" style="margin:0">Senza lo script vanno bene anche un <span class="mono">.obj</span> o uno
+          <span class="mono">.stl</span>: arriva solo la forma. Dettagli in <span class="mono">docs/FUSION.md</span>.</p>
+      </details>
       <div class="rules hidden" id="rules"></div>
       <ul class="errors" id="rules-problems"></ul>
       <details class="help"><summary>Come funziona</summary>
@@ -819,6 +842,57 @@
   <div class="head" id="console-head"><b>Console</b><span class="muted" id="console-sub">compilazione, Webots e stampe Serial</span>
     <span class="spacer"></span><span id="console-toggle">▴ apri</span></div>
   <pre id="console-text"></pre>
+</div>
+<!-- Importa da Fusion: what the import makes of the file, before writing the robot -->
+<div class="fx-modal hidden" id="fx-modal">
+  <div class="fx-box" role="dialog" aria-modal="true" aria-labelledby="fx-title">
+    <div class="fx-head">
+      <div style="min-width:0">
+        <h2 id="fx-title" style="margin:0">Importa da Fusion</h2>
+        <div class="muted small fx-filename" id="fx-filename"></div>
+      </div>
+      <span class="spacer"></span>
+      <span class="spinner hidden" id="fx-spin" title="Analisi in corso"></span>
+      <button class="btn small" id="fx-close" title="Chiudi senza creare il robot (Esc)">✕</button>
+    </div>
+    <div class="fx-body" id="fx-body">
+      <div class="fx-left">
+        <svg id="fx-top" class="fx-top" role="img" aria-label="Il robot importato visto dall'alto"></svg>
+        <div class="rb-legend" id="fx-legend"></div>
+        <div class="fx-orient">
+          <div><span class="fx-lab">Alto</span>
+            <div class="seg" id="fx-alto" title="Quale asse di Fusion punta in alto">
+              <button data-v="">Automatico</button><button data-v="z">Z</button><button data-v="y">Y</button></div>
+            <span class="muted small" id="fx-alto-auto"></span></div>
+          <div><span class="fx-lab">Davanti</span>
+            <div class="seg" id="fx-rot" title="Ruota il robot attorno all'asse verticale: avanti è in alto nella vista">
+              <button data-v="0">0°</button><button data-v="90">90°</button><button data-v="180">180°</button><button data-v="270">270°</button></div></div>
+        </div>
+        <p class="muted small" style="margin:8px 0 0">Avanti è in alto. Il davanti è il kicker (se c'è) o l'asse +X di
+          Fusion: se è sbagliato, ruota.</p>
+      </div>
+      <div class="fx-right">
+        <ul class="errors" id="fx-warnings"></ul>
+        <h3>Parti riconosciute</h3>
+        <p class="muted small" style="margin:-4px 0 6px">Il ruolo viene dal nome o dal Codice parte in Fusion; cambialo
+          se è sbagliato. Passa sopra una riga per vederla nella vista.</p>
+        <div class="table-wrap"><table class="compact fx-table"><thead><tr><th>Parte</th><th>Ruolo</th><th>Componente</th></tr></thead>
+          <tbody id="fx-groups"></tbody></table></div>
+        <h3>Elettronica simulata</h3>
+        <div id="fx-slots"></div>
+        <details class="group" id="fx-fields-box"><summary>Campi del robot <span class="badge" id="fx-fields-n"></span></summary>
+          <div class="table-wrap"><table class="compact fx-table"><tbody id="fx-fields"></tbody></table></div></details>
+      </div>
+    </div>
+    <div class="fx-foot">
+      <label class="field" style="flex:1;min-width:200px"><span>Nome del robot</span>
+        <input type="text" id="fx-name" maxlength="31" spellcheck="false" placeholder="es. robot_fusion"></label>
+      <span class="small" id="fx-name-msg"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="fx-cancel">Annulla</button>
+      <button class="btn primary" id="fx-create">Crea robot</button>
+    </div>
+  </div>
 </div>
 <div class="toasts" id="toasts"></div>
 <div class="tip hidden" id="tip"></div>

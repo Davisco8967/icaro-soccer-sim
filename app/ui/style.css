@@ -894,6 +894,76 @@ li.empty, td.empty { border: 0; background: none; }
 .rb-pins .rb-pin.used, .rb-legend .sw[class*="pk-"] { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
 #tab-robot .rb-none { padding: 14px; }
 
+/* Importa da Fusion: the steps in the Configurazioni card and the review dialog */
+.warn-text { color: var(--warn); }
+input[type=text].invalid { border-color: var(--bad); background: var(--bad-soft); }
+#tab-robot .fx-start { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+#tab-robot .fx-start .btn svg { width: 16px; height: 16px; }
+.fx-steps { margin-top: 8px; font-size: 13px; }
+.fx-steps > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.fx-steps ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+.fx-steps ol b { color: var(--text); }
+.fx-steps .mono { word-break: normal; overflow-wrap: anywhere; }
+.fx-modal {
+  position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start;
+  padding: 5vh 16px 16px; background: color-mix(in srgb, var(--bg) 60%, transparent);
+  backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); overflow-y: auto;
+}
+body.fx-open { overflow: hidden; }
+.fx-box {
+  width: min(1080px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow-lift); display: flex; flex-direction: column; max-height: 90vh; animation: tab-in .15s ease-out;
+}
+.fx-head, .fx-foot { display: flex; gap: 12px; align-items: center; padding: 14px 18px; flex-wrap: wrap; }
+.fx-head { border-bottom: 1px solid var(--line); }
+.fx-foot { border-top: 1px solid var(--line); background: var(--panel-2); border-radius: 0 0 var(--radius) var(--radius); align-items: end; }
+.fx-foot #fx-name-msg { align-self: center; max-width: 34ch; }
+.fx-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-body { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 20px; padding: 16px 18px; overflow-y: auto; transition: opacity .15s; }
+.fx-body.fx-busy { opacity: .55; pointer-events: none; }
+@media (max-width: 760px) { .fx-body { grid-template-columns: 1fr; } }
+.fx-left { position: sticky; top: 0; align-self: start; }
+.fx-right > h3 { margin-top: 14px; }
+.fx-right > h3:first-of-type { margin-top: 4px; }
+.fx-right .errors:empty { display: none; }
+.fx-right .errors li { font-family: inherit; font-size: 13px; }
+.fx-top { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; background:
+  radial-gradient(circle, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 1.2px) 0 0 / 14px 14px, var(--panel-2); }
+.fx-orient { display: grid; gap: 8px; margin-top: 12px; }
+.fx-orient > div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.fx-orient .seg button { padding: 5px 10px; font-size: 13px; }
+.fx-lab { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; min-width: 64px; }
+.fx-table { width: 100%; }
+.fx-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 8px; }
+.fx-table td { vertical-align: top; }
+.fx-table tr.fx-g:hover td { background: var(--panel-2); }
+.fx-table select { padding: 4px 8px; font-size: 13px; }
+.fx-table .fx-val { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.fx-gname { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.fx-gname .sw, .rb-legend .sw[class*="fx-r-"] { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.fx-slot { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); margin-top: 4px; font-size: 13.5px; }
+.fx-slot .fx-lab { min-width: 130px; text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.fx-slot .badge { margin-left: auto; }
+#fx-fields-box { box-shadow: none; margin-top: 14px; }
+#fx-fields-box .table-wrap { padding: 0 10px 10px; max-height: 280px; overflow-y: auto; }
+#fx-legend span { cursor: default; }
+.fx-top .fx-r { stroke: var(--text); stroke-width: 0.0006; stroke-linejoin: round; fill-opacity: .8; transition: opacity .12s; }
+.fx-top .fx-r.dim { opacity: .15; }
+.fx-top .fx-r-scocca { fill-opacity: .55; }
+.fx-r { fill: var(--muted); background: var(--muted); }  /* a role without a colour of its own */
+.fx-r-scocca { fill: var(--panel-3); background: var(--panel-3); }
+.fx-r-ruota { fill: var(--accent); background: var(--accent); }
+.fx-r-motore { fill: color-mix(in srgb, var(--accent) 45%, var(--muted)); background: color-mix(in srgb, var(--accent) 45%, var(--muted)); }
+.fx-r-ir { fill: var(--bad); background: var(--bad); }
+.fx-r-linea { fill: var(--ok); background: var(--ok); }
+.fx-r-ultrasuoni { fill: var(--yellow); background: var(--yellow); }
+.fx-r-kicker { fill: var(--warn); background: var(--warn); }
+.fx-r-dribbler { fill: #ff8a1f; background: #ff8a1f; }
+.fx-r-camera { fill: var(--muted); background: var(--muted); }
+.fx-r-imu { fill: #8250df; background: #8250df; }
+.fx-r-elettronica { fill: #0a9396; background: #0a9396; }
+.rb-legend .sw.fx-r-scocca, .fx-gname .sw.fx-r-scocca { border: 1px solid var(--text); }
+
 /* ===== Partita, Telemetria, Taratura: layout of their contents (fase 31) ===== */
 #tab-partita .card-head, #tab-taratura .card-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 #tab-partita .card-head h2, #tab-taratura .card-head h2 { margin: 0; }
