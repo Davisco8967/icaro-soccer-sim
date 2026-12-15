@@ -849,6 +849,8 @@ class CustomRulesTest(unittest.TestCase):
                 rules.resolve(bad)
         with self.assertRaises(ValueError):
             new_match(lop_time=-1.0)
+        # The test worlds switch a rule off with a long time (test_referee_2026: --lop-time 1000).
+        self.assertEqual(new_match(lop_time=1000.0, still_time=1000.0, unstick_time=1000.0).cfg["lop_time"], 1000.0)
 
     def test_switched_off_rules(self):
         m = started(out_of_bounds=False)
