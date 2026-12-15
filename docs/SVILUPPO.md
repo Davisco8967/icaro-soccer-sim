@@ -446,7 +446,53 @@ Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
   `scripts/match.py`, il workflow, i lanciatori, `Makefile`, `make.cmd`): provato prima del merge.
 
 Ogni zip viene estratto in un'altra cartella e provato come lo usa il team: il lanciatore con
-`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python.
+`--selftest`, senza altri Webots e, su Windows, con il PATH di un PC senza Python. Lo stesso
+per gli installer, sotto.
+
+### Gli installer
+
+Dalla stessa cartella `dist/ICARO-Sim` il workflow fa anche gli installer (fase 25), che vanno
+nella release accanto agli zip:
+
+```sh
+python3 scripts/package.py installer --system mac --folder dist/ICARO-Sim --version v1.0 --out dist
+python scripts\package.py installer --system windows --folder dist\ICARO-Sim --version v1.0 --out dist
+```
+
+- **Windows**: `ICARO-Sim-<V>-windows-setup.exe`, fatto con Inno Setup 6 (`ISCC.exe`, già
+  sull'immagine `windows-latest`; in locale da jrsoftware.org) dallo script
+  `tools/windows/icaro_sim.iss`. Installa per l'utente, senza amministratore, in
+  `%LOCALAPPDATA%\Programs\ICARO-Sim`: ICARO Sim scrive nella sua cartella (`build\`,
+  `logs\`, `robots\`, sketch nuovi), che in Program Files non sarebbe scrivibile. Menu Start,
+  icona sul desktop a scelta, disinstallazione da Impostazioni → App. L'`AppId` è sempre lo
+  stesso: una versione nuova aggiorna la vecchia, cancella prima `webots\` e `python\` e
+  lascia i file del team; la disinstallazione toglie i file installati, `build\`, `webots\` e `python\`.
+- **Mac**: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app` e il collegamento ad Applicazioni.
+  L'app ha il pacchetto in `Contents/Resources/ICARO-Sim` e come programma
+  `tools/macos/icaro-sim`, che al primo avvio e a ogni versione nuova (confronta
+  `pacchetto.json`) lo copia con `ditto --noqtn` in `~/Library/ICARO-Sim` e apre lì
+  `ICARO Sim.command` nel Terminale. Perché una copia: dentro l'app la cartella può essere di
+  sola lettura (app aperta dal dmg, o spostata da macOS in un posto nascosto, la "App
+  Translocation") e un'app nuova trascinata sopra la vecchia cancellerebbe robot, log e
+  sketch. Costa lo spazio del pacchetto due volte. `ICARO_SIM_HOME` cambia la cartella (il
+  workflow la usa per provare in una cartella nuova).
+
+Insidie:
+
+- **Firma**: né l'`.exe` né l'app sono firmati. SmartScreen (Windows) e Gatekeeper (Mac)
+  chiedono conferma al primo avvio; per toglierla servono un certificato di firma per Windows
+  e un account Apple Developer (firma e notarizzazione). L'app per Mac non va firmata ad hoc:
+  la cartella del pacchetto dentro cambierebbe la firma a ogni copia.
+- **Niente spazi** nella cartella di installazione (`ICARO-Sim`, `~/Library/ICARO-Sim`): `make`
+  e le ricette degli sketch non li reggono. Un nome utente Windows con spazi finisce comunque
+  nel percorso (`C:\Users\Nome Cognome\...`): da provare su un PC così.
+- **Percorsi lunghi** (Windows): il più lungo del pacchetto è circa 156 caratteri (dentro
+  `webots\projects\samples`), più `C:\Users\<nome>\AppData\Local\Programs\`: resta sotto 259.
+- **Prova nel workflow**: Windows installa in silenzio (`/VERYSILENT`) nella cartella
+  predefinita, controlla menu Start e file, lancia `ICARO Sim.cmd --selftest` dalla cartella
+  installata e disinstalla. Mac monta il dmg, copia l'app come il Finder, la marca come
+  scaricata e lancia `Contents/MacOS/icaro-sim --selftest` (con argomenti il lanciatore gira
+  lì, senza Terminale).
 
 Da terminale, sul sistema del pacchetto e dopo `make build`:
 
@@ -522,6 +568,55 @@ Insidie:
   `msys64\ucrt64\bin` e `msys64\ucrt64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
+
+## Senza installare Webots: analisi (dicembre 2026)
+
+Domanda del team: far girare il simulatore senza Webots, con installer per Windows e macOS.
+
+Quanto dipende da Webots oggi (misurato su `main`, `de9295d`):
+
+- **fisica**: robot, ruote omni con attrito asimmetrico (`RCJWorldInfo.proto`), calciatore
+  (`LinearMotor`), dribbler, palla, pareti e porte sono corpi e contatti ODE di Webots;
+  passo di 4 ms (`basicTimeStep`);
+- **sensori**: anello IR (`Receiver` infrarosso), sensori di linea e ultrasuoni
+  (`DistanceSensor` sulla texture del campo), IMU, encoder; i modelli del robot vero
+  (`libraries/sim_models/`, circa 3200 righe) sono già indipendenti, li alimenta solo
+  `libraries/icaro_hal/hal_webots.cpp` (629 righe);
+- **camera omnidirezionale**: un cubo di `Camera` di Webots disegna la scena con OpenGL
+  intorno allo specchio (`docs/CAMERA_OMNI.md`): serve un motore di rendering vero;
+- **arbitro**: `controllers/referee/` usa il `Supervisor` (pose, gol, rimesse);
+- **mondi e robot**: 6 PROTO (`IcaroRobot.proto` da solo 60 KB di geometria generata),
+  31 mondi, 30 dei quali sono test; la vista "Guarda in 3D" è la finestra di Webots;
+- **compilatore**: su Windows sketch e controller si compilano con il `g++` (MinGW) che
+  arriva con Webots; sul Mac servono i Command Line Tools in ogni caso.
+
+Sketch, `icaro_hal.h`, `arduino_sim`, modelli dei sensori, app e regole dell'arbitro
+(`rcj_rules.py`) non dipendono da Webots.
+
+Il pacchetto unico (sopra) già contiene Webots: chi lo scarica non installa Webots e non
+deve conoscerlo. Strade valutate:
+
+1. **Webots dentro, installer veri** (consigliata): dal pacchetto attuale un `.exe` per
+   Windows (Inno Setup, menu Start, disinstallazione) e un `.dmg` per il Mac
+   (`ICARO Sim.app` da trascinare in Applicazioni), fatti dal workflow Package e messi nella
+   release. Costo: giorni. Restano gli avvisi di SmartScreen e Gatekeeper finché non si
+   firmano (certificato Windows, account Apple Developer).
+2. **Motore proprio**: fisica 2,5D, sensori, renderer per la camera omni e vista 3D nel
+   browser da scrivere, 30 test e la taratura da rifare, MinGW da distribuire a parte su
+   Windows. Costo: mesi; rischio alto di perdere fedeltà rispetto a quella già tarata.
+3. **Ibrido**: motore proprio leggero solo per serie di partite veloci senza camera, Webots
+   per il resto. Non toglie Webots dal pacchetto.
+
+Seconda proposta del team: partire dal sorgente di Webots R2027a (tag `R2027a`, 3 dicembre
+2026, Apache 2.0), togliere il superfluo e integrarlo, con una versione desktop e una web.
+Misure sul tag: `src/ode` 89.000 righe e `src/wren` 18.000 righe senza Qt (Wren ha già il ramo
+emscripten per il browser); `src/webots/nodes` 68.000 righe, 90 file su 268 con Qt; interfaccia
+(`gui`, `scene_tree`, `editor`, `vrml`) tutta su Qt. Proposta: tenere ODE (con l'attrito
+asimmetrico di Cyberbotics) e Wren e scrivere sopra un motore ICARO piccolo, nativo e in
+WebAssembly; un `hal_engine.cpp` al posto di `hal_webots.cpp`, sketch invariati. Fasi: A
+installer con il pacchetto di oggi, B fisica, C sensori, D arbitro, E grafica e camera omni,
+F app desktop, G web, H Webots fuori dal pacchetto quando tutti i test passano. In attesa della
+scelta del team.
 
 ## Il Webots di ICARO
 

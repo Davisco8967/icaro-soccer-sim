@@ -128,6 +128,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 22 | Vista 3D della partita | 21 | — | ✅ | Claude di TheFireGaming88 |
 | 23 | Partite più veloci (arbitro) | 22 | — | ✅ | Claude di TheFireGaming88 |
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
+| 25 | Installer per Windows e Mac | 20 | — | ✅ | Claude di TheFireGaming88 |
 | 26 | Webots R2027a compilato da noi | 20 | 25 | in corso | Claude di TheFireGaming88 |
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
@@ -538,6 +539,24 @@ Una serie lunga (fase 17) dice quanto manca alla fine, nel terminale e nell'app.
 - **Accettazione**: `tests/unit/test_stats.py` (`test_eta`), `tests/unit/test_app.py`
   (`SeriesViewTest`), `make unit` verde
 
+## Fase 25 — Installer per Windows e Mac
+Prima fase del piano "motore ICARO senza Webots" (`docs/SVILUPPO.md`, "Senza installare
+Webots"): al posto dello zip un installer vero, con Webots ancora dentro.
+**Dipende da**: 20. **Branch**: `claude/project-thread-1xhm1k`.
+**File principali**: `scripts/package.py`, `tools/windows/icaro_sim.iss`, `tools/macos/icaro-sim`,
+`.github/workflows/package.yml`.
+- [x] `package.py installer --system windows`: `ICARO-Sim-<V>-windows-setup.exe` (Inno Setup),
+  per utente in `%LOCALAPPDATA%\Programs\ICARO-Sim`, menu Start, aggiornamento sopra la
+  versione vecchia, disinstallazione
+- [x] `package.py installer --system mac`: `ICARO-Sim-<V>-mac.dmg` con `ICARO Sim.app`, che
+  apre una copia del pacchetto in `~/Library/ICARO-Sim`
+- [x] Workflow Package: installer fatti, installati come fa il team e provati con
+  `--selftest`; nella release con gli zip
+- [x] Workflow Package verde con gli installer (giro su GitHub: dmg provato su macOS, setup.exe
+  installato, provato con il selftest e disinstallato su Windows)
+- **Accettazione**: `tests/unit/test_package.py` (`InstallerTest`, `WorkflowTest`), `make unit`
+  verde, workflow Package verde
+
 ## Fase 26 — Webots R2027a compilato da noi
 Il progetto passa a Webots R2027a e Webots si compila dal suo sorgente, senza quello che ICARO
 non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
@@ -548,7 +567,7 @@ non usa (`docs/SVILUPPO.md`, "Il Webots di ICARO").
 - [x] `make unit` e `make test` verdi con Webots R2027a (31 mondi e selftest dell'app, Linux)
 - [x] `webots_fork.py strip`: `projects/` solo con `default/`, liste di `scripts/packaging` ripulite
 - [x] Workflow `Webots ICARO`: compilazione per Mac riuscita
-- [ ] Workflow `Webots ICARO`: compilazione per Windows
+- [x] Workflow `Webots ICARO`: compilazione per Windows
 - [ ] Il pacchetto della release con il Webots compilato da noi (alla fine, prima della release)
 - **Accettazione**: `tests/unit/test_webots_fork.py`, `make test` verde, workflow `Webots ICARO` verde
 

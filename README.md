@@ -6,7 +6,22 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
 
 ## Si comincia così
 
-**Con il pacchetto unico** (uno zip con Webots dentro e, su Windows, anche Python):
+**Con l'installer** (Webots e, su Windows, Python sono dentro: non si installa altro):
+
+- Windows: dalla pagina **Releases** scarica `ICARO-Sim-<versione>-windows-setup.exe` e
+  aprilo. Non chiede la password di amministratore: installa in
+  `%LOCALAPPDATA%\Programs\ICARO-Sim` e mette **ICARO Sim** nel menu Start (e, se vuoi, sul
+  desktop). Windows la prima volta può chiedere conferma (Ulteriori informazioni → Esegui
+  comunque). Una versione nuova si installa sopra la vecchia: robot, log e sketch restano.
+- Mac: scarica `ICARO-Sim-<versione>-mac.dmg`, aprilo e trascina **ICARO Sim** in
+  Applicazioni. La prima volta macOS può rifiutarlo: Impostazioni di Sistema → Privacy e
+  sicurezza → Apri comunque. Al primo avvio (e a ogni versione nuova) ICARO Sim prepara la sua
+  cartella di lavoro `~/Library/ICARO-Sim` (qualche decina di secondi), poi si apre il
+  Terminale e la pagina nel browser. Servono i Command Line Tools di Apple, come sotto.
+
+Poi scegli gli sketch delle due squadre e premi **▶ Gioca**.
+
+**Con il pacchetto unico** (lo stesso, in uno zip da estrarre):
 
 1. Dalla pagina **Releases** del repository scarica `ICARO-Sim-<versione>-mac.zip` o
    `ICARO-Sim-<versione>-windows.zip` ed estrailo.

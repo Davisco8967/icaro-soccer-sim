@@ -251,6 +251,108 @@ class StageTest(unittest.TestCase):
             self.assertEqual((info["ICARO-Sim/Versions/A/tool"].external_attr >> 16) & 0o777, 0o755)
 
 
+class InstallerTest(unittest.TestCase):
+    """The installers made from the package folder: Inno Setup on Windows, ICARO Sim.app in a
+    dmg on macOS (scripts/package.py installer). The workflow installs and tests them."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.out = os.path.join(self.tmp, "dist")
+        self.folder = os.path.join(self.out, "ICARO-Sim")
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, package.MANIFEST), "w", encoding="utf-8") as f:
+            json.dump(package.manifest("v1.0", "mac"), f)
+
+    def test_numeric_version(self):
+        self.assertEqual(package.numeric_version("v1.0"), "1.0.0.0")
+        self.assertEqual(package.numeric_version("v2.1.3"), "2.1.3.0")
+        self.assertEqual(package.numeric_version("dev-37"), "0.0.0.37")
+        self.assertEqual(package.numeric_version("dev"), "0.0.0.0")
+
+    def test_inno_script(self):
+        iss = read("tools/windows/icaro_sim.iss")
+        cmd = package.iscc_command("ISCC.exe", self.folder, self.out, "v1.0")
+        self.assertEqual(cmd[-1], package.INNO_SCRIPT)
+        defines = dict(a[2:].split("=", 1) for a in cmd if a.startswith("/D"))
+        self.assertEqual(defines["OutputBase"], "ICARO-Sim-v1.0-windows-setup")
+        self.assertEqual(defines["NumVersion"], "1.0.0.0")
+        for name in defines:  # every define is used by the script
+            self.assertIn("{#%s}" % name, iss)
+        # The same AppId forever: a new version updates the old one.
+        self.assertIn("AppId={{CC5C2F7A-6606-4670-B322-585DDDDBD36B}", iss)
+        # Per user and writable (ICARO Sim writes in its folder), no spaces (make).
+        self.assertIn("PrivilegesRequired=lowest", iss)
+        self.assertIn("DefaultDirName={autopf}\\ICARO-Sim", iss)
+        self.assertIn('Filename: "{app}\\ICARO Sim.cmd"', iss)
+        self.assertIn('Name: "{app}\\webots"', iss)  # an older Webots goes whole
+        self.assertIn("Italian.isl", iss)
+
+    def test_windows_needs_a_windows_package(self):
+        run = FakeRun([])
+        with self.assertRaises(package.PackageError):
+            package.installer("windows", self.folder, self.out, "v1.0", run=run)
+        with self.assertRaises(package.PackageError):  # not a package folder
+            package.installer("windows", self.tmp, self.out, "v1.0", run=run)
+        self.assertEqual(run.calls, [])
+
+    def test_find_iscc(self):
+        self.assertEqual(package.find_iscc(which=lambda n: None, isfile=lambda p: p == package.ISCC_PATHS[0]),
+                         package.ISCC_PATHS[0])
+        with self.assertRaises(package.PackageError):
+            package.find_iscc(which=lambda n: None, isfile=lambda p: False)
+
+    @unittest.skipIf(os.name == "nt", "symbolic links")
+    def test_mac(self):
+        os.makedirs(os.path.join(self.folder, "webots", "Webots.app", "Contents"))
+        run = FakeRun([])
+        dmg = package.installer("mac", self.folder, self.out, "v1.0", run=run)
+        self.assertEqual(dmg, os.path.join(self.out, "ICARO-Sim-v1.0-mac.dmg"))
+        hdiutil = [c for c in run.calls if c[0] == "hdiutil"]
+        self.assertEqual(len(hdiutil), 1)
+        self.assertEqual(hdiutil[0][hdiutil[0].index("-volname") + 1], "ICARO Sim")
+        self.assertEqual(hdiutil[0][-1], dmg)
+        # What went in the disk image, before hdiutil: the app, then the app alone in out/.
+        staged = os.path.join(self.out, "dmg")
+        self.assertFalse(os.path.exists(staged))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "ICARO Sim.app")))
+        app = package.mac_app(self.folder, self.out, "v1.0", run=FakeRun([]))
+        import plistlib
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        self.assertEqual(info["CFBundleExecutable"], "icaro-sim")
+        self.assertEqual(info["CFBundleShortVersionString"], "v1.0")
+        program = os.path.join(app, "Contents", "MacOS", "icaro-sim")
+        self.assertTrue(os.access(program, os.X_OK))
+        self.assertTrue(os.path.isfile(os.path.join(app, "Contents", "Resources", "ICARO-Sim", "pacchetto.json")))
+        # The dmg has a link to Applications, to drag the app there.
+        run = FakeRun([])
+        seen = []
+        real = run.__call__
+
+        def record(cmd, **kwargs):
+            if cmd[0] == "hdiutil":
+                src = cmd[cmd.index("-srcfolder") + 1]
+                seen.append((os.readlink(os.path.join(src, "Applications")), sorted(os.listdir(src))))
+            return real(cmd, **kwargs)
+        package.mac_dmg(app, self.out, "v1.0", run=record)
+        self.assertEqual(seen, [("/Applications", ["Applications", "ICARO Sim.app"])])
+
+    def test_mac_program(self):
+        text = read("tools/macos/icaro-sim")
+        self.assertTrue(text.startswith("#!/bin/sh\n"))
+        if os.name != "nt":
+            self.assertTrue(os.access(os.path.join(ROOT, "tools", "macos", "icaro-sim"), os.X_OK))
+        # A copy outside the app, without spaces (make), made again when the version changes.
+        self.assertIn('home_dir=${ICARO_SIM_HOME:-"$HOME/Library/ICARO-Sim"}', text)
+        self.assertNotIn(" ", "Library/ICARO-Sim")
+        self.assertIn('cmp -s "$here/pacchetto.json" "$home_dir/pacchetto.json"', text)
+        self.assertLess(text.index('rm -rf "$home_dir/webots"'), text.index("ditto --noqtn"))
+        self.assertIn("xattr -r -d com.apple.quarantine", text)
+        self.assertIn('exec "$home_dir/ICARO Sim.command" "$@"', text)  # the workflow's --selftest
+        self.assertIn('open -a Terminal "$home_dir/ICARO Sim.command"', text)
+
+
 class PreferThePackageTest(unittest.TestCase):
     def test_find_webots(self):
         package_exe = os.path.join(ROOT, "webots", "msys64", "ucrt64", "bin", "webots.exe")
@@ -347,6 +449,20 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(text.count("needs: version"), 2)  # mac and windows wait for the check
         self.assertIn("needs: [mac, windows]", text)
         self.assertIn('gh release create "$VERSION"', text)
+        for name in ("*.zip", "*.exe", "*.dmg"):
+            self.assertIn("dist/ICARO-Sim-%s" % name, text)
+
+    def test_installers(self):
+        """Both installers are made from the package folder, installed as the team does and
+        tested with --selftest."""
+        text = read(".github/workflows/package.yml")
+        for system in package.SYSTEMS:
+            self.assertRegex(text, r"scripts[/\\]package\.py installer --system %s" % system)
+        self.assertIn("windows-setup.exe", text)
+        self.assertIn('LOCALAPPDATA%\\Programs\\ICARO-Sim', text)
+        self.assertIn("unins000.exe", text)
+        self.assertIn("Contents/MacOS/icaro-sim\" --selftest", text)
+        self.assertIn("ICARO_SIM_HOME", text)
         self.assertIn('--target "$GITHUB_SHA"', text)
 
 
