@@ -18,7 +18,7 @@ void halStep() { fakeUs += 4000; }
 uint32_t halMicros() { return fakeUs; }
 }  // namespace icarohal
 
-#include "../../sketches/misura_tempi/misura_tempi.ino"
+#include "../../sketches/misura_tempi/src/main.cpp"
 
 int main() {
   setup();

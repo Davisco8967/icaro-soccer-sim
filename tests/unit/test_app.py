@@ -347,11 +347,42 @@ class ApiTest(unittest.TestCase):
     def test_new_sketch(self):
         status, res = self.client.call("POST", "/api/sketch/new", {"name": "mio", "template": "base"})
         self.assertEqual(status, 200)
-        self.assertTrue(os.path.isfile(os.path.join(self.root, "sketches", "mio", "mio.ino")))
+        self.assertEqual(res["path"], os.path.join(self.root, "sketches", "mio", "src", "main.cpp"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "sketches", "mio", "platformio.ini")))
         self.assertTrue(os.path.isfile(os.path.join(self.root, "controllers", "mio", "Makefile")))
         status, res = self.client.call("POST", "/api/sketch/new", {"name": "mio"})
         self.assertEqual(status, 400)
         self.assertIn("esiste già", res["error"])
+        info = next(s for s in self.client.call("GET", "/api/status")[1]["sketches"] if s["name"] == "mio")
+        self.assertTrue(info["platformio"])
+        self.assertEqual(info["path"], os.path.join(self.root, "sketches", "mio", "src", "main.cpp"))
+        # The board of a PlatformIO project is in its platformio.ini, not chosen in the app.
+        status, res = self.client.call("POST", "/api/sketch/board", {"name": "mio", "board": "teensy41"})
+        self.assertEqual(status, 400)
+        self.assertIn("platformio.ini", res["error"])
+
+    def test_import_platformio_project(self):
+        """Importa progetto PlatformIO: the robot's project, copied into sketches/; Aggiorna
+        replaces its sources."""
+        project = os.path.join(self.root, "fuori", "robot")
+        write(os.path.join(project, "platformio.ini"), "[env:teensy41]\nplatform = teensy\nboard = teensy41\n"
+              "framework = arduino\n")
+        write(os.path.join(project, "src", "main.cpp"), "#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n")
+        write(os.path.join(project, ".pio", "build", "teensy41", "firmware.hex"), "x")
+        status, res = self.client.call("POST", "/api/sketch/import", {"name": "robot", "folder": project})
+        self.assertEqual(status, 200, res)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "sketches", "robot", ".pio", "build")))
+        info = next(s for s in self.client.call("GET", "/api/status")[1]["sketches"] if s["name"] == "robot")
+        self.assertEqual(info["board"], "teensy41")
+        self.assertEqual(self.client.call("POST", "/api/sketch/import", {"name": "robot", "folder": project})[0], 400)
+        write(os.path.join(project, "src", "main.cpp"), "#include <Arduino.h>\n// v2\nvoid setup() {}\nvoid loop() {}\n")
+        status, res = self.client.call("POST", "/api/sketch/import", {"name": "robot", "folder": project, "update": True})
+        self.assertEqual(status, 200, res)
+        with open(os.path.join(self.root, "sketches", "robot", "src", "main.cpp"), encoding="utf-8") as f:
+            self.assertIn("v2", f.read())
+        status, res = self.client.call("POST", "/api/sketch/import", {"name": "altro", "folder": self.root})
+        self.assertEqual(status, 400)
+        self.assertIn("non è un progetto PlatformIO", res["error"])
         self.assertEqual(self.client.call("POST", "/api/build", {"sketches": ["nessuno"]})[0], 400)
         self.assertEqual(self.client.call("POST", "/api/match", {"yellow": "esempio", "blue": "x"})[0], 400)
 

@@ -587,7 +587,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         """The Arduino libraries sketch `name` includes (librerie/ and ICARO_LIBRERIE)."""
         try:
             return sketches.sketch_libraries(name, self.root)
-        except OSError:
+        except (OSError, UserError):
             return []
 
     def sketch_state(self, name, libraries=None):
@@ -598,10 +598,12 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         exe = os.path.join(self.root, "controllers", name, name + (".exe" if self.windows else ""))
         if not os.path.isfile(exe):
             return "da compilare"
-        folders = [os.path.join(self.root, "sketches", name), os.path.join(self.root, "controllers", name)]
-        files = []
+        folders = [os.path.join(self.root, "controllers", name)] + sketches.project_include_dirs(name, self.root)
+        files = sketches.project_sources(name, self.root)
+        if sketches.is_platformio(name, self.root):
+            files.append(os.path.join(self.root, "sketches", name, sketches.PLATFORMIO_INI))
         for lib in self.sketch_libraries(name) if libraries is None else libraries:
-            folders.append(lib.include)
+            folders += lib.includes
             files += lib.sources
         for folder in folders:
             files += [os.path.join(folder, n) for n in (os.listdir(folder) if os.path.isdir(folder) else [])
@@ -611,9 +613,14 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
     def sketch_info(self, name):
         libraries = self.sketch_libraries(name)
+        try:
+            board = sketches.sketch_board(name, self.root) or boards.GENERIC
+        except UserError:  # a platformio.ini that does not parse: the build says why
+            board = boards.GENERIC
         return {"name": name, "state": self.sketch_state(name, libraries),
-                "path": os.path.join(self.root, "sketches", name, name + ".ino"),
-                "board": sketches.sketch_board(name, self.root) or boards.GENERIC,
+                "path": sketches.sketch_path(name, self.root),
+                "platformio": sketches.is_platformio(name, self.root),
+                "board": board,
                 "libraries": [lib.name for lib in libraries]}
 
     def status(self, query=None, body=None):
@@ -897,6 +904,19 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
     def new_sketch(self, query, body):
         path = sketches.create_sketch(body.get("name"), body.get("template") or sketches.BASE, self.root)
         return {"name": body.get("name"), "path": path}
+
+    def import_sketch(self, query, body):
+        """Importa progetto PlatformIO: a copy of the robot's project (its folder on this
+        computer) in sketches/, to play matches and series with it; `update`: over the sketch
+        of that name, after a change in VS Code."""
+        folder = body.get("folder")
+        if not isinstance(folder, str) or not folder.strip():
+            raise UserError("scrivi la cartella del progetto PlatformIO (quella con platformio.ini)")
+        name = body.get("name")
+        path = sketches.import_project(name, folder, self.root, replace=bool(body.get("update")))
+        self.build_errors.pop(name, None)
+        cameras = sorted(sketches.camera_script_names(name, os.path.abspath(os.path.expanduser(folder.strip()))))
+        return {"name": name, "path": path, "cameras": cameras}
 
     def board_choices(self):
         """[{id, title}] of the boards a sketch can be built for: the generic core first."""
@@ -1197,6 +1217,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/referee"): "referee_command",
         ("POST", "/api/demo"): "open_demo",
         ("POST", "/api/sketch/new"): "new_sketch",
+        ("POST", "/api/sketch/import"): "import_sketch",
         ("POST", "/api/sketch/folder"): "open_sketch_folder",
         ("POST", "/api/libraries/folder"): "open_libraries_folder",
         ("POST", "/api/sketch/board"): "set_sketch_board",
