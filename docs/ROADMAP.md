@@ -134,6 +134,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 29 | Sketch come progetti PlatformIO | 14 | — | ✅ | Claude di TheFireGaming88 |
 | 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
+| 31 | Interfaccia chiara e curata | 28b | 27a, 29 (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -654,3 +655,17 @@ robot e la sua scheda mentre lo si cambia.
   `POST /api/robot/pins`), filtro "Cerca un campo" e "Solo cambiati"
 - **Accettazione**: `tests/unit/test_app.py` (`test_robot_pins`), `test_sketches_robots.py`
   (`test_pin_usage`), `make unit` verde
+
+## Fase 31 — Interfaccia chiara e curata
+Ogni pagina dell'app con la stessa struttura e lo stesso stile, chiari in tema chiaro e scuro e sul telefono.
+**Dipende da**: 28b. **Branch**: `claude/fase-31-interfaccia`. **File principali**: `app/ui/`.
+- [x] Sistema visivo in `style.css`: scale di testo, spazi, raggi, ombre, pulsanti, campi, schede,
+  segmenti, tabelle, stati vuoti, avvisi; aiuto richiudibile `details.help`
+- [x] Intestazione di pagina (titolo, a cosa serve, azioni) in tutte le sezioni
+- [x] Partita: gruppi Durata, Come guardarla, Da salvare, Altre impostazioni; riepilogo di cosa si gioca
+  accanto a Gioca; arbitro manuale, campo 2D e cronaca affiancati; serie con barra di avanzamento
+- [x] Telemetria e Taratura a passi numerati
+- [x] Costruttore a passi (Configurazione, Componenti, Collegamenti e pin, Misure) con anteprima fissa e
+  riepilogo; Camera a passi (Script, Prova su foto, In campo)
+- **Accettazione**: `tests/unit/test_app.py` verde, nessun errore in console a 1440 px chiaro e scuro e a 390 px
+
