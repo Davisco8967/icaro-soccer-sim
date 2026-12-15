@@ -67,6 +67,8 @@ class RepoFilesTest(unittest.TestCase):
                     "README.md"):
             self.assertIn(rel, files)
         self.assertFalse([f for f in files if f.startswith(".github/")])
+        self.assertNotIn("CLAUDE.md", files)
+        self.assertFalse([f for f in files if f.endswith("/CLAUDE.md")])
         self.assertFalse([f for f in files if f.startswith(("logs/", "webots/", "python/", "dist/"))])
 
     def test_programs_of_the_controllers(self):

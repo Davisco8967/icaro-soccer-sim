@@ -16,7 +16,7 @@ Command Line Tools of Apple, which cannot be shipped: the launcher asks for them
       the files of the project that go in the package
 
 What is in ICARO-Sim/ (the workflow .github/workflows/package.yml makes both):
-- the files of the repository (git ls-files) but .github/;
+- the files of the repository (git ls-files) but .github/ and CLAUDE.md;
 - the controllers built (controllers/<name>/<name>, .exe on Windows); on macOS each also
   finds Webots inside the package (rpath @executable_path/../../webots/Webots.app);
 - webots/: Webots.app on macOS, the installed Webots folder on Windows;
@@ -48,6 +48,7 @@ WEBOTS_DIR = "webots"
 PYTHON_DIR = "python"
 MANIFEST = "pacchetto.json"
 EXCLUDED = (".github/",)      # files of the repository that are not for the team
+EXCLUDED_NAMES = ("CLAUDE.md",)  # instructions for Claude, wherever they are, not for the team
 # Downloads (url, SHA-256): the same Webots installer as the CI job `windows`.
 WEBOTS_DOWNLOADS = {
     "mac": ("https://github.com/cyberbotics/webots/releases/download/R2027a/webots-R2027a.dmg",
@@ -88,7 +89,8 @@ def repo_files(root=ROOT, run=subprocess.run):
     if out.returncode != 0:
         raise PackageError("git ls-files: %s" % out.stderr.decode("utf-8", "replace").strip())
     files = [f for f in out.stdout.decode("utf-8").split("\0") if f]
-    return sorted(f for f in files if not f.startswith(EXCLUDED) and os.path.isfile(os.path.join(root, f)))
+    return sorted(f for f in files if not f.startswith(EXCLUDED) and posixpath.basename(f) not in EXCLUDED_NAMES
+                  and os.path.isfile(os.path.join(root, f)))
 
 
 def program_name(controller, system):

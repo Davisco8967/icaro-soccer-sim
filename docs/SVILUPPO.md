@@ -506,7 +506,7 @@ Su Windows `--webots "C:\Program Files\Webots" --python dl\python-3.12.10-embed-
 Sul Mac `make build` usa `webots/Webots.app` se c'è (come nel workflow), altrimenti
 `/Applications/Webots.app`.
 
-Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/`), i controller
+Cosa c'è in `ICARO-Sim/`: i file del repository (`git ls-files`, senza `.github/` e senza `CLAUDE.md`, che sono per lo sviluppo), i controller
 compilati, `webots/` (Webots.app sul Mac, la cartella di Webots su Windows), `python/` (Windows)
 e `pacchetto.json` (versione, sistema, Webots, Python). I lanciatori, `make`, `make.cmd` e
 `find_webots()` preferiscono Webots e Python del pacchetto quando ci sono.
