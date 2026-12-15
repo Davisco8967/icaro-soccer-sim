@@ -844,8 +844,6 @@ li.empty, td.empty { border: 0; background: none; }
 
 
 /* Robot tab: top view, pin map and field filter (scheda Robot) */
-#tab-robot .rb-side { display: grid; gap: 16px; align-self: stretch; align-content: start; }
-#tab-robot .rb-top-card { position: sticky; top: 12px; }
 #tab-robot .rb-top { display: block; width: 100%; max-width: 300px; aspect-ratio: 1; margin: 8px auto 4px; }
 .rb-top .rt-body { fill: var(--panel-3); fill-opacity: .55; stroke: var(--text); stroke-width: 0.0012; }
 .rb-top .rt-mouth { fill: var(--panel); stroke: none; }
@@ -887,7 +885,6 @@ li.empty, td.empty { border: 0; background: none; }
 .rb-pins .pk-i2c, .rb-legend .sw.pk-i2c { background: color-mix(in srgb, var(--blue) 30%, var(--panel)); }
 .rb-pins .pk-other, .rb-legend .sw.pk-other { background: color-mix(in srgb, var(--muted) 24%, var(--panel)); }
 .rb-pins .rb-pin.used, .rb-legend .sw[class*="pk-"] { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
-#tab-robot .rb-filter { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 16px; }
 #tab-robot .rb-none { padding: 14px; }
 
 /* ===== Partita, Telemetria, Taratura: layout of their contents (fase 31) ===== */
@@ -1050,3 +1047,135 @@ li.empty, td.empty { border: 0; background: none; }
   #tab-partita #rp-tel { margin-left: 0; }
   #tab-partita .team-role { display: none; }
 }
+/* ---- Robot builder ("Costruttore"): a numbered flow, the preview sticky beside it ---- */
+#tab-robot .rb-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 34px; }
+#tab-robot .rb-head h2 { margin: 0; }
+#tab-robot .rb-step {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none;
+  background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 13.5px;
+}
+#tab-robot .rb-sub { margin: 16px 0 0; font-size: 14px; }
+#tab-robot .rb-lead { margin: 8px 0 10px; }
+#tab-robot details.help { margin-top: 12px; }
+
+/* 1. Configuration */
+#tab-robot .rb-config { transition: border-color .15s, box-shadow .15s; }
+#tab-robot .rb-config.dirty { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+#tab-robot .rb-configs { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+#tab-robot .rb-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-weight: 600;
+  transition: background .15s, border-color .15s;
+}
+#tab-robot .rb-chip:hover { border-color: color-mix(in srgb, var(--muted) 60%, var(--line)); background: var(--panel-3); }
+#tab-robot .rb-chip.sel { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#tab-robot .rb-chip-tag { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#tab-robot .rb-current {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+#tab-robot .rb-current-name { display: grid; gap: 2px; min-width: 0; flex: 1; }
+#tab-robot .rb-current-name b { font-size: 19px; overflow-wrap: anywhere; }
+#tab-robot .rb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#tab-robot .rb-save { display: flex; gap: 10px; align-items: end; margin-top: 12px; }
+#tab-robot .rb-save .field { flex: 1; max-width: 420px; }
+#tab-robot .rb-config.dirty #robot-save { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* Layout: steps 2-4 on the left, the preview sticky on the right */
+#tab-robot .rb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+#tab-robot .rb-main { display: grid; gap: 16px; min-width: 0; }
+#tab-robot .rb-aside { position: sticky; top: calc(var(--header-h) + 16px); min-width: 0; }
+#tab-robot .rb-top-card { max-height: calc(100vh - var(--header-h) - var(--console-h) - 32px); overflow: auto; }
+#tab-robot .rb-top { max-width: 260px; margin: 10px auto 4px; }
+#tab-robot .rb-hint { margin: 8px 0 0; }
+#tab-robot .rb-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+#tab-robot .rb-stat { background: var(--panel-2); border-radius: 8px; padding: 6px 9px; min-width: 0; }
+#tab-robot .rb-stat span { display: block; font-size: 11.5px; color: var(--muted); }
+#tab-robot .rb-stat b { display: block; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tab-robot .rb-savebox {
+  display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  background: var(--warn-soft); color: var(--warn); font-size: 13px;
+}
+#tab-robot .rb-savebox > span { flex: 1; min-width: 0; }
+#tab-robot .rb-savebox.hidden { display: none; }
+
+/* 2. Components */
+#tab-robot .rb-slots { padding: 14px 0 0; }
+#tab-robot .rb-lib { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; }
+#tab-robot .rb-lib > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; }
+#tab-robot .rb-lib .list { padding: 0 6px 6px; }
+
+/* 3. Wiring and pins */
+#tab-robot .rb-wiring { margin-top: 8px; }
+#tab-robot .rb-pins { margin-top: 12px; }
+#tab-robot .rb-wiring .f > .lab { display: none; }  /* the card title says it */
+#tab-robot .rb-wiring .lines { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 14px; }
+#tab-robot .rb-wiring .lines > .presets, #tab-robot .rb-wiring .lines > .errors { grid-column: 1 / -1; }
+#tab-robot .rb-wiring .line-row input { font-size: 12.5px; padding: 5px 8px; }
+
+/* 4. Fields */
+#tab-robot .rb-filter { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
+#tab-robot .rb-filter .field { flex: 1; min-width: 200px; }
+#tab-robot .rb-filter input[type=search] {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: var(--text); font: inherit;
+}
+#tab-robot .rb-filter input[type=search]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+#tab-robot .rb-filter .check, #tab-robot .rb-filter > .muted { padding-bottom: 8px; }
+#tab-robot .rb-fields-card details.group { box-shadow: none; background: var(--panel); }
+#tab-robot .rb-fields-card details.group[open] > summary { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; margin-bottom: 10px; }
+
+@media (max-width: 1100px) {
+  #tab-robot .rb-layout { grid-template-columns: 1fr; }
+  #tab-robot .rb-aside { position: static; order: -1; }
+  #tab-robot .rb-top-card { max-height: none; }
+  #tab-robot .rb-top-card { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0 18px; }
+  #tab-robot .rb-top-card > :not(.rb-top) { grid-column: 1; }
+  #tab-robot .rb-top { grid-column: 2; grid-row: 1 / span 5; margin: 0; }
+}
+@media (max-width: 640px) {
+  #tab-robot .rb-top-card { display: block; }
+  #tab-robot .rb-top { margin: 10px auto 4px; max-width: 220px; }
+  #tab-robot .rb-save { flex-wrap: wrap; }
+  #tab-robot .rb-actions { width: 100%; }
+}
+
+/* ---- Camera: 1 scripts, 2 test on a photo (with LAB thresholds and the comparison), 3 on the field ---- */
+#tab-camera .cam-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 34px; }
+#tab-camera .cam-head h2 { margin: 0; }
+#tab-camera .cam-step {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none;
+  background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 13.5px;
+}
+#tab-camera .cam-lead { margin: 8px 0 12px; }
+#tab-camera details.help { margin-top: 12px; }
+#tab-camera .cam-controls { display: flex; gap: 10px 12px; flex-wrap: wrap; align-items: end; }
+#tab-camera .cam-controls + .row { margin-top: 12px; }
+#tab-camera .cam-controls .check { padding-bottom: 8px; }
+#tab-camera .cam-grow { flex: 1; min-width: 200px; }
+#tab-camera .cam-scripts-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; margin-top: 12px; align-items: start; }
+#tab-camera .cam-list { min-width: 0; }
+#tab-camera .cam-script { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+#tab-camera .cam-script:first-child { border-top: 0; padding-top: 0; }
+#tab-camera .cam-script-main { flex: 1; min-width: 0; }
+#tab-camera .cam-script .name { font-weight: 700; font-size: 15px; }
+#tab-camera .cam-summary { margin-top: 2px; }
+#tab-camera .cam-path { margin-top: 3px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+#tab-camera .cam-new { display: grid; gap: 10px; background: var(--panel-2); border-radius: 10px; padding: 12px 14px; }
+#tab-camera .cam-new h3 { margin: 0; font-size: 14px; }
+#tab-camera .cam-new .btn { justify-self: start; }
+#tab-camera .cam-empty {
+  display: grid; gap: 4px; padding: 14px 16px; margin-bottom: 12px; border: 1px dashed var(--line); border-radius: 10px;
+  color: var(--muted); font-size: 13px; background: var(--panel-2);
+}
+#tab-camera .cam-empty b { color: var(--text); }
+#tab-camera .cam-empty.hidden, #tab-camera .cam-placeholder.hidden { display: none; }
+#tab-camera .cam-placeholder {
+  margin-top: 12px; padding: 22px 16px; border: 1px dashed var(--line); border-radius: 10px; text-align: center;
+  color: var(--muted); font-size: 13px;
+}
+#tab-camera .cam-tools { display: grid; gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+#tab-camera .cam-tool { min-width: 0; }
+#tab-camera .cam-tool + .cam-tool { padding-top: 16px; border-top: 1px solid var(--line); }
+#tab-camera .cam-tool h3 { margin: 0; font-size: 15px; }
+#tab-camera #cmp-slider { width: 100%; max-width: 640px; }
+@media (max-width: 860px) { #tab-camera .cam-scripts-body { grid-template-columns: 1fr; } }
