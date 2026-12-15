@@ -2,7 +2,9 @@
 """Robot configurations of the team (app/icaro_app.py, scheda Robot).
 
 A configuration is robots/<name>.json: only the IcaroRobot fields that differ from the
-defaults in protos/IcaroRobot.proto, e.g. {"wheelAngles": [60, 180, 300], "mass": 1.3}.
+defaults in protos/IcaroRobot.proto, e.g. {"wheelAngles": [60, 180, 300], "mass": 1.3}, and
+the electronic components of its slots, {"componenti": {"kicker": "mio_solenoide"}}
+(scripts/components.py: they give fields too, a field written here wins).
 The defaults stay in the PROTO, so no number is copied in two places. When a world is
 started, the fields are written into its IcaroRobot nodes.
 Python 3 standard library only.
@@ -14,6 +16,7 @@ import os
 import re
 
 import boards
+import components
 from sketches import NAME, UserError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -174,15 +177,28 @@ DEVICE_NAMES = {"ir": "sensori IR", "line": "sensori di linea", "ultrasonic": "u
                 "encoder": "encoder", "led": "LED"}
 
 
+def wiring_board(config):
+    """Board id the wiring of `config` is for: its microcontroller (componenti), or the
+    Teensy 4.1 of the robot."""
+    return components.wiring_board(config, COMPONENTS[0]) or boards.WIRING_BOARD
+
+
 def wiring_problems(lines, config, fields):
     """Errors (Italian) of the wiring `lines` for a robot with configuration `config`: the
-    syntax and the pins on the board (boards.check_wiring), then devices the robot does not
-    have (e.g. "ir 16" on a robot with 16 sensors, 0-15)."""
-    errors = boards.check_wiring(lines)
+    syntax and the pins on its board (boards.check_wiring), the driver and multiplexers of
+    its components, then devices the robot does not have (e.g. "ir 16" on a robot with 16
+    sensors, 0-15)."""
+    errors = boards.check_wiring(lines, wiring_board(config))
+    if errors:
+        return errors
+    try:
+        errors = components.check_wiring_components(lines, config, COMPONENTS[0])
+    except components.ComponentError as e:
+        return [str(e)]
     if errors:
         return errors
     values = {f["name"]: f["default"] for f in fields}
-    values.update(config)
+    values.update(expand(config))
     for n, line in enumerate(lines, 1):
         m = WIRING_DEVICE.match(line.split("#", 1)[0])
         if not m:
@@ -200,31 +216,58 @@ def wiring_problems(lines, config, fields):
 CHECKS = {"wiring": wiring_problems}
 
 
+# Folder of the components (a list, so the tests and the app can point it elsewhere).
+COMPONENTS = [components.FOLDER]
+SLOTS_KEY = "componenti"
+
+
+def expand(config):
+    """`config` with its components turned into fields (components.expand)."""
+    try:
+        return components.expand(config, COMPONENTS[0])
+    except components.ComponentError as e:
+        raise UserError(str(e))
+
+
 def check_config(config, fields):
     """`config` with every value checked against the PROTO `fields` (from proto_fields());
-    UserError on an unknown field, a value of the wrong type or a wrong wiring."""
+    UserError on an unknown field, a value of the wrong type, a wrong component or a wrong
+    wiring."""
     if not isinstance(config, dict):
         raise UserError("la configurazione deve essere un oggetto JSON")
     allowed = configurable(fields)
+    if SLOTS_KEY in config:
+        if not config[SLOTS_KEY]:
+            config = {k: v for k, v in config.items() if k != SLOTS_KEY}
+        else:
+            for name, value in expand({SLOTS_KEY: config[SLOTS_KEY]}).items():
+                format_value(allowed[name]["type"], value)
     for name, value in config.items():
+        if name == SLOTS_KEY:
+            continue
         if name not in allowed:
             raise UserError("campo sconosciuto o non modificabile: %s" % name)
         try:
             format_value(allowed[name]["type"], value, allowed[name].get("choices"))
         except UserError as e:
             raise UserError("%s: %s" % (name, e))
+    defaults = {f["name"]: f["default"] for f in fields}
     for name, check in CHECKS.items():
-        if name in config:
-            errors = check(config[name], config, fields)
+        # With components, the default wiring must fit them too (e.g. another board).
+        if name in config or config.get(SLOTS_KEY):
+            errors = check(config.get(name, defaults.get(name)), config, fields)
             if errors:
                 raise UserError("%s: %s" % (name, "; ".join(errors)))
     return config
 
 
 def only_changes(config, fields):
-    """`config` without the values equal to the PROTO default (so the file holds only changes)."""
+    """`config` without the values equal to the PROTO default (so the file holds only changes);
+    a value that differs from what a component gives stays, as it wins over it."""
     defaults = {f["name"]: f["default"] for f in fields}
-    return {k: v for k, v in config.items() if v != defaults.get(k)}
+    given = expand({SLOTS_KEY: config[SLOTS_KEY]}) if config.get(SLOTS_KEY) else {}
+    return {k: v for k, v in config.items() if (k != SLOTS_KEY or v)
+            and (v != defaults.get(k) or (k in given and v != given[k]))}
 
 
 def set_fields(world, values, fields, def_name=None, node="IcaroRobot"):
@@ -232,6 +275,8 @@ def set_fields(world, values, fields, def_name=None, node="IcaroRobot"):
     (every `node` node if None). Lines already setting those fields are replaced.
     `fields` is proto_fields() of the PROTO of `node`; `telemetry`, `camera` and
     `omniScript` of IcaroRobot may be set here too."""
+    if SLOTS_KEY in values:
+        values = expand(values)
     by_name = {f["name"]: f for f in fields}
     for name in values:
         if name not in by_name or by_name[name]["type"] not in TYPES or name in ("name", "controller"):

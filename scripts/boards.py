@@ -12,6 +12,8 @@ import os
 import re
 import sys
 
+import components
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOARDS_H = os.path.join(ROOT, "libraries", "arduino_sim", "boards.h")
 
@@ -27,8 +29,9 @@ _BOARD_BLOCK = re.compile(
 _I2C_PINS = re.compile(r"\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}")
 
 
-def boards(path=BOARDS_H):
-    """[{id, macro, title, digital_pins, analog_pins, i2c}] of the real boards in boards.h;
+def boards(path=BOARDS_H, folder=None):
+    """[{id, macro, title, digital_pins, analog_pins, i2c}] of the real boards in boards.h,
+    then the microcontrollers of componenti/ (scripts/components.py, `folder`);
     i2c: [{wire, sda, scl}], the pin pairs of Wire (0), Wire1 (1), Wire2 (2)."""
     with open(path, encoding="utf-8") as f:
         text = f.read()
@@ -37,7 +40,7 @@ def boards(path=BOARDS_H):
         out.append({"id": board_id, "macro": macro, "title": title, "digital_pins": int(digital),
                     "analog_pins": [int(x) for x in analog.replace(",", " ").split()],
                     "i2c": [{"wire": int(w), "sda": int(d), "scl": int(c)} for w, d, c in _I2C_PINS.findall(i2c)]})
-    return out
+    return out + components.boards(folder or components.FOLDER)
 
 
 def board(board_id, path=BOARDS_H):
@@ -54,7 +57,11 @@ def board_of_fqbn(fqbn, path=BOARDS_H):
         return None
     parts = fqbn.strip().split(":")
     name = parts[2] if len(parts) >= 3 else parts[0]
-    return name if board(name, path) else None
+    for b in boards(path):
+        # A microcontroller of componenti/ also answers to its FQBN and its PlatformIO board.
+        if name in (b["id"], b.get("platformio")) or (b.get("fqbn") and b["fqbn"].split(":")[2] == name):
+            return b["id"]
+    return None
 
 
 # ---- Wiring (twin of libraries/sim_models/pin_wiring.h) ------------------------------

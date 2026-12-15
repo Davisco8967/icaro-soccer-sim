@@ -1,0 +1,9 @@
+{
+  "formato": 1,
+  "tipo": "driver_motori",
+  "nome": "DRV8833, doppio ponte H",
+  "produttore": "Texas Instruments",
+  "datasheet": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
+  "note": "Due ingressi PWM per motore (AIN1/AIN2). 1,5 A RMS per ponte (2 A di picco).",
+  "parametri": {"interfaccia": "in1_in2", "corrente_max": 1.5}
+}
