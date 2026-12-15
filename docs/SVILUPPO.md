@@ -441,6 +441,26 @@ Insidie:
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 
+## Il Webots di ICARO
+
+Dalla fase 26 il progetto usa Webots **R2027a** (prima R2025a): stessi mondi e PROTO, cambiano
+la riga `#VRML_SIM R2027a utf8`, l'immagine Docker della CI (`cyberbotics/webots:R2027a-ubuntu26.04`),
+gli installer scaricati (SHA-256 in `scripts/package.py` e in `.github/workflows/ci.yml`) e, su
+Windows, la cartella di Webots: `msys64\ucrt64\bin` invece di `msys64\mingw64\bin` (Webots
+R2027a si compila con MSYS2 UCRT64). Le preferenze di Webots stanno sotto `Webots-R2027a`.
+
+Webots compilato da noi: il workflow `.github/workflows/webots.yml` prende il sorgente di Webots
+(github.com/cyberbotics/webots, tag `R2027a`, licenza Apache 2.0), toglie quello che ICARO non
+usa con `python3 scripts/webots_fork.py strip <sorgente>` e lo compila per Mac e Windows con gli
+stessi passi dei workflow di Webots (`make distrib`); il risultato è un artifact (il `.dmg` e
+il setup `.exe` di Webots). Oggi `strip` toglie tutte le cartelle di `projects/` tranne
+`default/` (robot, esempi, oggetti, veicoli, persone: circa 7.900 file) e le righe che le
+nominano nelle liste di `scripts/packaging`: i nostri mondi non usano nessun PROTO di Webots
+(`tests/unit/test_webots_fork.py` lo controlla). Si compila tutto solo prima di una release
+(scelta del team): le prove di tutti i giorni usano Webots R2027a ufficiale, che è lo stesso
+codice. Prossimi pezzi da togliere, uno alla volta e con una compilazione di prova: le API Java
+e MATLAB, ROS, la documentazione.
+
 ## Texture
 
 Sono generate da script con la sola libreria standard, e `make unit` controlla che i PNG nel
