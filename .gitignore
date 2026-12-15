@@ -22,3 +22,6 @@ logs/
 /webots/
 /python/
 /dist/
+
+# Generated from componenti/*.json (scripts/components.py --header)
+libraries/arduino_sim/boards_custom.h

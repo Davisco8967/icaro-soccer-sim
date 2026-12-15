@@ -1,0 +1,24 @@
+{
+  "formato": 1,
+  "tipo": "microcontrollore",
+  "nome": "Arduino Nano (ATmega328P)",
+  "produttore": "Arduino",
+  "datasheet": "https://docs.arduino.cc/hardware/nano",
+  "note": "Numeri di pins_arduino.h del core Arduino AVR (variante eightanaloginputs). A6 e A7 sono solo analogici. Serial è la porta USB; nessuna Serial1. Tempi delle chiamate da misurare con sketches/misura_tempi: senza, loop() gira una volta per passo.",
+  "parametri": {
+    "pin_digitali": 20,
+    "pin_analogici": [14, 15, 16, 17, 18, 19, 20, 21],
+    "pin_pwm": [3, 5, 6, 9, 10, 11],
+    "i2c": [{"wire": 0, "sda": 18, "scl": 19}],
+    "risoluzione_adc": 10,
+    "risoluzione_pwm": 8,
+    "vref": 5.0,
+    "seriali": 0,
+    "eeprom": 1024,
+    "f_cpu": 16000000,
+    "led_builtin": 13,
+    "macro": ["ARDUINO_AVR_NANO"],
+    "fqbn": "arduino:avr:nano",
+    "platformio": "nanoatmega328"
+  }
+}
