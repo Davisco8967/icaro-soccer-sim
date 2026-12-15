@@ -1,0 +1,115 @@
+name: Webots ICARO
+
+# Fase 26: Webots R2027a compiled from its open source code (github.com/cyberbotics/webots,
+# Apache 2.0) without what ICARO does not use (scripts/webots_fork.py strip), for macOS and
+# Windows, with the same steps as the workflows of Webots (test_suite_mac.yml,
+# test_suite_windows.yml at R2027a). The result (Webots.dmg, the Windows setup .exe) is an
+# artifact that the workflow Package puts in the single package instead of the official
+# Webots. docs/SVILUPPO.md "Il Webots di ICARO".
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/webots_fork.py"
+      - ".github/workflows/webots.yml"
+  pull_request:
+    paths:
+      - "scripts/webots_fork.py"
+      - ".github/workflows/webots.yml"
+
+permissions:
+  contents: read
+
+env:
+  WEBOTS_TAG: R2027a
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: icaro
+      - uses: actions/checkout@v4
+        with:
+          repository: cyberbotics/webots
+          ref: ${{ env.WEBOTS_TAG }}
+          submodules: true
+          path: webots
+      - name: Strip
+        run: python3 icaro/scripts/webots_fork.py strip webots
+      - name: Dependencies (as Webots)
+        run: |
+          pip install setuptools
+          npm install -g appdmg
+          brew install swig
+      - name: Build (make distrib)
+        working-directory: webots
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 16)"
+          export PATH=/Library/Frameworks/Python.framework/Versions/3.11/bin:/usr/local/bin/:$PATH
+          export WEBOTS_HOME="$PWD"
+          make distrib -j4
+          ls -l distribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webots-icaro-mac
+          path: webots/distribution/*.dmg
+          compression-level: 0
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+      - uses: actions/checkout@v4
+        with:
+          path: icaro
+      - uses: actions/checkout@v4
+        with:
+          repository: cyberbotics/webots
+          ref: ${{ env.WEBOTS_TAG }}
+          submodules: true
+          path: webots
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install OpenJDK 18
+        shell: powershell
+        run: choco install -y openjdk --version=18.0.2
+      - name: Strip
+        run: python icaro/scripts/webots_fork.py strip webots
+      - name: Dependencies (as Webots)
+        run: |
+          export WEBOTS_HOME="$(cygpath -m "$GITHUB_WORKSPACE")/webots"
+          WEBOTS_UNIX="$(cygpath -u "$GITHUB_WORKSPACE")/webots"
+          export PYTHON_INSTALLATION_FOLDER=/C/hostedtoolcache/windows/Python
+          export PYTHON_HOME=$PYTHON_INSTALLATION_FOLDER/3.11.`ls $PYTHON_INSTALLATION_FOLDER | grep '^3\.11\.[0-9]\+$' | cut -c6- | sort -n | tail -n1`/x64
+          echo 'export JAVA_HOME=/C/Program\ Files/OpenJDK/`ls /C/Program\ Files/OpenJDK`' >> ~/.bash_profile
+          echo 'export PYTHON_HOME='$PYTHON_HOME >> ~/.bash_profile
+          echo 'export INNO_SETUP_HOME="/C/Program Files (x86)/Inno Setup 6"' >> ~/.bash_profile
+          echo 'export PATH=$PYTHON_HOME:$PYTHON_HOME/Scripts:'$WEBOTS_UNIX'/msys64/ucrt64/bin:'$WEBOTS_UNIX'/bin/node:/ucrt64/bin:/usr/bin:$JAVA_HOME/bin:$PATH' >> ~/.bash_profile
+          cd "$WEBOTS_HOME"
+          ./scripts/install/msys64_installer.sh --all
+      - name: Build (make distrib)
+        run: |
+          source ~/.bash_profile
+          export WEBOTS_HOME="$(cygpath -m "$GITHUB_WORKSPACE")/webots"
+          cd "$WEBOTS_HOME"
+          make distrib -j4
+          ls -l distribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webots-icaro-windows
+          path: webots/distribution/*.exe
+          compression-level: 0
+          if-no-files-found: error
