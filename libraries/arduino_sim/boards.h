@@ -5,7 +5,8 @@
 // and the CPU time of every core call. With a real board loop() runs continuously and the
 // calls cost time; without one, the "generic" core of the icaro_hal examples: calls cost
 // nothing and loop() runs once per simulation step.
-// A new board = one more table here and its macros. Pure C++, never includes Webots.
+// A new board = one more table here and its macros, or a microcontroller of componenti/
+// (scripts/components.py writes its table into boards_custom.h). Pure C++, never includes Webots.
 #ifndef ARDUINO_SIM_BOARDS_H
 #define ARDUINO_SIM_BOARDS_H
 
@@ -20,7 +21,9 @@
 #define F_BUS_ACTUAL 150000000
 #endif
 
-#if defined(ARDUINO_SIM_BOARD_TEENSY41)
+#if defined(ARDUINO_SIM_CUSTOM_BOARD)
+// NUM_DIGITAL_PINS, NUM_ANALOG_INPUTS and PIN_A<n> come from boards_custom.h.
+#elif defined(ARDUINO_SIM_BOARD_TEENSY41)
 #define NUM_DIGITAL_PINS 55
 #define NUM_ANALOG_INPUTS 18
 #elif defined(ARDUINO_SIM_BOARD_TEENSY40)
@@ -33,11 +36,20 @@
 #define CORE_NUM_DIGITAL NUM_DIGITAL_PINS
 #define CORE_NUM_INTERRUPT NUM_DIGITAL_PINS
 #define CORE_NUM_ANALOG NUM_ANALOG_INPUTS
+#ifdef ARDUINO_SIM_CUSTOM_BOARD
+#define LED_BUILTIN ARDUINO_SIM_LED_BUILTIN
+#define CORE_LED0_PIN ARDUINO_SIM_LED_BUILTIN
+#else
 #define LED_BUILTIN 13
 #define CORE_LED0_PIN 13
+#endif
 
 // Analog pin names: A0-A13 are pins 14-27 on every board here; A14-A17 are 38-41 on the
-// Teensy 4.1; the generic board goes on with 28, 29.
+// Teensy 4.1; the generic board goes on with 28, 29. A microcontroller of componenti/ has
+// its own (boards_custom.h).
+#ifdef ARDUINO_SIM_CUSTOM_BOARD
+ARDUINO_SIM_CUSTOM_ANALOG_NAMES
+#else
 #define PIN_A0 (14)
 #define PIN_A1 (15)
 #define PIN_A2 (16)
@@ -71,6 +83,7 @@ static const uint8_t A14 = PIN_A14, A15 = PIN_A15;
 #ifdef PIN_A16
 static const uint8_t A16 = PIN_A16, A17 = PIN_A17;
 #endif
+#endif  // ARDUINO_SIM_CUSTOM_BOARD
 
 namespace arduinosim {
 
@@ -141,7 +154,9 @@ constexpr CpuCosts kFree = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 // The board this program is built for.
 inline const BoardInfo &board() {
   using namespace boarddetail;
-#if defined(ARDUINO_SIM_BOARD_TEENSY41)
+#if defined(ARDUINO_SIM_CUSTOM_BOARD)
+  ARDUINO_SIM_CUSTOM_BOARD_TABLE
+#elif defined(ARDUINO_SIM_BOARD_TEENSY41)
   static const uint8_t analog[] = {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 38, 39, 40, 41};
   static const I2cPins i2c[] = {{0, 18, 19}, {1, 17, 16}, {1, 44, 45}, {2, 25, 24}};
   static const BoardInfo b = {"teensy41", "Teensy 4.1", true, 55, analog, 18,

@@ -97,6 +97,186 @@ function showTab(name) {
   if (name === "taratura") trialTab.show();
 }
 
+// ---- Navigation: sidebar, project, command palette -----------------------------------------
+
+// The sections in sidebar order (Alt+1..7), read from the page.
+const navTabs = () => [...document.querySelectorAll("#tabs button[data-tab]")]
+  .map((b) => ({ tab: b.dataset.tab, label: b.textContent.trim() }));
+
+// Keys typed in a text field belong to the field.
+function typing(e) {
+  const t = e.target;
+  if (!t || !t.tagName) return false;
+  if (t.isContentEditable || t.tagName === "TEXTAREA") return true;
+  return t.tagName === "INPUT" && !/^(range|checkbox|radio|button)$/.test(t.type);
+}
+
+// The project: one sketch and one robot configuration, pre-selected in the selects that take
+// them (the sketch and the robot select keep their own choice afterwards).
+const PROJECT_SKETCH_SELECTS = ["yellow-sketch", "yellow2-sketch", "blue-sketch", "blue2-sketch", "live-sketch"];
+
+const project = {
+  init() {
+    $("project-select").addEventListener("change", () => this.choose($("project-select").value));
+    $("project-robot").addEventListener("change", () => this.chooseRobot($("project-robot").value));
+  },
+  render(st) {
+    const sketches = st.sketches.map((s) => s.name);
+    const robots = st.robots;
+    let name = store.get("project", null);
+    if (!sketches.includes(name)) name = sketches.includes($("yellow-sketch").value) ? $("yellow-sketch").value : sketches[0] || "";
+    let robot = store.get("project-robot", "standard");
+    if (!robots.includes(robot)) robot = robots[0] || "";
+    fill($("project-select"), sketches.map((n) => ({ value: n, label: n })), name);
+    fill($("project-robot"), robots.map((n) => ({ value: n, label: n })), robot);
+    this.crumb();
+  },
+  // Set a select to value (when it has it) as if the user had chosen it.
+  pick(select, value) {
+    if (!select || select.value === value || ![...select.options].some((o) => o.value === value)) return;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  },
+  choose(name) {
+    if (!name) return;
+    store.set("project", name);
+    $("project-select").value = name;
+    for (const id of PROJECT_SKETCH_SELECTS) this.pick($(id), name);
+    this.crumb();
+  },
+  chooseRobot(name) {
+    if (!name) return;
+    store.set("project-robot", name);
+    $("project-robot").value = name;
+    for (const s of document.querySelectorAll(".robot-select")) this.pick(s, name);
+    this.crumb();
+  },
+  crumb() {
+    const name = $("project-select").value, robot = $("project-robot").value;
+    $("crumb").replaceChildren(...(name ? [el("span", { class: "muted" }, "Progetto: "), el("b", null, name),
+      el("span", { class: "muted" }, " · Robot: "), el("b", null, robot || "—")] : []));
+  },
+};
+
+const nav = {
+  init() {
+    this.collapse(store.get("nav-collapsed", false));
+    $("nav-collapse").addEventListener("click", () => this.collapse(!document.body.classList.contains("nav-collapsed")));
+    $("palette-open").addEventListener("click", () => palette.open());
+    if (/Mac|iPhone|iPad/.test(navigator.platform || "")) {
+      $("palette-open").querySelector("kbd").textContent = "⌘ K";
+      $("palette-open").title = "Comandi e sezioni (⌘K)";
+    }
+    document.addEventListener("keydown", (e) => this.key(e));
+    // The sidebar sits under the sticky header, whose height depends on the window width.
+    const header = document.querySelector("header");
+    const fit = () => document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(header);
+    fit();
+  },
+  collapse(on) {
+    document.body.classList.toggle("nav-collapsed", !!on);
+    store.set("nav-collapsed", !!on);
+    $("nav-collapse").title = on ? "Allarga il menu" : "Riduci il menu alle sole icone";
+  },
+  // Ctrl+K / Cmd+K: the palette; Alt+1..7: the sections. The replay keys ignore Ctrl, Cmd and Alt.
+  key(e) {
+    if (palette.node && !palette.node.classList.contains("hidden")) {  // the palette has its own keys
+      if (e.key === "Escape") palette.close();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+      if (e.target && e.target.tagName === "TEXTAREA") return;
+      e.preventDefault();
+      palette.open();
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code || "") && !typing(e)) {
+      const tab = navTabs()[Number(e.code.slice(5)) - 1];
+      if (!tab) return;
+      e.preventDefault();
+      showTab(tab.tab);
+    }
+  },
+};
+
+const palette = {
+  node: null,
+  items: [],
+  shown: [],
+  at: 0,
+  build() {
+    this.input = el("input", { type: "text", class: "palette-input", placeholder: "Cerca una sezione, un comando o un progetto…",
+      "aria-label": "Cerca", autocomplete: "off", spellcheck: "false" });
+    this.list = el("ul", { class: "palette-list", role: "listbox" });
+    const box = el("div", { class: "palette-box", role: "dialog", "aria-modal": "true", "aria-label": "Comandi" },
+      this.input, this.list,
+      el("div", { class: "palette-foot muted" }, el("kbd", null, "↑"), el("kbd", null, "↓"), " scegli · ",
+        el("kbd", null, "Invio"), " apri · ", el("kbd", null, "Esc"), " chiudi"));
+    this.node = el("div", { class: "palette hidden", onmousedown: (e) => { if (e.target === this.node) this.close(); } }, box);
+    document.body.append(this.node);
+    this.input.addEventListener("input", () => { this.at = 0; this.render(); });
+    this.input.addEventListener("keydown", (e) => this.key(e));
+  },
+  collect() {
+    const items = navTabs().map((t, i) => ({ kind: "Sezione", label: t.label, hint: "Alt+" + (i + 1), run: () => showTab(t.tab) }));
+    items.push({ kind: "Comando", label: "Compila tutto", run: () => $("build-all").click() });
+    items.push({ kind: "Comando", label: "Tema chiaro o scuro", run: () => $("theme").click() });
+    items.push({ kind: "Comando", label: "Menu: riduci o allarga", run: () => nav.collapse(!document.body.classList.contains("nav-collapsed")) });
+    for (const o of $("project-select").options) items.push({ kind: "Progetto", label: o.value, run: () => project.choose(o.value) });
+    for (const o of $("project-robot").options) items.push({ kind: "Robot", label: o.value, run: () => project.chooseRobot(o.value) });
+    return items;
+  },
+  open() {
+    if (!this.node) this.build();
+    this.items = this.collect();
+    this.input.value = "";
+    this.at = 0;
+    this.render();
+    this.back = document.activeElement;
+    this.node.classList.remove("hidden");
+    this.input.focus();
+  },
+  close() {
+    if (!this.node || this.node.classList.contains("hidden")) return;
+    this.node.classList.add("hidden");
+    this.input.blur();
+    if (this.back && this.back.focus && document.contains(this.back)) this.back.focus();
+  },
+  render() {
+    const words = this.input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    this.shown = this.items.filter((it) => words.every((w) => (it.kind + " " + it.label).toLowerCase().includes(w)));
+    this.at = Math.max(0, Math.min(this.at, this.shown.length - 1));
+    this.list.replaceChildren(...this.shown.map((it, i) => el("li", {
+      class: i === this.at ? "on" : null, role: "option", "aria-selected": i === this.at ? "true" : "false",
+      onmousemove: () => { if (this.at !== i) { this.at = i; this.mark(); } },
+      onclick: () => this.run(i),
+    }, el("span", { class: "palette-kind" }, it.kind), el("span", { class: "palette-label" }, it.label),
+      it.hint ? el("kbd", null, it.hint) : null)));
+    if (!this.shown.length) this.list.append(el("li", { class: "empty" }, "Niente da mostrare"));
+  },
+  mark() {
+    [...this.list.children].forEach((li, i) => {
+      li.classList.toggle("on", i === this.at);
+      if (i === this.at) li.scrollIntoView({ block: "nearest" });
+    });
+  },
+  run(i) {
+    const it = this.shown[i];
+    this.close();
+    if (it) it.run();
+  },
+  key(e) {
+    if (e.key === "Escape") this.close();
+    else if (e.key === "ArrowDown") { this.at = Math.min(this.shown.length - 1, this.at + 1); this.mark(); }
+    else if (e.key === "ArrowUp") { this.at = Math.max(0, this.at - 1); this.mark(); }
+    else if (e.key === "Enter") this.run(this.at);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+};
+
 // ---- Status and header ---------------------------------------------------------------------
 
 async function refresh() {
@@ -115,6 +295,7 @@ async function refresh() {
   env.fill(st.omni.lights);
   matchTab.teamRows();
   cameraTab.render(st);
+  project.render(st);
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
 
@@ -1439,28 +1620,50 @@ function sameValue(a, b) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
   }
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (a && b && typeof a === "object" && typeof b === "object") {  // e.g. "componenti": {slot: id}
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].every((k) => sameValue(a[k], b[k]));
+  }
   return a === b;
 }
 const toHex = (c) => "#" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
 const fromHex = (h) => [1, 3, 5].map((i) => round(parseInt(h.slice(i, i + 2), 16) / 255, 3));
+
+// Ball radius (SPEC §3), for the mouth of the top view as IcaroRobot.proto cuts it.
+const TOP_BALL_R = 0.0427 / 2;
+// Pin map: device kinds of the wiring (boards.pin_usage), in the legend's order.
+const PIN_KINDS = [["motor", "motori"], ["encoder", "encoder"], ["ir", "IR"], ["line", "linea"], ["mux", "multiplexer"],
+  ["ultrasonic", "ultrasuoni"], ["kicker", "kicker e dribbler"], ["i2c", "I2C (bussola)"], ["other", "altro"]];
+function pinKind(use) {
+  const k = use.split(" ")[0];
+  if (k.startsWith("Wire")) return "i2c";
+  if (k === "dribbler") return "kicker";
+  return PIN_KINDS.some(([x]) => x === k) ? k : "other";
+}
 
 const robotTab = {
   fields: null,
   selected: "standard",
   saved: {},   // configuration as saved
   edit: {},    // configuration being edited (only values different from the defaults)
+  comps: null,      // GET /api/componenti: library, slots, parameters of each type
+  compFields: {},   // {field: [value, slot]} given by the components of this.edit
 
   init() {
     $("robot-save").addEventListener("click", () => this.save());
     $("robot-delete").addEventListener("click", () => this.remove());
     $("robot-check").dataset.act = "1";
     $("robot-check").addEventListener("click", () => this.check());
+    $("comp-import").addEventListener("click", () => $("comp-file").click());
+    $("comp-file").addEventListener("change", (e) => this.importComponent(e.target));
     $("pv-run").dataset.act = "1";
     $("pv-run").addEventListener("click", () => this.runPreview());
     for (const id of ["pv-x", "pv-y", "pv-h", "pv-bx", "pv-by"]) {
       $(id).value = store.get(id, $(id).value);
       $(id).addEventListener("change", () => store.set(id, $(id).value));
     }
+    $("robot-filter").addEventListener("input", () => this.renderForm());
+    $("robot-only-changed").addEventListener("change", () => this.renderForm());
   },
 
   async show() {
@@ -1468,6 +1671,7 @@ const robotTab = {
       const res = await act(() => api("GET", "/api/robot/fields"));
       if (!res) return;
       this.fields = res.fields;
+      await this.loadComponents();
       await this.select(store.get("robot", "standard"));
     }
   },
@@ -1495,7 +1699,86 @@ const robotTab = {
     $("rules").classList.add("hidden");
     $("rules-problems").replaceChildren();
     if (STATUS) this.renderList(STATUS);
+    await this.componentsChanged();
+  },
+
+  // ---- Electronic components (scripts/components.py): a slot of the robot takes one -----
+  async loadComponents() {
+    const res = await act(() => api("GET", "/api/componenti"));
+    if (res) this.comps = res;
+  },
+
+  slots() { return this.edit.componenti || {}; },
+
+  async setSlot(slot, id) {
+    const slots = { ...this.slots() };
+    if (id) slots[slot] = id; else delete slots[slot];
+    if (Object.keys(slots).length) this.edit.componenti = slots; else delete this.edit.componenti;
+    $("robot-dirty").classList.toggle("hidden", !this.dirty());
+    await this.componentsChanged();
+  },
+
+  async componentsChanged() {
+    $("comp-errors").replaceChildren();
+    this.compFields = {};
+    if (Object.keys(this.slots()).length) {
+      const res = await act(() => api("POST", "/api/componenti/campi", { componenti: this.slots() }));
+      if (res) this.compFields = res.fields;
+    }
+    this.renderComponents();
     this.renderForm();
+  },
+
+  renderComponents() {
+    if (!this.comps) return;
+    const { components, slots, types, params } = this.comps;
+    const ok = components.filter((c) => !c.errore);
+    $("comp-slots").replaceChildren(...slots.map((s) => {
+      const chosen = this.slots()[s.id] || "";
+      const choices = ok.filter((c) => c.tipo === s.tipo);
+      const sel = el("select", { onchange: (e) => this.setSlot(s.id, e.target.value) },
+        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "quello del robot (campi)"),
+        choices.map((c) => el("option", { value: c.id, selected: c.id === chosen }, c.nome || c.id)));
+      const info = ok.find((c) => c.id === chosen);
+      return el("div", { class: "f" + (chosen ? " changed" : ""), title: types[s.tipo] },
+        el("div", { class: "lab" }, s.label, el("span", { class: "unit" }, types[s.tipo].toLowerCase())),
+        sel,
+        el("div", { class: "def" }, info ? [info.codice || info.produttore || "",
+          info.datasheet ? el("a", { href: info.datasheet, target: "_blank", rel: "noopener" }, " datasheet") : null]
+          : choices.length ? "" : "nessun " + types[s.tipo].toLowerCase() + " in componenti/"));
+    }));
+    $("comp-list").replaceChildren(...components.map((c) => el("li", { title: c.note || c.errore || "" },
+      el("span", { style: "flex:1;text-align:left" }, el("span", { class: "mono" }, c.id), " ",
+      c.errore ? el("span", { class: "bad-text small" }, c.errore)
+        : el("span", null, c.nome || "", " ", el("span", { class: "muted small" }, types[c.tipo] + " · " +
+          Object.entries(c.parametri).filter(([, v]) => typeof v !== "object").slice(0, 3).map(([k, v]) => {
+            const p = (params[c.tipo] || []).find((x) => x.name === k);
+            return k + " " + v + (p && p.unit ? " " + p.unit : "");
+          }).join(", ")))),
+      el("button", { class: "btn small", title: "Toglie il file da componenti/", onclick: () => this.deleteComponent(c.id) }, "−"))));
+  },
+
+  async importComponent(input) {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    const text = await file.text();
+    let res = await act(() => api("POST", "/api/componenti/importa", { text, filename: file.name }));
+    if (!res && confirm("Se esiste già un componente con questo nome, vuoi sostituirlo?")) {
+      res = await act(() => api("POST", "/api/componenti/importa", { text, filename: file.name, replace: true }));
+    }
+    if (!res) return;
+    toast("Importato " + res.id + " (" + this.comps.types[res.component.tipo].toLowerCase() + ")");
+    await this.loadComponents();
+    await this.componentsChanged();
+  },
+
+  async deleteComponent(id) {
+    if (!confirm("Togliere il componente " + id + " da componenti/?")) return;
+    if (!(await act(() => api("POST", "/api/componenti/elimina", { id })))) return;
+    for (const [slot, c] of Object.entries(this.slots())) if (c === id) await this.setSlot(slot, "");
+    await this.loadComponents();
+    await this.componentsChanged();
   },
 
   dirty() {
@@ -1504,27 +1787,44 @@ const robotTab = {
     return [...keys].some((k) => !sameValue(a[k], b[k]));
   },
 
-  value(f) { return f.name in this.edit ? this.edit[f.name] : f.default; },
+  // A field set by hand wins over a component, a component over the PROTO default.
+  base(f) { return f.name in this.compFields ? this.compFields[f.name][0] : f.default; },
+  value(f) { return f.name in this.edit ? this.edit[f.name] : this.base(f); },
 
   setValue(f, v) {
-    if (sameValue(v, f.default)) delete this.edit[f.name]; else this.edit[f.name] = v;
+    if (sameValue(v, this.base(f))) delete this.edit[f.name]; else this.edit[f.name] = v;
     $("robot-dirty").classList.toggle("hidden", !this.dirty());
+    this.renderExtras();
   },
 
   renderForm() {
     const byName = Object.fromEntries(this.fields.map((f) => [f.name, f]));
     const used = new Set(GROUPS.flatMap((g) => g[1]));
     const shown = (n) => !SHOW_IF[n] || SHOW_IF[n].every(([o, values]) => !byName[o] || values.includes(this.value(byName[o])));
-    const groups = GROUPS.map(([title, names]) => [title, names.filter((n) => byName[n] && shown(n))]).filter((g) => g[1].length);
+    // "Cerca un campo": label, name or group title; "Solo cambiati": the values set by hand.
+    const query = $("robot-filter").value.trim().toLowerCase();
+    const onlyChanged = $("robot-only-changed").checked;
+    const filtering = query !== "" || onlyChanged;
+    const matches = (title, n) => (!onlyChanged || n in this.edit) && (!query || title.toLowerCase().includes(query)
+      || n.toLowerCase().includes(query) || (LABELS[n] ? LABELS[n][0] : "").toLowerCase().includes(query));
     const other = this.fields.filter((f) => !used.has(f.name)).map((f) => f.name);
-    if (other.length) groups.push(["Altro", other]);
+    const all = GROUPS.concat(other.length ? [["Altro", other]] : []);
+    const groups = all.map(([title, names]) => [title, names.filter((n) => byName[n] && shown(n) && matches(title, n))])
+      .filter((g) => g[1].length);
+    const count = groups.reduce((a, g) => a + g[1].length, 0);
+    $("robot-filter-count").textContent = filtering ? (count === 1 ? "1 campo" : count + " campi") : "";
     const open = store.get("robot-open", ["Corpo", "Ruote e motori"]);
-    $("robot-form").replaceChildren(...groups.map(([title, names]) => {
+    if (filtering && !count) {
+      $("robot-form").replaceChildren(el("p", { class: "muted rb-none" },
+        onlyChanged && !query ? "Nessun campo cambiato a mano." : "Nessun campo trovato."));
+    } else $("robot-form").replaceChildren(...groups.map(([title, names]) => {
       const changed = names.filter((n) => n in this.edit).length;
-      const d = el("details", { class: "group", open: open.includes(title) },
+      // While filtering every group with a match is open (and the choice is not remembered).
+      const d = el("details", { class: "group", open: filtering || open.includes(title) },
         el("summary", null, title, changed ? el("span", { class: "badge warn" }, changed + " cambiati") : null),
         el("div", { class: "fields" }, names.map((n) => this.fieldInput(byName[n]))));
       d.addEventListener("toggle", () => {
+        if (filtering) return;
         const now = new Set(store.get("robot-open", open));
         if (d.open) now.add(title); else now.delete(title);
         store.set("robot-open", [...now]);
@@ -1534,6 +1834,135 @@ const robotTab = {
     $("robot-dirty").classList.toggle("hidden", !this.dirty());
     const omni = byName.omniCamera;
     $("pv-card").classList.toggle("hidden", !omni || !this.value(omni));
+    this.renderExtras();
+  },
+
+  // ---- Top view and pin map: redrawn on every change of the fields or the components -----
+  renderExtras() {
+    this.drawTop();
+    clearTimeout(this.pinsTimer);
+    this.pinsTimer = setTimeout(() => this.loadPins(), 250);
+  },
+
+  // The effective value of a field by name (by hand, from a component, or the default).
+  val(name) {
+    const f = this.fields && this.fields.find((x) => x.name === name);
+    return f ? this.value(f) : undefined;
+  },
+
+  // To scale from the PROTO fields; the robot frame (x forward, y left) is turned so that
+  // forward is up. Marker sizes of the sensors are only drawing sizes.
+  drawTop() {
+    if (!this.fields) return;
+    const n = (k, d) => { const v = Number(this.val(k)); return isFinite(v) ? v : d; };
+    const list = (k) => (Array.isArray(this.val(k)) ? this.val(k) : []);
+    const R = n("bodyRadius", 0.1), wd = n("wheelDistance", 0), wr = n("wheelRadius", 0), ww = n("wheelWidth", 0);
+    const irR = n("irRingRadius", 0), lineR = n("lineSensorRadius", 0), mouth = n("mouthDepth", 0);
+    const E = 1.22 * Math.max(R, wd + ww / 2, irR, lineR, 0.05);
+    const svg = $("rb-top");
+    svg.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
+    const g = svgEl("g", { transform: "matrix(0 -1 -1 0 0 0)" });  // (x, y) -> (-y, -x): forward up, left left
+    const rad = (a) => a * Math.PI / 180;
+    const at = (a, r) => [r * Math.cos(rad(a)), r * Math.sin(rad(a))];
+    const titled = (node, text) => { node.append(svgEl("title")); node.lastChild.textContent = text; return node; };
+    const mk = R / 30;  // marker size
+    const color = this.val("bodyColor");
+    g.append(titled(svgEl("polygon", { class: "rt-body", points: prism(R),
+      style: Array.isArray(color) ? "fill:" + toHex(color) : "" }), `corpo: Ø ${num(200 * R, 1)} cm`));
+    // Mouth: the slot of IcaroRobot.proto, 1.5 mm wider than the ball on each side, cut
+    // mouthDepth into the front face; the kicker plate at its bottom and a ball in it.
+    const front = R * Math.cos(Math.PI / 12), half = TOP_BALL_R + 0.0015;
+    if (mouth > 0) {
+      g.append(titled(svgEl("rect", { class: "rt-mouth", x: front - mouth, y: -half, width: mouth + mk, height: 2 * half }),
+        `bocca: profonda ${num(1000 * mouth, 1)} mm`));
+      g.append(titled(svgEl("circle", { class: "rt-ball", cx: front - mouth + TOP_BALL_R, cy: 0, r: TOP_BALL_R }), "palla nella bocca"));
+      g.append(titled(svgEl("rect", { class: "rt-kicker", x: front - mouth - mk, y: -half, width: mk, height: 2 * half }), "kicker"));
+    }
+    list("wheelAngles").forEach((a, i) => {
+      const w = svgEl("g", { transform: `rotate(${a})`, class: "rt-wheel" });
+      w.append(svgEl("rect", { x: wd - ww / 2, y: -wr, width: ww, height: 2 * wr, rx: ww / 6 }));
+      g.append(titled(w, `ruota ${i} (motor ${i}): ${num(a, 1)}°`));
+    });
+    list("lineSensorAngles").forEach((a, i) => {
+      const [x, y] = at(a, lineR);
+      g.append(titled(svgEl("rect", { class: "rt-line", x: x - mk, y: y - mk, width: 2 * mk, height: 2 * mk }),
+        `sensore di linea ${i}: ${num(a, 1)}°`));
+    });
+    list("irSensorAngles").forEach((a, i) => {
+      const [x, y] = at(a, irR);
+      g.append(titled(svgEl("circle", { class: "rt-ir", cx: x, cy: y, r: 1.3 * mk }), `sensore IR ${i}: ${num(a, 1)}°`));
+    });
+    list("ultrasonicAngles").forEach((a, i) => {
+      const u = svgEl("g", { transform: `rotate(${a})`, class: "rt-us" });
+      u.append(svgEl("rect", { x: R - 2 * mk, y: -3 * mk, width: 3 * mk, height: 6 * mk, rx: mk / 2 }));
+      g.append(titled(u, `ultrasuoni ${i}: ${num(a, 1)}°`));
+    });
+    // LEDs along the back of the top plate, as IcaroRobot.proto puts them (at most 8).
+    const leds = list("ledColors").slice(0, 8);
+    leds.forEach((c, i) => {
+      const a = 180 + (i - (leds.length - 1) / 2) * 0.22 * 180 / Math.PI;
+      const [x, y] = at(a, 0.8 * R);
+      g.append(titled(svgEl("circle", { class: "rt-led", cx: x, cy: y, r: 1.6 * mk, style: "fill:" + toHex(c) }), `led ${i}`));
+    });
+    if (this.val("omniCamera")) {
+      const ox = n("omniCameraOffsetX", 0) / 1000, oy = n("omniCameraOffsetY", 0) / 1000;
+      const md = n("omniMirrorDiameter", 0) / 1000;
+      g.append(titled(svgEl("circle", { class: "rt-omni", cx: ox, cy: oy, r: md / 2 || 3 * mk }),
+        `camera omnidirezionale: specchio Ø ${num(1000 * md, 0)} mm`));
+    }
+    const fs = E / 11;
+    const arrow = svgEl("path", { class: "rt-arrow", d: `M0 ${-E * 0.99} l${fs * 0.45} ${fs * 0.7} h${-fs * 0.9} z` });
+    const label = svgEl("text", { class: "rt-text", x: fs * 0.7, y: -E + fs * 0.65, "font-size": fs });
+    label.textContent = "avanti";
+    // Scale bar: 5 cm.
+    const bar = svgEl("path", { class: "rt-scale", d: `M${-E * 0.95} ${E * 0.93} h0.05 m-0.05 ${-fs / 3} v${fs / 3} m0.05 0 v${-fs / 3}` });
+    const barText = svgEl("text", { class: "rt-text", x: -E * 0.95 + 0.055 + fs / 4, y: E * 0.95, "font-size": fs });
+    barText.textContent = "5 cm";
+    svg.replaceChildren(g, arrow, label, bar, barText);
+    const items = [["rt-body", "corpo"], ["rt-wheel", "ruote"], ["rt-ir", "IR"], ["rt-line", "linea"],
+      ["rt-us", "ultrasuoni"], ["rt-kicker", "kicker"], ["rt-led", "LED"]].concat(this.val("omniCamera") ? [["rt-omni", "camera omni"]] : []);
+    $("rb-top-legend").replaceChildren(...items.map(([cls, text]) => el("span", null, el("i", { class: "sw " + cls }), text)));
+  },
+
+  // "Pin della scheda": POST /api/robot/pins with the configuration being edited.
+  async loadPins() {
+    if (!this.fields) return;
+    const seq = (this.pinsSeq = (this.pinsSeq || 0) + 1);
+    let res;
+    try { res = await api("POST", "/api/robot/pins", { config: this.edit }); }
+    catch (e) { res = { error: e.message }; }
+    if (seq === this.pinsSeq) this.renderPins(res);
+  },
+
+  renderPins(res) {
+    const errors = res.error ? [res.error] : res.errors || [];
+    $("rb-pins-errors").replaceChildren(...errors.map((e) => el("li", null, e)));
+    const b = res.board;
+    if (!b) { $("rb-pins").replaceChildren(); $("rb-pins-board").textContent = ""; $("rb-pins-legend").replaceChildren(); return; }
+    const pins = res.pins || {};
+    const analog = new Map(b.analog_pins.map((p, i) => [p, "A" + i]));
+    const pwm = new Set(b.pwm_pins || []);
+    const i2c = new Map();
+    for (const bus of b.i2c) {
+      const wire = bus.wire ? "Wire" + bus.wire : "Wire";
+      for (const [p, what] of [[bus.sda, "SDA"], [bus.scl, "SCL"]]) if (!i2c.has(p)) i2c.set(p, [what, wire]);
+    }
+    const all = [...new Set([...Array(b.digital_pins).keys(), ...b.analog_pins])].sort((x, y) => x - y);
+    const kinds = new Set();
+    $("rb-pins").replaceChildren(...all.map((p) => {
+      const use = pins[String(p)];
+      const kind = use ? pinKind(use) : null;
+      if (kind) kinds.add(kind);
+      const marks = [analog.get(p), pwm.has(p) ? "~" : null, i2c.has(p) ? i2c.get(p)[0] : null].filter(Boolean);
+      const tip = [`pin ${p}`, analog.has(p) ? analog.get(p) : null, pwm.has(p) ? "PWM" : null,
+        i2c.has(p) ? i2c.get(p).join(" di ") : null, use ? "→ " + use : "libero"].filter(Boolean).join(" · ");
+      return el("div", { class: "rb-pin" + (kind ? " used pk-" + kind : ""), title: tip },
+        el("b", null, String(p)), el("span", { class: "mk" }, marks.join(" ")), el("span", { class: "use" }, use || ""));
+    }));
+    const used = Object.keys(pins).length;
+    $("rb-pins-board").textContent = `${b.title} · ${used} pin usati su ${all.length}`;
+    $("rb-pins-legend").replaceChildren(...PIN_KINDS.filter(([k]) => kinds.has(k)).map(([k, text]) =>
+      el("span", null, el("i", { class: "sw pk-" + k }), text)));
   },
 
   async runPreview() {
@@ -1655,7 +2084,8 @@ const robotTab = {
       input,
       presetButtons.length ? el("div", { class: "presets" }, presetButtons) : null,
       el("div", { class: "def" }, def !== "" ? "default: " + (f.type === "SFBool" ? (f.default ? "sì" : "no") : def) : "",
-        f.name in this.edit ? el("button", { class: "reset", onclick: () => change(f.default) }, "ripristina") : null),
+        f.name in this.compFields ? el("span", { class: "muted" }, " · dal componente " + this.slots()[this.compFields[f.name][1]]) : null,
+        f.name in this.edit ? el("button", { class: "reset", onclick: () => change(this.base(f)) }, "ripristina") : null),
     ].filter(Boolean));
     return box;
   },
@@ -2631,6 +3061,8 @@ function init() {
       el("h2", null, "ICARO Sim è chiuso"), el("p", { class: "muted" }, "Puoi chiudere questa scheda. Per riaprirlo, doppio clic su ICARO Sim."))));
   });
   theme.init();
+  nav.init();
+  project.init();
   env.init();
   matchTab.init();
   seriesTab.init();

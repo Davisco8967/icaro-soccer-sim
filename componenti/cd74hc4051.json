@@ -1,0 +1,9 @@
+{
+  "formato": 1,
+  "tipo": "multiplexer",
+  "nome": "CD74HC4051, 8 canali",
+  "produttore": "Texas Instruments",
+  "datasheet": "https://www.ti.com/lit/ds/symlink/cd74hc4051.pdf",
+  "note": "Tre pin di selezione S0-S2 e un'uscita comune.",
+  "parametri": {"canali": 8}
+}

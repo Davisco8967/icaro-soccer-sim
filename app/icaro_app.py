@@ -47,6 +47,7 @@ sys.path.insert(1, os.path.join(ROOT, "controllers", "referee"))  # rcj_rules: p
 import app_window  # noqa: E402  (app/: the window of the app, fase 27b)
 import boards  # noqa: E402
 import compare_runs  # noqa: E402
+import components  # noqa: E402
 import flash  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import match  # noqa: E402
@@ -974,9 +975,83 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             raise UserError("servono lines (lista di righe) e config")
         robots.format_value("MFString", lines)
         known = robots.configurable(self.fields)
-        config = {k: v for k, v in config.items() if k in known and k != "wiring"}
-        robots.check_config(config, self.fields)
-        return {"errors": robots.wiring_problems(lines, config, self.fields), "board": boards.board(boards.WIRING_BOARD)}
+        config = {k: v for k, v in config.items() if (k in known or k == robots.SLOTS_KEY) and k != "wiring"}
+        slots = {robots.SLOTS_KEY: config[robots.SLOTS_KEY]} if config.get(robots.SLOTS_KEY) else {}
+        # The other fields alone: the default wiring need not fit the components here.
+        robots.check_config({k: v for k, v in config.items() if k != robots.SLOTS_KEY}, self.fields)
+        robots.expand(slots)
+        return {"errors": robots.wiring_problems(lines, config, self.fields),
+                "board": boards.board(robots.wiring_board(config))}
+
+    def robot_pins(self, query, body):
+        """The pin map of a configuration being edited (scheda Robot, "Pin della scheda"):
+        its board, {pin: use} of its wiring (the field "wiring" or the PROTO default) and
+        the errors of that wiring."""
+        config = body.get("config")
+        config = {} if config is None else config
+        if not isinstance(config, dict):
+            raise UserError("serve config (un oggetto)")
+        known = robots.configurable(self.fields)
+        config = {k: v for k, v in config.items() if k in known or k == robots.SLOTS_KEY}
+        lines = config.get("wiring")
+        if lines is None:
+            lines = {f["name"]: f["default"] for f in self.fields}.get("wiring") or []
+        if not isinstance(lines, list):
+            raise UserError("wiring deve essere una lista di righe")
+        robots.format_value("MFString", lines)
+        if config.get(robots.SLOTS_KEY):
+            robots.expand({robots.SLOTS_KEY: config[robots.SLOTS_KEY]})
+        board_id = robots.wiring_board(config)
+        return {"board": boards.board(board_id),
+                "pins": {str(p): use for p, use in sorted(boards.pin_usage(lines, board_id).items())},
+                "errors": robots.wiring_problems(lines, config, self.fields)}
+
+    # ---- Electronic components (scripts/components.py, scheda Robot "Componenti") ------
+    def components_list(self, query, body):
+        """The components of componenti/ (with the error of a wrong file), the slots of the
+        robot and the parameters of each type, for the form and the import."""
+        slots = [{"id": k, "label": label, "tipo": kind, "campi": sorted(fields.values())}
+                 for k, (label, kind, fields) in components.SLOTS.items()]
+        params = {kind: [{"name": n, "label": lab, "unit": unit, "required": req}
+                         for n, (lab, unit, _, req) in spec.items()] for kind, spec in components.PARAMS.items()}
+        return {"components": components.list_all(robots.COMPONENTS[0]), "slots": slots, "params": params,
+                "types": components.TYPE_LABELS}
+
+    def components_import(self, query, body):
+        """Saves an imported component file: {text, filename, id?, replace?}."""
+        try:
+            cid, data = components.parse_import(body.get("text"), body.get("filename"))
+            if body.get("id"):
+                cid = components.check_id(body["id"])
+            saved = components.save(cid, data, robots.COMPONENTS[0], replace=bool(body.get("replace")))
+            if saved["tipo"] == "microcontrollore":
+                components.write_header(robots.COMPONENTS[0])
+                self._boards = None
+        except components.ComponentError as e:
+            raise UserError(str(e))
+        return {"id": cid, "component": saved}
+
+    def components_fields(self, query, body):
+        """{field: [value, slot]} that the components {slot: id} of a robot give."""
+        slots = body.get("componenti") or {}
+        out = {}
+        try:
+            for slot in components.check_slots(slots, robots.COMPONENTS[0]):
+                for field, value in components.fields_of({slot: slots[slot]}, robots.COMPONENTS[0]).items():
+                    out[field] = [value, slot]
+            for field, value in components.fields_of(slots, robots.COMPONENTS[0]).items():
+                out.setdefault(field, [value, "driver_motori"])  # what two slots give together
+        except components.ComponentError as e:
+            raise UserError(str(e))
+        return {"fields": out}
+
+    def components_delete(self, query, body):
+        try:
+            components.delete(body.get("id"), robots.COMPONENTS[0])
+        except components.ComponentError as e:
+            raise UserError(str(e))
+        self._boards = None
+        return {"deleted": body.get("id")}
 
     def robot_delete(self, query, body):
         robots.delete_config(body.get("name"), self.robots_folder)
@@ -1134,6 +1209,11 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/robot/delete"): "robot_delete",
         ("POST", "/api/robot/check"): "robot_check",
         ("POST", "/api/robot/wiring"): "robot_wiring",
+        ("POST", "/api/robot/pins"): "robot_pins",
+        ("GET", "/api/componenti"): "components_list",
+        ("POST", "/api/componenti/importa"): "components_import",
+        ("POST", "/api/componenti/elimina"): "components_delete",
+        ("POST", "/api/componenti/campi"): "components_fields",
         ("GET", "/api/telemetry/files"): "telemetry_files",
         ("GET", "/api/telemetry/columns"): "telemetry_columns",
         ("GET", "/api/telemetry/data"): "telemetry_data",

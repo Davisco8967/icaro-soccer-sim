@@ -130,6 +130,8 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 24 | Serie: tempo che manca | 23 | — | ✅ | Claude di TheFireGaming88 |
 | 26 | Webots R2027a compilato da noi | 20 | 25 | in corso | Claude di TheFireGaming88 |
 | 27b | L'app in una finestra sua | 26 | 27a, 28 | in corso | Claude di TheFireGaming88 |
+| 28b | Interfaccia dell'app e costruttore del robot | 30 | 28a (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 30 | Componenti elettronici custom | 12, 13 | tutte | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -567,3 +569,33 @@ Test: `tests/unit/test_app_window.py`.
   barra degli indirizzi; chiusa e riaperta, torna della stessa grandezza; Esci chiude il server
 - **Accettazione**: `tests/unit/test_app_window.py` (ricerca con percorsi finti per ogni
   sistema, riga di comando, ripiego sul browser, opzioni di `main`), `make unit` verde
+
+## Fase 30 — Componenti elettronici custom
+Il costruttore del robot usa componenti con i numeri del loro datasheet: microcontrollori,
+solenoidi, motoriduttori, schede driver e multiplexer, importabili dall'app.
+**Dipende da**: 12, 13. **Branch**: `claude/project-thread-z65zz3`.
+**File principali**: `scripts/components.py`, `componenti/`, `scripts/robots.py`, `scripts/boards.py`,
+`libraries/arduino_sim/boards.h` e `core_macros.h`, `app/`.
+- [x] Formato `componenti/<id>.json` con tipo, testi e parametri; controllo con errori in italiano
+- [x] Slot del robot (`"componenti"` in `robots/<nome>.json`) espansi nei campi di `IcaroRobot`;
+  un campo a mano vince; collegamenti controllati su scheda, driver e multiplexer
+- [x] Microcontrollori come schede del core simulato (`boards_custom.h` generato), riconosciuti
+  da FQBN e board PlatformIO
+- [x] App: riquadro "Componenti elettronici" nella scheda Robot, import e libreria
+- [ ] Tipi con un modello fisico nuovo (sensori I2C qualsiasi, LED, batterie)
+- **Accettazione**: `tests/unit/test_components.py`, `tests/unit/test_app.py` (`test_components`),
+  `make unit` verde
+
+## Fase 28b — Interfaccia dell'app e costruttore del robot
+L'app diventa un ambiente di lavoro ordinato per progetto, e il costruttore del robot mostra il
+robot e la sua scheda mentre lo si cambia.
+**Dipende da**: 30. **Parallela con**: 28a (schede Codice e Campo di prova: non le tocca).
+**Branch**: `claude/fase-28b-interfaccia`. **File principali**: `app/ui/`, `app/icaro_app.py`,
+`scripts/boards.py`.
+- [x] Barra laterale per gruppi (Sviluppo, Robot, Gara, Analisi), riducibile; su telefono in alto
+- [x] Blocco Progetto: sketch e robot scelti una volta per tutte le schede; percorso nell'intestazione
+- [x] Palette dei comandi (Ctrl+K / Cmd+K) e Alt+1..7 per le sezioni
+- [x] Costruttore: vista dall'alto in scala, mappa dei pin della scheda (`boards.pin_usage`,
+  `POST /api/robot/pins`), filtro "Cerca un campo" e "Solo cambiati"
+- **Accettazione**: `tests/unit/test_app.py` (`test_robot_pins`), `test_sketches_robots.py`
+  (`test_pin_usage`), `make unit` verde
