@@ -416,8 +416,8 @@ class MacConnectFixTest(unittest.TestCase):
 
 
 class FindWebotsTest(unittest.TestCase):
-    WIN_ALL = os.path.join(r"C:\Program Files", "Webots", "msys64", "mingw64", "bin", "webots.exe")
-    WIN_USER = os.path.join(r"C:\Users\team\AppData\Local", "Programs", "Webots", "msys64", "mingw64", "bin",
+    WIN_ALL = os.path.join(r"C:\Program Files", "Webots", "msys64", "ucrt64", "bin", "webots.exe")
+    WIN_USER = os.path.join(r"C:\Users\team\AppData\Local", "Programs", "Webots", "msys64", "ucrt64", "bin",
                             "webots.exe")
 
     def find(self, env, existing):
@@ -431,7 +431,7 @@ class FindWebotsTest(unittest.TestCase):
 
     def test_webots_home_first(self):
         env = {"WEBOTS_HOME": r"D:\Webots", "ProgramFiles": r"C:\Program Files"}
-        mine = os.path.join(r"D:\Webots", "msys64", "mingw64", "bin", "webots.exe")
+        mine = os.path.join(r"D:\Webots", "msys64", "ucrt64", "bin", "webots.exe")
         self.assertEqual(self.find(env, {self.WIN_ALL, mine}), mine)
 
     def test_macos_and_linux_defaults(self):

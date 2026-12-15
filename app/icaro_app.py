@@ -62,8 +62,8 @@ LOGS = os.path.join(ROOT, "logs")
 WORLDS = os.path.join(ROOT, "worlds")
 FIELD_TEXTURE = os.path.join(ROOT, "protos", "textures", "rcj_field.png")  # lines of the 2D view
 PORT = 8642
-WEBOTS_VERSION = "R2025a"
-WEBOTS_DOWNLOAD = "https://github.com/cyberbotics/webots/releases/tag/R2025a"
+WEBOTS_VERSION = "R2027a"
+WEBOTS_DOWNLOAD = "https://github.com/cyberbotics/webots/releases/tag/R2027a"
 DEMOS = [
     {"id": "partita", "title": "Partita 2 contro 2", "world": "match_2v2.wbt"},
     {"id": "attaccante", "title": "Attaccante da solo", "world": "striker_demo.wbt"},

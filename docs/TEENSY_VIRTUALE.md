@@ -232,7 +232,7 @@ BNO055, BusIO e Unified Sensor vere (job `adafruit` della CI).
   uscite rapide di fila il robot passa al Teensy vuoto e la scheda Campo di prova dice
   perché. Un upload durante la partita va al robot della
   partita; il campo di prova si spegne quando la partita parte (stessi robot, stesse porte).
-- **Prova tecnica (fatta, R2025a).** Un controller extern che finisce e uno nuovo che si
+- **Prova tecnica (fatta, R2027a).** Un controller extern che finisce e uno nuovo che si
   collega allo stesso robot mentre Webots gira funziona: Webots lo riannuncia
   (`ipc://<porta>/<robot>` su stdout con `--extern-urls`) e aspetta. Il controller
   "caricatore" con `restartController` non serve. Mondo `test_flash`: due programmi caricati
@@ -504,7 +504,7 @@ catena del Teensy virtuale è completa, dall'app, da PlatformIO e dall'Arduino I
   senza, Arduino CLI rifiuta Carica con "A programmer is required to upload" e chiede un
   programmatore (lo ha trovato il primo giro del job CI `arduino`).
 - Su Windows il programma caricato (`scripts/flash.py`, `controller_env`) vuole nel `PATH`
-  anche `msys64\mingw64\bin\cpp`, come `webots-controller`: lì stanno le DLL del C++. Senza,
+  anche `msys64\ucrt64\bin\cpp`, come `webots-controller`: lì stanno le DLL del C++. Senza,
   su un PC senza un altro g++ nel `PATH` esce subito con 3221225781 (DLL non trovata); lo ha
   trovato il workflow del pacchetto (fase 20), che prova senza niente intorno.
 - Gli strumenti che Arduino CLI lancia (`icaro_upload.py`, `icaro_arduino.py`) scrivono in

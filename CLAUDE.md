@@ -72,8 +72,8 @@ quello che è finito e scrivi cosa manca sotto la fase. Rebase su `main` prima d
 - `docs/regolamento/` — regolamento ufficiale 2026 (asciidoc) e disegno del campo.
 
 ## Vincoli
-- Webots **R2025a** esatto: ogni `.wbt`/`.proto` inizia con `#VRML_SIM R2025a utf8`.
-  `EXTERNPROTO` solo verso proto locali in `protos/` o URL fissati al tag `R2025a`.
+- Webots **R2027a** esatto: ogni `.wbt`/`.proto` inizia con `#VRML_SIM R2027a utf8`.
+  `EXTERNPROTO` solo verso proto locali in `protos/` o URL fissati al tag `R2027a`.
 - Coordinate ENU, unità SI. Convenzioni assi in SPEC §1.
 - Robot e test: C++17. Arbitro: Python 3, solo libreria standard. Script: Python stdlib.
   Nessuna nuova dipendenza senza chiedere.

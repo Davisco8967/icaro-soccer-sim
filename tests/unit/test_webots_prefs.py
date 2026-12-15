@@ -1,5 +1,5 @@
 """Unit tests for scripts/webots_prefs.py (docs/ROADMAP.md fase 19): the preferences of
-Webots R2025a on the three systems, with made-up homes, a fake `defaults` and a fake
+Webots R2027a on the three systems, with made-up homes, a fake `defaults` and a fake
 registry. Nothing of this computer is touched."""
 
 import os
@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import webots_prefs as prefs  # noqa: E402
 
-# A piece of the file Webots R2025a writes on Linux (the [%General] group of QSettings).
+# A piece of the file Webots R2027a writes on Linux (the [%General] group of QSettings).
 LINUX_CONF = """[Directories]
 projects=/home/team/Documents/
 
@@ -32,7 +32,7 @@ position=@Point(0 0)
 class LinuxTest(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp()
-        self.path = os.path.join(self.home, ".config", "Cyberbotics", "Webots-R2025a.conf")
+        self.path = os.path.join(self.home, ".config", "Cyberbotics", "Webots-R2027a.conf")
 
     def tearDown(self):
         shutil.rmtree(self.home)
@@ -99,9 +99,9 @@ class MacTest(unittest.TestCase):
         done = prefs.apply(prefs.store("darwin", run=fake), "darwin")
         self.assertEqual(sorted(done), ["General/checkWebotsUpdateOnStartup", "General/telemetry",
                                         "Internal/firstLaunch"])
-        self.assertTrue(all(c[:3] in (["defaults", "read", "com.cyberbotics.Webots-R2025a"],
-                                      ["defaults", "write", "com.cyberbotics.Webots-R2025a"]) for c in fake.calls))
-        self.assertIn(["defaults", "write", "com.cyberbotics.Webots-R2025a", "General.checkWebotsUpdateOnStartup",
+        self.assertTrue(all(c[:3] in (["defaults", "read", "com.cyberbotics.Webots-R2027a"],
+                                      ["defaults", "write", "com.cyberbotics.Webots-R2027a"]) for c in fake.calls))
+        self.assertIn(["defaults", "write", "com.cyberbotics.Webots-R2027a", "General.checkWebotsUpdateOnStartup",
                        "-bool", "false"], fake.calls)
         self.assertEqual(fake.values["Internal.firstLaunch"], "0")
         self.assertEqual(fake.values["General.theme"], "webots_classic.qss")
@@ -112,13 +112,13 @@ class MacTest(unittest.TestCase):
     def test_theme_when_missing(self):
         fake = FakeDefaults()
         prefs.apply(prefs.store("darwin", run=fake), "darwin")
-        self.assertIn(["defaults", "write", "com.cyberbotics.Webots-R2025a", "General.theme", "-string",
+        self.assertIn(["defaults", "write", "com.cyberbotics.Webots-R2027a", "General.theme", "-string",
                        "webots_classic.qss"], fake.calls)
 
 
 class MinimizedTest(unittest.TestCase):
     """Before a start with --minimize: on macOS the window saved as maximized (otherwise
-    Webots R2025a never loads the world), every time; nothing else, nowhere else."""
+    Webots R2027a never loads the world), every time; nothing else, nowhere else."""
 
     def test_mac(self):
         for before in ({}, {"MainWindow.maximized": "0", "MainWindow.size": "@Size(800 600)"}):
@@ -126,7 +126,7 @@ class MinimizedTest(unittest.TestCase):
             done = prefs.apply(prefs.store("darwin", run=fake), "darwin", minimized=True)
             self.assertEqual(done, {"MainWindow/maximized": True})
             self.assertEqual([c for c in fake.calls if c[1] == "write"],
-                             [["defaults", "write", "com.cyberbotics.Webots-R2025a", "MainWindow.maximized", "-bool",
+                             [["defaults", "write", "com.cyberbotics.Webots-R2027a", "MainWindow.maximized", "-bool",
                                "true"]])
             self.assertEqual(prefs.apply(prefs.store("darwin", run=fake), "darwin", minimized=True), {})
 
@@ -186,7 +186,7 @@ class FakeWinreg:
 
 
 class WindowsTest(unittest.TestCase):
-    KEY = "Software\\Cyberbotics\\Webots-R2025a"
+    KEY = "Software\\Cyberbotics\\Webots-R2027a"
 
     def test_registry(self):
         reg = FakeWinreg({self.KEY + "\\General": {"telemetry": "true"}})

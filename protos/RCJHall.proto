@@ -1,4 +1,4 @@
-#VRML_SIM R2025a utf8
+#VRML_SIM R2027a utf8
 # template language: javascript
 # The light of the hall around the field (docs/SPEC.md §4.6). A PROTO of one DirectionalLight,
 # at the root of the world like every DirectionalLight. The audience is RCJAudience.proto.

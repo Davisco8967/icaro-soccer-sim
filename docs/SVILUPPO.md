@@ -5,7 +5,7 @@ da terminale, i test e come è fatto il progetto.
 
 ## Requisiti
 
-- Webots **R2025a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
+- Webots **R2027a**. Se non è nella cartella di default, imposta `WEBOTS_HOME` (la cartella di
   Webots, su Mac `Webots.app`). Nel pacchetto unico è già dentro ([sotto](#il-pacchetto-unico)).
 - macOS: Command Line Tools (`xcode-select --install`). Linux: `make`, `g++`, `xvfb`.
 - Windows 10/11: Python 3 da python.org con "Add python.exe to PATH". `make`, `sh` e `g++` sono
@@ -347,7 +347,7 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
 
 ## Il pacchetto unico
 
-Uno zip per Mac e uno per Windows con Webots R2025a dentro, i controller già compilati e, per
+Uno zip per Mac e uno per Windows con Webots R2027a dentro, i controller già compilati e, per
 Windows, Python embeddable: chi lo scarica non installa nient'altro (sul Mac i Command Line
 Tools, che Apple non lascia ridistribuire: li chiede il lanciatore). Lo fa
 `scripts/package.py`; il workflow `.github/workflows/package.yml` li fa tutti e due:
@@ -409,7 +409,7 @@ Insidie:
   pacchetto.
 - **Webots e macOS 15.8 / 26.7** (anche fuori dal pacchetto): prima di ascoltare sulla sua
   porta Webots prova a collegarsi a `localhost` lì e, se ci riesce, la crede occupata. Il Qt
-  6.5.3 di Webots R2025a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
+  6.5.3 di Webots R2027a lo scopre chiamando `connect()` una seconda volta: fino a macOS 15.7
   una connessione rifiutata rispondeva EINVAL, da 15.8 e 26.7 risponde EISCONN (con
   ECONNREFUSED ancora in `SO_ERROR`). Così Webots trova occupate tutte le porte da 1234 a 1244
   e si chiude ("failed to open TCP server"). Sui runner di GitHub non parte con macOS 15.8.2 e
@@ -427,7 +427,7 @@ Insidie:
   Xcode più vecchio dei Command Line Tools (visto su macOS 27) il suo linker si ferma con "tapi
   error: unknown architecture", la libreria non nasce e Webots si chiude.
 - **Webots ridotto a icona sul Mac** (anche fuori dal pacchetto): avviato con `--minimize`
-  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2025a non la
+  (partite veloci, serie, `make test`) e senza una finestra salvata, Webots R2027a non la
   mostra mai, non inizializza OpenGL e non carica il mondo: resta lì senza scrivere nulla. Capita
   a ogni avvio con un Webots appena installato, come quello del pacchetto (visto sui runner
   con macOS 15.7 e 15.8, con e senza la correzione di `connect()`). Con `MainWindow/maximized`
@@ -437,7 +437,7 @@ Insidie:
   aperto a mano si apre quindi a tutto schermo.
 - **DLL del C++** (Windows): un programma caricato sul campo di prova parte con il `PATH`
   che gli dà `scripts/flash.py`, uguale a quello di `webots-controller`: `lib\controller`,
-  `msys64\mingw64\bin` e `msys64\mingw64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
+  `msys64\ucrt64\bin` e `msys64\ucrt64\bin\cpp` (dove stanno `libstdc++-6.dll` e le altre).
   Su un PC senza un altro g++ nel `PATH`, senza l'ultima esce subito con il codice
   3221225781 (0xC0000135, DLL non trovata): lo ha trovato il primo giro del workflow.
 

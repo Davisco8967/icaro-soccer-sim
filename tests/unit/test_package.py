@@ -134,7 +134,7 @@ class DownloadTest(unittest.TestCase):
         for url, sha in list(package.WEBOTS_DOWNLOADS.values()) + [package.PYTHON_DOWNLOAD]:
             self.assertTrue(url.startswith("https://"), url)
             self.assertRegex(sha, "^[0-9a-f]{64}$")
-        self.assertIn("/R2025a/", package.WEBOTS_DOWNLOADS["mac"][0])
+        self.assertIn("/R2027a/", package.WEBOTS_DOWNLOADS["mac"][0])
         self.assertIn(package.PYTHON_VERSION, package.PYTHON_DOWNLOAD[0])
         # The Windows installer is the one the CI job `windows` checks.
         self.assertIn(package.WEBOTS_DOWNLOADS["windows"][1], read(".github/workflows/ci.yml"))
@@ -181,8 +181,8 @@ class StageTest(unittest.TestCase):
 
     def test_windows(self):
         webots = os.path.join(self.tmp, "Webots")
-        os.makedirs(os.path.join(webots, "msys64", "mingw64", "bin"))
-        open(os.path.join(webots, "msys64", "mingw64", "bin", "webots.exe"), "w", encoding="utf-8").close()
+        os.makedirs(os.path.join(webots, "msys64", "ucrt64", "bin"))
+        open(os.path.join(webots, "msys64", "ucrt64", "bin", "webots.exe"), "w", encoding="utf-8").close()
         run = FakeRun(self.FILES)
         with self.assertRaises(package.PackageError):  # make build first
             package.stage(self.root, self.out, "windows", webots, self.python_zip(), run=run)
@@ -191,25 +191,25 @@ class StageTest(unittest.TestCase):
             package.stage(self.root, self.out, "windows", webots, None, run=run)
         dest = package.stage(self.root, self.out, "windows", webots, self.python_zip(), version="v1.0", run=run)
         self.assertEqual(os.path.basename(dest), "ICARO-Sim")
-        for rel in self.FILES + ["controllers/drive/drive.exe", "webots/msys64/mingw64/bin/webots.exe",
+        for rel in self.FILES + ["controllers/drive/drive.exe", "webots/msys64/ucrt64/bin/webots.exe",
                                  "python/python.exe", "python/python312._pth", "pacchetto.json"]:
             self.assertTrue(os.path.isfile(os.path.join(dest, *rel.split("/"))), rel)
         self.assertFalse(os.path.exists(os.path.join(dest, "logs")))
         with open(os.path.join(dest, "python", "python312._pth"), encoding="utf-8") as f:
             self.assertEqual(f.read(), package.pth_text("python312._pth"))
         with open(os.path.join(dest, "pacchetto.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f), {"versione": "v1.0", "sistema": "windows", "webots": "R2025a",
+            self.assertEqual(json.load(f), {"versione": "v1.0", "sistema": "windows", "webots": "R2027a",
                                             "python": package.PYTHON_VERSION})
         self.assertEqual(icaro_app.package_info(dest)["versione"], "v1.0")
         self.assertEqual(package.longest_path(dest),
-                         (len(os.path.join("ICARO-Sim", "webots", "msys64", "mingw64", "bin", "webots.exe")),
-                          os.path.join("ICARO-Sim", "webots", "msys64", "mingw64", "bin", "webots.exe")))
+                         (len(os.path.join("ICARO-Sim", "webots", "msys64", "ucrt64", "bin", "webots.exe")),
+                          os.path.join("ICARO-Sim", "webots", "msys64", "ucrt64", "bin", "webots.exe")))
         zip_path = package.archive(dest, self.out, "windows", "v1.0")
         self.assertEqual(os.path.basename(zip_path), "ICARO-Sim-v1.0-windows.zip")
         with zipfile.ZipFile(zip_path) as z:
             names = z.namelist()
         self.assertIn("ICARO-Sim/ICARO Sim.cmd", names)
-        self.assertIn("ICARO-Sim/webots/msys64/mingw64/bin/webots.exe", names)
+        self.assertIn("ICARO-Sim/webots/msys64/ucrt64/bin/webots.exe", names)
         self.assertTrue(all(n.startswith("ICARO-Sim/") for n in names))
         # Again: the old folder goes.
         dest = package.stage(self.root, self.out, "windows", webots, self.python_zip(), run=run)
@@ -253,8 +253,8 @@ class StageTest(unittest.TestCase):
 
 class PreferThePackageTest(unittest.TestCase):
     def test_find_webots(self):
-        package_exe = os.path.join(ROOT, "webots", "msys64", "mingw64", "bin", "webots.exe")
-        mine = os.path.join(r"D:\Webots", "msys64", "mingw64", "bin", "webots.exe")
+        package_exe = os.path.join(ROOT, "webots", "msys64", "ucrt64", "bin", "webots.exe")
+        mine = os.path.join(r"D:\Webots", "msys64", "ucrt64", "bin", "webots.exe")
         found = match.find_webots(env={"WEBOTS_HOME": r"D:\Webots"}, isfile=lambda p: p in {package_exe, mine},
                                   which=lambda name: None)
         self.assertEqual(found, package_exe)

@@ -25,7 +25,7 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
 
 **Senza pacchetto** (chi lavora sul simulatore):
 
-1. Installa **Webots R2025a** ([download](https://github.com/cyberbotics/webots/releases/tag/R2025a)).
+1. Installa **Webots R2027a** ([download](https://github.com/cyberbotics/webots/releases/tag/R2027a)).
    - Mac: anche i Command Line Tools (nel Terminale: `xcode-select --install`).
    - Windows: anche Python 3 da [python.org](https://www.python.org/downloads/windows/), con la
      casella "Add python.exe to PATH" spuntata.
@@ -35,7 +35,7 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
 La finestra del terminale che si apre insieme alla pagina è l'app: lasciala aperta, chiudila
 (o premi **Esci** nella pagina) per uscire. Su Linux: `python3 app/icaro_app.py`.
 
-Mac con macOS 15.8, 26.7 o successivi: Webots R2025a aperto a mano (doppio clic su Webots o su
+Mac con macOS 15.8, 26.7 o successivi: Webots R2027a aperto a mano (doppio clic su Webots o su
 un mondo) si chiude subito con "failed to open TCP server in the port range [1234-1244]". Non
 dipende da noi: lo provoca un cambiamento di macOS. Le partite e i mondi aperti da ICARO Sim
 partono lo stesso, perché l'app lancia Webots con una piccola correzione

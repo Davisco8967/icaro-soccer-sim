@@ -1,7 +1,7 @@
 name: Package
 
 # Fase 20: the single package (scripts/package.py, docs/SVILUPPO.md "Il pacchetto unico"): one
-# zip for macOS and one for Windows, with Webots R2025a and the built controllers inside (and
+# zip for macOS and one for Windows, with Webots R2027a and the built controllers inside (and
 # Python for Windows). Each zip is unzipped in another folder and tested as a team member
 # uses it: the launcher "ICARO Sim" with --selftest (a match, a series, the camera, the test
 # field and a match with programs loaded through the app), with no other Webots and, on
@@ -53,16 +53,16 @@ jobs:
   mac:
     needs: version
     if: ${{ !failure() && !cancelled() }}
-    # Apple Silicon runner (macOS 15; macos-14 is no longer offered). Webots R2025a is universal
+    # Apple Silicon runner (macOS 15; macos-14 is no longer offered). Webots R2027a is universal
     # (arm64 and x86_64), its Makefile builds the controllers for both.
     runs-on: macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Webots R2025a (dmg, SHA-256 checked) into webots/
+      - name: Webots R2027a (dmg, SHA-256 checked) into webots/
         run: |
           python3 scripts/package.py fetch --system mac --dest "$RUNNER_TEMP/dl"
-          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/dl/webots-R2025a.dmg"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/dl/webots-R2027a.dmg"
           ditto "$RUNNER_TEMP/dmg/Webots.app" webots/Webots.app
           hdiutil detach "$RUNNER_TEMP/dmg"
           lipo -archs webots/Webots.app/Contents/MacOS/webots
@@ -110,15 +110,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Webots R2025a and Python embeddable (SHA-256 checked)
+      - name: Webots R2027a and Python embeddable (SHA-256 checked)
         shell: cmd
         run: python scripts\package.py fetch --system windows --dest "%RUNNER_TEMP%\dl"
-      - name: Install Webots R2025a
+      - name: Install Webots R2027a
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "$env:RUNNER_TEMP\dl\webots-R2025a_setup.exe" -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\dl\webots-R2027a_setup.exe" -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Webots installer exit code $($p.ExitCode)" }
-          if (-not (Test-Path 'C:\Program Files\Webots\msys64\mingw64\bin\webots.exe')) { throw 'webots.exe not installed' }
+          if (-not (Test-Path 'C:\Program Files\Webots\msys64\ucrt64\bin\webots.exe')) { throw 'webots.exe not installed' }
       - name: Build controllers
         shell: cmd
         run: |
@@ -142,7 +142,7 @@ jobs:
           curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.1/mesa3d-24.2.1-release-mingw.7z
           if ((Get-FileHash mesa.7z -Algorithm SHA256).Hash -ne 'f8355fa7274d8414f88160f0f0af3469bf0f9f192f84d7a7ffb06a4887ceb214') { throw 'unexpected Mesa archive' }
           7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll x64/libglapi.dll x64/dxil.dll
-          $bin = "$env:RUNNER_TEMP\team\ICARO-Sim\webots\msys64\mingw64\bin"
+          $bin = "$env:RUNNER_TEMP\team\ICARO-Sim\webots\msys64\ucrt64\bin"
           Copy-Item mesa\*.dll $bin
           New-Item -ItemType File -Path "$bin\webots-bin.exe.local" | Out-Null
           Remove-Item -Recurse mesa, mesa.7z
