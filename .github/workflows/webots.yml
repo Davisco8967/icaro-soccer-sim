@@ -5,10 +5,12 @@ name: Webots ICARO
 # Windows, with the same steps as the workflows of Webots (test_suite_mac.yml,
 # test_suite_windows.yml at R2027a). The result (Webots.dmg, the Windows setup .exe) is an
 # artifact that the workflow Package puts in the single package instead of the official
-# Webots. docs/SVILUPPO.md "Il Webots di ICARO".
+# Webots (for a release, or by hand). docs/SVILUPPO.md "Il Webots di ICARO".
 
 on:
   workflow_dispatch:
+  # The workflow Package calls it for a release (and by hand with webots: icaro).
+  workflow_call:
   push:
     paths:
       - "scripts/webots_fork.py"

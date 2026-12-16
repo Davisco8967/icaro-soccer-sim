@@ -9,6 +9,13 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 Le fasi 12-24 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 27a finita**: la vista 3D della partita e del campo di prova dentro l'app: Webots
+  manda la scena in streaming (`--stream=w3d`) e il client web di Webots la disegna (`app/webview.py`,
+  servito su `/wwi/`; "Nell'app" o "Finestra di Webots"). `docs/SVILUPPO.md`.
+- **Fase 27b finita**: l'app in una finestra sua (Edge, Chrome, Brave o Chromium in modo app,
+  `app/app_window.py`; `--browser` per il browser normale). `docs/SVILUPPO.md`.
+- **Release**: il workflow Package mette nel pacchetto della release il Webots compilato da noi e il
+  client della vista 3D (`build/wwi`, funziona senza internet). `docs/SVILUPPO.md` "Il Webots di ICARO".
 - **Fase 32 finita**: arbitro personalizzabile (riquadro "Regole dell'arbitro" dell'app,
   `--rules` di `match.py`/`series.py`, `rcj_rules.SETTINGS`/`PRESETS`) e più preciso ed equo (gol
   di rimbalzo, gol annullati, spinto fuori, ribaltato da un avversario). SPEC §6.

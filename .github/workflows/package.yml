@@ -12,6 +12,10 @@ name: Package
 # from the site (Actions -> Package -> Run workflow on main, with the version to publish: the
 # tag is made at the end, only if both zips passed). Also on a pull request that touches the
 # package (paths below), so it is tested before the merge.
+# Fase 26: a release (tag or by hand with a version) has the Webots compiled by us (workflow
+# Webots ICARO, called here, about 20 minutes); a test has the official Webots R2027a, unless
+# it is asked by hand with webots: icaro. Both have the client of the 3D view (app/webview.py)
+# inside, so the 3D view works without internet.
 
 on:
   workflow_dispatch:
@@ -20,6 +24,11 @@ on:
         description: "Versione da pubblicare come release (es. v1.0, solo da main); vuoto: solo prova"
         required: false
         default: ""
+      webots:
+        description: "Webots dentro il pacchetto: icaro (compilato da noi, sempre per una release) o ufficiale"
+        type: choice
+        options: [ufficiale, icaro]
+        default: ufficiale
   push:
     tags: ["v*"]
   # A pull request that changes how the package is made or opened tests it before the merge.
@@ -30,6 +39,7 @@ on:
       - "tools/macos/icaro-sim"
       - "scripts/match.py"
       - ".github/workflows/package.yml"
+      - "app/webview.py"
       - "ICARO Sim.*"
       - "Makefile"
       - "make.cmd"
@@ -55,8 +65,14 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "una release si fa solo da main"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" > /dev/null 2>&1; then echo "il tag $VERSION esiste già"; exit 1; fi
 
-  mac:
+  # Webots compiled by us (scripts/webots_fork.py): artifacts webots-icaro-mac and -windows.
+  webots:
     needs: version
+    if: ${{ !failure() && !cancelled() && (github.ref_type == 'tag' || inputs.release != '' || inputs.webots == 'icaro') }}
+    uses: ./.github/workflows/webots.yml
+
+  mac:
+    needs: [version, webots]
     if: ${{ !failure() && !cancelled() }}
     # Apple Silicon runner (macOS 15; macos-14 is no longer offered). Webots R2027a is universal
     # (arm64 and x86_64), its Makefile builds the controllers for both.
@@ -64,15 +80,29 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Webots R2027a (dmg, SHA-256 checked) into webots/
+      - name: Webots compiled by us (workflow Webots ICARO)
+        if: needs.webots.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: webots-icaro-mac
+          path: ${{ runner.temp }}/icaro
+      - name: Webots R2027a (ours, or the official dmg with SHA-256 checked) into webots/
         run: |
-          python3 scripts/package.py fetch --system mac --dest "$RUNNER_TEMP/dl"
-          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/dl/webots-R2027a.dmg"
+          if [ -d "$RUNNER_TEMP/icaro" ]; then
+            dmg="$(ls "$RUNNER_TEMP"/icaro/*.dmg | head -n 1)"
+          else
+            python3 scripts/package.py fetch --system mac --dest "$RUNNER_TEMP/dl"
+            dmg="$RUNNER_TEMP/dl/webots-R2027a.dmg"
+          fi
+          echo "Webots: $dmg"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/dmg" "$dmg"
           ditto "$RUNNER_TEMP/dmg/Webots.app" webots/Webots.app
           hdiutil detach "$RUNNER_TEMP/dmg"
           lipo -archs webots/Webots.app/Contents/MacOS/webots
       - name: Build controllers (Command Line Tools, the Webots of webots/)
         run: make build
+      - name: Client of the 3D view (app/webview.py) into build/wwi
+        run: python3 app/webview.py fetch
       - name: Package
         run: python3 scripts/package.py build --system mac --webots webots/Webots.app --version "$VERSION" --out dist
       - name: Installer (dmg with ICARO Sim.app)
@@ -123,7 +153,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    needs: version
+    needs: [version, webots]
     if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 120
@@ -133,13 +163,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Webots R2027a and Python embeddable (SHA-256 checked)
-        shell: cmd
-        run: python scripts\package.py fetch --system windows --dest "%RUNNER_TEMP%\dl"
+      - name: Webots compiled by us (workflow Webots ICARO)
+        if: needs.webots.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: webots-icaro-windows
+          path: ${{ runner.temp }}/icaro
+      - name: Webots R2027a (ours, or the official one) and Python embeddable (SHA-256 checked)
+        shell: pwsh
+        run: |
+          if (Test-Path "$env:RUNNER_TEMP\icaro") {
+            python scripts\package.py fetch --system windows --no-webots --dest "$env:RUNNER_TEMP\dl"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $exe = (Get-ChildItem "$env:RUNNER_TEMP\icaro\*.exe" | Select-Object -First 1).FullName
+            Copy-Item $exe "$env:RUNNER_TEMP\dl\webots-setup.exe"
+          } else {
+            python scripts\package.py fetch --system windows --dest "$env:RUNNER_TEMP\dl"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Rename-Item "$env:RUNNER_TEMP\dl\webots-R2027a_setup.exe" 'webots-setup.exe'
+          }
       - name: Install Webots R2027a
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "$env:RUNNER_TEMP\dl\webots-R2027a_setup.exe" -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\dl\webots-setup.exe" -ArgumentList '/SUPPRESSMSGBOXES /VERYSILENT /NOCANCEL /NORESTART /ALLUSERS' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Webots installer exit code $($p.ExitCode)" }
           if (-not (Test-Path 'C:\Program Files\Webots\msys64\ucrt64\bin\webots.exe')) { throw 'webots.exe not installed' }
       - name: Build controllers
@@ -147,6 +193,9 @@ jobs:
         run: |
           set "PATH=%SystemRoot%\System32;%SystemRoot%;%pythonLocation%;%pythonLocation%\Scripts"
           call make.cmd build
+      - name: Client of the 3D view (app/webview.py) into build\wwi
+        shell: cmd
+        run: python app\webview.py fetch
       - name: Package
         shell: cmd
         run: python scripts\package.py build --system windows --webots "C:\Program Files\Webots" --python "%RUNNER_TEMP%\dl\python-3.12.10-embed-amd64.zip" --version "%VERSION%" --out dist
@@ -231,6 +280,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: ICARO-Sim-*
           merge-multiple: true
       - name: GitHub release with the two zips and the two installers
         env:
