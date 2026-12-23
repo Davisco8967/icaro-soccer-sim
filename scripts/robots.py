@@ -338,6 +338,20 @@ def list_configs(folder=FOLDER):
     return [STANDARD] + sorted(names)
 
 
+def configs_using_component(cid, folder=FOLDER):
+    """Names of the saved configurations whose "componenti" pick component `cid`."""
+    users = []
+    for name in list_configs(folder):
+        try:
+            with open(config_path(name, folder), encoding="utf-8") as f:
+                slots = json.load(f).get("componenti") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(slots, dict) and cid in slots.values():
+            users.append(name)
+    return users
+
+
 def load_config(name, fields, folder=FOLDER):
     """{field: value} of configuration `name` ({} for STANDARD without a file), checked."""
     if not isinstance(name, str) or not NAME.match(name):

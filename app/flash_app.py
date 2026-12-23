@@ -570,7 +570,9 @@ class FieldMixin:
         with self._field_lock:
             if self.field is not None and self.field.running:
                 return self.field
-            if self.match_robots is not None and self.match_robots.running:
+            # Not .running: that is False until match.play() has started Webots, and a field
+            # opened meanwhile would take the same robots and USB ports.
+            if self.match_robots is not None and not self.match_robots.stopped:
                 raise UserError("c'è una partita con i programmi dei robot: aspetta che finisca")
             field = self.new_field(fast, stream)
             field.loaded.update(self.loaded_programs())
@@ -598,7 +600,9 @@ class FieldMixin:
         """(robots, name) where a program for `robot` goes: the match that plays with it, or the
         test field (opened if `open_field`)."""
         robots = self.match_robots
-        if robots is not None and robots.running and MATCH_NAME[robot] in robots.boards:
+        if robots is not None and not robots.stopped and MATCH_NAME[robot] in robots.boards:
+            if not robots.running:
+                raise UserError("la partita con i programmi dei robot sta partendo: riprova tra qualche secondo")
             return robots, MATCH_NAME[robot]
         return (self.open_field() if open_field else self.field_on()), robot
 
@@ -692,9 +696,14 @@ class FieldMixin:
             with open(path, "wb") as f:
                 f.write(data)
         os.chmod(path, 0o755)
+        loaded = self.loaded_programs().get(robot)
+        keep = os.path.normcase(os.path.abspath(loaded[0][0])) if loaded and loaded[0] else None
         for n in numbers[:max(0, len(numbers) + 1 - KEEP_PROGRAMS)]:
+            old = os.path.join(folder, exe_name(prefix + str(n), self.windows))
+            if keep and os.path.normcase(os.path.abspath(old)) == keep:
+                continue  # the program the robot has: the next field or match loads it again
             try:
-                os.remove(os.path.join(folder, exe_name(prefix + str(n), self.windows)))
+                os.remove(old)
             except OSError:  # still running (Windows), or gone
                 pass
         return path

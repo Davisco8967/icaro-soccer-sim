@@ -658,6 +658,17 @@ platform = native@1.2.1
                 sketches.import_project("altro", bad, self.root)
         with self.assertRaises(UserError):
             sketches.import_project("esempio", project, self.root, replace=True)  # an .ino sketch
+        # A failed update leaves the sketch as it was (it used to delete it).
+        empty = os.path.join(self.root, "fuori", "vuoto")
+        os.makedirs(os.path.join(empty, "src"))
+        shutil.copy2(os.path.join(project, "platformio.ini"), empty)
+        write(os.path.join(empty, "src", "note.txt"), "x")
+        with self.assertRaises(UserError):
+            sketches.import_project("vero", empty, self.root, replace=True)
+        self.assertTrue(os.path.isfile(os.path.join(copy, "src", "main.cpp")))
+        self.assertIn("vero", sketches.list_sketches(self.root))
+        with self.assertRaises(UserError):
+            sketches.import_project(None, project, self.root)  # no name: a clear error, not a TypeError
 
 
 class LibrariesTest(TempRoot):

@@ -222,6 +222,14 @@ class CsvTest(unittest.TestCase):
         write(self.path, "t,ir0\n0,1\n1,2\n")
         self.assertEqual(list(cache.get(self.path, ["ir0"])[1]["ir0"]), [1.0, 2.0])
 
+    def test_cache_smaller_than_one_request(self):
+        # A request for more columns than the cache keeps must not evict its own columns.
+        cache = app.ColumnCache(limit=2)
+        t, cols = cache.get(self.path, ["ir0", "heading"])
+        self.assertEqual((len(t), len(cols["ir0"]), len(cols["heading"])), (2000, 2000, 2000))
+        t, cols = cache.get(self.path, ["heading"])
+        self.assertEqual(len(cols["heading"]), 2000)
+
     def test_trial_time_in_seconds(self):
         trial = os.path.join(self.folder, "prova.csv")
         write(trial, TRIAL)
@@ -713,7 +721,11 @@ class ApiTest(unittest.TestCase):
                 "componenti": {"microcontrollore": "nano"}, "wiring": ["led 0 = 13", "ball = A7"]}})
             self.assertEqual((status, res["board"]["id"], res["pins"]), (200, "nano", {"13": "led 0", "21": "ball"}))
             self.assertEqual(res["board"]["pwm_pins"], [3, 5, 6, 9, 10, 11])
-            self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 200)
+            # Used by con_sol: refused with the robot's name, unless forced.
+            status, res = self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})
+            self.assertEqual(status, 400)
+            self.assertIn("con_sol", res["error"])
+            self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol", "force": True})[0], 200)
             self.assertEqual(self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})[0], 400)
 
     def test_fusion(self):

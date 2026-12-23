@@ -262,6 +262,11 @@ def time_column(header):
     return header[0], 1.0
 
 
+def same_token(given, token):
+    """`given` is the app's key (bytes compared: compare_digest refuses non-ASCII text)."""
+    return secrets.compare_digest(str(given).encode("utf-8", "replace"), token.encode("utf-8"))
+
+
 class ColumnCache:
     """Columns of CSV files as arrays of doubles, read only when asked and kept for the next
     request (a 10 minute match writes about 60 MB per robot)."""
@@ -278,15 +283,19 @@ class ColumnCache:
         wanted = [n for n in names if n in header]
         if len(wanted) != len(names):
             raise UserError("colonne sconosciute: %s" % ", ".join(n for n in names if n not in header))
-        with self.lock:
-            missing = [n for n in [tname] + wanted if (key, n) not in self.data]
-        if missing:
-            self._read(path, key, header, missing)
+        found = {}
         with self.lock:
             for n in [tname] + wanted:
-                self.data.move_to_end((key, n))
-            t = self.data[(key, tname)]
-            cols = {n: self.data[(key, n)] for n in wanted}
+                if (key, n) in self.data:
+                    self.data.move_to_end((key, n))
+                    found[n] = self.data[(key, n)]
+        missing = [n for n in [tname] + wanted if n not in found]
+        if missing:
+            # The arrays just read, not the cache: reading may evict the columns of this
+            # same request when it asks for more than the cache keeps.
+            found.update(self._read(path, key, header, missing))
+        t = found[tname]
+        cols = {n: found[n] for n in wanted}
         if scale != 1.0:
             t = array.array("d", (v * scale for v in t))
         return t, cols
@@ -313,6 +322,7 @@ class ColumnCache:
                 self.data[(key, n)] = a
             while len(self.data) > self.limit:
                 self.data.popitem(last=False)
+        return dict(zip(names, out))
 
 
 def downsample(t, columns, t0=None, t1=None, points=1500):
@@ -516,13 +526,19 @@ class Job:
         if self.stopping:
             run_trial.stop(proc)
 
-    def stop(self):
+    def stop(self, wait=False):
+        """Stops the job's programs; with `wait` (the app is closing) before returning, or the
+        interpreter could end before Webots is told to (it runs in a session of its own)."""
         self.stopping = True
         with self.lock:
             procs = list(self.procs)
-        for proc in procs:
-            if proc.poll() is None:
-                threading.Thread(target=run_trial.stop, args=(proc,), daemon=True).start()
+        threads = [threading.Thread(target=run_trial.stop, args=(proc,), daemon=True)
+                   for proc in procs if proc.poll() is None]
+        for t in threads:
+            t.start()
+        if wait:
+            for t in threads:
+                t.join(timeout=15)
 
     def snapshot(self, since=0):
         with self.lock:
@@ -643,8 +659,11 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             folders += lib.includes
             files += lib.sources
         for folder in folders:
-            files += [os.path.join(folder, n) for n in (os.listdir(folder) if os.path.isdir(folder) else [])
-                      if n.endswith((".ino", ".h", ".hpp", ".cpp", ".c", "Makefile"))]
+            # Subfolders too: a PlatformIO project keeps headers in src/<module>/ and include/<module>/.
+            for top, dirs, names in os.walk(folder):
+                dirs[:] = [d for d in dirs if d not in sketches.SKIP_DIRS and not d.startswith(".")]
+                files += [os.path.join(top, n) for n in names
+                          if n.endswith((".ino", ".h", ".hpp", ".cpp", ".c", "Makefile"))]
         newest = max([os.path.getmtime(p) for p in files if os.path.isfile(p)] or [0.0])
         return "da compilare" if newest > os.path.getmtime(exe) else "pronto"
 
@@ -949,7 +968,10 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
     def job_state(self, query, body):
         job = self.jobs.current
-        return job.snapshot((query.get("since") or ["0"])[0]) if job else None
+        since = (query.get("since") or ["0"])[0]
+        if not since.isdigit():
+            raise UserError("since non valido: %s" % since)
+        return job.snapshot(since) if job else None
 
     def open_world(self, path):
         """Opens a world in Webots with its window, not as a job (Webots stays open by itself)."""
@@ -1127,8 +1149,13 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         return {"fields": out}
 
     def components_delete(self, query, body):
+        cid = body.get("id")
+        users = robots.configs_using_component(cid, self.robots_folder) if isinstance(cid, str) else []
+        if users and not body.get("force"):
+            raise UserError("%s è usato da %s: sceglilo altrove in quei robot, poi eliminalo"
+                            % (cid, ", ".join(users)))
         try:
-            components.delete(body.get("id"), robots.COMPONENTS[0])
+            components.delete(cid, robots.COMPONENTS[0])
         except components.ComponentError as e:
             raise UserError(str(e))
         self._boards = None
@@ -1239,7 +1266,15 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
         def number(key):
             v = (query.get(key) or [""])[0]
-            return float(v) if v not in ("", None) else None
+            if v in ("", None):
+                return None
+            try:
+                x = float(v)
+            except ValueError:
+                x = float("nan")
+            if not math.isfinite(x):
+                raise UserError("%s non valido: %s" % (key, v))
+            return x
 
         t, cols = self.cache.get(path, names)
         out = downsample(t, cols, number("t0"), number("t1"), number("points") or 1500)
@@ -1390,7 +1425,7 @@ class Handler(BaseHTTPRequestHandler):
     def has_cookie(self):
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
-            if name == self.cookie_name() and secrets.compare_digest(value, self.app.token):
+            if name == self.cookie_name() and same_token(value, self.app.token):
                 return True
         return False
 
@@ -1429,7 +1464,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def index(self, query):
         token = (query.get("t") or [""])[0]
-        if not (token and secrets.compare_digest(token, self.app.token)) and not self.has_cookie():
+        if not (token and same_token(token, self.app.token)) and not self.has_cookie():
             return self.forbidden()
         with open(os.path.join(UI_DIR, "index.html"), encoding="utf-8") as f:
             page = f.read().replace("__ICARO_TOKEN__", self.app.token)
@@ -1437,7 +1472,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, page.encode("utf-8"), "text/html; charset=utf-8", {"Set-Cookie": cookie})
 
     def read_body(self, limit):
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise UserError("Content-Length non valido")
+        if length < 0:
+            raise UserError("Content-Length non valido")
         if length > limit:
             raise UserError("file troppo grande (massimo %d MB)" % (limit >> 20))
         return self.rfile.read(length) if length else b""
@@ -1472,7 +1512,7 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             return self.send(404, b"not found", "text/plain")
         token = self.headers.get("X-Icaro-Token") or ""
-        if not secrets.compare_digest(token, self.app.token):
+        if not same_token(token, self.app.token):
             return self.send_json(403, {"error": "chiave mancante"})
         if path.startswith("/api/flash/"):  # /api/flash/<robot> (tools/icaro_upload.py)
             query["robot"] = [urllib.parse.unquote(path[len("/api/flash/"):])]
@@ -1876,7 +1916,7 @@ def main(argv=None):
     finally:
         job = app.jobs.current
         if job is not None and job.state == "running":
-            job.stop()
+            job.stop(wait=True)
         app.field_shutdown()
         flash_app.remove_contact()
         server.server_close()

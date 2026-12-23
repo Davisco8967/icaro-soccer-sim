@@ -76,7 +76,10 @@ def read_poses(path):
     rows = []
     with open(path, encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            rows.append({k: (v if k == "phase" or k.endswith("_state") else float(v)) for k, v in row.items()})
+            try:
+                rows.append({k: (v if k == "phase" or k.endswith("_state") else float(v)) for k, v in row.items()})
+            except (TypeError, ValueError):
+                continue  # a row cut short (a match stopped while writing it)
     return rows
 
 
@@ -227,7 +230,8 @@ def main(argv=None):
         with open(series_file, encoding="utf-8") as f:
             series = json.load(f)
         played = [as_a(folder_stats(os.path.join(folder, m["folder"])), m["a_team"]) for m in series["matches"]
-                  if os.path.isdir(os.path.join(folder, m["folder"]))]
+                  if os.path.isdir(os.path.join(folder, m["folder"]))
+                  and m.get("state", "finished") == "finished"]  # as series.run_series counts them
         print(series_text(series_stats(played), series.get("a", "A"), series.get("b", "B")))
     else:
         s = folder_stats(folder)

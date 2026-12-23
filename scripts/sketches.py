@@ -394,31 +394,48 @@ def import_project(name, project, root=ROOT, replace=False):
     (import_camera_scripts).
     With `replace`, sketch `name` (a PlatformIO project) is updated from it. Returns the path
     of the main file."""
+    check_name(name)
     project = os.path.abspath(os.path.expanduser(str(project or "").strip()))
     if not (os.path.isfile(os.path.join(project, PLATFORMIO_INI)) and os.path.isdir(os.path.join(project, SRC))):
         raise UserError("%s non è un progetto PlatformIO: ci vogliono platformio.ini e la cartella src" % project)
     folder = sketch_dir(name, root)
     if os.path.normcase(os.path.abspath(folder)) == os.path.normcase(project):
         raise UserError("il progetto è già sketches/%s" % name)
-    if replace and name in list_sketches(root):
+    update = replace and name in list_sketches(root)
+    if update:
         if not is_platformio(name, root):
             raise UserError("%s è uno sketch .ino: importa il progetto con un altro nome" % name)
-        for d in (SRC, INCLUDE, LIB, os.path.join(".pio", "libdeps")):
-            shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
     else:
         _check_new(name, root)
+    # Every check before anything is written: a failed update leaves the sketch as it was.
+    if not _sources_in(os.path.join(project, SRC), True):
+        raise UserError("nessun file .cpp o .c in %s" % os.path.join(project, SRC))
     for script in camera_script_names(name, project):
         target = os.path.join(root, OPENMV, script)
         if os.path.exists(target) and not os.path.isfile(os.path.join(target, IMPORTED)):
             raise UserError("c'è già uno script della camera openmv/%s: importa il progetto con un altro nome" % script)
+    # Copied next to the sketch first, then swapped in: an error while copying (a file in
+    # use on Windows, a full disk) does not leave half a project.
+    staging = folder + ".importa"
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        os.makedirs(staging)
+        shutil.copy2(os.path.join(project, PLATFORMIO_INI), os.path.join(staging, PLATFORMIO_INI))
+        for d in (SRC, INCLUDE, LIB, os.path.join(".pio", "libdeps")):
+            if os.path.isdir(os.path.join(project, d)):
+                shutil.copytree(os.path.join(project, d), os.path.join(staging, d), ignore=_ignore_skipped)
+    except OSError as e:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise UserError("copia del progetto non riuscita: %s" % e)
     os.makedirs(folder, exist_ok=True)
-    shutil.copy2(os.path.join(project, PLATFORMIO_INI), os.path.join(folder, PLATFORMIO_INI))
     for d in (SRC, INCLUDE, LIB, os.path.join(".pio", "libdeps")):
-        if os.path.isdir(os.path.join(project, d)):
-            shutil.copytree(os.path.join(project, d), os.path.join(folder, d), ignore=_ignore_skipped)
-    if not project_sources(name, root):
-        shutil.rmtree(folder, ignore_errors=True)
-        raise UserError("nessun file .cpp o .c in %s" % os.path.join(project, SRC))
+        shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
+    os.replace(os.path.join(staging, PLATFORMIO_INI), os.path.join(folder, PLATFORMIO_INI))
+    for d in (SRC, INCLUDE, LIB, os.path.join(".pio", "libdeps")):
+        if os.path.isdir(os.path.join(staging, d)):
+            os.makedirs(os.path.dirname(os.path.join(folder, d)), exist_ok=True)
+            os.replace(os.path.join(staging, d), os.path.join(folder, d))
+    shutil.rmtree(staging, ignore_errors=True)
     ensure_controller(name, root)
     import_camera_scripts(name, project, root)
     return sketch_path(name, root)  # the camera scripts: camera_script_names(name, project)

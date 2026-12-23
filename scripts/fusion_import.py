@@ -145,7 +145,12 @@ def parse_stl(data):
             if parts[0] == "solid":
                 name, verts, tris, index = " ".join(parts[1:]) or "forma", [], [], {}
             elif parts[0] == "vertex" and len(parts) >= 4:
-                p = tuple(float(x) for x in parts[1:4])
+                try:
+                    p = tuple(float(x) for x in parts[1:4])
+                except ValueError:
+                    _err("STL: vertice non valido: %s" % raw.strip()[:60])
+                if len(tris) > 3 * MAX_TRIANGLES:
+                    _err("troppi triangoli (più di %d): esporta con qualità più bassa" % MAX_TRIANGLES)
                 if p not in index:
                     index[p] = len(verts)
                     verts.append(p)
@@ -240,6 +245,9 @@ def read_export(data, filename):
             _err("robot.json: nessun corpo esportato (il robot è nascosto in Fusion?)")
         if len(parts_in) > MAX_PARTS:
             _err("troppi corpi (più di %d)" % MAX_PARTS)
+        # The 64 MB limit is on the zip: a small zip can hold much more.
+        if sum(i.file_size for i in archive.infolist()) > 4 * MAX_FILE:
+            _err("export troppo grande una volta estratto (più di %d MB)" % (4 * MAX_FILE >> 20))
         parts, total = [], 0
         for k, p in enumerate(parts_in):
             if not isinstance(p, dict):

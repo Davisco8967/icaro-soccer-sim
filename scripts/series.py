@@ -105,9 +105,10 @@ def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_na
               "state": "running", "matches": [], "summary": None}
     write_series(folder, series)
     lock = threading.Lock()
+    failed = threading.Event()  # a match raised: the queued ones do not start
 
     def one(number, seed, a_team):
-        if stopped and stopped():
+        if failed.is_set() or (stopped and stopped()):
             return None
         sides = {a_team: (a, robots.get("a"), robot_names.get("a", robot_configs.STANDARD), cameras.get("a")),
                  OTHER[a_team]: (b, robots.get("b"), robot_names.get("b", robot_configs.STANDARD), cameras.get("b"))}
@@ -128,7 +129,11 @@ def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_na
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, int(parallel))) as pool:
             futures = [pool.submit(one, *p) for p in plan(n, first_seed)]
             for future in concurrent.futures.as_completed(futures):
-                row = future.result()
+                try:
+                    row = future.result()
+                except BaseException:
+                    failed.set()
+                    raise
                 if row is None:
                     continue
                 with lock:
