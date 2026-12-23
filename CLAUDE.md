@@ -9,6 +9,10 @@ arbitro automatico. Il simulatore deve essere completo e fedele, non un giocatto
 Le fasi 12-24 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
 della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 34 finita**: collaudo di tutto il progetto (errori corretti con i loro test, ROADMAP fase
+  34), editor dei componenti nel Costruttore (`/api/componenti/controlla` e `/salva`, tipi nuovi:
+  sensori IR, linea, ultrasuoni, IMU, batteria, ruote), "Primi passi" nell'app. `docs/SVILUPPO.md`
+  "Componenti elettronici" e "L'app"; insidie del core in `docs/TEENSY_VIRTUALE.md` §8.
 - **Fase 27a finita**: la vista 3D della partita e del campo di prova dentro l'app: Webots
   manda la scena in streaming (`--stream=w3d`) e il client web di Webots la disegna (`app/webview.py`,
   servito su `/wwi/`; "Nell'app" o "Finestra di Webots"). `docs/SVILUPPO.md`.

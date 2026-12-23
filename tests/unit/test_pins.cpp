@@ -556,6 +556,31 @@ struct FakeHost : arduinosim::UsbHost {
   }
 };
 
+// Waiting in a loop on a port (the camera's bytes) lets the simulated time pass.
+static void testSerialWait() {
+  Serial1.begin(115200);
+  simmodels::UartLine &line = simmodels::serialPort(1).toSketch;
+  line.setTxBaud(115200);
+  const uint8_t x = 'x';
+  const double start = arduinosim::nowNs() * 1e-9;
+  line.write(start + 0.010, &x, 1);
+  long spins = 0;
+  while (!Serial1.available() && spins < 100000000L) spins++;
+  assert(Serial1.read() == 'x');
+  assert(arduinosim::nowNs() * 1e-9 >= start + 0.010);
+  assert(spins < 10000000L);
+  Serial1.end();
+}
+
+// map() as the Teensy 4 core: rounded integers, floats in floating point.
+static void testMap() {
+  assert(map(512, 0, 1023, 0, 255) == 128);
+  assert(map(0, 0, 1023, 0, 255) == 0 && map(1023, 0, 1023, 0, 255) == 255);
+  assert(map(5, 5, 5, 1, 3) == 2);
+  assert(std::fabs(map(0.5f, 0, 1, 0, 100) - 50.0f) < 1e-4f);
+  assert(map(-10, 0, 100, 0, 10) == -1);
+}
+
 static void testUsbFrames() {
   std::string data;
   std::string ports;
@@ -640,6 +665,8 @@ int main() {
   testPrintAndSerialInput();
   testUsbFrames();
   testUsbPort();
+  testSerialWait();
+  testMap();
   std::printf("PASS test_pins\n");
   return 0;
 }

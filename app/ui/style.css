@@ -794,6 +794,14 @@ body.console-open .toasts { bottom: 308px; } /* above the open console */
 .toast.bad::before { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
 .toast.ok::before { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .toast.warn::before { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.toast > span { flex: 1; }
+.toast-x {
+  flex: none; margin: -4px -6px -4px 0; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.toast-x:hover { background: var(--panel-2); color: var(--text); }
+.toast-x:focus-visible { outline: none; box-shadow: var(--ring); }
+#lab-canvas { touch-action: none; }
 
 /* Empty states: a short bold line, then what to do */
 .empty { color: var(--muted); padding: var(--sp-6) var(--sp-5); text-align: center; font-size: 14px; }
@@ -1271,3 +1279,96 @@ body.fx-open { overflow: hidden; }
 #tab-partita .rules-item.changed { background: var(--accent-soft); }
 #tab-partita .rules-item.changed > .name { font-weight: 600; }
 #tab-partita .rules-item.off { opacity: .45; }
+
+/* ---- Componenti elettronici: library and editor (compEditor in app.js) ---------------- */
+.comp-pick { display: flex; gap: var(--sp-1); align-items: center; }
+.comp-pick select { flex: 1; min-width: 0; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: var(--fs-xs); }
+.linkish:hover { text-decoration: underline; }
+.linkish:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-sm); }
+.comp-lib { list-style: none; margin: 0; padding: var(--sp-1) 0 0; display: grid; gap: var(--sp-1); }
+.comp-item { display: flex; gap: var(--sp-1); align-items: center; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.comp-item:hover { border-color: var(--line-strong); }
+.comp-item.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.comp-item .btn { margin-right: var(--sp-1); }
+.comp-open {
+  flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; padding: var(--sp-2) var(--sp-3);
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: var(--radius-md);
+}
+.comp-open:focus-visible { outline: none; box-shadow: var(--ring); }
+.comp-name { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; font-weight: 600; font-size: var(--fs-sm); }
+.comp-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-lib .empty { padding: var(--sp-3); }
+.ce-box { width: min(1000px, 100%); }
+.ce-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: var(--sp-5); padding: var(--sp-4) 18px; overflow-y: auto; }
+@media (max-width: 760px) { .ce-body { grid-template-columns: 1fr; } }
+.ce-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3) var(--sp-4); }
+.ce-meta .ce-wide { grid-column: 1 / -1; }
+.ce-meta small { font-size: var(--fs-xs); }
+.ce-meta textarea { resize: vertical; }
+@media (max-width: 520px) { .ce-meta { grid-template-columns: 1fr; } }
+.req { color: var(--bad); font-weight: 700; }
+.ce-h { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-md); }
+.ce-right .ce-h:first-child { margin-top: 0; }
+.ce-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3) var(--sp-4); }
+.ce-p { display: grid; gap: 4px; align-content: start; padding: var(--sp-2); margin: calc(-1 * var(--sp-2)); border-radius: var(--radius-md); }
+.ce-p.bad { background: var(--bad-soft); }
+.ce-p.bad input, .ce-p.bad select { border-color: var(--bad); }
+.ce-lab { font-weight: 600; font-size: var(--fs-sm); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.ce-lab .unit { color: var(--muted); font-weight: 400; }
+.ce-into { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.ce-err { font-size: var(--fs-xs); }
+.ce-costs-box { grid-column: 1 / -1; }
+.ce-costs-box summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); }
+.ce-costs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
+.ce-cost { display: grid; gap: 2px; font-size: var(--fs-xs); }
+.ce-p:has(.ce-costs-box) { grid-column: 1 / -1; }
+.ce-effect { font-size: var(--fs-sm); }
+.ce-jsonbox { margin-top: var(--sp-4); }
+.ce-jsonbox summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); }
+.ce-json {
+  margin: var(--sp-2) 0 0; padding: var(--sp-3); max-height: 260px; overflow: auto; border-radius: var(--radius-md);
+  background: var(--panel-2); border: 1px solid var(--line); font: 12px/1.45 var(--mono); white-space: pre;
+}
+.ce-msg { align-self: center; max-width: 52ch; }
+.ce-meta .field { align-content: start; }
+.comp-group + .comp-group { margin-top: var(--sp-2); }
+#tab-robot .comp-group .rb-sub { margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .4px; }
+#tab-robot .comp-group .rb-slots { padding-top: var(--sp-2); }
+#tab-robot .comp-group .rb-slots { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+
+/* ---- Primi passi (welcome in app.js) --------------------------------------------------- */
+.welcome { margin-bottom: var(--sp-4); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background:
+  linear-gradient(135deg, var(--accent-soft), transparent 55%), var(--panel); }
+.welcome .card-head h2 { margin: 0; }
+.welcome-steps { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-2);
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.welcome-steps li { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); align-items: start;
+  padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.welcome-steps li .btn { grid-column: 2; justify-self: start; margin-top: var(--sp-1); }
+.welcome-steps li.next { border-color: var(--accent); box-shadow: var(--ring); }
+.welcome-steps li.done { opacity: .75; }
+.welcome-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  font-size: var(--fs-sm); background: var(--panel-3); color: var(--muted); }
+.welcome-steps li.next .welcome-n { background: var(--accent); color: var(--accent-text); }
+.welcome-steps li.done .welcome-n { background: var(--ok-soft); color: var(--ok); }
+.welcome-txt { display: grid; gap: 2px; min-width: 0; }
+.seg-row { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.setup-mini { min-width: 42px; font-size: var(--fs-xs); color: var(--muted); }
+
+/* ---- A small menu of secondary actions (<details class="menu">) ----------------------- */
+.menu { position: relative; display: inline-block; }
+.menu > summary { list-style: none; cursor: pointer; min-width: 32px; justify-content: center; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 190px; display: grid; padding: var(--sp-1);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-lift);
+}
+.menu-list button {
+  text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm);
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); cursor: pointer;
+}
+.menu-list button:hover:not(:disabled) { background: var(--panel-2); }
+.menu-list button:disabled { color: var(--muted); cursor: default; }
+.menu-list button:focus-visible { outline: none; box-shadow: var(--ring); }
+.sketch-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

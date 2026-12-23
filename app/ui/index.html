@@ -57,6 +57,7 @@
   <!-- ======================= Partita ======================= -->
   <section id="tab-partita">
     <div class="page-head"><div><h1>Partita</h1><p>Scegli sketch e robot delle due squadre, gioca e rivedi la partita.</p></div><div class="page-actions"></div></div>
+    <div class="card welcome hidden" id="welcome" aria-labelledby="welcome-title"></div>
     <div class="grid two">
       <div class="card team yellow">
         <div class="team-head"><h3><i class="swatch yellow"></i>Gialli</h3><span class="team-role" title="Nella serie di partite la versione A usa le impostazioni dei Gialli">A nella serie</span></div>
@@ -123,20 +124,20 @@
         </div>
         <div class="setup-group">
           <div class="setup-label">Come guardarla</div>
-          <div class="seg" id="mode">
+          <div class="seg-row"><span class="setup-mini">Modo</span><div class="seg" id="mode">
             <button data-v="watch" class="on" title="La partita in 3D in tempo reale">Guarda in 3D</button>
             <button data-v="fast" title="Senza grafica, il più veloce possibile: solo il risultato">Veloce</button>
-          </div>
+          </div></div>
           <div class="watch-only setup-sub">
-            <div class="seg" id="match-where" title="Dove si vede la partita in 3D">
+            <div class="seg-row"><span class="setup-mini">Dove</span><div class="seg" id="match-where" title="Dove si vede la partita in 3D">
               <button data-v="app" class="on" title="Qui nella pagina, sopra il campo 2D: la finestra di Webots non si apre">Nell'app</button>
               <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
-            </div>
-            <div class="seg" id="view" title="Inquadratura della vista 3D">
+            </div></div>
+            <div class="seg-row"><span class="setup-mini">Vista</span><div class="seg" id="view" title="Inquadratura della vista 3D">
               <button data-v="tribuna" class="on" title="Da dietro il lato lungo, come dalla tribuna">Tribuna</button>
               <button data-v="alto" title="Dall'alto, come il campo 2D qui sotto">Dall'alto</button>
               <button data-v="palla" title="La camera segue la palla">Segui la palla</button>
-            </div>
+            </div></div>
           </div>
           <label class="check small watch-only window-only" id="field-only-box" title="Solo la vista 3D del campo, a schermo intero (Esc per uscire)"><input type="checkbox" id="field-only"> Solo il campo, a schermo intero</label>
         </div>
@@ -304,7 +305,7 @@
       </div>
       <h3 class="sub-title">Serie giocate</h3>
       <div class="table-wrap"><table>
-        <thead><tr><th>Quando</th><th>A</th><th>B</th><th>Partite</th><th>V – P – S di A</th><th>Verdetto</th></tr></thead>
+        <thead><tr><th>Quando</th><th>A</th><th>B</th><th>Partite</th><th title="Partite vinte, pari e perse dalla versione A">Vinte–pari–perse di A</th><th>Verdetto</th></tr></thead>
         <tbody id="series-history"></tbody>
       </table></div>
     </div>
@@ -506,7 +507,7 @@
       <details class="help"><summary>Come funziona</summary>
         <p><b>standard</b> è il robot di default del simulatore e non si cambia: modificalo e salvalo con un altro
           nome. Le altre configurazioni salvano solo i valori cambiati, in <span class="mono">robots/</span>, e si
-          scelgono per ogni squadra nella scheda Partita.</p>
+          scelgono per ogni squadra nella sezione Partita.</p>
         <p>«Controlla regolamento» misura in Webots diametro, altezza, massa e zona di cattura del robot com'è
           adesso, anche con le modifiche non salvate.</p>
       </details>
@@ -519,18 +520,21 @@
             <span class="rb-step">2</span>
             <h2>Componenti elettronici</h2>
             <span class="spacer"></span>
-            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
+            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa…</button>
             <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
+            <button class="btn primary" id="comp-new" title="Un componente nuovo dai numeri del suo datasheet">+ Nuovo componente</button>
           </div>
-          <div class="fields rb-slots" id="comp-slots"></div>
+          <div class="comp-slots" id="comp-slots"></div>
           <ul class="errors" id="comp-errors"></ul>
-          <details class="rb-lib"><summary>Libreria dei componenti <span class="muted small" id="comp-count"></span></summary>
-            <ul class="list" id="comp-list"></ul></details>
+          <details class="rb-lib" id="comp-lib"><summary>Libreria dei componenti <span class="muted small" id="comp-count"></span></summary>
+            <ul class="comp-lib" id="comp-list"></ul></details>
           <details class="help"><summary>Come funziona</summary>
-            <p>Scegli il microcontrollore, il solenoide del kicker, i motori, il driver e il multiplexer: i numeri del
-              loro datasheet diventano i campi del robot (passo 4). Un campo cambiato a mano vince sul componente.</p>
-            <p>I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno; «Importa componente»
-              ne aggiunge uno.</p>
+            <p>Scegli scheda, driver, motori, ruote, kicker, sensori e batteria: i numeri del loro datasheet diventano i
+              campi del robot (passo 4). Un campo cambiato a mano vince sul componente. «nessuno» lascia i valori dei campi.</p>
+            <p>I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno. «Nuovo componente»
+              ne crea uno compilando i numeri del datasheet (puoi partire dai valori del robot standard o da un
+              componente che c'è già); nella libreria clicca un componente per modificarlo, duplicarlo o scaricarlo.
+              «Importa…» aggiunge un file JSON avuto da un compagno.</p>
           </details>
         </div>
 
@@ -756,7 +760,7 @@
           <a class="btn hidden" id="tel-download" download>Scarica</a>
         </div>
         <details class="help"><summary>Come funziona</summary>
-          <p>Per avere i file di una partita spunta <b>Telemetria</b> nella scheda Partita prima di premere Gioca:
+          <p>Per avere i file di una partita spunta <b>Telemetria</b> nella sezione Partita prima di premere Gioca:
             ogni robot scrive tutti i sensori e i comandi a ogni passo, un file per robot. Puoi anche caricare un CSV
             qualsiasi con una colonna del tempo.</p>
           <p>Un clic sul grafico di una partita sposta il replay 2D allo stesso istante, e viceversa.</p>
@@ -789,8 +793,8 @@
     <div class="card steps">
       <div class="tar-intro">
         <p>Lo stesso sketch <span class="mono">prova_taratura</span> sul robot vero e in simulazione: tre prove
-          (avanti e indietro, rotazioni, verso la palla). Se i valori non coincidono, cambia la configurazione nella
-          scheda Robot e rifai la prova in simulazione.</p>
+          (avanti e indietro, rotazioni, verso la palla). Se i valori non coincidono, cambia la configurazione nel
+          Costruttore e rifai la prova in simulazione.</p>
         <details class="help"><summary>Come funziona</summary>
           <p><b>Preparazione</b>: moquette piana, niente intorno, robot fermo e palla 1,5 m davanti. Dopo 2 s lo sketch
             fa da solo le tre prove e stampa una riga <span class="mono">CSV,…</span> ogni 10 ms sulla seriale.</p>
@@ -891,6 +895,50 @@
       <span class="spacer"></span>
       <button class="btn" id="fx-cancel">Annulla</button>
       <button class="btn primary" id="fx-create">Crea robot</button>
+    </div>
+  </div>
+</div>
+<!-- Componente elettronico: nuovo, modifica, duplica (scripts/components.py) -->
+<div class="fx-modal hidden" id="ce-modal">
+  <div class="fx-box ce-box" role="dialog" aria-modal="true" aria-labelledby="ce-title">
+    <div class="fx-head">
+      <div style="min-width:0">
+        <h2 id="ce-title" style="margin:0">Nuovo componente</h2>
+        <div class="muted small" id="ce-sub">I numeri del datasheet, in unità SI: diventano i campi del robot che lo usa.</div>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn small" id="ce-close" title="Chiudi senza salvare (Esc)">✕</button>
+    </div>
+    <div class="ce-body">
+      <div class="ce-left">
+        <div class="ce-meta">
+          <label class="field"><span>Tipo</span><select id="ce-type"></select></label>
+          <label class="field"><span>Parti da</span><select id="ce-from" title="Riempie i parametri: poi cambiali con quelli del tuo datasheet"></select></label>
+          <label class="field"><span>Nome <b class="req" title="obbligatorio">*</b></span>
+            <input type="text" id="ce-name" maxlength="120" placeholder="es. Solenoide 12 V del kicker"></label>
+          <label class="field"><span>Nome del file <b class="req" title="obbligatorio">*</b></span>
+            <input type="text" id="ce-id" maxlength="31" spellcheck="false" autocomplete="off" placeholder="es. solenoide_12v">
+            <small class="muted">componenti/<b id="ce-id-show">…</b>.json · minuscole, cifre e _</small></label>
+          <label class="field"><span>Produttore</span><input type="text" id="ce-maker" maxlength="120"></label>
+          <label class="field"><span>Codice</span><input type="text" id="ce-code" maxlength="120" placeholder="es. JF-0530B"></label>
+          <label class="field ce-wide"><span>Datasheet (link)</span><input type="url" id="ce-datasheet" maxlength="400" placeholder="https://…"></label>
+          <label class="field ce-wide"><span>Note</span><textarea id="ce-note" rows="2" maxlength="400"></textarea></label>
+        </div>
+        <h3 class="ce-h">Parametri del datasheet <span class="muted small" id="ce-params-hint"></span></h3>
+        <div class="ce-params" id="ce-params"></div>
+      </div>
+      <div class="ce-right">
+        <h3 class="ce-h">Nel robot diventa</h3>
+        <div id="ce-effect" class="ce-effect"></div>
+        <details class="ce-jsonbox"><summary>File JSON</summary><pre class="ce-json" id="ce-json"></pre></details>
+      </div>
+    </div>
+    <div class="fx-foot">
+      <span class="ce-msg small" id="ce-msg" role="status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="ce-export" title="Scarica il file JSON per darlo a un compagno">Scarica JSON</button>
+      <button class="btn" id="ce-cancel">Annulla</button>
+      <button class="btn primary" id="ce-save">Salva componente</button>
     </div>
   </div>
 </div>

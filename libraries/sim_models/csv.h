@@ -4,6 +4,7 @@
 #ifndef SIM_MODELS_CSV_H
 #define SIM_MODELS_CSV_H
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -64,7 +65,13 @@ class CsvWriter {
     for (size_t i = 0; i < columns; i++) {
       if (i) s += ',';
       if (i < values.size()) {
-        std::snprintf(buf, sizeof buf, "%.6g", values[i]);
+        // Whole numbers (encoder counts) exactly; the others with 8 digits, so that the
+        // 4 ms rows still differ at t = 1000 s and more (the second half of a long match).
+        const double v = values[i];
+        if (std::fabs(v) < 1e15 && v == std::floor(v))
+          std::snprintf(buf, sizeof buf, "%.0f", v == 0 ? 0.0 : v);
+        else
+          std::snprintf(buf, sizeof buf, "%.8g", v);
         s += buf;
       }
     }

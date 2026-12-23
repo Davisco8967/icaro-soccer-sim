@@ -2,9 +2,10 @@
 """Electronic components of the robot builder (scheda Robot of the app, docs/SVILUPPO.md
 "Componenti elettronici").
 
-A component is componenti/<id>.json, written by the team or imported from the app: a
-microcontroller, a solenoid, a gear motor, a motor driver board or a multiplexer, with the
-numbers of its datasheet. Example (every key but "tipo" and "parametri" is optional):
+A component is componenti/<id>.json, written by the team, made in the app's editor or
+imported: a microcontroller, a solenoid, a gear motor, a motor driver board, a multiplexer,
+a ball IR sensor, a line sensor, an ultrasonic sensor, an IMU, a battery or an omni wheel,
+with the numbers of its datasheet. Example (every key but "tipo" and "parametri" is optional):
 
   {"formato": 1, "tipo": "solenoide", "nome": "Solenoide 12 V del kicker",
    "produttore": "...", "codice": "...", "datasheet": "https://...", "note": "...",
@@ -54,6 +55,12 @@ def _err(msg):
     raise ComponentError(msg)
 
 
+def _ui(check, **hint):
+    """The input the app's form shows for a parameter (input_of): kind and limits."""
+    check.ui = hint
+    return check
+
+
 # ---- Parameters of each type ------------------------------------------------------------
 # name: (label, unit, check, required). check(value) -> value or ComponentError.
 
@@ -63,10 +70,16 @@ def _positive(v, what):
     return float(v)
 
 
+_ui(_positive, kind="number", min=0, strict=True)
+
+
 def _not_negative(v, what):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
         _err("%s: serve un numero non negativo" % what)
     return float(v)
+
+
+_ui(_not_negative, kind="number", min=0)
 
 
 def _int_in(lo, hi):
@@ -74,7 +87,7 @@ def _int_in(lo, hi):
         if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
             _err("%s: serve un intero da %d a %d" % (what, lo, hi))
         return v
-    return check
+    return _ui(check, kind="int", min=lo, max=hi)
 
 
 def _choice(*choices):
@@ -82,7 +95,7 @@ def _choice(*choices):
         if v not in choices:
             _err("%s: una tra %s" % (what, ", ".join(str(c) for c in choices)))
         return v
-    return check
+    return _ui(check, kind="choice", choices=list(choices))
 
 
 def _pins(v, what):
@@ -93,6 +106,9 @@ def _pins(v, what):
     if len(set(v)) != len(v):
         _err("%s: un pin compare due volte" % what)
     return v
+
+
+_ui(_pins, kind="pins")
 
 
 def _i2c(v, what):
@@ -107,10 +123,16 @@ def _i2c(v, what):
     return v
 
 
+_ui(_i2c, kind="i2c")
+
+
 def _macros(v, what):
     if not isinstance(v, list) or len(v) > 16 or not all(isinstance(m, str) and MACRO.match(m) for m in v):
         _err("%s: serve una lista di nomi di macro C (es. ARDUINO_AVR_NANO)" % what)
     return v
+
+
+_ui(_macros, kind="names")
 
 
 def _string(pattern, example):
@@ -118,7 +140,7 @@ def _string(pattern, example):
         if not isinstance(v, str) or not pattern.match(v):
             _err("%s: non valido (es. %s)" % (what, example))
         return v
-    return check
+    return _ui(check, kind="text", example=example)
 
 
 def _costs(v, what):
@@ -127,6 +149,9 @@ def _costs(v, what):
     for k in COSTS:
         _int_in(0, 10 ** 7)(v[k], "%s %s" % (what, k))
     return v
+
+
+_ui(_costs, kind="costs", keys=list(COSTS))
 
 
 PARAMS = {
@@ -172,9 +197,41 @@ PARAMS = {
     "multiplexer": {
         "canali": ("Canali", "", _choice(8, 16), True),
     },
+    # Sensors and parts with a model already in the robot (SPEC §4): their numbers are the
+    # same fields, in the PROTO's units.
+    "sensore_ir": {
+        "portata": ("Distanza a cui vede la palla a piena potenza", "m", _positive, False),
+        "morbidezza": ("Larghezza di ogni gradino", "ottave", _positive, False),
+        "rumore": ("Rumore della misura (deviazione standard)", "µs", _not_negative, False),
+    },
+    "sensore_linea": {
+        "portata": ("Distanza a cui la lettura va a zero", "m", _positive, False),
+        "rumore": ("Rumore relativo (deviazione standard)", "", _not_negative, False),
+    },
+    "ultrasuoni": {
+        "apertura": ("Apertura del cono", "rad", _positive, False),
+        "portata": ("Portata massima", "m", _positive, False),
+        "rumore": ("Rumore relativo (deviazione standard)", "", _not_negative, False),
+    },
+    "imu": {
+        "rumore_direzione": ("Rumore della direzione (deviazione standard)", "°", _not_negative, False),
+        "deriva": ("Deriva della direzione", "°/min", _not_negative, False),
+        "rumore_giroscopio": ("Rumore del giroscopio (deviazione standard)", "°/s", _not_negative, False),
+    },
+    "batteria": {
+        "tensione": ("Tensione a inizio partita", "V", _positive, False),
+        "calo": ("Calo della tensione", "V/min", _not_negative, False),
+    },
+    "ruota": {
+        "raggio": ("Raggio della ruota omni", "m", _positive, False),
+        "larghezza": ("Larghezza", "m", _positive, False),
+        "massa": ("Massa di una ruota", "kg", _positive, False),
+    },
 }
 TYPE_LABELS = {"microcontrollore": "Microcontrollore", "solenoide": "Solenoide", "motore": "Motoriduttore",
-               "driver_motori": "Scheda driver motori", "multiplexer": "Scheda multiplexer"}
+               "driver_motori": "Scheda driver motori", "multiplexer": "Scheda multiplexer",
+               "sensore_ir": "Sensore IR della palla", "sensore_linea": "Sensore di linea", "ultrasuoni": "Sensore a ultrasuoni",
+               "imu": "IMU (bussola e giroscopio)", "batteria": "Batteria", "ruota": "Ruota omni"}
 
 # Slots of the robot: (label, type, {parameter: IcaroRobot field}).
 SLOTS = {
@@ -191,7 +248,41 @@ SLOTS = {
         "coppia_stallo": "dribblerStallTorque", "velocita_vuoto": "dribblerNoLoadSpeed",
         "inerzia_rotore": "dribblerRotorInertia"}),
     "multiplexer": ("Multiplexer dei sensori", "multiplexer", {}),
+    "sensori_ir": ("Sensori IR della palla", "sensore_ir", {"portata": "irRange", "morbidezza": "irSoftness",
+                                                            "rumore": "irNoise"}),
+    "sensori_linea": ("Sensori di linea", "sensore_linea", {"portata": "lineSensorRange", "rumore": "lineSensorNoise"}),
+    "ultrasuoni": ("Ultrasuoni", "ultrasuoni", {"apertura": "ultrasonicAperture", "portata": "ultrasonicMaxRange",
+                                                 "rumore": "ultrasonicNoise"}),
+    "imu": ("IMU", "imu", {"rumore_direzione": "imuHeadingNoise", "deriva": "imuDrift", "rumore_giroscopio": "gyroNoise"}),
+    "batteria": ("Batteria", "batteria", {"tensione": "batteryVoltage", "calo": "batteryDropPerMinute"}),
+    "ruote": ("Ruote", "ruota", {"raggio": "wheelRadius", "larghezza": "wheelWidth", "massa": "wheelMass"}),
 }
+
+
+def input_of(kind, name):
+    """{kind, min, max, choices...} of parameter `name` of type `kind`, for the app's form."""
+    return dict(getattr(PARAMS[kind][name][2], "ui", {"kind": "text"}))
+
+
+def param_list(kind):
+    """[{name, label, unit, required, input}] of the parameters of type `kind`, in order."""
+    return [{"name": n, "label": lab, "unit": unit, "required": req, "input": input_of(kind, n)}
+            for n, (lab, unit, _, req) in PARAMS[kind].items()]
+
+
+def used_fields(kind):
+    """{parameter: [IcaroRobot field, ...]} that a component of type `kind` sets, over every
+    slot that takes it (a motor: the wheels and the dribbler)."""
+    out = {}
+    for _, slot_kind, fields in SLOTS.values():
+        if slot_kind == kind:
+            for param, field in fields.items():
+                out.setdefault(param, []).append(field)
+    if kind == "driver_motori":
+        out.setdefault("corrente_max", []).append("motorMaxTorque")
+    if kind == "motore":
+        out.setdefault("corrente_stallo", []).append("motorMaxTorque")
+    return out
 
 
 # ---- Files ------------------------------------------------------------------------------
@@ -317,7 +408,8 @@ def parse_import(text, filename=None):
     try:
         data = json.loads(text)
     except ValueError as e:
-        _err("il file non è JSON valido: %s" % e)
+        where = " (riga %d, colonna %d)" % (e.lineno, e.colno) if hasattr(e, "lineno") else ""
+        _err("il file non è JSON valido%s: controlla virgole, virgolette e parentesi" % where)
     if not isinstance(data, dict):
         _err("un componente è un oggetto JSON")
     cid = data.get("id")

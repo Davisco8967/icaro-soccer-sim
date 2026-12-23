@@ -36,6 +36,10 @@ class UartLine {
   // The sender writes n bytes at time t (s). Returns when the last one has arrived.
   double write(double t, const uint8_t *data, size_t n) {
     if (txBaud_ <= 0) return t;
+    // Bytes already arrived meet the receiver now when nobody would ever read them (port
+    // closed, or a receiver that never reads): without this a sketch printing on a port with
+    // nothing attached piles up about 11 KB a second, forever.
+    if (rxBaud_ <= 0 || wire_.size() > kMaxOnWire) deliver(t);
     const double byteTime = kUartBitsPerByte / txBaud_;
     double start = lineFree_ > t ? lineFree_ : t;
     for (size_t i = 0; i < n; i++) {
@@ -100,6 +104,7 @@ class UartLine {
     }
   }
 
+  static constexpr size_t kMaxOnWire = 1 << 20;
   size_t rxBuffer_;
   Rng rng_;
   double txBaud_ = 0, rxBaud_ = 0, lineFree_ = 0;

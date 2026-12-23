@@ -207,5 +207,39 @@ class BoardTest(Folder):
             self.assertEqual(out.strip(), want)
 
 
+class FormTest(unittest.TestCase):
+    """What the app's component editor reads: inputs, the fields a type sets, Italian errors."""
+
+    def test_inputs(self):
+        self.assertEqual(components.input_of("multiplexer", "canali"), {"kind": "choice", "choices": [8, 16]})
+        self.assertEqual(components.input_of("microcontrollore", "pin_digitali")["kind"], "int")
+        self.assertEqual(components.input_of("solenoide", "forza")["kind"], "number")
+        self.assertEqual(components.input_of("microcontrollore", "i2c")["kind"], "i2c")
+        for kind in components.PARAMS:
+            for p in components.param_list(kind):
+                self.assertIn(p["input"]["kind"], ("number", "int", "choice", "pins", "i2c", "names", "text", "costs"), p)
+
+    def test_used_fields(self):
+        self.assertEqual(components.used_fields("solenoide")["forza"], ["kickerForce"])
+        self.assertEqual(components.used_fields("motore")["coppia_stallo"], ["motorStallTorque", "dribblerStallTorque"])
+        self.assertIn("motorMaxTorque", components.used_fields("driver_motori")["corrente_max"])
+
+    def test_every_slot_field_is_a_number_of_the_proto(self):
+        import robots
+        types = {f["name"]: f["type"] for f in robots.proto_fields()}
+        for slot, (_, kind, fields) in components.SLOTS.items():
+            self.assertIn(kind, components.PARAMS, slot)
+            self.assertIn(kind, components.TYPE_LABELS, slot)
+            for param, field in fields.items():
+                self.assertIn(param, components.PARAMS[kind], slot)
+                self.assertEqual(types.get(field), "SFFloat", field)
+
+    def test_bad_json_in_italian(self):
+        with self.assertRaises(components.ComponentError) as e:
+            components.parse_import('{"tipo": "solenoide",}', "x.json")
+        self.assertIn("riga 1", str(e.exception))
+        self.assertNotIn("Expecting", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

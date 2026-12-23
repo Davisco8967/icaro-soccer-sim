@@ -84,7 +84,8 @@ void serviceInterrupts(uint64_t now) {
     if (!t.active || t.deadline > now) continue;
     // Late (interrupts were off): one call, as the hardware flag, then back on the period.
     while (t.deadline <= now) t.deadline += t.periodNs;
-    runIsr(t.callback);
+    const std::function<void()> callback = t.callback;  // end() inside it replaces t.callback
+    runIsr(callback);
   }
 }
 
@@ -224,10 +225,12 @@ void IntervalTimer::end() {
 }
 
 // ---- Math and random ----------------------------------------------------------------
+#ifndef ARDUINO_SIM_TEENSY4  // the Teensy's map() is a template in Arduino.h
 long map(long x, long inMin, long inMax, long outMin, long outMax) {
   if (inMax == inMin) return outMin;
   return (x - inMin) * (outMax - outMin) / (inMax - inMin) + outMin;
 }
+#endif
 
 void randomSeed(unsigned long seed) { rng = simmodels::Rng(seed); }
 
@@ -509,6 +512,30 @@ void usbWait() {
   }
 }
 
+// A sketch that waits on a serial port (while (!Serial1.available()) {}) spends no simulated
+// time, since those calls cost nothing: the bytes it waits for would never come and Webots
+// would hang. After kSpinCalls empty calls with the clock standing still, time moves on:
+// on a real board as much as those calls take on the hardware, on the generic one a step.
+constexpr int kSpinCalls = 1000;
+constexpr uint64_t kSpinNs = 50000;  // kSpinCalls calls of about 50 ns
+void serialSpin() {
+  static uint64_t at = arduinosim::kNever;
+  static int calls = 0;
+  const uint64_t now = arduinosim::nowNs();
+  if (now != at) {
+    at = now;
+    calls = 0;
+  }
+  if (++calls < kSpinCalls) return;
+  calls = 0;
+  if (arduinosim::board().real) {
+    arduinosim::spend(kSpinNs);
+  } else {
+    debt.flushInto(stepSimulation);
+    stepSimulation();
+  }
+}
+
 }  // namespace
 
 void arduinosim::usbSerialInput(const uint8_t *data, size_t n) { usbRx.insert(usbRx.end(), data, data + n); }
@@ -540,25 +567,33 @@ bool HardwareSerial::dtr() const { return port_ != 0 || !usbHost || usbOpen; }
 
 int HardwareSerial::available() {
   if (port_ == 0) {
-    if (usbRx.empty()) usbWait();
+    if (usbRx.empty()) usbHost ? usbWait() : serialSpin();
     return static_cast<int>(usbRx.size());
   }
-  return static_cast<int>(simmodels::serialPort(port_).toSketch.available(nowSeconds()));
+  const int n = static_cast<int>(simmodels::serialPort(port_).toSketch.available(nowSeconds()));
+  if (n == 0) serialSpin();
+  return n;
 }
 
 int HardwareSerial::read() {
   if (port_ == 0) {
-    if (usbRx.empty()) return -1;
+    if (usbRx.empty()) {
+      serialSpin();
+      return -1;
+    }
     const int c = usbRx.front();
     usbRx.pop_front();
     return c;
   }
-  return simmodels::serialPort(port_).toSketch.read(nowSeconds());
+  const int c = simmodels::serialPort(port_).toSketch.read(nowSeconds());
+  if (c < 0) serialSpin();
+  return c;
 }
 
 int HardwareSerial::peek() {
-  if (port_ == 0) return usbRx.empty() ? -1 : usbRx.front();
-  return simmodels::serialPort(port_).toSketch.peek(nowSeconds());
+  const int c = port_ == 0 ? (usbRx.empty() ? -1 : usbRx.front()) : simmodels::serialPort(port_).toSketch.peek(nowSeconds());
+  if (c < 0) serialSpin();
+  return c;
 }
 
 void HardwareSerial::clear() {

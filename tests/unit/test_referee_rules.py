@@ -98,6 +98,11 @@ class GeometryTest(unittest.TestCase):
                                  any(rules.area_sdf(x, y, side) < 0 for x, y in c)
                                  or rules.area_sdf(r.x, r.y, side) < r.radius * math.cos(math.radians(15)))
 
+    def test_area_sdf_beyond_a_back_corner(self):
+        # Behind the goal line, beside the area: the distance to its square corner.
+        self.assertAlmostEqual(rules.area_sdf(1.165, 0.49, 1), math.hypot(0.09, 0.09))
+        self.assertFalse(Robot("Y1", "yellow", 1.165, 0.49).partly_in_area(1))
+
     def test_area_sdf_is_a_distance(self):
         """The shortcuts need |area_sdf(p) - area_sdf(q)| <= |p - q|."""
         rng = random.Random(7)
@@ -590,6 +595,17 @@ class TeamDamagedTest(unittest.TestCase):
         res = m.step(65.0, Ball())  # repaired: the kick-off, with both back
         self.assertEqual(events(res, "robots_return")[0]["robots"], ["Y1", "Y2"])
         self.assertEqual((m.phase, m.score), ("kickoff", {"yellow": 0, "blue": 1}))
+
+    def test_short_penalty_still_waits_for_the_repair(self):
+        # match.py --penalty 10 (repair 60 s): no kick-off on every step, the goals come.
+        m = started(penalty_time=10.0)
+        m.deem_damaged(5.0, "Y1")
+        m.deem_damaged(5.0, "Y2")
+        m.neutral_kickoff(6.0)
+        kickoffs = sum(len(events(m.step(6.0 + 0.032 * k, Ball()), "kickoff")) for k in range(1, 1000))
+        self.assertEqual(kickoffs, 0)
+        self.assertEqual(m.phase, "waiting")
+        self.assertEqual(m.score["blue"], 1)  # at 36 s
 
     def test_one_robot_left_plays(self):
         m = started()

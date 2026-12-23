@@ -303,7 +303,10 @@ def area_sdf(x, y, side):
     """Signed distance to the penalty area in front of the goal at side * X (rounded front
     corners), negative inside."""
     u, ay = side * x, abs(y)
-    d = max(AREA_FRONT - u, u - GOAL_MOUTH, ay - AREA_HALF_W)
+    qu, qy = max(AREA_FRONT - u, u - GOAL_MOUTH), ay - AREA_HALF_W
+    if qu > 0 and qy > 0 and u > GOAL_MOUTH:
+        return math.hypot(qu, qy)  # beyond a square back corner: the distance to the corner
+    d = max(qu, qy)
     cu, cy = AREA_FRONT + AREA_R, AREA_HALF_W - AREA_R
     if u < cu and ay > cy:
         d = max(d, math.hypot(u - cu, ay - cy) - AREA_R)
@@ -512,7 +515,10 @@ class Match:
         """Phase waiting: a goal every team_damaged_goal s to the team on the field; the
         kick-off as soon as a robot of the damaged team is repaired."""
         events = []
-        if any(t >= self.penalties[n] or self._ready(n, t) for n in self.penalties):
+        # Only a robot that may come back (_ready, as _kickoff decides): with penalty_time
+        # shorter than repair_time an expired penalty alone would restart the kick-off on
+        # every step and never award the goals.
+        if any(self._ready(n, t) for n in self.penalties):
             events, actions = self._kickoff(t, self.kickoff_team, self.kickoff_neutral)
             return events, actions
         out = self._damaged_teams()

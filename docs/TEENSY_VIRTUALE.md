@@ -513,3 +513,16 @@ catena del Teensy virtuale è completa, dall'app, da PlatformIO e dall'Arduino I
   UTF-8: l'IDE legge così il loro output, mentre Python su Windows in una pipe scriverebbe in
   cp1252 e "è" arriverebbe rotto. `check_arduino.py` fa lo stesso: stampare un carattere che
   cp1252 non ha fermava il controllo (job `windows`).
+- Aspettare un byte in un ciclo (`while (!Serial1.available()) {}`) non costa tempo simulato,
+  perché quelle chiamate non hanno un costo in `CpuCosts`: senza niente, il tempo non andava
+  avanti e Webots si bloccava. Ora (fase 34, `serialSpin` di `arduino_sim.cpp`) dopo 1000
+  chiamate vuote a orologio fermo il tempo avanza: 50 µs su una scheda vera, un passo sulla
+  generica. Uno sketch normale (una lettura per `loop()`) non lo vede mai.
+- `map()` è quella del core Teensy 4 quando la scheda è un Teensy: con gli interi arrotonda
+  (`map(512, 0, 1023, 0, 255)` è 128, con il core AVR 127), con un `float` calcola in virgola
+  mobile (`map(0.5f, 0, 1, 0, 100)` è 50, non 0). Sulla scheda generica resta quella AVR.
+- `unsigned long` è 32 bit sul Teensy e 64 bit su Mac e Linux: `micros()` torna a zero dopo
+  71,6 minuti come sul robot, ma `micros() - prima` con due `unsigned long` su un computer a
+  64 bit dopo il giro dà un numero enorme. `elapsedMillis`/`elapsedMicros` fanno la differenza a
+  32 bit come sul Teensy; negli sketch conviene `uint32_t` per i tempi (su Windows `long` è 32
+  bit e si comporta come il robot).

@@ -19,7 +19,9 @@ regolamentare, con sensori e fisica realistici e partite 2 v 2 con arbitro autom
   cartella di lavoro `~/Library/ICARO-Sim` (qualche decina di secondi), poi si apre il
   Terminale e la pagina nel browser. Servono i Command Line Tools di Apple, come sotto.
 
-Poi scegli gli sketch delle due squadre e premi **▶ Gioca**.
+Poi scegli gli sketch delle due squadre e premi **▶ Gioca**. La prima volta il riquadro **Primi
+passi** in cima alla pagina dice cosa fare, un passo alla volta (compilare, una partita di prova,
+il tuo codice).
 
 **Con il pacchetto unico** (lo stesso, in uno zip da estrarre):
 
@@ -63,8 +65,8 @@ partono lo stesso, perché l'app lancia Webots con una piccola correzione
 | Scheda | A cosa serve |
 |---|---|
 | **Partita** | Sketch e robot di ogni squadra, anche diversi tra robot 1 e robot 2 (togli "uguale al robot 1": attaccante + portiere), con lo script della camera se il robot ce l'ha; durata, "Guarda in 3D" (Webots in tempo reale, senza finestre di benvenuto; "solo campo" per la sola vista 3D) o "Veloce" (solo il risultato), luce della sala e pubblico. Campo 2D dal vivo con punteggio e tempo, anche in "Veloce"; per le partite dello storico **replay 2D** con barra del tempo, eventi, scie, mappa di calore e cursore condiviso con la telemetria; replay 3D e telemetria a un clic. Durante la partita fai l'arbitro: **Pausa**, **Riprendi**, **Kick-off neutro**, **Robot danneggiato**. **Serie di partite** per confrontare due versioni: molte partite veloci con semi diversi, vinte/pari/perse, differenza reti con intervallo al 95% e verdetto ("A è meglio", "gioca più partite"...) |
-| **Sketch** | Crea uno sketch nuovo con un clic (un progetto PlatformIO) o **importa il progetto PlatformIO del robot**, aprilo in VS Code, poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
-| **Robot** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Salva la configurazione e controlla se rispetta il regolamento (misure, massa, zona di cattura, LED rossi da coprire). Con la camera omnidirezionale, l'anteprima di cosa vede |
+| **Codice** | Crea uno sketch nuovo con un clic (un progetto PlatformIO) o **importa il progetto PlatformIO del robot**, aprilo in VS Code, poi **Prova in campo**: gli errori di compilazione e le stampe `Serial` compaiono nella pagina |
+| **Costruttore** | Cambia il robot senza toccare i file: massa, ruote (3 o 4), motori, sensori, kicker… Sceglie i **componenti** (scheda, driver, motori, ruote, kicker, sensori, batteria) e ne crea di nuovi dai numeri del datasheet con **+ Nuovo componente**, anche partendo da uno che c'è già. Salva la configurazione e controlla se rispetta il regolamento (misure, massa, zona di cattura, LED rossi da coprire). Con la camera omnidirezionale, l'anteprima di cosa vede |
 | **Campo di prova** | Un campo sempre acceso con quattro robot: carica uno sketch su un robot (o fai Upload da PlatformIO con "Collega PlatformIO", o Carica dall'Arduino IDE 2 con "Installa per l'Arduino IDE"), apri il suo Serial come il Serial Monitor, riavvialo, rimetti palla e robot a posto. **Sensori e pin dal vivo**: cosa legge e comanda il programma (motori, IR, linea, ultrasuoni, LED, pin del Teensy virtuale) 4 volte al secondo. I programmi caricati possono poi giocare nella Partita |
 | **Camera** | Gli script della OpenMV (in `openmv/`): provali su una foto, anche della camera vera, e guarda i pacchetti che mandano; trova le soglie LAB trascinando un riquadro sulla palla; guarda la camera in campo e salva le sue foto |
 | **Telemetria** | Grafici di sensori e comandi di ogni robot, con zoom, dalle partite o da un CSV caricato; il cursore segue il replay 2D della partita |
@@ -73,7 +75,7 @@ partono lo stesso, perché l'app lancia Webots con una piccola correzione
 Lo sketch che provi è un progetto PlatformIO in `sketches/<nome>/` (`platformio.ini`,
 `src/*.cpp`, `include/*.h`, `lib/`): lo stesso codice che da VS Code carichi sul Teensy. Usa i
 pin del Teensy 4.1 o 4.0 come sul robot vero (la scheda è `board = ...` di `platformio.ini`, i
-pin dei sensori sono in "Collegamenti", scheda Robot), oppure `<icaro_hal.h>` e
+pin dei sensori sono in "Collegamenti e pin" del Costruttore), oppure `<icaro_hal.h>` e
 `<icaro_common.h>`. Esempio: `esempio_teensy`. Gli sketch `.ino` di prima funzionano ancora.
 Dettagli in [`docs/SVILUPPO.md`](docs/SVILUPPO.md), "Progetti PlatformIO".
 
@@ -85,7 +87,7 @@ vero; queste cose no:
 - **Attese a vuoto.** Il tempo simulato passa solo dentro le chiamate ad Arduino (`delay`,
   `micros`, `digitalRead`...). Un ciclo che non ne chiama nessuna, come `while (!flag) {}`
   in attesa di un interrupt, blocca il robot. Metti `delayMicroseconds(10)` o `micros()`
-  nel ciclo.
+  nel ciclo. Aspettare la seriale (`while (!Serial1.available()) {}`) invece funziona.
 - **Tempo di calcolo.** Ogni chiamata ad Arduino costa il tempo misurato sul Teensy; i calcoli
   tra una chiamata e l'altra no. Uno sketch troppo lento sul vero può sembrare veloce qui.
 - **Registri e assembly.** I registri del processore (`GPIO6_DR`, `CORE_PIN13_PORTREG`...)
@@ -94,7 +96,7 @@ vero; queste cose no:
   non fanno niente. Controlla la memoria compilando per il Teensy vero.
 - **Librerie.** Quelle del progetto in `lib/` e quelle di `lib_deps` già scaricate da
   PlatformIO (`.pio/libdeps/`, dopo il primo build in VS Code); quelle comuni nella cartella
-  `librerie/` (pulsante "Apri librerie" nella scheda Sketch), una cartella per libreria.
+  `librerie/` (pulsante "Apri librerie" nella sezione Codice), una cartella per libreria.
   Compilano se usano le funzioni di Arduino (`Wire`, `SPI`, `Serial`...), non se parlano con i
   registri del chip. Sul bus I2C risponde solo la BNO055 dei collegamenti: un altro
   dispositivo dà NACK, come se non fosse collegato.

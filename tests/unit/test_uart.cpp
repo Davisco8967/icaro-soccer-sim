@@ -72,6 +72,11 @@ static void testBaudMismatch() {
   closed.setTxBaud(9600);
   closed.write(0, data, 4);
   assert(closed.available(1) == 0 && closed.dropped() == 4);
+  // Nobody reads a closed port: what has arrived does not pile up (10 minutes of prints).
+  UartLine unread;
+  unread.setTxBaud(115200);
+  for (int k = 0; k < 600000; k++) unread.write(k * 0.001, data, 1);
+  assert(unread.pendingTx(-1) < 4 && unread.dropped() > 599990);
   UartLine mute;
   mute.setRxBaud(9600);
   mute.write(0, data, 4);

@@ -231,6 +231,17 @@ class RunSeriesTest(unittest.TestCase):
         self.assertEqual(result["state"], "stopped")
         self.assertRaises(ValueError, series.run_series, "a", "b", 0, root=self.root)
 
+    def test_failed_match_stops_the_series(self):
+        tries = []
+
+        def play(*a, **kw):
+            tries.append(1)
+            raise RuntimeError("Webots crashed")
+        match.play = play
+        with self.assertRaises(RuntimeError):
+            series.run_series("nuovo", "vecchio", 8, root=self.root, parallel=1)
+        self.assertLess(len(tries), 8)  # the queued matches were not played
+
     def test_write_while_read(self):
         """On Windows series.json cannot be replaced while the app has it open: try again."""
         real_replace, failures = os.replace, []

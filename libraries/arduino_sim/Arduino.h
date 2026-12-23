@@ -158,7 +158,33 @@ template <typename A, typename B>
 inline typename std::common_type<A, B>::type max(A a, B b) {
   return a > b ? a : b;
 }
-long map(long x, long inMin, long inMax, long outMin, long outMax);
+#ifdef ARDUINO_SIM_TEENSY4
+// As the Teensy 4 core (teensy4/wiring.h): integers rounded (map(512, 0, 1023, 0, 255) is
+// 128, not 127), floating point input mapped in floating point (map(0.5f, 0, 1, 0, 100) is 50).
+template <class T, class A, class B, class C, class D>
+long map(T x_, A inMin_, B inMax_, C outMin_, D outMax_,
+         typename std::enable_if<std::is_integral<T>::value>::type * = nullptr) {
+  long x = x_, inMin = inMin_, inMax = inMax_, outMin = outMin_, outMax = outMax_;
+  long inRange = inMax - inMin, outRange = outMax - outMin;
+  if (inRange == 0) return outMin + outRange / 2;
+  long num = (x - inMin) * outRange;
+  num += outRange >= 0 ? inRange / 2 : -(inRange / 2);
+  long result = num / inRange + outMin;
+  if (outRange >= 0) {
+    if (inRange * num < 0) return result - 1;
+  } else if (inRange * num >= 0) {
+    return result + 1;
+  }
+  return result;
+}
+template <class T, class A, class B, class C, class D>
+T map(T x, A inMin, B inMax, C outMin, D outMax,
+      typename std::enable_if<std::is_floating_point<T>::value>::type * = nullptr) {
+  return (x - (T)inMin) * ((T)outMax - (T)outMin) / ((T)inMax - (T)inMin) + (T)outMin;
+}
+#else
+long map(long x, long inMin, long inMax, long outMin, long outMax);  // the AVR core's
+#endif
 template <typename T>
 inline T sq(T x) {
   return x * x;
@@ -422,48 +448,52 @@ void usbSerialInput(const uint8_t *data, size_t n);
 }  // namespace arduinosim
 
 // ---- Teensy helpers ------------------------------------------------------------
+// The difference is taken on 32 bits, as on the Teensy (where unsigned long is 32 bits):
+// on a 64-bit computer micros() - start would be huge once micros() wraps (71.6 min).
 class elapsedMillis {
  public:
-  elapsedMillis() : ms_(millis()) {}
-  elapsedMillis(unsigned long val) : ms_(millis() - val) {}
-  operator unsigned long() const { return millis() - ms_; }
+  elapsedMillis() : ms_(now()) {}
+  elapsedMillis(unsigned long val) : ms_(now() - static_cast<uint32_t>(val)) {}
+  operator unsigned long() const { return static_cast<uint32_t>(now() - ms_); }
   elapsedMillis &operator=(unsigned long val) {
-    ms_ = millis() - val;
+    ms_ = now() - static_cast<uint32_t>(val);
     return *this;
   }
   elapsedMillis &operator-=(unsigned long val) {
-    ms_ += val;
+    ms_ += static_cast<uint32_t>(val);
     return *this;
   }
   elapsedMillis &operator+=(unsigned long val) {
-    ms_ -= val;
+    ms_ -= static_cast<uint32_t>(val);
     return *this;
   }
 
  private:
-  unsigned long ms_;
+  static uint32_t now() { return static_cast<uint32_t>(millis()); }
+  uint32_t ms_;
 };
 
 class elapsedMicros {
  public:
-  elapsedMicros() : us_(micros()) {}
-  elapsedMicros(unsigned long val) : us_(micros() - val) {}
-  operator unsigned long() const { return micros() - us_; }
+  elapsedMicros() : us_(now()) {}
+  elapsedMicros(unsigned long val) : us_(now() - static_cast<uint32_t>(val)) {}
+  operator unsigned long() const { return static_cast<uint32_t>(now() - us_); }
   elapsedMicros &operator=(unsigned long val) {
-    us_ = micros() - val;
+    us_ = now() - static_cast<uint32_t>(val);
     return *this;
   }
   elapsedMicros &operator-=(unsigned long val) {
-    us_ += val;
+    us_ += static_cast<uint32_t>(val);
     return *this;
   }
   elapsedMicros &operator+=(unsigned long val) {
-    us_ -= val;
+    us_ -= static_cast<uint32_t>(val);
     return *this;
   }
 
  private:
-  unsigned long us_;
+  static uint32_t now() { return static_cast<uint32_t>(micros()); }
+  uint32_t us_;
 };
 
 #include "IntervalTimer.h"

@@ -361,8 +361,8 @@ route ricevono il file come corpo grezzo (`App.RAW_BODY`, massimo 64 MB). Test:
 
 Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa
 componenti con i numeri del loro datasheet: un file JSON per componente in `componenti/<id>.json`
-(id: lettere minuscole, cifre e `_`). Si scrivono a mano o si importano dall'app ("Importa
-componente"); committali per condividerli con il team. Codice: `scripts/components.py` (solo
+(id: lettere minuscole, cifre e `_`). Si creano dall'app ("+ Nuovo componente", sotto), si
+scrivono a mano o si importano ("Importa…"); committali per condividerli con il team. Codice: `scripts/components.py` (solo
 libreria standard, errori in italiano); controllo di tutti i file:
 `python3 scripts/components.py --check`.
 
@@ -386,10 +386,21 @@ Unità SI come nel PROTO. Tipi e parametri (elenco completo in `PARAMS` di `comp
 | `motore` | `coppia_stallo`, `velocita_vuoto` (rad/s alla ruota: rpm × 0,1047), `tensione_nominale`, `corrente_stallo`, `attrito`, `inerzia_rotore`, `impulsi_giro` | `motor*`, `encoderCountsPerTurn` (o `dribbler*`) |
 | `driver_motori` | `interfaccia` (`pwm_dir` o `in1_in2`), `corrente_max` | `motorMaxTorque` = coppia di stallo × corrente_max / corrente_stallo; controllo dei collegamenti |
 | `multiplexer` | `canali` (8 o 16) | controllo dei collegamenti (s0-s2 o s0-s3) |
+| `sensore_ir` | `portata` (m), `morbidezza` (ottave), `rumore` (µs) | `irRange`, `irSoftness`, `irNoise` |
+| `sensore_linea` | `portata` (m), `rumore` (relativo) | `lineSensorRange`, `lineSensorNoise` |
+| `ultrasuoni` | `apertura` (rad), `portata` (m), `rumore` (relativo) | `ultrasonicAperture`, `ultrasonicMaxRange`, `ultrasonicNoise` |
+| `imu` | `rumore_direzione` (°), `deriva` (°/min), `rumore_giroscopio` (°/s) | `imuHeadingNoise`, `imuDrift`, `gyroNoise` |
+| `batteria` | `tensione` (V), `calo` (V/min) | `batteryVoltage`, `batteryDropPerMinute` |
+| `ruota` | `raggio`, `larghezza` (m), `massa` (kg) | `wheelRadius`, `wheelWidth`, `wheelMass` |
+
+Gli ultimi sei usano le unità dei campi del PROTO (per l'IMU gradi, non radianti).
 
 **Nel robot**: `robots/<nome>.json` sceglie un componente per slot,
 `{"componenti": {"microcontrollore": "nano", "kicker": "mio_solenoide", "motori": "...",
-"driver_motori": "drv8833", "dribbler": "...", "multiplexer": "cd74hc4067"}}`.
+"driver_motori": "drv8833", "dribbler": "...", "multiplexer": "cd74hc4067", "sensori_ir": "...",
+"sensori_linea": "...", "ultrasuoni": "...", "imu": "...", "batteria": "...", "ruote": "..."}}`.
+Nel Costruttore gli slot sono in tre gruppi (Scheda ed elettronica, Movimento e tiro, Sensori:
+`SLOT_GROUPS` di `app.js`; uno slot nuovo di `SLOTS` che non è in un gruppo finisce nell'ultimo).
 `robots.set_fields` li espande nei campi del PROTO quando scrive un mondo; un campo scritto a mano
 nella configurazione vince sul componente. Un parametro che il componente non dà resta al default
 del PROTO. I collegamenti (`wiring`) si controllano sulla scheda del microcontrollore scelto (senza:
@@ -407,10 +418,27 @@ generico; con `tempi` la scheda è "vera". Il core è quello Arduino del simulat
 di un'altra famiglia (es. `ledcWrite` dell'ESP32) non ci sono, e una macro come `__AVR__` in
 `macro` può far prendere a una libreria strade che qui non compilano.
 
+**Editor dei componenti** (Costruttore, "+ Nuovo componente", o un clic su un componente della
+libreria; ✎ accanto allo slot, "+ nuovo …" sotto uno slot vuoto, ⧉ duplica). Il modulo si
+costruisce da `GET /api/componenti`: per ogni parametro `params[tipo]` dà etichetta, unità,
+obbligatorio e `input` (il tipo di campo: `number`, `int`, `choice`, `pins`, `i2c`, `names`,
+`text`, `costs`, da `components.input_of`, cioè l'attributo `ui` dei controlli di `PARAMS`);
+`fields[tipo]` dice quali campi del robot cambia ogni parametro con il valore del robot standard
+(`components.used_fields`); `boards` i pin delle schede del simulatore, per partire da quelli;
+`used_by` i robot che usano ogni componente (uno usato non si elimina: `components_delete`
+risponde con i loro nomi). A ogni tasto la pagina manda il modulo a `POST
+/api/componenti/controlla` (`{id, component}`, risponde sempre 200 con `ok`, `error`, `exists`:
+l'errore compare sotto il suo parametro) e "Salva" a `POST /api/componenti/salva` (`replace` per
+sovrascrivere; un microcontrollore riscrive `boards_custom.h`). "Parti da" riempie i parametri
+con i valori del robot standard, con i pin di Teensy 4.1/4.0 o con un altro componente dello stesso
+tipo. "Scarica JSON" salva il file per un compagno. Uno slot che ha chiesto il componente lo
+sceglie appena salvato. Gli errori di un JSON importato sono in italiano con riga e colonna.
+
 Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc4051`.
 I componenti riusano i modelli fisici del simulatore; un modello nuovo (es. un sensore I2C
 qualsiasi) è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
-Test: `tests/unit/test_components.py`, `test_app.py` (`test_components`).
+Test: `tests/unit/test_components.py` (anche: ogni campo di `SLOTS` è un `SFFloat` del PROTO),
+`test_app.py` (`test_components`: import, modulo, salvataggio, eliminazione di uno usato).
 
 ## Robot da Fusion
 
@@ -554,9 +582,25 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…7 (fuori dai campi di
   testo) porta alle sezioni nell'ordine della barra. Non toccano i tasti del replay, che
   ignorano Ctrl, ⌘ e Alt.
+- Primi passi (fase 34, oggetto `welcome` di `app.js`): in cima a Partita quattro passi con il
+  loro stato letto da `GET /api/status` (Webots e compilatore, tutti gli sketch "pronto", almeno
+  una partita giocata, uno sketch che non è un esempio `esempio_*`/`prova_*`) e il pulsante del
+  passo dopo ("Gioca 1 minuto" sceglie 1 min e preme Gioca). "Nascondi" lo toglie (chiave
+  `welcome-hidden`); la palette (Ctrl+K) ha "Primi passi" per rivederlo.
+- Avvisi (`toast`): si chiudono con ×, uno uguale a uno già in vista lo sostituisce, al massimo
+  quattro. Dopo "Esci" la pagina non chiama più il server (`APP_CLOSED`) e i timer si fermano.
+- Pulsanti durante un lavoro: `setBusy` disabilita ogni `[data-act]`; uno disabilitato per un
+  motivo suo (es. "Carica" a campo spento) porta `data-off="1"` e resta disabilitato alla fine.
+- Campo di prova: le schede dei robot si rifanno solo se cambia qualcosa oltre alla posa (la posa
+  si aggiorna al suo posto), così una tendina aperta non si chiude ogni secondo. "Riavvia",
+  "Togli il programma" e "Rimetti a posto" stanno nel menu ⋯ (`<details class="menu">`, si
+  chiude con un clic fuori).
+- Il controllo del regolamento scrive i problemi in italiano (`rules_text` di `icaro_app.py`
+  traduce le righe di `test_rules_robot`; una riga che non conosce resta com'è).
 - Replay 2D da tastiera, nella scheda Partita e fuori dai campi di testo: spazio avvia o
   ferma, ← → un secondo (con ⇧ dieci), `,` `.` un passo, G il prossimo gol, Home e Fine
-  l'inizio e la fine.
+  l'inizio e la fine. Lo spazio su un pulsante preme il pulsante;
+  Home e Fine vanno al replay solo con il fuoco nel replay.
 - Campo di prova, flash e partite con i programmi caricati stanno in `app/flash_app.py`
   (classe `FieldMixin` e le sue `ROUTES`; `/api/flash/<robot>` riceve il programma come corpo
   della richiesta e la usa solo `icaro_upload.py`, `TOOL_ROUTES`). All'avvio l'app scrive il
