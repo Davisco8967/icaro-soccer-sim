@@ -145,14 +145,28 @@ const welcome = {
     ];
     const next = steps.findIndex((x) => !x.done);
     box.classList.remove("hidden");
+    // All done: one thin line instead of four cards, so the match settings come first.
+    const compact = next < 0 && !this.open;
+    box.classList.toggle("compact", compact);
+    const hide = el("button", { class: "btn small ghost", title: "Si riapre dalla palette dei comandi (Ctrl+K): «Primi passi»",
+      onclick: () => { store.set("welcome-hidden", true); this.render(STATUS); } }, "Nascondi");
+    if (compact) {
+      box.replaceChildren(el("div", { class: "card-head" },
+        el("span", { class: "welcome-n", "aria-hidden": "true" }, "✓"),
+        el("h2", { id: "welcome-title" }, "Primi passi"),
+        el("span", { class: "muted small" }, "tutto pronto: Webots, sketch compilati, una partita giocata e il tuo codice."),
+        el("div", { class: "card-actions" },
+          el("button", { class: "btn small ghost", onclick: () => { this.open = true; this.render(STATUS); } }, "Vedi i passi"), hide)));
+      return;
+    }
     box.replaceChildren(
       el("div", { class: "card-head" },
         el("h2", { id: "welcome-title" }, "Primi passi"),
         el("span", { class: "muted small" }, next < 0 ? "tutto pronto: puoi nascondere questo riquadro"
           : steps.filter((x) => x.done).length + " di " + steps.length + " fatti"),
         el("div", { class: "card-actions" },
-          el("button", { class: "btn small ghost", title: "Si riapre dalla palette dei comandi (Ctrl+K): «Primi passi»",
-            onclick: () => { store.set("welcome-hidden", true); this.render(STATUS); } }, "Nascondi"))),
+          next < 0 ? el("button", { class: "btn small ghost", onclick: () => { this.open = false; this.render(STATUS); } }, "Riduci") : null,
+          hide)),
       el("ol", { class: "welcome-steps" }, steps.map((x, i) => el("li", { class: x.done ? "done" : i === next ? "next" : "" },
         el("span", { class: "welcome-n", "aria-hidden": "true" }, x.done ? "✓" : String(i + 1)),
         el("div", { class: "welcome-txt" }, el("b", null, x.title), el("span", { class: "muted small" }, x.text)),
@@ -167,7 +181,7 @@ const welcome = {
     matchTab.play();
   },
 
-  show() { store.set("welcome-hidden", false); showTab("partita"); this.render(STATUS); },
+  show() { store.set("welcome-hidden", false); this.open = true; showTab("partita"); this.render(STATUS); },
 };
 
 // ---- Navigation: sidebar, project, command palette -----------------------------------------
@@ -2574,6 +2588,9 @@ const robotTab = {
         change(f.type === "SFInt32" ? Math.round(x) : round(x / k, 9));
       } });
     }
+    // Screen readers and the browser's own "go to field" need a name on each control.
+    const controls = f.type === "MFString" ? [] : input.matches("input, select") ? [input] : [...input.querySelectorAll("input, select")];
+    controls.forEach((c, i) => c.setAttribute("aria-label", controls.length > 1 ? label + " " + (i + 1) : label));
     const presetButtons = [];
     if (presets && typeof presets === "object") {
       for (const [name, value] of Object.entries(presets)) {
