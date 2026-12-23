@@ -751,5 +751,7 @@ simulato, pagina), poi i componenti creati dall'app e un'app che si spiega da so
       controllato in italiano, tasti del replay che non rubano lo spazio ai pulsanti.
 - [x] Seguito (23 dic, sera): "Primi passi" in una riga quando è tutto fatto, un nome per ogni
       campo della pagina (`test_controls_have_names`), un secondo avvio riapre l'app già aperta
-      sullo stesso progetto (`running_app`, `test_running_app`).
+      sullo stesso progetto (`running_app`, `test_running_app`), descrizioni degli script della
+      camera senza frasi tagliate (`test_summary_whole_paragraph`), Taratura che dice da quale
+      passo viene ogni file, grafico vuoto della Telemetria leggibile.
 
