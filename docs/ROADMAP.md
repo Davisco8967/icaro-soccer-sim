@@ -138,6 +138,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 31 | Interfaccia chiara e curata | 28b | 27a, 29 (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 32 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
+| 34 | Collaudo, componenti su misura, app pronta all'uso | 33 | — | ✅ | Claude di TheFireGaming88 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -723,3 +724,29 @@ ed elettronica (`docs/FUSION.md`).
 - [x] App, scheda Robot: "Importa da Fusion" con anteprima dall'alto, ruoli modificabili, alto e
       davanti, elettronica riconosciuta (`test_app.py` `test_fusion`).
 - [ ] Prova dello script in Fusion su un robot vero del team.
+
+## Fase 34 — Collaudo, componenti su misura, app pronta all'uso ✅
+
+Un giro di ricerca degli errori su tutto il progetto (app, script, arbitro, core Arduino
+simulato, pagina), poi i componenti creati dall'app e un'app che si spiega da sola.
+
+- [x] Errori corretti, ognuno con il suo test: aggiornare un progetto PlatformIO con un errore non
+      cancella più lo sketch (`test_sketches_robots.py`); la cache della telemetria non perde le
+      colonne della richiesta (`test_app.py`); una serie si ferma se una partita fallisce
+      (`test_stats.py`); l'arbitro con penalità più corta della riparazione non ripete il calcio
+      d'inizio a ogni passo e misura bene la distanza oltre gli angoli dietro dell'area
+      (`test_referee_rules.py`); `while (!Serial1.available()) {}` non blocca la simulazione,
+      `map()` come il core Teensy 4, `elapsedMillis` a 32 bit, `halMillis()` dopo 71 minuti
+      (`test_pins.cpp`); la UART senza lettore non riempie la memoria (`test_uart.cpp`); il CSV
+      della telemetria scrive gli interi esatti e distingue le righe dopo 1000 s (`test_csv.cpp`);
+      un componente usato da un robot non si cancella; input sbagliati all'API danno errori in
+      italiano, non 500.
+- [x] Editor dei componenti nel Costruttore: nuovo, modifica, duplica, scarica, controllo dal
+      vivo, "parti da" robot standard / pin di una scheda / un altro componente
+      (`/api/componenti/controlla`, `/api/componenti/salva`, `test_app.py` `test_components`).
+- [x] Tipi nuovi di componente sui modelli che il robot ha già: sensore IR della palla, sensore di
+      linea, ultrasuoni, IMU, batteria, ruota omni (`test_components.py`).
+- [x] Pagina: riquadro "Primi passi", avvisi chiudibili e senza doppioni, schede del campo di prova
+      stabili (non si ricostruiscono ogni secondo), menu delle azioni meno usate, regolamento
+      controllato in italiano, tasti del replay che non rubano lo spazio ai pulsanti.
+
