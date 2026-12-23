@@ -1958,9 +1958,38 @@ def show_page(url, in_browser=False):
         app_window.open_app(url, os.path.join(ROOT, "build", "app-window"))
 
 
+def running_app(root, path=None, timeout=2.0):
+    """The address of an ICARO Sim already open on this project, or None.
+
+    A second double click on the launcher then brings back the open app instead of starting
+    another server on the next port (two apps would build and write the same files)."""
+    try:
+        with open(path or flash_app.contact_path(), encoding="utf-8") as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(info, dict):
+        return None
+    url, token, other = info.get("url"), info.get("token"), info.get("root")
+    if not (isinstance(url, str) and url.startswith("http://127.0.0.1:") and isinstance(token, str)
+            and isinstance(other, str) and os.path.realpath(other) == os.path.realpath(root)):
+        return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    port = url.rsplit(":", 1)[1]  # the page's cookie (Handler.cookie_name) and the API key
+    req = urllib.request.Request(url + "/api/job", headers={"X-Icaro-Token": token, "Cookie": "icaro_%s=%s" % (port, token)})
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                return None
+    except (OSError, ValueError):
+        return None
+    return "%s/?t=%s" % (url, token)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="I.C.A.RO Sim app.")
-    p.add_argument("--port", type=int, default=PORT)
+    p.add_argument("--port", type=int, default=None, help="port of the app (default %d or the next free one)" % PORT)
+    p.add_argument("--new", action="store_true", help="start a new app even if one is already open on this project")
     p.add_argument("--no-browser", action="store_true", help="do not open the browser")
     p.add_argument("--browser", action="store_true",
                    help="open the app in the default browser instead of a window of its own")
@@ -1968,8 +1997,14 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.selftest:
         return selftest()
+    if args.port is None and not args.new and not args.no_browser:
+        url = running_app(ROOT)
+        if url:
+            print("ICARO Sim è già aperto: riapro la sua finestra (%s). Per un'altra app: --new." % url.split("/?")[0])
+            show_page(url, args.browser)
+            return 0
     app = App()
-    server = serve(app, args.port)
+    server = serve(app, PORT if args.port is None else args.port)
     url = url_of(server, app)
     try:
         flash_app.write_contact(server.server_address[1], app.token, app.root)

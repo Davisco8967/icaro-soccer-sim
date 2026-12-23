@@ -325,6 +325,19 @@ class ApiTest(unittest.TestCase):
         self.server.server_close()
         shutil.rmtree(self.root)
 
+    def test_running_app(self):
+        # A second launch finds the open app of the same project through the contact file.
+        contact = os.path.join(self.root, "app.json")
+        self.assertIsNone(app.running_app(self.root, contact))  # no file
+        flash_app.write_contact(self.port, self.app.token, self.root, contact)
+        self.assertEqual(app.running_app(self.root, contact),
+                         "http://127.0.0.1:%d/?t=%s" % (self.port, self.app.token))
+        self.assertIsNone(app.running_app(os.path.join(self.root, "logs"), contact))  # other project
+        flash_app.write_contact(self.port, "wrong", self.root, contact)
+        self.assertIsNone(app.running_app(self.root, contact))  # 403: not this app
+        write(contact, "{broken")
+        self.assertIsNone(app.running_app(self.root, contact))
+
     def raw(self, path, headers=None):
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), headers=headers or {})
         try:
