@@ -37,7 +37,18 @@ const store = {
   set(key, value) { try { localStorage.setItem("icaro." + key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
 };
 
+// Enter in a name field runs `fn` once: a second Enter while it runs is ignored.
+const pending = new WeakSet();
+async function enterOnce(e, fn) {
+  if (e.key !== "Enter" || e.repeat || pending.has(e.target)) return;
+  pending.add(e.target);
+  try { await fn(); } finally { pending.delete(e.target); }
+}
+
+let APP_CLOSED = false;  // after Esci: no more requests, timers do nothing
+
 async function api(method, path, body, raw) {
+  if (APP_CLOSED) return new Promise(() => {});  // never answers: loops and timers stop there
   const opts = { method, headers: { "X-Icaro-Token": TOKEN } };
   if (raw !== undefined) {
     opts.body = raw;
@@ -56,8 +67,15 @@ async function api(method, path, body, raw) {
 }
 
 function toast(text, kind) {
-  const t = el("div", { class: "toast " + (kind || "") }, text);
-  $("toasts").append(t);
+  const box = $("toasts");
+  if (!box) return;
+  text = String(text);
+  for (const old of box.children) if (old.dataset.text === text) old.remove();  // the same again: once
+  const t = el("div", { class: "toast " + (kind || ""), role: kind === "bad" ? "alert" : "status", "data-text": text },
+    el("span", null, text),
+    el("button", { class: "toast-x", "aria-label": "Chiudi", title: "Chiudi", onclick: () => t.remove() }, "×"));
+  box.append(t);
+  while (box.children.length > 4) box.firstElementChild.remove();
   setTimeout(() => t.remove(), kind === "bad" ? 9000 : 4500);
 }
 
@@ -87,7 +105,11 @@ let job = { id: null, since: 0, polling: false };
 // ---- Tabs ----------------------------------------------------------------------------------
 
 function showTab(name) {
-  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("active", b.dataset.tab === name);
+  for (const b of document.querySelectorAll("#tabs button")) {
+    b.classList.toggle("active", b.dataset.tab === name);
+    // On a phone the bar scrolls sideways: the section shown stays in view.
+    if (b.dataset.tab === name && window.innerWidth < 600 && b.scrollIntoView) b.scrollIntoView({ inline: "center", block: "nearest" });
+  }
   for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hidden", s.id !== "tab-" + name);
   store.set("tab", name);
   if (name === "campo") fieldTab.show(); else fieldTab.hide();
@@ -340,7 +362,10 @@ const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", seri
 function setBusy(busy, title) {
   $("job").classList.toggle("hidden", !busy);
   $("job-title").textContent = title || "";
-  for (const b of document.querySelectorAll("[data-act]")) b.disabled = busy;
+  for (const b of document.querySelectorAll("[data-act]")) {
+    // An element disabled for its own reason (data-off: e.g. the field is off) stays so.
+    b.disabled = busy || b.dataset.off === "1";
+  }
 }
 
 // Starts following job `snap` (just started, or found running when the page opened).
@@ -363,7 +388,14 @@ async function poll() {
     for (;;) {
       const s = await api("GET", "/api/job?since=" + job.since);
       if (!s) break;
-      if (s.id !== job.id) { job.id = s.id; job.since = 0; continue; }
+      if (s.id !== job.id) {
+        // A job started elsewhere (Upload from PlatformIO, another window): followed fully.
+        job.id = s.id; job.since = 0;
+        if (s.kind === "match") matchTab.started();
+        if (s.kind === "series") seriesTab.started();
+        if (s.kind === "live") cameraTab.liveStarted(s);
+        continue;
+      }
       for (const line of s.lines) consoleLine(line);
       job.since = s.next;
       update(s);
@@ -492,7 +524,7 @@ const view3d = {
     const box = $(id);
     box.querySelector(".view3d-full").addEventListener("click", () => {
       const host = box.querySelector(".view3d-host");
-      if (host.requestFullscreen) host.requestFullscreen().catch(() => toast("Lo schermo intero non è permesso qui", "err"));
+      if (host.requestFullscreen) host.requestFullscreen().catch(() => toast("Lo schermo intero non è permesso qui", "bad"));
     });
     new ResizeObserver(() => { if (this.box === id && this.view && this.view.resize) this.view.resize(); })
       .observe(box.querySelector(".view3d-host"));
@@ -597,7 +629,12 @@ const matchTab = {
     $("play").addEventListener("click", () => this.play());
   },
 
-  seg(id) { return $(id).querySelector("button.on").dataset.v; },
+  seg(id) {
+    // A saved choice that no button has any more (an older version's): the first button.
+    let on = $(id).querySelector("button.on");
+    if (!on) { on = $(id).querySelector("button"); on.classList.add("on"); }
+    return on.dataset.v;
+  },
 
   // The camera script of a robot ("yellow": robot 1, "yellow2": robot 2) only when its robot
   // configuration has the omni camera.
@@ -981,6 +1018,8 @@ const replay = {
     if (!this.data || $("tab-partita").classList.contains("hidden") || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (e.target && e.target.tagName) || "";
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag) && e.target.type !== "range") return;
+    if (/^(BUTTON|A|SUMMARY)$/.test(tag) || (e.target && e.target.isContentEditable)) return;  // Space presses them
+    if ((e.key === "Home" || e.key === "End") && !(e.target && e.target.closest && e.target.closest("#replay"))) return;
     const ts = this.data.t, i = this.index(this.t);
     const step = e.shiftKey ? 10 : 1;
     let done = true;
@@ -1390,7 +1429,7 @@ const STATE_BADGE = { pronto: "ok", "da compilare": "warn", errori: "bad" };
 const sketchTab = {
   init() {
     $("new-create").addEventListener("click", () => this.create());
-    $("new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+    $("new-name").addEventListener("keydown", (e) => enterOnce(e, () => this.create()));
     $("libraries-open").addEventListener("click", () => act(() => api("POST", "/api/libraries/folder", {})));
     $("import-folder").value = store.get("import-folder", "");
     $("import-create").addEventListener("click", () => this.importProject(false));
@@ -1434,7 +1473,7 @@ const sketchTab = {
     const select = el("select", {
       class: "board-select", "data-act": "1", disabled: job.polling, "aria-label": "Scheda di " + s.name,
       title: "Scheda per cui si compila lo sketch: la generica per gli sketch con icaro_hal.h, " +
-        "una vera per gli sketch scritti con i pin (collegamenti nella scheda Robot)",
+        "una vera per gli sketch scritti con i pin (collegamenti nel Costruttore)",
       onchange: async () => {
         const res = await act(() => api("POST", "/api/sketch/board", { name: s.name, board: select.value }));
         if (res) toast(`${s.name}: scheda ${select.selectedOptions[0].textContent}, da ricompilare`, "ok");
@@ -1559,8 +1598,26 @@ const fieldTab = {
     if (st.acceso && st.stream) view3d.show("field-3d", st.stream);
     else view3d.hide("field-3d");
     $("field-ball").disabled = $("field-all").disabled = !st.pronto;
+    $("field-start").disabled = !!st.acceso;
     const robots = st.robot.length ? st.robot : Object.keys(FIELD_ROBOTS).map((robot) => ({ robot, porta: st.porte[robot] }));
+    // Rebuilt only when something but the poses changed: the page polls every second, and a
+    // rebuild would close an open sketch list and lose the keyboard focus.
+    const sig = JSON.stringify([robots.map((r) => Object.assign({}, r, { posa: null })), st.pronto, st.acceso,
+      st.caricati, job.polling, STATUS ? STATUS.sketches.map((x) => x.name) : []]);
+    if (sig === this.cardsSig) {
+      for (const r of robots) {
+        const line = $("field-robots").querySelector(`[data-pose="${r.robot}"]`);
+        if (line) line.textContent = this.poseText(r);
+      }
+      return;
+    }
+    this.cardsSig = sig;
     $("field-robots").replaceChildren(...robots.map((r) => this.robotCard(r, st)));
+  },
+
+  poseText(r) {
+    const pose = r.posa ? `x ${num(r.posa[0], 2)} m · y ${num(r.posa[1], 2)} m · ${num(r.posa[2], 0)}°` : "";
+    return pose + (r.monitor ? (pose ? " · " : "") + "monitor collegato" : "");
   },
 
   // The USB ports answer while the field is on or a match plays with the programs loaded.
@@ -1570,23 +1627,21 @@ const fieldTab = {
     const team = r.robot.startsWith("giallo") ? "yellow" : "blue";
     const sketches = (STATUS ? STATUS.sketches : []).map((s) => ({ value: s.name, label: s.name }));
     const select = el("select", { "aria-label": "Sketch per " + FIELD_ROBOTS[r.robot] });
-    fill(select, sketches, store.get("field-sketch-" + r.robot, (sketches[0] || {}).value));
+    fill(select, sketches, store.get("field-sketch-" + r.robot, store.get("project", (sketches[0] || {}).value)));
     select.addEventListener("change", () => store.set("field-sketch-" + r.robot, select.value));
     const on = !!st.pronto;
     const kept = (st.caricati || {})[r.robot];
-    const program = !st.acceso ? (kept ? "caricato: " + kept : "—") : !r.collegato ? "aspetta Webots"
+    const program = !st.acceso ? (kept ? "caricato: " + kept : "nessun programma") : !r.collegato ? "aspetta Webots"
       : r.programma === "teensy_vuoto" ? "nessun programma" : r.programma;
     const end = r.fine;
-    const pose = r.posa ? `x ${num(r.posa[0], 2)} m · y ${num(r.posa[1], 2)} m · ${num(r.posa[2], 0)}°` : "";
     return el("div", { class: "card team " + team },
       el("div", { class: "row" },
         el("h3", { style: "margin:0" }, el("i", { class: "swatch " + team }), " ", FIELD_ROBOTS[r.robot]),
         el("span", { class: "badge " + (r.acceso && r.programma !== "teensy_vuoto" ? "ok" : "") }, program),
         el("span", { class: "spacer" }),
-        el("span", { class: "mono small muted", title: "Porta USB per il Serial Monitor (PlatformIO: monitor_port)" },
-          "socket://localhost:" + r.porta)),
-      el("div", { class: "muted small", style: "margin-top:6px" },
-        pose, r.monitor ? (pose ? " · " : "") + "monitor collegato" : ""),
+        el("span", { class: "mono small muted", title: "Porta USB per il Serial Monitor (PlatformIO: monitor_port = socket://localhost:" + r.porta + ")" },
+          "USB " + r.porta)),
+      el("div", { class: "muted small", style: "margin-top:6px", "data-pose": r.robot }, this.poseText(r)),
       end ? el("ul", { class: "errors" },
         el("li", null, `${end.programma === "teensy_vuoto" ? "Il Teensy vuoto" : end.programma} si è fermato` +
           (end.uscita !== null && end.uscita !== undefined ? ` (codice ${end.uscita})` : "") +
@@ -1594,7 +1649,7 @@ const fieldTab = {
         ...end.errori.map((e) => el("li", { class: "warning" }, e))) : null,
       el("div", { class: "row", style: "margin-top:10px" },
         select,
-        el("button", { class: "btn small primary", "data-act": "1", disabled: !on || job.polling,
+        el("button", { class: "btn small primary", "data-act": "1", "data-off": on ? "0" : "1", disabled: !on || job.polling,
           title: "Compila lo sketch e lo carica sul robot, che riparte da setup()",
           onclick: () => this.load(r.robot, select.value) }, "Carica"),
         el("button", { class: "btn small", disabled: !on, title: "Il tasto reset: il programma riparte da setup()",
@@ -1617,7 +1672,7 @@ const fieldTab = {
   },
 
   async load(robot, sketch) {
-    if (!sketch) return toast("Nessuno sketch: creane uno nella scheda Sketch", "bad");
+    if (!sketch) return toast("Nessuno sketch: creane uno nella sezione Codice", "bad");
     const snap = await act(() => api("POST", "/api/campo/carica", { robot, sketch }));
     if (snap) follow(snap);
   },
@@ -1959,7 +2014,7 @@ const robotTab = {
     $("robot-only-changed").addEventListener("change", () => this.renderForm());
     $("robot-revert").addEventListener("click", () => this.revert());
     $("robot-name").addEventListener("input", () => this.markDirty());
-    $("robot-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.save(); });
+    $("robot-name").addEventListener("keydown", (e) => enterOnce(e, () => this.save()));
     $("rb-save-side").addEventListener("click", () => this.save());
     $("robot-open-all").addEventListener("click", () => this.openGroups(true));
     $("robot-close-all").addEventListener("click", () => this.openGroups(false));
@@ -2559,7 +2614,7 @@ const fusion = {
     $("fx-cancel").addEventListener("click", () => this.close());
     $("fx-create").addEventListener("click", () => this.create());
     $("fx-name").addEventListener("input", () => this.checkName());
-    $("fx-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+    $("fx-name").addEventListener("keydown", (e) => enterOnce(e, () => this.create()));
     $("fx-modal").addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); this.close(); }
       e.stopPropagation();  // Alt+N and the replay keys stay out of the dialog
@@ -2970,9 +3025,12 @@ const labEditor = {
       const r = c.getBoundingClientRect();
       return [Math.floor((e.clientX - r.left) / r.width * this.w), Math.floor((e.clientY - r.top) / r.height * this.h)];
     };
-    c.addEventListener("mousedown", (e) => { if (this.planes) { this.drag = { a: at(e), b: at(e) }; e.preventDefault(); } });
-    c.addEventListener("mousemove", (e) => { if (this.drag) { this.drag.b = at(e); this.render(); } });
-    window.addEventListener("mouseup", () => {
+    // Pointer events: mouse, finger and pen (touch-action: none in style.css).
+    c.addEventListener("pointerdown", (e) => {
+      if (this.planes) { this.drag = { a: at(e), b: at(e) }; e.preventDefault(); if (c.setPointerCapture) c.setPointerCapture(e.pointerId); }
+    });
+    c.addEventListener("pointermove", (e) => { if (this.drag) { this.drag.b = at(e); this.render(); } });
+    window.addEventListener("pointerup", () => {
       if (!this.drag) return;
       this.fromBox();
       this.drag = null;
@@ -3132,7 +3190,7 @@ const cameraTab = {
 
   init() {
     $("cs-create").addEventListener("click", () => this.create());
-    $("cs-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.create(); });
+    $("cs-name").addEventListener("keydown", (e) => enterOnce(e, () => this.create()));
     $("ph-upload").addEventListener("change", (e) => this.upload(e.target));
     $("off-run").addEventListener("click", () => this.offline());
     $("off-frames").value = store.get("off-frames", $("off-frames").value);
@@ -3509,7 +3567,7 @@ const telemetryTab = {
     this.zoom = null;
     $("tel-download").classList.toggle("hidden", !file);
     if (!file) { $("tel-cols").replaceChildren(); $("tel-chart").replaceChildren(); return; }
-    $("tel-download").href = "/logs/" + file;
+    $("tel-download").href = "/logs/" + file.split("/").map(encodeURIComponent).join("/");
     const res = await act(() => api("GET", "/api/telemetry/columns?file=" + encodeURIComponent(file)));
     if (!res) return;
     this.timeName = res.time;
@@ -3552,8 +3610,9 @@ const telemetryTab = {
     let q = `/api/telemetry/data?file=${encodeURIComponent(this.file)}&cols=${encodeURIComponent(cols.join(","))}&points=${points}`;
     if (this.zoom) q += `&t0=${this.zoom[0]}&t1=${this.zoom[1]}`;
     $("tel-info").textContent = "Carico…";
+    const seq = this.drawSeq = (this.drawSeq || 0) + 1;
     const data = await act(() => api("GET", q));
-    if (!data) return;
+    if (!data || seq !== this.drawSeq) return;  // a newer request (columns, zoom) is on its way
     const series = cols.map((c, i) => ({ name: c, color: COLORS[i % COLORS.length], t: data.t, lo: data.min[c], hi: data.max[c] }));
     this.chart = drawChart(svg, series, { onZoom: (a, b) => { this.zoom = [a, b]; this.draw(); },
       mark: timeCursor.at(this.match()),
@@ -3710,6 +3769,10 @@ function init() {
   $("quit").addEventListener("click", async () => {
     if (!confirm("Chiudere ICARO Sim? Un lavoro in corso viene fermato.")) return;
     await act(() => api("POST", "/api/quit"));
+    APP_CLOSED = true;
+    fieldTab.hide();
+    if (liveView.stop) liveView.stop();
+    if (cameraTab.stopLive) cameraTab.stopLive();
     document.body.replaceChildren(el("main", null, el("div", { class: "card" },
       el("h2", null, "ICARO Sim è chiuso"), el("p", { class: "muted" }, "Puoi chiudere questa scheda. Per riaprirlo, doppio clic su ICARO Sim."))));
   });

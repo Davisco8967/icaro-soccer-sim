@@ -794,6 +794,14 @@ body.console-open .toasts { bottom: 308px; } /* above the open console */
 .toast.bad::before { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
 .toast.ok::before { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .toast.warn::before { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.toast > span { flex: 1; }
+.toast-x {
+  flex: none; margin: -4px -6px -4px 0; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.toast-x:hover { background: var(--panel-2); color: var(--text); }
+.toast-x:focus-visible { outline: none; box-shadow: var(--ring); }
+#lab-canvas { touch-action: none; }
 
 /* Empty states: a short bold line, then what to do */
 .empty { color: var(--muted); padding: var(--sp-6) var(--sp-5); text-align: center; font-size: 14px; }
