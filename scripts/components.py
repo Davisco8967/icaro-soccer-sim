@@ -2,9 +2,10 @@
 """Electronic components of the robot builder (scheda Robot of the app, docs/SVILUPPO.md
 "Componenti elettronici").
 
-A component is componenti/<id>.json, written by the team or imported from the app: a
-microcontroller, a solenoid, a gear motor, a motor driver board or a multiplexer, with the
-numbers of its datasheet. Example (every key but "tipo" and "parametri" is optional):
+A component is componenti/<id>.json, written by the team, made in the app's editor or
+imported: a microcontroller, a solenoid, a gear motor, a motor driver board, a multiplexer,
+a ball IR sensor, a line sensor, an ultrasonic sensor, an IMU, a battery or an omni wheel,
+with the numbers of its datasheet. Example (every key but "tipo" and "parametri" is optional):
 
   {"formato": 1, "tipo": "solenoide", "nome": "Solenoide 12 V del kicker",
    "produttore": "...", "codice": "...", "datasheet": "https://...", "note": "...",
@@ -196,9 +197,41 @@ PARAMS = {
     "multiplexer": {
         "canali": ("Canali", "", _choice(8, 16), True),
     },
+    # Sensors and parts with a model already in the robot (SPEC §4): their numbers are the
+    # same fields, in the PROTO's units.
+    "sensore_ir": {
+        "portata": ("Distanza a cui vede la palla a piena potenza", "m", _positive, False),
+        "morbidezza": ("Larghezza di ogni gradino", "ottave", _positive, False),
+        "rumore": ("Rumore della misura (deviazione standard)", "µs", _not_negative, False),
+    },
+    "sensore_linea": {
+        "portata": ("Distanza a cui la lettura va a zero", "m", _positive, False),
+        "rumore": ("Rumore relativo (deviazione standard)", "", _not_negative, False),
+    },
+    "ultrasuoni": {
+        "apertura": ("Apertura del cono", "rad", _positive, False),
+        "portata": ("Portata massima", "m", _positive, False),
+        "rumore": ("Rumore relativo (deviazione standard)", "", _not_negative, False),
+    },
+    "imu": {
+        "rumore_direzione": ("Rumore della direzione (deviazione standard)", "°", _not_negative, False),
+        "deriva": ("Deriva della direzione", "°/min", _not_negative, False),
+        "rumore_giroscopio": ("Rumore del giroscopio (deviazione standard)", "°/s", _not_negative, False),
+    },
+    "batteria": {
+        "tensione": ("Tensione a inizio partita", "V", _positive, False),
+        "calo": ("Calo della tensione", "V/min", _not_negative, False),
+    },
+    "ruota": {
+        "raggio": ("Raggio della ruota omni", "m", _positive, False),
+        "larghezza": ("Larghezza", "m", _positive, False),
+        "massa": ("Massa di una ruota", "kg", _positive, False),
+    },
 }
 TYPE_LABELS = {"microcontrollore": "Microcontrollore", "solenoide": "Solenoide", "motore": "Motoriduttore",
-               "driver_motori": "Scheda driver motori", "multiplexer": "Scheda multiplexer"}
+               "driver_motori": "Scheda driver motori", "multiplexer": "Scheda multiplexer",
+               "sensore_ir": "Sensore IR della palla", "sensore_linea": "Sensore di linea", "ultrasuoni": "Sensore a ultrasuoni",
+               "imu": "IMU (bussola e giroscopio)", "batteria": "Batteria", "ruota": "Ruota omni"}
 
 # Slots of the robot: (label, type, {parameter: IcaroRobot field}).
 SLOTS = {
@@ -215,6 +248,14 @@ SLOTS = {
         "coppia_stallo": "dribblerStallTorque", "velocita_vuoto": "dribblerNoLoadSpeed",
         "inerzia_rotore": "dribblerRotorInertia"}),
     "multiplexer": ("Multiplexer dei sensori", "multiplexer", {}),
+    "sensori_ir": ("Sensori IR della palla", "sensore_ir", {"portata": "irRange", "morbidezza": "irSoftness",
+                                                            "rumore": "irNoise"}),
+    "sensori_linea": ("Sensori di linea", "sensore_linea", {"portata": "lineSensorRange", "rumore": "lineSensorNoise"}),
+    "ultrasuoni": ("Ultrasuoni", "ultrasuoni", {"apertura": "ultrasonicAperture", "portata": "ultrasonicMaxRange",
+                                                 "rumore": "ultrasonicNoise"}),
+    "imu": ("IMU", "imu", {"rumore_direzione": "imuHeadingNoise", "deriva": "imuDrift", "rumore_giroscopio": "gyroNoise"}),
+    "batteria": ("Batteria", "batteria", {"tensione": "batteryVoltage", "calo": "batteryDropPerMinute"}),
+    "ruote": ("Ruote", "ruota", {"raggio": "wheelRadius", "larghezza": "wheelWidth", "massa": "wheelMass"}),
 }
 
 

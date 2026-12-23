@@ -471,6 +471,34 @@ def poses_view(path):
     return view
 
 
+# The messages of test_rules_robot (English, as the code) in Italian for the team.
+RULES_TEXTS = [
+    (r"diameter ([\d.]+) m, rules <= ([\d.]+) m", lambda m: "diametro %s m: il regolamento vuole al massimo %s m" % m.groups()),
+    (r"height ([\d.]+) m, rules <= ([\d.]+) m", lambda m: "altezza %s m: il regolamento vuole al massimo %s m" % m.groups()),
+    (r"mass ([\d.]+) kg, rules <= ([\d.]+) kg", lambda m: "massa %s kg: il regolamento vuole al massimo %s kg" % m.groups()),
+    (r"capture zone ([\d.]+) mm .*rules <= ([\d.]+) mm",
+     lambda m: "la palla entra di %s mm nella sagoma del robot: il regolamento ammette al massimo %s mm" % m.groups()),
+    (r"every Physics node needs an explicit mass", lambda m: "ogni parte con fisica deve avere una massa (Physics senza density)"),
+    (r"no kicker plate", lambda m: "manca il piatto del kicker: zona di cattura non misurata"),
+    (r"Physics masses add up to ([\d.]+) kg, field mass ([\d.]+) kg",
+     lambda m: "le masse delle parti fanno %s kg, ma il campo mass dice %s kg" % m.groups()),
+    (r"body colour hue (\d+) deg is orange, yellow or blue",
+     lambda m: "il colore del corpo (tinta %s°) è arancione, giallo o blu: il regolamento lo vieta" % m.groups()),
+    (r"LED (\d+) is red or orange", lambda m: "il LED %s è rosso o arancione: la camera di un avversario può scambiarlo per "
+     "la palla, il regolamento chiede di coprirlo" % m.groups()),
+    (r"no bounding objects found", lambda m: "il robot non ha forme di collisione"),
+]
+
+
+def rules_text(text):
+    """`text` (after "FAIL <robot>: ") in Italian, or as it is if unknown."""
+    for pattern, italian in RULES_TEXTS:
+        m = re.search(pattern, text)
+        if m:
+            return italian(m)
+    return text
+
+
 def rules_result(lines, robot=RULES_ROBOTS[0]):
     """{ok, diameter, height, mass, capture, problems, warnings} from the output of
     test_rules_robot (capture: how deep the ball enters the convex hull, m)."""
@@ -484,9 +512,9 @@ def rules_result(lines, robot=RULES_ROBOTS[0]):
             out["diameter"], out["height"], out["mass"] = (float(x) for x in m.groups()[:3])
             out["capture"] = float(m.group(4)) if m.group(4) else None
         elif line.startswith("FAIL %s:" % robot):
-            out["problems"].append(line[5:])
+            out["problems"].append(rules_text(line[5:]))
         elif line.startswith("WARN %s:" % robot):
-            out["warnings"].append(line[5:])
+            out["warnings"].append(rules_text(line[5:]))
         elif line.startswith("PASS test_rules_robot"):
             out["ok"] = True
     out["ok"] = out["ok"] and not out["problems"] and out["mass"] is not None

@@ -130,13 +130,15 @@ class HelpersTest(unittest.TestCase):
                 "PASS test_rules_robot (20 checks, t=0.004 s)"]
         self.assertEqual(app.rules_result(good), {"ok": True, "diameter": 0.217, "height": 0.158, "mass": 1.45,
                                                   "capture": 0.014, "problems": [],
-                                                  "warnings": ["ROBOT4: LED 0 is red or orange (hue 0 deg): cover it"]})
+                                                  "warnings": ["il LED 0 è rosso o arancione: la camera di un avversario "
+                                                               "può scambiarlo per la palla, il regolamento chiede di coprirlo"]})
         self.assertIsNone(app.rules_result(good[2:], "ROBOT3")["capture"])  # older output: not measured
         bad = good[:2] + ["FAIL ROBOT4: mass 1.6000 kg, rules <= 1.5 kg", "FAIL ROBOT3: mass 1.6000 kg, rules <= 1.5 kg",
                           "FAIL test_rules_robot: 2 of 20 checks failed"]
         res = app.rules_result(bad)
         self.assertFalse(res["ok"])
-        self.assertEqual(res["problems"], ["ROBOT4: mass 1.6000 kg, rules <= 1.5 kg"])
+        self.assertEqual(res["problems"], ["massa 1.6000 kg: il regolamento vuole al massimo 1.5 kg"])  # in Italian
+        self.assertEqual(app.rules_text("ROBOT4: something new"), "ROBOT4: something new")  # unknown: as it is
         self.assertFalse(app.rules_result([])["ok"])
 
     def test_open_folder(self):

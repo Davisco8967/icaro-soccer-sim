@@ -224,6 +224,16 @@ class FormTest(unittest.TestCase):
         self.assertEqual(components.used_fields("motore")["coppia_stallo"], ["motorStallTorque", "dribblerStallTorque"])
         self.assertIn("motorMaxTorque", components.used_fields("driver_motori")["corrente_max"])
 
+    def test_every_slot_field_is_a_number_of_the_proto(self):
+        import robots
+        types = {f["name"]: f["type"] for f in robots.proto_fields()}
+        for slot, (_, kind, fields) in components.SLOTS.items():
+            self.assertIn(kind, components.PARAMS, slot)
+            self.assertIn(kind, components.TYPE_LABELS, slot)
+            for param, field in fields.items():
+                self.assertIn(param, components.PARAMS[kind], slot)
+                self.assertEqual(types.get(field), "SFFloat", field)
+
     def test_bad_json_in_italian(self):
         with self.assertRaises(components.ComponentError) as e:
             components.parse_import('{"tipo": "solenoide",}', "x.json")

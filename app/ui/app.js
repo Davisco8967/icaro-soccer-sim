@@ -119,6 +119,57 @@ function showTab(name) {
   if (name === "taratura") trialTab.show();
 }
 
+// ---- Primi passi: what a new user does first, with the state of each step -----------------
+
+const welcome = {
+  render(st) {
+    const box = $("welcome");
+    if (!st || store.get("welcome-hidden", false)) { box.classList.add("hidden"); return; }
+    const ready = !!st.webots && st.compiler.ok && (!st.webots_version || st.webots_version === st.webots_wanted);
+    const built = st.sketches.length > 0 && st.sketches.every((x) => x.state === "pronto");
+    const played = st.matches.length > 0;
+    // The team's own code: a sketch that is not one of the simulator's examples.
+    const own = st.sketches.some((x) => !/^(esempio|prova)_/.test(x.name));
+    const steps = [
+      { done: ready, title: "Webots e compilatore pronti",
+        text: ready ? (st.package ? "Tutto a posto: sono nel pacchetto." : "Tutto a posto.") : !st.webots ? "Webots non trovato: usa il pacchetto di ICARO Sim o installa Webots " + st.webots_wanted + "."
+          : !st.compiler.ok ? st.compiler.hint : "Serve Webots " + st.webots_wanted + "." },
+      { done: built, title: "Compila tutto", text: built ? "Tutti gli sketch sono compilati." : "Una volta sola, qualche minuto: dopo si ricompila solo quello che cambi.",
+        action: built ? null : { label: "Compila tutto", run: () => $("build-all").click(), busy: true } },
+      { done: played, title: "Gioca una partita di prova", text: played ? "Fatto: la trovi in «Partite giocate» qui sotto."
+          : "Due robot di esempio per squadra, due tempi da un minuto, in 3D qui nella pagina.",
+        action: played ? null : { label: "▶ Gioca 1 minuto", run: () => this.play(), busy: true } },
+      { done: own, title: "Metti il tuo codice", text: own ? "C'è: provalo nel Campo di prova, poi giocaci una partita."
+          : "Importa il progetto PlatformIO del robot (o crea uno sketch) in Codice, poi provalo nel Campo di prova.",
+        action: own ? { label: "Campo di prova", run: () => showTab("campo") } : { label: "Apri Codice", run: () => showTab("sketch") } },
+    ];
+    const next = steps.findIndex((x) => !x.done);
+    box.classList.remove("hidden");
+    box.replaceChildren(
+      el("div", { class: "card-head" },
+        el("h2", { id: "welcome-title" }, "Primi passi"),
+        el("span", { class: "muted small" }, next < 0 ? "tutto pronto: puoi nascondere questo riquadro"
+          : steps.filter((x) => x.done).length + " di " + steps.length + " fatti"),
+        el("div", { class: "card-actions" },
+          el("button", { class: "btn small ghost", title: "Si riapre dalla palette dei comandi (Ctrl+K): «Primi passi»",
+            onclick: () => { store.set("welcome-hidden", true); this.render(STATUS); } }, "Nascondi"))),
+      el("ol", { class: "welcome-steps" }, steps.map((x, i) => el("li", { class: x.done ? "done" : i === next ? "next" : "" },
+        el("span", { class: "welcome-n", "aria-hidden": "true" }, x.done ? "✓" : String(i + 1)),
+        el("div", { class: "welcome-txt" }, el("b", null, x.title), el("span", { class: "muted small" }, x.text)),
+        x.action ? el("button", { class: "btn small" + (i === next ? " primary" : ""), "data-act": x.action.busy ? "1" : null,
+          disabled: x.action.busy && job.polling, onclick: x.action.run }, x.action.label) : null))));
+  },
+
+  play() {
+    const one = $("half").querySelector('button[data-v="60"]');
+    if (one) one.click();
+    showTab("partita");
+    matchTab.play();
+  },
+
+  show() { store.set("welcome-hidden", false); showTab("partita"); this.render(STATUS); },
+};
+
 // ---- Navigation: sidebar, project, command palette -----------------------------------------
 
 // The sections in sidebar order (Alt+1..7), read from the page.
@@ -243,6 +294,7 @@ const palette = {
   collect() {
     const items = navTabs().map((t, i) => ({ kind: "Sezione", label: t.label, hint: "Alt+" + (i + 1), run: () => showTab(t.tab) }));
     items.push({ kind: "Comando", label: "Compila tutto", run: () => $("build-all").click() });
+    items.push({ kind: "Comando", label: "Primi passi", run: () => welcome.show() });
     items.push({ kind: "Comando", label: "Tema chiaro o scuro", run: () => $("theme").click() });
     items.push({ kind: "Comando", label: "Menu: riduci o allarga", run: () => nav.collapse(!document.body.classList.contains("nav-collapsed")) });
     for (const o of $("project-select").options) items.push({ kind: "Progetto", label: o.value, run: () => project.choose(o.value) });
@@ -320,6 +372,7 @@ async function refresh() {
   matchTab.teamRows();
   cameraTab.render(st);
   project.render(st);
+  welcome.render(st);
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
 
@@ -811,7 +864,7 @@ const matchTab = {
         this.history(this.matches);
       } }, all ? "Mostra meno" : `Mostra tutte (${matches.length})`))));
     }
-    $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita"))]));
+    $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita: premi ", el("b", { style: "display:inline" }, "▶ Gioca"), " qui sopra"))]));
   },
 };
 
@@ -1418,7 +1471,7 @@ const seriesTab = {
     el("td", null, s.summary ? `${s.summary.wins} – ${s.summary.draws} – ${s.summary.losses}` : "—"),
     el("td", null, s.summary ? s.summary.verdict_text : (s.state === "running" ? "in corso" : "—"))));
     $("series-history").replaceChildren(...(rows.length ? rows
-      : [el("tr", null, el("td", { colspan: 6, class: "empty" }, "Ancora nessuna serie"))]));
+      : [el("tr", null, el("td", { colspan: 6, class: "empty" }, "Ancora nessuna serie: scegli quante partite e premi ", el("b", { style: "display:inline" }, "▶ Gioca la serie")))]));
   },
 };
 
@@ -1452,13 +1505,21 @@ const sketchTab = {
     $("sketch-list").replaceChildren(...st.sketches.map((s) => el("div", { class: "sketch" },
       el("div", null,
         el("div", { class: "row" }, el("span", { class: "name" }, s.name), el("span", { class: "badge " + STATE_BADGE[s.state] }, s.state)),
-        el("div", { class: "mono muted", style: "margin-top:4px" }, s.path),
+        el("div", { class: "mono muted small sketch-path", style: "margin-top:4px", title: s.path }, this.shortPath(s.path)),
         s.libraries.length ? el("div", { class: "muted small", style: "margin-top:2px" }, "Librerie: " + s.libraries.join(", ")) : null),
       el("div", { class: "row" },
         this.boardSelect(s, st.boards),
         el("button", { class: "btn small", "data-act": "1", disabled: job.polling, onclick: () => this.build(s.name) }, "Compila"),
-        el("button", { class: "btn small primary", "data-act": "1", disabled: job.polling, onclick: () => this.tryIt(s.name) }, "Prova in campo"),
+        // Primary only for the project's sketch: one blue button per page, not one per row.
+        el("button", { class: "btn small" + (s.name === store.get("project", "") ? " primary" : ""), "data-act": "1", disabled: job.polling,
+          title: "Compila lo sketch e lo mette sul robot giallo 1 del campo di prova", onclick: () => this.tryIt(s.name) }, "Prova in campo"),
         el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")))));
+  },
+
+  // sketches/<name>/... of an absolute path inside the project (the whole path in the tooltip).
+  shortPath(path) {
+    const i = String(path || "").replace(/\\/g, "/").lastIndexOf("/sketches/");
+    return i >= 0 ? String(path).replace(/\\/g, "/").slice(i + 1) : path;
   },
 
   // Board of the sketch (sketch.yaml): the generic core of the icaro_hal.h sketches, or a real
@@ -1652,17 +1713,21 @@ const fieldTab = {
         el("button", { class: "btn small primary", "data-act": "1", "data-off": on ? "0" : "1", disabled: !on || job.polling,
           title: "Compila lo sketch e lo carica sul robot, che riparte da setup()",
           onclick: () => this.load(r.robot, select.value) }, "Carica"),
-        el("button", { class: "btn small", disabled: !on, title: "Il tasto reset: il programma riparte da setup()",
-          onclick: () => this.call("/api/campo/riavvia", { robot: r.robot }, FIELD_ROBOTS[r.robot] + " riparte") }, "Riavvia"),
-        el("button", { class: "btn small", disabled: !on, title: "Toglie il programma: il robot si ferma",
-          onclick: () => this.call("/api/campo/svuota", { robot: r.robot }, FIELD_ROBOTS[r.robot] + " senza programma") }, "Svuota"),
-        el("button", { class: "btn small", disabled: !on, title: "Il robot dove è partito, fermo",
-          onclick: () => this.place({ cosa: "robot", robot: r.robot }) }, "Rimetti a posto"),
-        el("button", { class: "btn small", disabled: !on, onclick: () => {
+        el("button", { class: "btn small", disabled: !on, title: "Apre il Serial di questo robot qui sotto", onclick: () => {
           $("serial-robot").value = r.robot;
           store.set("serial-robot", r.robot);
           this.serialRobot(true);
-        } }, "Serial")));
+        } }, "Serial"),
+        // The less frequent actions in a menu: two buttons per card instead of five.
+        el("details", { class: "menu" },
+          el("summary", { class: "btn small" + (on ? "" : " is-off"), title: "Altre azioni", "aria-label": "Altre azioni per " + FIELD_ROBOTS[r.robot] }, "⋯"),
+          el("div", { class: "menu-list", role: "menu" },
+            el("button", { role: "menuitem", disabled: !on, title: "Il tasto reset: il programma riparte da setup()",
+              onclick: (e) => { e.target.closest("details").open = false; this.call("/api/campo/riavvia", { robot: r.robot }, FIELD_ROBOTS[r.robot] + " riparte"); } }, "Riavvia (reset)"),
+            el("button", { role: "menuitem", disabled: !on, title: "Toglie il programma: il robot si ferma",
+              onclick: (e) => { e.target.closest("details").open = false; this.call("/api/campo/svuota", { robot: r.robot }, FIELD_ROBOTS[r.robot] + " senza programma"); } }, "Togli il programma"),
+            el("button", { role: "menuitem", disabled: !on, title: "Il robot dove è partito, fermo",
+              onclick: (e) => { e.target.closest("details").open = false; this.place({ cosa: "robot", robot: r.robot }); } }, "Rimetti a posto")))));
   },
 
   async start() {
@@ -2099,7 +2164,7 @@ const robotTab = {
     const { components, slots, types, params } = this.comps;
     const ok = components.filter((c) => !c.errore);
     const used = this.comps.used_by || {};
-    $("comp-slots").replaceChildren(...slots.map((s) => {
+    const slotCard = (s) => {
       const chosen = this.slots()[s.id] || "";
       const choices = ok.filter((c) => c.tipo === s.tipo);
       const sel = el("select", { "aria-label": s.label, onchange: (e) => this.setSlot(s.id, e.target.value) },
@@ -2116,7 +2181,14 @@ const robotTab = {
           info.datasheet ? el("a", { href: info.datasheet, target: "_blank", rel: "noopener" }, "datasheet") : null]
           : el("button", { class: "linkish", title: "Crea un componente e sceglilo qui",
             onclick: () => compEditor.open({ tipo: s.tipo, slot: s.id }) }, "+ " + (NEW_COMPONENT[s.tipo] || "nuovo " + kind))));
-    }));
+    };
+    // The slots in three groups; a slot the page does not know goes in the last one.
+    const known = new Set(Object.values(SLOT_GROUPS).flat());
+    $("comp-slots").replaceChildren(...Object.entries(SLOT_GROUPS).map(([title, ids], k, all) => {
+      const members = slots.filter((s) => ids.includes(s.id) || (k === all.length - 1 && !known.has(s.id)));
+      return members.length ? el("div", { class: "comp-group" }, el("h3", { class: "rb-sub" }, title),
+        el("div", { class: "fields rb-slots" }, members.map(slotCard))) : null;
+    }).filter(Boolean));
     $("comp-count").textContent = "· " + components.length;
     const summary = (c) => Object.entries(c.parametri).filter(([, v]) => typeof v !== "object").slice(0, 3).map(([k, v]) => {
       const p = (params[c.tipo] || []).find((x) => x.name === k);
@@ -2622,7 +2694,15 @@ const COMP_CHOICES = { pwm_dir: "PWM + direzione (un pin PWM e uno DIR)", in1_in
 
 // "+ nuovo …" under an empty slot, with the right article.
 const NEW_COMPONENT = { microcontrollore: "nuovo microcontrollore", solenoide: "nuovo solenoide", motore: "nuovo motoriduttore",
-  driver_motori: "nuova scheda driver", multiplexer: "nuova scheda multiplexer" };
+  driver_motori: "nuova scheda driver", multiplexer: "nuova scheda multiplexer", sensore_ir: "nuovo sensore IR",
+  sensore_linea: "nuovo sensore di linea", ultrasuoni: "nuovo sensore a ultrasuoni", imu: "nuova IMU",
+  batteria: "nuova batteria", ruota: "nuova ruota" };
+// The slots of components.SLOTS in the Costruttore, by group.
+const SLOT_GROUPS = {
+  "Scheda ed elettronica": ["microcontrollore", "driver_motori", "multiplexer", "batteria"],
+  "Movimento e tiro": ["motori", "ruote", "kicker", "dribbler"],
+  "Sensori": ["sensori_ir", "sensori_linea", "ultrasuoni", "imu"],
+};
 
 const compEditor = {
   mode: "new",   // "new" or "edit" (the id cannot change: duplicate instead)
@@ -4099,6 +4179,11 @@ const theme = {
 };
 
 // ---- Start ---------------------------------------------------------------------------------
+
+// A click elsewhere closes the open action menus (<details class="menu">).
+document.addEventListener("click", (e) => {
+  for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target)) m.open = false;
+});
 
 function init() {
   if (location.search) history.replaceState(null, "", "/");  // the key stays out of the address bar

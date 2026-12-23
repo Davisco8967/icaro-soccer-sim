@@ -52,7 +52,9 @@ ROLE_IDS = [r[0] for r in ROLES] + [r[0] for r in EXTRA_ROLES]
 ROLE_LABELS = dict([(r[0], r[1]) for r in ROLES] + EXTRA_ROLES)
 # Slot of a component of each type (a motor inside the dribbler group drives the dribbler).
 TYPE_SLOT = {"microcontrollore": "microcontrollore", "solenoide": "kicker", "motore": "motori",
-             "driver_motori": "driver_motori", "multiplexer": "multiplexer"}
+             "driver_motori": "driver_motori", "multiplexer": "multiplexer", "sensore_ir": "sensori_ir",
+             "sensore_linea": "sensori_linea", "ultrasuoni": "ultrasuoni", "imu": "imu", "batteria": "batteria",
+             "ruota": "ruote"}
 TYPE_ROLE = {"solenoide": "kicker", "motore": "motore"}
 # Groups not drawn in the shape: the PROTO draws its own wheels and omni camera.
 NOT_IN_SHAPE = ("ruota", "camera", "ignora")
