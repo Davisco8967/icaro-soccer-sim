@@ -415,7 +415,7 @@
         </div>
         <pre class="omni-prints" id="serial-text" style="min-height:180px;max-height:320px"></pre>
         <div class="row" style="margin-top:8px">
-          <input type="text" id="serial-input" style="flex:1" placeholder="testo da mandare al robot (Invio)">
+          <input type="text" id="serial-input" aria-label="Testo da mandare al robot" style="flex:1" placeholder="testo da mandare al robot (Invio)">
           <label class="check small"><input type="checkbox" id="serial-newline" checked> a capo</label>
           <button class="btn small" id="serial-send">Invia</button>
         </div>
@@ -692,7 +692,7 @@
             <div>
               <div class="sliders" id="lab-sliders"></div>
               <div class="row" style="margin-top:12px">
-                <input type="text" class="mono" id="lab-tuple" readonly style="flex:1">
+                <input type="text" class="mono" id="lab-tuple" aria-label="Soglie da copiare nello sketch" readonly style="flex:1">
                 <button class="btn" id="lab-copy">Copia</button>
               </div>
               <div class="muted small" id="lab-blobs" style="margin-top:8px"></div>

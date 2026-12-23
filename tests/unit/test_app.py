@@ -325,6 +325,19 @@ class ApiTest(unittest.TestCase):
         self.server.server_close()
         shutil.rmtree(self.root)
 
+    def test_running_app(self):
+        # A second launch finds the open app of the same project through the contact file.
+        contact = os.path.join(self.root, "app.json")
+        self.assertIsNone(app.running_app(self.root, contact))  # no file
+        flash_app.write_contact(self.port, self.app.token, self.root, contact)
+        self.assertEqual(app.running_app(self.root, contact),
+                         "http://127.0.0.1:%d/?t=%s" % (self.port, self.app.token))
+        self.assertIsNone(app.running_app(os.path.join(self.root, "logs"), contact))  # other project
+        flash_app.write_contact(self.port, "wrong", self.root, contact)
+        self.assertIsNone(app.running_app(self.root, contact))  # 403: not this app
+        write(contact, "{broken")
+        self.assertIsNone(app.running_app(self.root, contact))
+
     def raw(self, path, headers=None):
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), headers=headers or {})
         try:
@@ -1199,6 +1212,38 @@ class PageTest(unittest.TestCase):
         for name in ("light", "dark"):
             self.assertIn('[data-theme="%s"]' % name, css)
         self.assertIn("@media (prefers-color-scheme: dark)", css)
+
+    def test_controls_have_names(self):
+        # Each control of the page has a name a screen reader can say: an aria-label or title,
+        # a <label for=...>, or a <label> around it. Hidden and file inputs are left out.
+        import html.parser
+
+        class Controls(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.depth, self.found, self.labelled = 0, [], set()
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if tag == "label":
+                    self.depth += 1
+                    if a.get("for"):
+                        self.labelled.add(a["for"])
+                elif tag in ("input", "select", "textarea") and a.get("type") not in ("hidden", "file"):
+                    named = self.depth or a.get("aria-label") or a.get("title") or a.get("aria-labelledby")
+                    self.found.append((a.get("id"), bool(named)))
+
+            def handle_endtag(self, tag):
+                if tag == "label":
+                    self.depth = max(0, self.depth - 1)
+
+        parser = Controls()
+        parser.feed(self.read("index.html"))
+        self.assertGreater(len(parser.found), 10)
+        nameless = [i for i, named in parser.found if not named and i not in parser.labelled]
+        self.assertEqual(nameless, [], "controls without a name in index.html")
+        # The builder's fields are made in app.js: renderField names each control.
+        self.assertIn('c.setAttribute("aria-label"', self.read("app.js"))
 
     def test_offline(self):
         for name in ("index.html", "app.js", "style.css"):

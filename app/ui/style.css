@@ -689,6 +689,7 @@ details.group > summary .badge { margin-left: auto; }
 .chart-empty svg { display: block; width: 52px; height: 52px; opacity: .6; margin: 0 auto 6px; }
 .chart-empty > div > b { display: block; color: var(--text); margin-bottom: 4px; }
 .chart-empty .small { line-height: 1.5; }
+.chart-empty > div { background: var(--panel); padding: var(--sp-3) var(--sp-5); border-radius: var(--radius-md); box-shadow: 0 0 0 10px var(--panel); }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; margin-top: 6px; }
 .legend span { display: inline-flex; gap: 6px; align-items: center; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
@@ -1341,6 +1342,10 @@ body.fx-open { overflow: hidden; }
 .welcome { margin-bottom: var(--sp-4); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background:
   linear-gradient(135deg, var(--accent-soft), transparent 55%), var(--panel); }
 .welcome .card-head h2 { margin: 0; }
+.welcome.compact { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.welcome.compact .card-head { margin: 0; align-items: center; }
+.welcome.compact .card-head h2 { font-size: 15px; }
+.welcome.compact .welcome-n { background: var(--ok-soft); color: var(--ok); width: 22px; height: 22px; font-size: 13px; }
 .welcome-steps { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-2);
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
 .welcome-steps li { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); align-items: start;

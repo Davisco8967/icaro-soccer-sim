@@ -57,6 +57,15 @@ class ScriptsTest(unittest.TestCase):
         with self.assertRaises(UserError):
             openmv_scripts.create_script("altro", "nessuno", self.root)  # model
 
+    def test_summary_whole_paragraph(self):
+        # The first comment paragraph on one line: the app shows no sentence cut in half.
+        path = os.path.join(self.root, "openmv", "base_test", "main.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n# base_test: finds the ball. One search per\n# frame.\n#\n# Not this.\nimport sensor\n")
+        self.assertEqual(openmv_scripts.summary(path), "base_test: finds the ball. One search per frame.")
+        self.assertEqual(openmv_scripts.summary(path, limit=30), "base_test: finds the ball.")
+        self.assertEqual(openmv_scripts.summary(os.path.join(self.root, "nothing.py")), "")
+
     def test_real_examples(self):
         names = [s["name"] for s in openmv_scripts.list_scripts()]
         self.assertIn(openmv_scripts.DEFAULT, names)

@@ -586,7 +586,15 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   loro stato letto da `GET /api/status` (Webots e compilatore, tutti gli sketch "pronto", almeno
   una partita giocata, uno sketch che non è un esempio `esempio_*`/`prova_*`) e il pulsante del
   passo dopo ("Gioca 1 minuto" sceglie 1 min e preme Gioca). "Nascondi" lo toglie (chiave
-  `welcome-hidden`); la palette (Ctrl+K) ha "Primi passi" per rivederlo.
+  `welcome-hidden`); la palette (Ctrl+K) ha "Primi passi" per rivederlo. Con i quattro passi
+  fatti diventa una riga sola ("Vedi i passi" la riapre, `welcome.open`), così le impostazioni
+  della partita restano in alto.
+- Secondo avvio: se l'app è già aperta sullo stesso progetto (file di contatto
+  `~/.icaro-sim/app.json` con la stessa cartella e il server che risponde), il lanciatore riapre la
+  sua finestra invece di avviare un secondo server su un'altra porta (`running_app`). `--new`
+  avvia comunque un'altra app; `--port` e `--no-browser` saltano il controllo.
+- Ogni campo del Costruttore ha il nome del campo come `aria-label` (lettori di schermo e
+  ricerca dei campi del browser); i colori di una lista sono "nome 1", "nome 2", …
 - Avvisi (`toast`): si chiudono con ×, uno uguale a uno già in vista lo sostituisce, al massimo
   quattro. Dopo "Esci" la pagina non chiama più il server (`APP_CLOSED`) e i timer si fermano.
 - Pulsanti durante un lavoro: `setBusy` disabilita ogni `[data-act]`; uno disabilitato per un
