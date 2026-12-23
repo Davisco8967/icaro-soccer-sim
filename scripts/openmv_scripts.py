@@ -24,17 +24,32 @@ def script_path(name, root=ROOT):
     return os.path.join(root, "openmv", name, "main.py")
 
 
-def summary(path):
-    """First comment line of a script without '#', or ''."""
+def summary(path, limit=240):
+    """The first comment paragraph of a script, without '#' and on one line, or ''.
+
+    The paragraph ends at an empty comment line or at code; a long one is cut after the last
+    whole sentence that fits in `limit` characters (a sentence cut in half reads as a bug)."""
+    words = []
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
-                if line:
-                    return line.lstrip("#").strip() if line.startswith("#") else ""
+                if not line and not words:
+                    continue
+                if not line.startswith("#"):
+                    break
+                text = line.lstrip("#").strip()
+                if not text:
+                    break
+                words.append(text)
     except OSError:
-        pass
-    return ""
+        return ""
+    text = " ".join(words)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end > 0 else cut.rsplit(" ", 1)[0] + "…"
 
 
 def list_scripts(root=ROOT):
