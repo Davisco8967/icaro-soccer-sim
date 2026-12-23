@@ -689,6 +689,7 @@ details.group > summary .badge { margin-left: auto; }
 .chart-empty svg { display: block; width: 52px; height: 52px; opacity: .6; margin: 0 auto 6px; }
 .chart-empty > div > b { display: block; color: var(--text); margin-bottom: 4px; }
 .chart-empty .small { line-height: 1.5; }
+.chart-empty > div { background: var(--panel); padding: var(--sp-3) var(--sp-5); border-radius: var(--radius-md); box-shadow: 0 0 0 10px var(--panel); }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; margin-top: 6px; }
 .legend span { display: inline-flex; gap: 6px; align-items: center; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
