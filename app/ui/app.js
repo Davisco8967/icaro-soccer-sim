@@ -4096,6 +4096,17 @@ const trialTab = {
     const reals = options.filter((o) => o.value.startsWith("uploads/"));
     fill($("cmp-sim"), options, selectSim || $("cmp-sim").value || (sims[0] || {}).value);
     fill($("cmp-real"), options, selectReal || $("cmp-real").value || (reals[0] || {}).value);
+    // Nothing to compare yet: say which step gives each file instead of two empty lists.
+    const none = { "cmp-sim": sims.length ? "" : "nessuna prova: passo 2, Esegui le prove",
+                   "cmp-real": reals.length ? "" : "nessun file: passo 1, Carica il file" };
+    for (const [id, text] of Object.entries(none)) {
+      if (!options.length) $(id).replaceChildren(el("option", { value: "" }, text));
+      $(id).disabled = !options.length;
+      $(id).title = text;
+    }
+    const ready = options.length >= 2;
+    $("cmp-run").disabled = !ready;
+    $("cmp-run").title = ready ? "" : "Servono un file della simulazione e uno del robot vero";
   },
 
   async run() {
