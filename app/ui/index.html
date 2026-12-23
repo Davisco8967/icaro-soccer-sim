@@ -519,18 +519,21 @@
             <span class="rb-step">2</span>
             <h2>Componenti elettronici</h2>
             <span class="spacer"></span>
-            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa componente</button>
+            <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa…</button>
             <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
+            <button class="btn primary" id="comp-new" title="Un componente nuovo dai numeri del suo datasheet">+ Nuovo componente</button>
           </div>
           <div class="fields rb-slots" id="comp-slots"></div>
           <ul class="errors" id="comp-errors"></ul>
-          <details class="rb-lib"><summary>Libreria dei componenti <span class="muted small" id="comp-count"></span></summary>
-            <ul class="list" id="comp-list"></ul></details>
+          <details class="rb-lib" id="comp-lib"><summary>Libreria dei componenti <span class="muted small" id="comp-count"></span></summary>
+            <ul class="comp-lib" id="comp-list"></ul></details>
           <details class="help"><summary>Come funziona</summary>
             <p>Scegli il microcontrollore, il solenoide del kicker, i motori, il driver e il multiplexer: i numeri del
               loro datasheet diventano i campi del robot (passo 4). Un campo cambiato a mano vince sul componente.</p>
-            <p>I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno; «Importa componente»
-              ne aggiunge uno.</p>
+            <p>I componenti stanno in <span class="mono">componenti/</span>, un file JSON ciascuno. «Nuovo componente»
+              ne crea uno compilando i numeri del datasheet (puoi partire dai valori del robot standard o da un
+              componente che c'è già); nella libreria clicca un componente per modificarlo, duplicarlo o scaricarlo.
+              «Importa…» aggiunge un file JSON avuto da un compagno.</p>
           </details>
         </div>
 
@@ -891,6 +894,50 @@
       <span class="spacer"></span>
       <button class="btn" id="fx-cancel">Annulla</button>
       <button class="btn primary" id="fx-create">Crea robot</button>
+    </div>
+  </div>
+</div>
+<!-- Componente elettronico: nuovo, modifica, duplica (scripts/components.py) -->
+<div class="fx-modal hidden" id="ce-modal">
+  <div class="fx-box ce-box" role="dialog" aria-modal="true" aria-labelledby="ce-title">
+    <div class="fx-head">
+      <div style="min-width:0">
+        <h2 id="ce-title" style="margin:0">Nuovo componente</h2>
+        <div class="muted small" id="ce-sub">I numeri del datasheet, in unità SI: diventano i campi del robot che lo usa.</div>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn small" id="ce-close" title="Chiudi senza salvare (Esc)">✕</button>
+    </div>
+    <div class="ce-body">
+      <div class="ce-left">
+        <div class="ce-meta">
+          <label class="field"><span>Tipo</span><select id="ce-type"></select></label>
+          <label class="field"><span>Parti da</span><select id="ce-from" title="Riempie i parametri: poi cambiali con quelli del tuo datasheet"></select></label>
+          <label class="field"><span>Nome <b class="req" title="obbligatorio">*</b></span>
+            <input type="text" id="ce-name" maxlength="120" placeholder="es. Solenoide 12 V del kicker"></label>
+          <label class="field"><span>Nome del file <b class="req" title="obbligatorio">*</b></span>
+            <input type="text" id="ce-id" maxlength="31" spellcheck="false" autocomplete="off" placeholder="es. solenoide_12v">
+            <small class="muted">componenti/<b id="ce-id-show">…</b>.json · minuscole, cifre e _</small></label>
+          <label class="field"><span>Produttore</span><input type="text" id="ce-maker" maxlength="120"></label>
+          <label class="field"><span>Codice</span><input type="text" id="ce-code" maxlength="120" placeholder="es. JF-0530B"></label>
+          <label class="field ce-wide"><span>Datasheet (link)</span><input type="url" id="ce-datasheet" maxlength="400" placeholder="https://…"></label>
+          <label class="field ce-wide"><span>Note</span><textarea id="ce-note" rows="2" maxlength="400"></textarea></label>
+        </div>
+        <h3 class="ce-h">Parametri del datasheet <span class="muted small" id="ce-params-hint"></span></h3>
+        <div class="ce-params" id="ce-params"></div>
+      </div>
+      <div class="ce-right">
+        <h3 class="ce-h">Nel robot diventa</h3>
+        <div id="ce-effect" class="ce-effect"></div>
+        <details class="ce-jsonbox"><summary>File JSON</summary><pre class="ce-json" id="ce-json"></pre></details>
+      </div>
+    </div>
+    <div class="fx-foot">
+      <span class="ce-msg small" id="ce-msg" role="status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="ce-export" title="Scarica il file JSON per darlo a un compagno">Scarica JSON</button>
+      <button class="btn" id="ce-cancel">Annulla</button>
+      <button class="btn primary" id="ce-save">Salva componente</button>
     </div>
   </div>
 </div>

@@ -2003,6 +2003,7 @@ const robotTab = {
     $("robot-check").dataset.act = "1";
     $("robot-check").addEventListener("click", () => this.check());
     $("comp-import").addEventListener("click", () => $("comp-file").click());
+    $("comp-new").addEventListener("click", () => compEditor.open({}));
     $("comp-file").addEventListener("change", (e) => this.importComponent(e.target));
     $("pv-run").dataset.act = "1";
     $("pv-run").addEventListener("click", () => this.runPreview());
@@ -2097,30 +2098,47 @@ const robotTab = {
     if (!this.comps) return;
     const { components, slots, types, params } = this.comps;
     const ok = components.filter((c) => !c.errore);
+    const used = this.comps.used_by || {};
     $("comp-slots").replaceChildren(...slots.map((s) => {
       const chosen = this.slots()[s.id] || "";
       const choices = ok.filter((c) => c.tipo === s.tipo);
-      const sel = el("select", { onchange: (e) => this.setSlot(s.id, e.target.value) },
-        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "quello del robot (campi)"),
+      const sel = el("select", { "aria-label": s.label, onchange: (e) => this.setSlot(s.id, e.target.value) },
+        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "nessuno: i valori dei campi"),
         choices.map((c) => el("option", { value: c.id, selected: c.id === chosen }, c.nome || c.id)));
       const info = ok.find((c) => c.id === chosen);
+      const kind = types[s.tipo].toLowerCase();
       return el("div", { class: "f" + (chosen ? " changed" : ""), title: types[s.tipo] },
-        el("div", { class: "lab" }, s.label, el("span", { class: "unit" }, types[s.tipo].toLowerCase())),
-        sel,
+        el("div", { class: "lab" }, s.label),
+        el("div", { class: "comp-pick" }, sel,
+          info ? el("button", { class: "btn small ghost", title: "Modifica " + (info.nome || info.id),
+            "aria-label": "Modifica " + (info.nome || info.id), onclick: () => compEditor.open({ id: info.id }) }, "✎") : null),
         el("div", { class: "def" }, info ? [info.codice || info.produttore || "",
-          info.datasheet ? el("a", { href: info.datasheet, target: "_blank", rel: "noopener" }, " datasheet") : null]
-          : choices.length ? "" : "nessun " + types[s.tipo].toLowerCase() + " in componenti/"));
+          info.datasheet ? el("a", { href: info.datasheet, target: "_blank", rel: "noopener" }, "datasheet") : null]
+          : el("button", { class: "linkish", title: "Crea un componente e sceglilo qui",
+            onclick: () => compEditor.open({ tipo: s.tipo, slot: s.id }) }, "+ " + (NEW_COMPONENT[s.tipo] || "nuovo " + kind))));
     }));
     $("comp-count").textContent = "· " + components.length;
-    $("comp-list").replaceChildren(...components.map((c) => el("li", { title: c.note || c.errore || "" },
-      el("span", { style: "flex:1;text-align:left" }, el("span", { class: "mono" }, c.id), " ",
-      c.errore ? el("span", { class: "bad-text small" }, c.errore)
-        : el("span", null, c.nome || "", " ", el("span", { class: "muted small" }, types[c.tipo] + " · " +
-          Object.entries(c.parametri).filter(([, v]) => typeof v !== "object").slice(0, 3).map(([k, v]) => {
-            const p = (params[c.tipo] || []).find((x) => x.name === k);
-            return k + " " + v + (p && p.unit ? " " + p.unit : "");
-          }).join(", ")))),
-      el("button", { class: "btn small", title: "Toglie il file da componenti/", onclick: () => this.deleteComponent(c.id) }, "−"))));
+    const summary = (c) => Object.entries(c.parametri).filter(([, v]) => typeof v !== "object").slice(0, 3).map(([k, v]) => {
+      const p = (params[c.tipo] || []).find((x) => x.name === k);
+      const label = p ? p.label.charAt(0).toLowerCase() + p.label.slice(1) : k;
+      const value = typeof v === "number" ? num(v) : COMP_CHOICES[v] ? COMP_CHOICES[v].replace(/ \(.*\)$/, "") : String(v);
+      return label + " " + value + (p && p.unit ? " " + p.unit : "");
+    }).join(" · ");
+    $("comp-list").replaceChildren(...(components.length ? components.map((c) => {
+      const users = used[c.id] || [];
+      return el("li", { class: "comp-item" + (c.errore ? " bad" : "") },
+        el("button", { class: "comp-open", title: c.errore ? "Il file ha un errore: aprilo per correggerlo" : "Apri per modificare",
+          onclick: () => c.errore ? toast("componenti/" + c.id + ".json: " + c.errore, "bad") : compEditor.open({ id: c.id }) },
+          el("span", { class: "comp-name" }, c.nome || c.id,
+            c.errore ? null : el("span", { class: "badge" }, types[c.tipo] || c.tipo),
+            users.length ? el("span", { class: "badge ok", title: "Usato da " + users.join(", ") }, users.length === 1 ? "in " + users[0] : "in " + users.length + " robot") : null),
+          el("span", { class: "muted small comp-sum" }, c.errore ? el("span", { class: "bad-text" }, c.errore)
+            : [el("span", { class: "mono" }, c.id), summary(c) ? " · " + summary(c) : ""])),
+        c.errore ? null : el("button", { class: "btn small ghost", title: "Duplica: un componente nuovo con gli stessi numeri",
+          "aria-label": "Duplica " + c.id, onclick: () => compEditor.open({ copy: c.id }) }, "⧉"),
+        el("button", { class: "btn small ghost danger", title: users.length ? "Usato da " + users.join(", ") + ": toglilo prima da quei robot" : "Elimina componenti/" + c.id + ".json",
+          "aria-label": "Elimina " + c.id, disabled: users.length > 0, onclick: () => this.deleteComponent(c.id) }, "🗑"));
+    }) : [el("li", { class: "empty" }, "Nessun componente: premi «+ Nuovo componente».")]));
   },
 
   async importComponent(input) {
@@ -2128,8 +2146,12 @@ const robotTab = {
     input.value = "";
     if (!file) return;
     const text = await file.text();
-    let res = await act(() => api("POST", "/api/componenti/importa", { text, filename: file.name }));
-    if (!res && confirm("Se esiste già un componente con questo nome, vuoi sostituirlo?")) {
+    let res = null;
+    try { res = await api("POST", "/api/componenti/importa", { text, filename: file.name }); }
+    catch (e) {
+      // Only an existing name is worth a second try; any other error is shown as it is.
+      if (!/esiste già/.test(e.message)) return toast(e.message, "bad");
+      if (!confirm(e.message.replace(/:.*$/, "") + ". Vuoi sostituirlo con il file importato?")) return;
       res = await act(() => api("POST", "/api/componenti/importa", { text, filename: file.name, replace: true }));
     }
     if (!res) return;
@@ -2139,7 +2161,7 @@ const robotTab = {
   },
 
   async deleteComponent(id) {
-    if (!confirm("Togliere il componente " + id + " da componenti/?")) return;
+    if (!confirm("Eliminare il componente " + id + "? Il file componenti/" + id + ".json viene tolto.")) return;
     if (!(await act(() => api("POST", "/api/componenti/elimina", { id })))) return;
     for (const [slot, c] of Object.entries(this.slots())) if (c === id) await this.setSlot(slot, "");
     await this.loadComponents();
@@ -2589,6 +2611,328 @@ const robotTab = {
     $("rules-problems").replaceChildren(...r.problems.map((p) => el("li", null, p)),
       ...(r.warnings || []).map((w) => el("li", { class: "warn" }, w)));
     toast(r.ok ? "Il robot rispetta il regolamento" : "Il robot non rispetta il regolamento", r.ok ? "ok" : "bad");
+  },
+};
+
+// ---- Componente elettronico: nuovo, modifica, duplica (scripts/components.py) -------------
+
+// How the component form calls the values of a choice parameter.
+const COMP_CHOICES = { pwm_dir: "PWM + direzione (un pin PWM e uno DIR)", in1_in2: "IN1 / IN2 (due pin PWM)",
+  8: "8 canali (s0-s2)", 16: "16 canali (s0-s3)" };
+
+// "+ nuovo …" under an empty slot, with the right article.
+const NEW_COMPONENT = { microcontrollore: "nuovo microcontrollore", solenoide: "nuovo solenoide", motore: "nuovo motoriduttore",
+  driver_motori: "nuova scheda driver", multiplexer: "nuova scheda multiplexer" };
+
+const compEditor = {
+  mode: "new",   // "new" or "edit" (the id cannot change: duplicate instead)
+  slot: null,    // the robot slot that asked for a new component: it gets it once saved
+  seq: 0,
+  timer: null,
+
+  init() {
+    $("ce-close").addEventListener("click", () => this.close());
+    $("ce-cancel").addEventListener("click", () => this.close());
+    $("ce-save").addEventListener("click", () => this.save());
+    $("ce-export").addEventListener("click", () => this.download());
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("ce-modal").classList.contains("hidden")) { e.stopPropagation(); this.close(); }
+    });
+    $("ce-modal").addEventListener("mousedown", (e) => { if (e.target === $("ce-modal")) this.close(); });
+    $("ce-type").addEventListener("change", () => { this.fillFrom(); this.applyFrom(); });
+    $("ce-from").addEventListener("change", () => this.applyFrom());
+    $("ce-name").addEventListener("input", () => {
+      if (this.mode === "new" && !this.idTouched) $("ce-id").value = this.idFrom($("ce-name").value);
+      this.changed();
+    });
+    $("ce-id").addEventListener("input", () => { this.idTouched = true; this.changed(); });
+    for (const id of ["ce-maker", "ce-code", "ce-datasheet", "ce-note"]) $(id).addEventListener("input", () => this.changed());
+  },
+
+  get comps() { return robotTab.comps; },
+
+  // {id}: edit it; {copy}: a new one with its numbers; {tipo, slot}: a new one for that slot.
+  async open(how) {
+    if (!this.comps) await robotTab.loadComponents();
+    if (!this.comps) return;
+    const { types } = this.comps;
+    const source = how.id || how.copy ? this.comps.components.find((c) => c.id === (how.id || how.copy)) : null;
+    this.mode = how.id ? "edit" : "new";
+    this.slot = how.slot || null;
+    this.idTouched = !!how.id;
+    $("ce-type").replaceChildren(...Object.entries(types).map(([k, label]) => el("option", { value: k }, label)));
+    $("ce-type").value = source ? source.tipo : how.tipo || "solenoide";
+    $("ce-type").disabled = this.mode === "edit";
+    $("ce-id").disabled = this.mode === "edit";
+    $("ce-from").parentElement.classList.toggle("hidden", this.mode === "edit");
+    $("ce-title").textContent = this.mode === "edit" ? "Modifica " + (source.nome || source.id)
+      : source ? "Copia di " + (source.nome || source.id) : "Nuovo componente";
+    this.fillFrom();
+    const meta = source || {};
+    $("ce-name").value = source && !how.id ? (meta.nome || meta.id) + " (copia)" : meta.nome || "";
+    $("ce-id").value = how.id ? how.id : source ? this.freeId(source.id + "_copia") : "";
+    $("ce-maker").value = meta.produttore || "";
+    $("ce-code").value = meta.codice || "";
+    $("ce-datasheet").value = meta.datasheet || "";
+    $("ce-note").value = meta.note || "";
+    this.renderParams(source ? source.parametri : {});
+    this.show(true);
+    this.changed(true);
+  },
+
+  show(on) {
+    $("ce-modal").classList.toggle("hidden", !on);
+    document.body.classList.toggle("fx-open", on);
+    if (on) {
+      this.back = document.activeElement;
+      (this.mode === "edit" ? $("ce-params").querySelector("input, select") || $("ce-name") : $("ce-name")).focus();
+    } else if (this.back && this.back.focus && document.contains(this.back)) this.back.focus();
+  },
+
+  close() { clearTimeout(this.timer); this.show(false); },
+
+  kind() { return $("ce-type").value; },
+
+  idFrom(name) {
+    let n = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    if (n && !/^[a-z]/.test(n)) n = "c_" + n;
+    return this.freeId(n.slice(0, 31).replace(/_+$/, ""));
+  },
+
+  freeId(base) {
+    if (!base) return "";
+    const taken = new Set(this.comps.components.map((c) => c.id));
+    if (!taken.has(base)) return base;
+    for (let k = 2; ; k++) {
+      const n = base.slice(0, 31 - String(k).length - 1) + "_" + k;
+      if (!taken.has(n)) return n;
+    }
+  },
+
+  // "Parti da": empty, the standard robot's numbers, a component of the same type, a board's pins.
+  fillFrom() {
+    const kind = this.kind();
+    const opts = [el("option", { value: "" }, "— vuoto —")];
+    if (Object.keys(this.comps.fields[kind] || {}).some((p) => this.comps.fields[kind][p].some((f) => f.default !== null && f.default !== undefined && f.field !== "motorMaxTorque")))
+      opts.push(el("option", { value: "standard" }, "valori del robot standard"));
+    if (kind === "microcontrollore") {
+      for (const b of this.comps.boards) opts.push(el("option", { value: "board:" + b.id }, "pin della " + b.title));
+    }
+    for (const c of this.comps.components.filter((x) => !x.errore && x.tipo === kind))
+      opts.push(el("option", { value: "comp:" + c.id }, "copia di " + (c.nome || c.id)));
+    $("ce-from").replaceChildren(...opts);
+    $("ce-params-hint").textContent = "";
+  },
+
+  applyFrom() {
+    const kind = this.kind(), v = $("ce-from").value;
+    let params = {};
+    if (v === "standard") {
+      for (const [p, fields] of Object.entries(this.comps.fields[kind] || {})) {
+        const f = fields.find((x) => x.default !== null && x.default !== undefined && x.field !== "motorMaxTorque");
+        if (f) params[p] = f.default;
+      }
+    } else if (v.startsWith("board:")) {
+      params = { ...this.comps.boards.find((b) => "board:" + b.id === v).parametri };
+    } else if (v.startsWith("comp:")) {
+      params = JSON.parse(JSON.stringify(this.comps.components.find((c) => "comp:" + c.id === v).parametri));
+    }
+    this.renderParams(params);
+    $("ce-params-hint").textContent = v ? "· riempiti da «" + $("ce-from").selectedOptions[0].textContent + "»: mettici i tuoi" : "";
+    this.changed();
+  },
+
+  // One row per parameter: label, unit, input; what it becomes in the robot underneath.
+  renderParams(values) {
+    const kind = this.kind();
+    const spec = this.comps.params[kind] || [];
+    const fields = this.comps.fields[kind] || {};
+    $("ce-params").replaceChildren(...spec.map((p) => {
+      const v = values[p.name];
+      const into = (fields[p.name] || []).filter((f) => f.field !== "motorMaxTorque");
+      const std = into.find((f) => f.default !== null && f.default !== undefined);
+      return el("div", { class: "ce-p", "data-param": p.name },
+        el("label", { class: "ce-lab", for: "ce-p-" + p.name }, p.label, p.required ? el("b", { class: "req", title: "obbligatorio" }, " *") : null,
+          p.unit ? el("span", { class: "unit" }, p.unit) : null),
+        this.input(p, v, std ? std.default : undefined),
+        el("div", { class: "ce-into muted" }, el("span", { class: "mono" }, p.name),
+          into.length ? " → " + into.map((f) => f.field).join(", ") + (std ? " (standard " + num(std.default, 4) + ")" : "") : ""));
+    }));
+  },
+
+  input(p, v, std) {
+    const id = "ce-p-" + p.name, inp = p.input || {};
+    const on = () => this.changed();
+    if (inp.kind === "choice") {
+      return el("select", { id, onchange: on },
+        el("option", { value: "" }, p.required ? "— scegli —" : "— non indicato —"),
+        inp.choices.map((c) => el("option", { value: String(c), selected: v !== undefined && String(v) === String(c) }, COMP_CHOICES[c] || String(c))));
+    }
+    if (inp.kind === "costs") {
+      const box = el("div", { id, class: "ce-costs" }, inp.keys.map((k) => el("label", { class: "ce-cost" },
+        el("span", { class: "mono" }, k), el("input", { type: "number", min: 0, step: 1, "data-key": k, value: v ? v[k] : "", oninput: on }))));
+      return el("details", { class: "ce-costs-box", open: v ? true : null },
+        el("summary", null, v ? "tempi indicati" : "non indicati: le chiamate non costano tempo"), box);
+    }
+    const text = inp.kind === "pins" ? (v || []).join(", ")
+      : inp.kind === "names" ? (v || []).join(", ")
+      : inp.kind === "i2c" ? (v || []).map((b) => `${b.wire}:${b.sda}/${b.scl}`).join(", ")
+      : v === undefined || v === null ? "" : String(v);
+    const placeholder = inp.kind === "pins" ? "es. 3, 5, 6, 9" : inp.kind === "i2c" ? "Wire:SDA/SCL, es. 0:18/19, 1:17/16"
+      : inp.kind === "names" ? "es. ARDUINO_AVR_NANO" : inp.kind === "text" ? "es. " + (inp.example || "")
+      : std !== undefined ? "standard " + num(std, 4) : "";
+    const numeric = inp.kind === "number" || inp.kind === "int";
+    return el("input", { id, type: numeric ? "number" : "text", value: text, placeholder, spellcheck: "false",
+      step: inp.kind === "int" ? 1 : "any", min: numeric && inp.min !== undefined ? inp.min : null,
+      max: numeric && inp.max !== undefined ? inp.max : null, inputmode: numeric ? "decimal" : null, oninput: on });
+  },
+
+  // The component as the form has it; {error} for a value the form itself cannot read.
+  collect() {
+    const kind = this.kind(), params = {};
+    for (const p of this.comps.params[kind] || []) {
+      const box = $("ce-params").querySelector(`[data-param="${p.name}"]`);
+      const inp = p.input || {};
+      if (inp.kind === "costs") {
+        const vals = [...box.querySelectorAll("input[data-key]")].map((i) => [i.dataset.key, i.value.trim()]);
+        if (vals.every(([, x]) => x === "")) continue;
+        if (vals.some(([, x]) => x === "")) return { error: p.name + ": servono tutti i tempi, o nessuno", param: p.name };
+        params[p.name] = Object.fromEntries(vals.map(([k, x]) => [k, Number(x)]));
+        continue;
+      }
+      const field = box.querySelector("input, select");
+      const raw = field.value.trim();
+      if (raw === "") continue;
+      if (inp.kind === "number" || inp.kind === "int") {
+        const x = Number(raw.replace(",", "."));
+        if (!isFinite(x)) return { error: p.name + ": serve un numero", param: p.name };
+        params[p.name] = x;
+      } else if (inp.kind === "choice") {
+        params[p.name] = inp.choices.find((c) => String(c) === raw);
+      } else if (inp.kind === "pins") {
+        const list = raw.split(/[\s,;]+/).filter(Boolean).map(Number);
+        if (list.some((x) => !Number.isInteger(x))) return { error: p.name + ": numeri di pin separati da virgole", param: p.name };
+        params[p.name] = list;
+      } else if (inp.kind === "names") {
+        params[p.name] = raw.split(/[\s,;]+/).filter(Boolean);
+      } else if (inp.kind === "i2c") {
+        const buses = [];
+        for (const part of raw.split(/[,;]+/).map((x) => x.trim()).filter(Boolean)) {
+          const m = /^(\d+)\s*:\s*(\d+)\s*\/\s*(\d+)$/.exec(part);
+          if (!m) return { error: p.name + ": scrivi Wire:SDA/SCL, es. 0:18/19", param: p.name };
+          buses.push({ wire: +m[1], sda: +m[2], scl: +m[3] });
+        }
+        params[p.name] = buses;
+      } else params[p.name] = raw;
+    }
+    const data = { formato: 1, tipo: kind, nome: $("ce-name").value.trim() };
+    for (const [key, id] of [["produttore", "ce-maker"], ["codice", "ce-code"], ["datasheet", "ce-datasheet"], ["note", "ce-note"]]) {
+      const v = $(id).value.trim();
+      if (v) data[key] = v;
+    }
+    data.parametri = params;
+    return { id: $("ce-id").value.trim(), data };
+  },
+
+  // Every change: the JSON, what the robot gets, and the server's check (debounced).
+  changed(now) {
+    clearTimeout(this.timer);
+    $("ce-id-show").textContent = $("ce-id").value.trim() || "…";
+    const c = this.collect();
+    this.mark(c.param, c.error);
+    if (c.error) { this.message(c.error, "bad"); $("ce-save").disabled = true; return; }
+    $("ce-json").textContent = JSON.stringify(c.data, null, 2);
+    this.effect(c.data);
+    this.timer = setTimeout(() => this.check(c), now ? 0 : 250);
+  },
+
+  async check(c) {
+    const seq = ++this.seq;
+    if (!c.data.nome) { this.message("Dai un nome al componente", "warn"); $("ce-save").disabled = true; return; }
+    if (!c.id) { this.message("Scegli il nome del file", "warn"); $("ce-save").disabled = true; return; }
+    const res = await act(() => api("POST", "/api/componenti/controlla", { id: c.id, component: c.data }));
+    if (!res || seq !== this.seq) return;
+    const param = res.ok ? null : (/manca il parametro (\w+)/.exec(res.error) || /^(\w+)[ :]/.exec(res.error) || [])[1];
+    this.mark(param, res.error);
+    if (!res.ok) { this.message(res.error, "bad"); $("ce-save").disabled = true; return; }
+    $("ce-save").disabled = false;
+    if (res.exists && this.mode === "new") this.message("C'è già componenti/" + c.id + ".json: salvando lo sostituisci", "warn");
+    else this.message(this.mode === "edit" ? "Pronto: salva per aggiornare i robot che lo usano" : "Pronto da salvare", "ok");
+  },
+
+  message(text, kind) {
+    const m = $("ce-msg");
+    m.textContent = text;
+    m.className = "ce-msg small " + (kind === "bad" ? "bad-text" : kind === "warn" ? "warn-text" : kind === "ok" ? "ok-text" : "");
+  },
+
+  mark(param, error) {
+    for (const row of $("ce-params").querySelectorAll(".ce-p")) {
+      const bad = !!param && row.dataset.param === param;
+      row.classList.toggle("bad", bad);
+      const old = row.querySelector(".ce-err");
+      if (old) old.remove();
+      if (bad) row.append(el("div", { class: "ce-err bad-text" }, /^manca/.test(error) ? "obbligatorio" : error.replace(/^\w+:\s*/, "")));
+    }
+  },
+
+  // "Nel robot diventa": the slots that take this type, the fields it sets with value and unit.
+  effect(data) {
+    const kind = data.tipo, fields = this.comps.fields[kind] || {};
+    const spec = Object.fromEntries((this.comps.params[kind] || []).map((p) => [p.name, p]));
+    const slots = this.comps.slots.filter((s) => s.tipo === kind).map((s) => s.label);
+    const rows = [];
+    for (const [p, into] of Object.entries(fields)) {
+      for (const f of into) {
+        if (f.field === "motorMaxTorque") continue;
+        const v = data.parametri[p];
+        rows.push(el("tr", null, el("td", { class: "mono" }, f.field),
+          el("td", { class: "fx-val" }, v === undefined ? el("span", { class: "muted" }, num(f.default, 4)) : el("b", null, num(v, 4)),
+            spec[p] && spec[p].unit ? " " + spec[p].unit : ""),
+          el("td", { class: "muted small" }, v === undefined ? "standard" : "dal componente")));
+      }
+    }
+    const notes = {
+      microcontrollore: "Diventa una scheda del core simulato: i collegamenti e la mappa dei pin usano i suoi pin, e lo sketch la sceglie con l'FQBN o la board di PlatformIO.",
+      driver_motori: "Con un motore che dà la corrente di stallo, limita la coppia: motorMaxTorque = coppia di stallo × corrente massima / corrente di stallo. Gli ingressi decidono come si scrivono le righe «motor» dei collegamenti.",
+      multiplexer: "Decide quanti pin di selezione (s0…) vogliono le righe con «mux» dei collegamenti.",
+      motore: "Le ruote usano tutti i parametri; il dribbler solo coppia, velocità e inerzia.",
+    };
+    $("ce-effect").replaceChildren(...[
+      el("p", { class: "small", style: "margin:0 0 8px" }, "Si sceglie in: ", el("b", null, slots.join(", ") || "—")),
+      rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "compact fx-table" }, el("tbody", null, rows))) : null,
+      notes[kind] ? el("p", { class: "muted small", style: "margin:8px 0 0" }, notes[kind]) : null].filter(Boolean));
+  },
+
+  async save() {
+    const c = this.collect();
+    if (c.error) return;
+    let replace = this.mode === "edit";
+    if (!replace && this.comps.components.some((x) => x.id === c.id)) {
+      if (!confirm("C'è già componenti/" + c.id + ".json. Sostituirlo?")) return;
+      replace = true;
+    }
+    $("ce-save").disabled = true;
+    const res = await act(() => api("POST", "/api/componenti/salva", { id: c.id, component: c.data, replace }));
+    $("ce-save").disabled = false;
+    if (!res) return;
+    toast((this.mode === "edit" ? "Aggiornato " : "Salvato ") + "componenti/" + res.id + ".json", "ok");
+    const slot = this.slot;
+    this.close();
+    await robotTab.loadComponents();
+    if (slot) await robotTab.setSlot(slot, res.id);
+    else await robotTab.componentsChanged();
+  },
+
+  download() {
+    const c = this.collect();
+    if (c.error) return toast(c.error, "bad");
+    const blob = new Blob([JSON.stringify(c.data, null, 2) + "\n"], { type: "application/json" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: (c.id || "componente") + ".json" });
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   },
 };
 
@@ -3787,6 +4131,7 @@ function init() {
   sketchTab.init();
   fieldTab.init();
   robotTab.init();
+  compEditor.init();
   fusion.init();
   cameraTab.init();
   telemetryTab.init();

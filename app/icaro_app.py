@@ -1115,10 +1115,53 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         robot and the parameters of each type, for the form and the import."""
         slots = [{"id": k, "label": label, "tipo": kind, "campi": sorted(fields.values())}
                  for k, (label, kind, fields) in components.SLOTS.items()]
-        params = {kind: [{"name": n, "label": lab, "unit": unit, "required": req}
-                         for n, (lab, unit, _, req) in spec.items()] for kind, spec in components.PARAMS.items()}
-        return {"components": components.list_all(robots.COMPONENTS[0]), "slots": slots, "params": params,
-                "types": components.TYPE_LABELS}
+        params = {kind: components.param_list(kind) for kind in components.PARAMS}
+        defaults = {f["name"]: f["default"] for f in self.fields}
+        # What a parameter becomes in the robot, with the value of the standard robot: the
+        # form shows it, and "Valori del robot standard" starts a component from those.
+        fields = {kind: {param: [{"field": fld, "default": defaults.get(fld)} for fld in names]
+                         for param, names in components.used_fields(kind).items()}
+                  for kind in components.PARAMS}
+        found = components.list_all(robots.COMPONENTS[0])
+        used = {c["id"]: robots.configs_using_component(c["id"], self.robots_folder) for c in found}
+        # The pins of the simulator's own boards: a new microcontroller can start from them.
+        boards_pins = [{"id": b["id"], "title": b["title"], "parametri": {
+            "pin_digitali": b["digital_pins"], "pin_analogici": b["analog_pins"], "pin_pwm": b["pwm_pins"],
+            "i2c": b["i2c"]}} for b in boards.boards() if not b.get("component")]
+        return {"components": found, "slots": slots, "params": params, "fields": fields, "used_by": used,
+                "boards": boards_pins, "types": components.TYPE_LABELS}
+
+    def component_check(self, body):
+        """(id, data) of {id, component} from the form, checked (ComponentError otherwise)."""
+        data = body.get("component")
+        if not isinstance(data, dict):
+            raise components.ComponentError("manca il componente")
+        cid = components.check_id(body.get("id"))
+        return cid, components.check_component(dict(data, formato=components.FORMAT), cid)
+
+    def components_check(self, query, body):
+        """The form of a component while it is typed: {ok, error?, exists}; never a 400, the
+        form shows the reason under the fields."""
+        cid = body.get("id")
+        exists = isinstance(cid, str) and bool(components.NAME.match(cid)) and \
+            os.path.isfile(components.path_of(cid, robots.COMPONENTS[0]))
+        try:
+            self.component_check(body)
+        except components.ComponentError as e:
+            return {"ok": False, "error": str(e), "exists": exists}
+        return {"ok": True, "exists": exists}
+
+    def components_save(self, query, body):
+        """Writes the component of the form: {id, component, replace?}."""
+        try:
+            cid, data = self.component_check(body)
+            saved = components.save(cid, data, robots.COMPONENTS[0], replace=bool(body.get("replace")))
+            if saved["tipo"] == "microcontrollore":
+                components.write_header(robots.COMPONENTS[0])
+                self._boards = None
+        except components.ComponentError as e:
+            raise UserError(str(e))
+        return {"id": cid, "component": saved}
 
     def components_import(self, query, body):
         """Saves an imported component file: {text, filename, id?, replace?}."""
@@ -1386,6 +1429,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/robot/fusion/cartella"): "open_fusion_folder",
         ("GET", "/api/componenti"): "components_list",
         ("POST", "/api/componenti/importa"): "components_import",
+        ("POST", "/api/componenti/controlla"): "components_check",
+        ("POST", "/api/componenti/salva"): "components_save",
         ("POST", "/api/componenti/elimina"): "components_delete",
         ("POST", "/api/componenti/campi"): "components_fields",
         ("GET", "/api/telemetry/files"): "telemetry_files",

@@ -721,6 +721,26 @@ class ApiTest(unittest.TestCase):
                 "componenti": {"microcontrollore": "nano"}, "wiring": ["led 0 = 13", "ball = A7"]}})
             self.assertEqual((status, res["board"]["id"], res["pins"]), (200, "nano", {"13": "led 0", "21": "ball"}))
             self.assertEqual(res["board"]["pwm_pins"], [3, 5, 6, 9, 10, 11])
+            # The form of the editor: live check (never a 400), save, what the robot gets.
+            status, res = self.client.call("GET", "/api/componenti")
+            self.assertEqual(res["used_by"]["sol"], ["con_sol"])
+            self.assertEqual(res["fields"]["solenoide"]["forza"][0]["field"], "kickerForce")
+            self.assertIn("teensy41", [b["id"] for b in res["boards"]])
+            self.assertEqual([p["input"]["kind"] for p in res["params"]["multiplexer"]], ["choice"])
+            form = {"id": "nuovo_sol", "component": {"tipo": "solenoide", "nome": "Nuovo", "parametri": {"forza": -1}}}
+            status, res = self.client.call("POST", "/api/componenti/controlla", form)
+            self.assertEqual((status, res["ok"], res["exists"]), (200, False, False))
+            self.assertIn("forza", res["error"])
+            form["component"]["parametri"]["forza"] = 80
+            self.assertTrue(self.client.call("POST", "/api/componenti/controlla", form)[1]["ok"])
+            self.assertEqual(self.client.call("POST", "/api/componenti/salva", form)[0], 200)
+            self.assertTrue(self.client.call("POST", "/api/componenti/controlla", form)[1]["exists"])
+            self.assertEqual(self.client.call("POST", "/api/componenti/salva", form)[0], 400)  # exists
+            form["component"]["parametri"]["forza"] = 70
+            self.assertEqual(self.client.call("POST", "/api/componenti/salva", dict(form, replace=True))[0], 200)
+            with open(os.path.join(folder, "nuovo_sol.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["parametri"], {"forza": 70.0})
+            self.assertEqual(self.client.call("POST", "/api/componenti/salva", {"id": "Bad id", "component": {}})[0], 400)
             # Used by con_sol: refused with the robot's name, unless forced.
             status, res = self.client.call("POST", "/api/componenti/elimina", {"id": "sol"})
             self.assertEqual(status, 400)
