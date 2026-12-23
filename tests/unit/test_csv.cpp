@@ -22,7 +22,8 @@ int main() {
   assert(CsvWriter::rowLine({0.004, -1.5, 3}, 3) == "0.004,-1.5,3\n");
   assert(CsvWriter::rowLine({1}, 3) == "1,,\n");
   assert(CsvWriter::rowLine({1, 2, 3}, 2) == "1,2\n");
-  assert(CsvWriter::rowLine({123456789.0}, 1) == "1.23457e+08\n");
+  assert(CsvWriter::rowLine({123456789.0}, 1) == "123456789\n");  // encoder counts: exact
+  assert(CsvWriter::rowLine({1000.004, 1200.008}, 2) == "1000.004,1200.008\n");  // late rows differ
 
   const char *path = "build/unit/test_csv.csv";
   CsvWriter w;

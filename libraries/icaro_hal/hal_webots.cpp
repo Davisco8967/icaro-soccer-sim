@@ -464,7 +464,11 @@ uint32_t halMicros() {
   return static_cast<uint32_t>(static_cast<uint64_t>(std::llround(halBootSeconds() * 1e6)));
 }
 
-uint32_t halMillis() { return halMicros() / 1000; }
+// From the seconds, not from halMicros(): that wraps after 71.6 min, millis after 49 days.
+uint32_t halMillis() {
+  ensureBegun();
+  return static_cast<uint32_t>(static_cast<uint64_t>(std::llround(halBootSeconds() * 1e3)));
+}
 
 void halDelayMs(uint32_t ms) {
   ensureBegun();
