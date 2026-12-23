@@ -96,7 +96,10 @@ def settings(args):
             sys.exit("referee: rules file %s: %s" % (args.rules, e))
     for key, value in (("half_length", args.half), ("lop_time", args.lop_time), ("penalty_time", args.penalty)):
         if value is not None:
-            cfg[key] = value
+            try:
+                cfg[key] = rules.check_setting(key, value)
+            except ValueError as e:
+                sys.exit("referee: %s" % e)
     return cfg
 
 
