@@ -49,6 +49,7 @@ import boards  # noqa: E402
 import compare_runs  # noqa: E402
 import components  # noqa: E402
 import design  # noqa: E402
+import drill_app  # noqa: E402  (app/: the Palestra, fase 40)
 import flash  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import fusion_import  # noqa: E402
@@ -536,6 +537,7 @@ class Job:
         self.proc, self.procs, self.stopping = None, [], False  # procs: all (a series plays several at once)
         self.events_path = None  # referee log of the match, for the live score
         self.series_folder = None  # folder of a series, for its progress
+        self.drill = None  # tries of a situation so far (drill_app.py)
         self.stream = None  # port of the 3D view streamed by Webots (fase 27a)
         self.started = time.time()
         self.lock = threading.Lock()
@@ -583,6 +585,8 @@ class Job:
             snap["live"] = live_state(match.read_events(self.events_path))
         if self.series_folder:
             snap["series"] = series_view(self.series_folder)
+        if self.drill:
+            snap["drill"] = self.drill
         if self.stream:
             snap["stream"] = self.stream
         return snap
@@ -620,7 +624,7 @@ class Jobs:
 
 # ---- The app ------------------------------------------------------------------------------
 
-class App(omni_app.OmniMixin, flash_app.FieldMixin):
+class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
     def __init__(self, root=ROOT, robots_folder=None, webots=None, windows=os.name == "nt"):
         self.root, self.windows = root, windows
         self.robots_folder = robots_folder or os.path.join(root, "robots")
@@ -1506,6 +1510,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/trial/compare"): "trial_compare",
         ("POST", "/api/quit"): "quit",
         **omni_app.ROUTES,
+        **drill_app.ROUTES,
         **flash_app.ROUTES,
     }
     RAW_BODY = ("/api/upload", "/api/robot/fusion/analizza", "/api/robot/fusion/importa") + flash_app.RAW_BODY
@@ -1729,6 +1734,28 @@ SELFTEST_POSE = (-0.35, 0.2, 30.0)  # robot x, y (m) and heading (deg) of the ca
 SELFTEST_BALL = (0.2, 0.45)         # the ball 60 cm away, 5.6 deg to the right of the robot
 
 
+def selftest_drill(client, expect):
+    """The Palestra (fase 40): a shot at the yellow goal with the goalkeeper in the middle and
+    with it still in a corner, the same tries. The ball must really roll (without a goalkeeper
+    it goes in) and the example goalkeeper must stop more than an obstacle does."""
+    status, found = client.call("GET", "/api/situazioni")
+    shot = next((s for s in found.get("situazioni", []) if s["nome"] == "parata"), None)
+    expect(status == 200 and shot is not None and "errore" not in shot, "situations listed")
+    if shot is None:
+        return
+    shot.pop("nome")
+    won = {}
+    for label, y1 in (("goalkeeper", shot["robot"]["Y1"]), ("nobody", {"x": -0.7, "y": 0.6, "fermo": True})):
+        client.call("POST", "/api/situazioni/prova", {"nome": "parata", "situazione": dict(shot, robot={"Y1": y1}),
+                                                     "sketch": "esempio_portiere", "contro": "esempio_portiere", "prove": 4})
+        job = client.wait()
+        rows = [r["risultato"] or {} for g in (job["result"] or {}).get("giri", []) for r in g["versioni"]]
+        expect(job["state"] == "done" and len(rows) == 2 and rows[0]["prove"] == rows[1]["prove"] and rows[0]["n"] == 4,
+               "situation played, same tries same outcome (%s): %s %s" % (label, [r.get("perche") for r in rows], job.get("error") or ""))
+        won[label] = rows[0].get("riuscite") if rows else None
+    expect(won["nobody"] == 0 and (won["goalkeeper"] or 0) >= 3, "saves out of 4: %s" % won)
+
+
 def selftest_camera(client, app, status, expect):
     """Part of selftest(): a camera preview job of the standard robot, then openmv/icaro_base
     on its image without Webots; its packets must put the ball where it is."""
@@ -1949,6 +1976,7 @@ def selftest():
         expect(all(m.get("possession_a") is not None for m in played), "possession from the poses of each match")
         expect(bool(res.get("summary")) and res["summary"].get("matches") == 2,
                "series summary: %s" % (res.get("summary") or {}).get("verdict_text"))
+        selftest_drill(client, expect)
         status, job = client.call("POST", "/api/robot/check", {"name": "tre_ruote"})
         job = client.wait()
         res = job["result"] or {}

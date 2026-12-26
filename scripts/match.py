@@ -63,7 +63,8 @@ ROBOT_NAMES = {"Y1": "yellow 1", "Y2": "yellow 2", "B1": "blue 1", "B2": "blue 2
 EXTERN = "<extern>"
 # Events worth showing (the others are kick-offs, starts and stops).
 SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
-                "lack_of_progress", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed")
+                "lack_of_progress", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed",
+                "try_end")
 # The human referee (the app) writes its commands here, in the match folder; the referee
 # reads them (controllers/referee/referee.py --control).
 CONTROL_FILE = "control.json"
@@ -471,6 +472,7 @@ def set_seed(world, seed, fields):
 
 
 RULES_FILE = "rules.json"
+DRILL_FILE = "drill.json"
 
 
 def load_rules(path):
@@ -495,13 +497,14 @@ def write_rules(path, rules):
 
 
 def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=False, robots=None, fields=None,
-                  cameras=None, hall=None, seed=None, rules=None):
+                  cameras=None, hall=None, seed=None, rules=None, drill=None):
     """Text of the match world: sketches, robot configurations ({"yellow": {field: value},
     "blue": ...}), telemetry on every robot, referee log, poses and replay in `folder`, camera
     scripts ({"yellow": "icaro_base"}), hall ({"light", "flicker", "audience"}) and noise seed
     (None: those of the world). Each team setting is one value for both robots or a pair
     (robot 1, robot 2). rules: referee settings ({"preset": ..., setting: value}, see
-    rcj_rules.resolve), written to rules.json in `folder`; --half wins over them."""
+    rcj_rules.resolve), written to rules.json in `folder`; --half wins over them. drill: a
+    situation to train on instead of a match (scripts/scenarios.py), written to drill.json."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
                     "--poses", world_path(os.path.join(folder, "poses.csv")),
                     "--control", world_path(os.path.join(folder, CONTROL_FILE)),
@@ -513,6 +516,9 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
     if rules:
         write_rules(os.path.join(folder, RULES_FILE), rules)
         referee_args += ["--rules", world_path(os.path.join(folder, RULES_FILE))]
+    if drill:
+        write_json(os.path.join(folder, DRILL_FILE), drill)
+        referee_args += ["--drill", world_path(os.path.join(folder, DRILL_FILE))]
     world = make_world(base, yellow, blue, referee_args)
     fields = fields or robot_configs.proto_fields()
     for team, configs in (robots or {}).items():
@@ -583,7 +589,7 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None):
+         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None, drill=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -595,7 +601,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
     info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
     of the 3D view (VIEWS); stream: no Webots window, the 3D view streamed for the app (fase
-    27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match)."""
+    27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match);
+    drill: tries of a situation instead of a match (scenarios.run; info["drill"] keeps it)."""
     try:  # a referee that refuses its settings leaves Webots open with nobody to end the match
         rcj_rules.resolve(dict(rules or {}, half_length=half))
     except ValueError as e:
@@ -625,7 +632,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     os.makedirs(folder, exist_ok=True)
     with open(base_world or BASE_WORLD, encoding="utf-8") as f:
         world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots,
-                              cameras=cameras, hall=hall, seed=seed, rules=rules)
+                              cameras=cameras, hall=hall, seed=seed, rules=rules, drill=drill)
     if not fast:
         world = set_view(world, view)
     names = robot_names or {}
@@ -634,6 +641,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
             "rules": rules or {},
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
+    if drill:
+        info["drill"] = {k: drill[k] for k in ("nome", "prove", "seme")}
     for team in TEAMS:
         label = (labels or {}).get(team)
         pairs = {"sketch": (label, label) if label else sketches[team],

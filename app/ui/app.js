@@ -114,6 +114,7 @@ function showTab(name) {
   store.set("tab", name);
   if (name === "campo") fieldTab.show(); else fieldTab.hide();
   if (name === "robot") robotTab.show();
+  if (name === "palestra") drillTab.show();
   if (name === "camera") cameraTab.show();
   if (name === "telemetria") telemetryTab.show();
   if (name === "taratura") trialTab.show();
@@ -422,7 +423,7 @@ function renderChips(st) {
 
 // ---- Jobs and console ----------------------------------------------------------------------
 
-const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", series: "Serie finita", try: "Prova finita",
+const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", series: "Serie finita", drill: "Prove finite", try: "Prova finita",
   rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita",
   campo: "Campo di prova acceso", carica: "Programma caricato" };
 
@@ -481,6 +482,7 @@ function update(s) {
   setBusy(s.state === "running", s.title);
   if (s.kind === "match" && s.live) matchTab.live(s.live, s.state === "running");
   if (s.kind === "series" && s.series) seriesTab.show(s.series, s.state === "running");
+  if (s.kind === "drill" && s.drill) drillTab.results(s.drill, s.state === "running");
 }
 
 function finished(s) {
@@ -493,6 +495,7 @@ function finished(s) {
   if (errors && errors.length) openConsole(true);
   if (s.kind === "match") matchTab.finished(s);
   if (s.kind === "series" && s.result) seriesTab.show(s.result, false);
+  if (s.kind === "drill" && s.drill) drillTab.results(s.drill, false);
   if (s.kind === "rules") robotTab.rules(s);
   if (s.kind === "trial") trialTab.finished(s);
   if (s.kind === "preview") robotTab.preview(s);
@@ -545,11 +548,16 @@ const EVENT_KIND = { goal: "goal", half_time: "time", match_end: "time", damaged
 const DISALLOW_TEXT = { pushing: "spinta in area", out_of_bounds: "un robot di chi segna era fuori campo" };
 const HISTORY_SHOWN = 8;  // matches listed before "Mostra tutte"
 
+const DRILL_WHY = { gol: "gol", subito: "gol subito", tempo: "tempo scaduto", fuori: "robot fuori", palla_fuori: "palla fuori",
+  resistito: "resistito fino alla fine", allontanata: "palla allontanata", toccata: "palla toccata" };  // as drill.WHY
 function eventText(e) {
   switch (e.event) {
     case "goal": return "GOL dei " + (TEAM_NAMES[e.team] || e.team);
     case "half_time": return "Fine del primo tempo";
     case "match_end": return "Fine della partita";
+    case "try_start": return `Prova ${e.try}: via`;
+    case "try_end": return `Prova ${e.try}: ${e.ok ? "riuscita" : "fallita"} (${DRILL_WHY[e.why] || e.why}, ${num(e.time, 1)} s)`;
+    case "drill_start": return `Palestra: ${e.tries} prove`;
     case "out_of_bounds": return "Fuori campo: " + robotName(e.robot);
     case "pushed_out": return "Spinto fuori: " + robotName(e.robot) + (e.by ? " (da " + robotName(e.by) + ")" : "");
     case "damaged": return "Robot danneggiato: " + robotName(e.robot) + (DAMAGE_TEXT[e.reason] ? " (" + DAMAGE_TEXT[e.reason] + ")" : "");
@@ -869,7 +877,7 @@ const matchTab = {
     }) },
     el("td", { class: "small" }, stampText(m.stamp)),
     el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot + (m.yellow.camera ? " · " + m.yellow.camera : ""))),
-    el("td", { class: "result" }, el("b", null, m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
+    el("td", { class: "result" }, el("b", null, m.drill && m.drill.n ? `${m.drill.riuscite} su ${m.drill.n}` : m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
     el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot + (m.blue.camera ? " · " + m.blue.camera : ""))),
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
@@ -2840,6 +2848,284 @@ const SLOT_GROUPS = {
   "Sensori": ["sensori_ir", "sensori_linea", "ultrasuoni", "imu"],
 };
 
+// ---- Palestra (fase 40): a situation drawn on the field, tried many times (scripts/scenarios.py) --
+const drillTab = {
+  info: null,      // GET /api/situazioni
+  name: "",        // the saved situation shown, "" for a new one
+  s: null,         // the situation being edited
+  drag: null,
+
+  init() {
+    $("dr-run").dataset.act = "1";
+    $("dr-run").addEventListener("click", () => this.run(false));
+    $("dr-all").dataset.act = "1";
+    $("dr-all").addEventListener("click", () => this.run(true));
+    $("dr-new").addEventListener("click", () => this.open("", this.blank()));
+    $("dr-save").addEventListener("click", () => this.save());
+    $("dr-name").addEventListener("keydown", (e) => enterOnce(e, () => this.save()));
+    $("dr-delete").addEventListener("click", () => this.remove());
+    $("rp-train").addEventListener("click", () => this.fromReplay());
+    for (const id of ["dr-sketch", "dr-against", "dr-blue", "dr-robot", "dr-tries"]) $(id).addEventListener("change", () => store.set(id, $(id).value));
+    if (store.get("dr-tries", null)) $("dr-tries").value = store.get("dr-tries");
+    const field = (id, set) => $(id).addEventListener("input", () => { set($(id)); this.changed(); });
+    field("dr-goal", (n) => { this.s.obiettivo = n.value; });
+    field("dr-time", (n) => { this.s.tempo = Number(n.value); });
+    field("dr-var", (n) => { this.s.variazione.posizione = Number(n.value) / 100; });
+    field("dr-turn", (n) => { this.s.variazione.direzione = Number(n.value); });
+    field("dr-text", (n) => { this.s.descrizione = n.value; });
+    const svg = $("dr-pitch");
+    svg.addEventListener("pointerdown", (e) => {
+      const node = e.target.closest("[data-grab]");
+      if (!node) return;
+      this.drag = node.dataset.grab;
+      svg.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    svg.addEventListener("pointermove", (e) => this.drag && this.move(e));
+    for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => { this.drag = null; });
+    // From the keyboard: arrows move what has the focus by a centimetre.
+    svg.addEventListener("keydown", (e) => {
+      const step = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, 0.01], ArrowDown: [0, -0.01] }[e.key];
+      const what = e.target.dataset && e.target.dataset.grab;
+      if (!step || !what || what.includes(":")) return;
+      e.preventDefault();
+      const p = what === "palla" ? this.s.palla : this.s.robot[what];
+      this.put(what, p.x + step[0], p.y + step[1]);
+      svg.querySelector(`[data-grab="${what}"]`).focus();
+    });
+  },
+
+  blank() {
+    return { descrizione: "", obiettivo: "gol", tempo: 8, palla: { x: 0.3, y: 0, vx: 0, vy: 0 },
+      robot: { Y1: { x: -0.2, y: 0, direzione: 0, fermo: false } }, variazione: { posizione: 0.03, direzione: 10, velocita: 0.1 } };
+  },
+
+  async show() {
+    this.selects(STATUS);
+    if (!this.info) await this.load(this.name || store.get("dr-open", ""));
+    else this.draw();
+  },
+
+  // The saved situations; opens `name`, or the first one if nothing is open.
+  async load(name) {
+    const res = await act(() => api("GET", "/api/situazioni"));
+    if (!res) return;
+    this.info = res;
+    $("dr-goal").replaceChildren(...Object.entries(res.obiettivi).map(([k, v]) => el("option", { value: k }, v)));
+    const good = res.situazioni.filter((s) => !s.errore);
+    const found = good.find((s) => s.nome === name) || (this.s ? null : good[0]);
+    if (found) this.open(found.nome, found); else if (!this.s) this.open("", this.blank()); else this.render();
+  },
+
+  selects(st) {
+    if (!st) return;
+    const names = st.sketches.map((s) => s.name);
+    const fill = (id, list, fallback, none) => {
+      const saved = store.get(id, fallback), all = none ? [["", none]].concat(list.map((n) => [n, n])) : list.map((n) => [n, n]);
+      $(id).replaceChildren(...all.map(([v, t]) => el("option", { value: v }, t)));
+      $(id).value = all.some(([v]) => v === saved) ? saved : all.some(([v]) => v === fallback) ? fallback : (all[0] || [""])[0];
+    };
+    fill("dr-sketch", names, store.get("sketch", "esempio_attaccante"));
+    fill("dr-against", names, "", "nessuno");
+    fill("dr-blue", names, "esempio_portiere");
+    fill("dr-robot", st.robots, "standard");
+  },
+
+  open(name, s) {
+    const { nome, ...data } = JSON.parse(JSON.stringify(s));
+    this.name = name;
+    this.s = data;
+    if (name) store.set("dr-open", name);
+    this.render();
+  },
+
+  render() {
+    const s = this.s;
+    $("dr-list").replaceChildren(...this.info.situazioni.map((x) => el("button", {
+      class: "btn small" + (x.nome === this.name ? " dr-sel" : ""), "aria-pressed": String(x.nome === this.name), title: x.errore || x.descrizione,
+      onclick: () => x.errore ? toast(x.errore, "bad") : this.open(x.nome, x) }, x.nome.replace(/_/g, " "), x.errore ? " ⚠" : "")));
+    $("dr-goal").value = s.obiettivo;
+    $("dr-time").value = s.tempo;
+    $("dr-var").value = round(100 * s.variazione.posizione, 4);
+    $("dr-turn").value = s.variazione.direzione;
+    $("dr-text").value = s.descrizione;
+    $("dr-name").value = this.name;
+    $("dr-delete").disabled = !this.name;
+    this.changed();
+  },
+
+  changed() {
+    this.robots();
+    this.draw();
+    clearTimeout(this.timer);
+    this.timer = setTimeout(async () => {
+      try {
+        const res = await api("POST", "/api/situazioni/controlla", { situazione: this.s });
+        showProblems("dr-error", res.ok ? [] : [["Così non si può provare", res.errore]]);
+      } catch (e) { /* the run says it */ }
+    }, 200);
+  },
+
+  // One line per robot: in play or not, still, its numbers.
+  robots() {
+    const spots = { Y1: [-0.2, 0], Y2: [-0.8, 0.3], B1: [0.7, 0], B2: [0.5, 0.5] };
+    const rows = Object.keys(spots).map((n) => {
+      const r = this.s.robot[n];
+      return el("div", { class: "dr-robot" },
+        el("label", { class: "check" }, el("input", { type: "checkbox", checked: !!r, onchange: (e) => {
+          if (e.target.checked) this.s.robot[n] = { x: spots[n][0], y: spots[n][1], direzione: n[0] === "Y" ? 0 : 180, fermo: false };
+          else delete this.s.robot[n];
+          this.changed();
+        } }), " " + robotName(n)),
+        r ? el("label", { class: "check muted" }, el("input", { type: "checkbox", checked: !!r.fermo, onchange: (e) => { r.fermo = e.target.checked; this.changed(); } }), " fermo (ostacolo)") : null,
+        r ? el("span", { class: "muted small dr-at" }, `${num(Math.round(100 * r.x) || 0, 0)}, ${num(Math.round(100 * r.y) || 0, 0)} cm · ${num(Math.round(r.direzione) || 0, 0)}°`) : null);
+    });
+    $("dr-robots").replaceChildren(...rows);
+  },
+
+  draw() {
+    const g = STATUS && STATUS.field, s = this.s, svg = $("dr-pitch");
+    if (!g || !s) return;
+    const m = 0.06;
+    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - m} ${2 * (g.hx + m)} ${2 * (g.hy + m)}`);
+    const goal = (side) => svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"), x: side < 0 ? -g.goal_back : g.goal_mouth,
+      y: -g.goal_half_w, width: g.goal_back - g.goal_mouth, height: 2 * g.goal_half_w });
+    const focused = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.grab : null;
+    const nodes = [svgEl("rect", { class: "carpet", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
+      svgEl("image", { href: "/field.png", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, preserveAspectRatio: "none" }),
+      goal(-1), goal(1), svgEl("rect", { class: "walls", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy })];
+    for (const [n, r] of Object.entries(s.robot)) {
+      const a = r.direzione * Math.PI / 180, R = 0.1085, far = 0.19;
+      const grp = svgEl("g", { class: `robot ${n[0] === "Y" ? "yellow" : "blue"}${r.fermo ? " out" : ""}`, transform: `translate(${r.x} ${-r.y})` });
+      const body = svgEl("g", { transform: `rotate(${-r.direzione})` });
+      body.append(svgEl("polygon", { class: "body", points: prism(R) }));
+      const label = svgEl("text", { class: "num" });
+      label.textContent = n.slice(1);
+      grp.append(body, svgEl("circle", { class: "disc", r: 0.36 * R }), label,
+        svgEl("circle", { class: "dr-hit", r: R, "data-grab": n, tabindex: 0, role: "button", "aria-label": robotName(n) + ": trascina, o frecce" }),
+        svgEl("line", { class: "dr-line", x1: 0.8 * R * Math.cos(a), y1: -0.8 * R * Math.sin(a), x2: far * Math.cos(a), y2: -far * Math.sin(a) }),
+        svgEl("circle", { class: "dr-handle", cx: far * Math.cos(a), cy: -far * Math.sin(a), r: 0.026, "data-grab": n + ":gira" }));
+      nodes.push(grp);
+    }
+    const b = s.palla, k = 0.2;  // a metre per second is drawn 20 cm long
+    const tip = Math.hypot(b.vx, b.vy) > 0.01 ? [b.x + k * b.vx, b.y + k * b.vy] : [b.x + 0.075, b.y + 0.075];
+    nodes.push(svgEl("line", { class: "dr-line ball", x1: b.x, y1: -b.y, x2: tip[0], y2: -tip[1] }),
+      svgEl("circle", { class: "dr-ball", cx: b.x, cy: -b.y, r: 0.03, "data-grab": "palla", tabindex: 0, role: "button", "aria-label": "Palla: trascina, o frecce" }),
+      svgEl("circle", { class: "dr-handle ball", cx: tip[0], cy: -tip[1], r: 0.02, "data-grab": "palla:tira" }));
+    svg.replaceChildren(...nodes);
+    if (focused) { const n = svg.querySelector(`[data-grab="${focused}"]`); if (n) n.focus(); }
+  },
+
+  put(what, x, y) {
+    const g = STATUS.field, room = (what === "palla" ? g.ball_r : 0.11) + 0.001;  // within the limits of drill.check after rounding
+    const inside = (v, top) => round(Math.max(room - top, Math.min(top - room, v)), 4);
+    Object.assign(what === "palla" ? this.s.palla : this.s.robot[what], { x: inside(x, g.hx), y: inside(y, g.hy) });
+    this.changed();
+  },
+
+  move(e) {
+    const m = $("dr-pitch").getScreenCTM();
+    if (!m) return;
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), x = at.x, y = -at.y;
+    const [what, how] = this.drag.split(":");
+    if (!how) return this.put(what, x, y);
+    if (how === "gira") {
+      const r = this.s.robot[what];
+      r.direzione = Math.round(Math.atan2(y - r.y, x - r.x) * 180 / Math.PI);
+    } else {
+      const b = this.s.palla, vx = (x - b.x) / 0.2, vy = (y - b.y) / 0.2, v = Math.hypot(vx, vy);
+      const keep = v < 0.3 ? 0 : Math.min(1, 5 / v);  // on the ball: still
+      b.vx = round(vx * keep, 3);
+      b.vy = round(vy * keep, 3);
+    }
+    this.changed();
+  },
+
+  // The moment shown by the replay (fase 19) as a new situation.
+  fromReplay() {
+    const d = replay.data;
+    if (!d) return;
+    replay.pause();
+    const i = Math.max(0, replay.index(replay.t)), s = this.blank();
+    s.robot = {};
+    for (const n of ["Y1", "Y2", "B1", "B2"]) {
+      const r = d.robots[n];
+      if (r && !r.out[i]) s.robot[n] = { x: r.x[i], y: r.y[i], direzione: Math.round(r.yaw[i] * 180 / Math.PI), fermo: false };
+    }
+    const k = Math.min(i + 1, d.t.length - 1), dt = d.t[k] - d.t[i];
+    s.palla = { x: d.ball[0][i], y: d.ball[1][i], vx: 0, vy: 0 };
+    if (dt > 0) {
+      const vx = (d.ball[0][k] - d.ball[0][i]) / dt, vy = (d.ball[1][k] - d.ball[1][i]) / dt;
+      if (Math.hypot(vx, vy) < 5) Object.assign(s.palla, { vx: round(vx, 3), vy: round(vy, 3) });  // faster: the referee moved it
+    }
+    s.descrizione = `Da ${d.id}, ${num(replay.t, 1)} s`;
+    this.name = "";
+    this.s = s;
+    showTab("palestra");
+    if (this.info) { this.render(); for (const n of Object.keys(s.robot)) this.put(n, s.robot[n].x, s.robot[n].y); this.put("palla", s.palla.x, s.palla.y); }
+  },
+
+  async save() {
+    const nome = $("dr-name").value.trim();
+    if (!nome) { toast("Scrivi un nome per la situazione", "bad"); $("dr-name").focus(); return; }
+    const there = this.info.situazioni.some((x) => x.nome === nome);
+    if (there && nome !== this.name && !confirm(`La situazione «${nome}» c'è già: la sostituisco?`)) return;
+    const res = await act(() => api("POST", "/api/situazioni/salva", { nome, situazione: this.s, replace: true }));
+    if (!res) return;
+    toast("Situazione salvata in situazioni/" + nome + ".json", "ok");
+    await this.load(nome);
+  },
+
+  async remove() {
+    if (!this.name || !confirm(`Eliminare la situazione «${this.name}»?`)) return;
+    if (!(await act(() => api("POST", "/api/situazioni/elimina", { nome: this.name })))) return;
+    this.name = "";
+    this.s = null;
+    await this.load("");
+  },
+
+  async run(tutte) {
+    const snap = await act(() => api("POST", "/api/situazioni/prova", { tutte, nome: this.name, situazione: this.s, sketch: $("dr-sketch").value,
+      contro: $("dr-against").value, blu: $("dr-blue").value, robot: $("dr-robot").value, prove: Number($("dr-tries").value) }));
+    if (snap) { $("dr-results").replaceChildren(el("p", { class: "muted" }, "Compilo e accendo Webots…")); follow(snap); }
+  },
+
+  results(all, running) {
+    $("dr-results").replaceChildren(...all.giri.map((r) => this.turn(r, running)));
+  },
+
+  // The tries of one situation, one block per version of the sketch.
+  turn(r, running) {
+    const row = (v) => {
+      const won = v.prove.filter((p) => p.ok).length, n = v.prove.length, done = v.risultato;
+      const dots = Array.from({ length: r.chieste }, (_, i) => {
+        const p = v.prove.find((x) => x.try === i + 1);
+        return el("i", { class: "dr-dot" + (p ? p.ok ? " ok" : " bad" : ""), title: `Prova ${i + 1}` + (p ? `: ${p.ok ? "riuscita" : "fallita"}, ${DRILL_WHY[p.why] || p.why}, ${num(p.time, 1)} s` : "") });
+      });
+      const why = {};
+      for (const p of v.prove) why[p.why] = (why[p.why] || 0) + 1;
+      return el("div", { class: "dr-result" },
+        el("div", { class: "dr-head" }, el("b", null, v.sketch), el("span", { class: "dr-score" }, `${won} su ${n}`),
+          v.id ? el("button", { class: "btn small", onclick: () => this.review(v.id) }, "Rivedi") : null),
+        el("div", { class: "dr-dots" }, dots),
+        el("p", { class: "muted small" }, Object.entries(why).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${DRILL_WHY[k] || k} ${c}`).join(" · ")),
+        done && done.n ? el("p", { class: "small" }, `Riesce nel ${num(100 * done.quota, 0)}% dei casi (probabile tra ${num(100 * done.da, 0)}% e ${num(100 * done.a, 0)}%)`
+          + (done.tempo !== null ? `, di solito in ${num(done.tempo, 1)} s.` : ".")) : null,
+        ...(v.problemi || []).map(([who, w]) => el("p", { class: "sb-problems" }, el("b", null, who), ": " + w)));
+    };
+    const c = r.confronto;
+    return el("div", { class: "dr-turn" }, el("h3", null, r.nome.replace(/_/g, " ") + (running && !r.versioni.every((v) => v.risultato) ? " · in corso…" : "")), ...r.versioni.map(row),
+      ...(c ? [el("p", { class: "verdict " + (c.verdetto === "incerto" ? "more" : c.verdetto) }, c.testo + ".")] : []));
+  },
+
+  async review(id) {
+    const info = await act(() => api("GET", "/api/match?id=" + encodeURIComponent(id)));
+    if (!info) return;
+    showTab("partita");
+    matchTab.show(info, info.live.events);
+  },
+};
+
 // ---- Parts list of the robot (scripts/parts.py, fase 37): this.edit.pezzi, metres and kg --------
 const bomCard = {
   total: null,   // parts.summary() of the server, or {errore}
@@ -4556,6 +4842,7 @@ function init() {
   matchTab.init();
   refereeRules.init();
   seriesTab.init();
+  drillTab.init();
   replay.init();
   sketchTab.init();
   fieldTab.init();

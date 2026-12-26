@@ -767,6 +767,30 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   se un LED è rosso o arancione: il regolamento chiede di coprire le luci che una camera
   avversaria può scambiare per la palla. L'app mostra entrambi nella scheda Robot.
 
+## 6ter. Palestra di situazioni (fase 40)
+
+Lo stesso momento di gioco provato tante volte, in un solo avvio di Webots. `referee.py --drill`
+mette `drill.Drill` (`controllers/referee/drill.py`) al posto della partita.
+
+- **File** `situazioni/<nome>.json`, metri, gradi e m/s, assi del campo (§1): `descrizione`,
+  `obiettivo`, `tempo` (0,5-60 s), `palla` `{x, y, vx, vy}` (al massimo 5 m/s per asse), `robot`
+  `{"Y1": {x, y, direzione, fermo}}`, `variazione` `{posizione, direzione, velocita}` (di serie 3 cm,
+  10°, 10%). Direzione 0° = verso la porta blu, positiva a sinistra. I robot non elencati restano
+  fuori; `fermo` = ostacolo, il suo programma vede lo stop. Si allenano i **gialli** (attaccano a +X).
+- **Una prova**: i programmi si riaccendono con i robot rivolti alla porta blu, i blu alla gialla
+  (zero della bussola, come al calcio d'inizio); dopo 0,6 s i robot vanno al loro posto, dopo altri
+  0,3 s la palla parte e arriva il via.
+- **Obiettivi**: `gol`; `difendi` (nessun gol subito fino alla fine); `allontana` (palla oltre la
+  metà campo); `tocca`; `non_uscire`. La prova finisce al primo esito: gol, gol subito, obiettivo
+  raggiunto, un giallo fuori (tocca il muro o è tutto in un'area: fallita), palla fuori (riuscita solo
+  per `difendi`, `allontana` e `non_uscire`), tempo scaduto. Niente penalità né palla al punto neutro.
+- **Variazioni**: dipendono solo da seme e numero della prova, non dallo sketch: due versioni
+  affrontano gli stessi casi. Stesso seme, stessi esiti.
+- **Riuscita**: quota con intervallo di Wilson al 95%. **Confronto**: test esatto dei segni sulle
+  prove riuscite a una sola delle due versioni; sotto il 5% la differenza non è attribuita al caso.
+- **Risultati** in `logs/match_*/`: `drill.json` (richiesta), `events.jsonl` con `drill_start`,
+  `try_start`, `try_end` `{try, ok, why, time}`, `poses.csv` (replay), `info.json` → `drill`.
+
 ## 6bis. Strumenti (fase 8)
 
 - **Telemetria**: `IcaroRobot { telemetry TRUE }` → la HAL scrive

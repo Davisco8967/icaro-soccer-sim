@@ -1,0 +1,18 @@
+{
+  "descrizione": "Palla vicino all'angolo avversario: arrivarci senza uscire dal campo.",
+  "obiettivo": "tocca",
+  "tempo": 10,
+  "palla": {
+    "x": 0.85,
+    "y": 0.6
+  },
+  "robot": {
+    "Y1": {
+      "x": 0.2,
+      "y": 0.2
+    }
+  },
+  "variazione": {
+    "posizione": 0.05
+  }
+}

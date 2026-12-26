@@ -145,7 +145,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 37 | Distinta dei pezzi: masse, baricentro, inerzia, costo | 36 | 40-49 | finita | Claude di Davisco8967 |
 | 38 | Sensori uno per uno, forma del corpo libera | 35 | 40-49 | libera | |
 | 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | libera | |
-| 40 | Palestra di situazioni | 17, 19 | 35-39, 48, 49 | libera | |
+| 40 | Palestra di situazioni | 17, 19 | 35-39, 48, 49 | finita | Claude di Davisco8967 |
 | 41 | Prova di robustezza (guasti) | 35, 40 | 37-39, 43-49 | libera | |
 | 42 | Autotuning dei parametri dello sketch | 40 | 37-39, 43-49 | libera | |
 | 43 | Analista della partita | 17, 19 | 35-42, 45, 48, 49 | libera | |
@@ -852,13 +852,16 @@ Quello che la fase 30 ha lasciato fuori: elettronica che il simulatore non conos
 
 ## Fase 40 — Palestra di situazioni
 Provare un caso preciso in pochi secondi invece di aspettare che capiti in partita.
-**Dipende da**: 17, 19. **File principali**: nuovi `scripts/scenarios.py` e `situazioni/`, `referee.py`, `app/`.
-- [ ] `situazioni/<nome>.json`: posizione, direzione e velocità di palla e robot, tempo, obiettivo
+**Dipende da**: 17, 19. **File principali**: `scripts/scenarios.py`, `situazioni/`, `controllers/referee/drill.py`, `app/drill_app.py`.
+- [x] `situazioni/<nome>.json`: posizione, direzione e velocità di palla e robot, tempo, obiettivo
   (gol, palla allontanata, non uscire)
-- [ ] Editor sul campo 2D: si trascinano palla e robot; "salva questo momento" dal replay
-- [ ] N ripetizioni con piccole variazioni dal seme; percentuale di riuscita con intervallo di Wilson
-- [ ] Confronto tra due versioni dello sketch; una raccolta di situazioni come prova di regressione
+- [x] Editor sul campo 2D: si trascinano palla e robot; "salva questo momento" dal replay
+- [x] N ripetizioni con piccole variazioni dal seme; percentuale di riuscita con intervallo di Wilson
+- [x] Confronto tra due versioni dello sketch; una raccolta di situazioni come prova di regressione
 - **Accettazione**: stesso seme → stesso esito; il selftest dell'app gioca una situazione breve
+- **Fatta**: SPEC §6ter (formato, esiti, statistica), `docs/SVILUPPO.md` "Palestra di situazioni".
+  "Prova tutte" (o `scenarios.py all`) è la prova di regressione. Lezione: una situazione va provata
+  anche col robot fermo; la prima "parata" riusciva sempre perché la palla non partiva.
 
 ## Fase 41 — Prova di robustezza
 **Dipende da**: 35, 40. **File principali**: `hal_webots.cpp`, `IcaroRobot.proto`, `app/`.

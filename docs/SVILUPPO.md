@@ -133,6 +133,25 @@ Si può anche aprire `worlds/match_2v2.wbt` in Webots e premere play: lo sketch 
 il campo `controller` dei suoi due robot, la durata è `--half` nei `controllerArgs`
 dell'arbitro, il log va in `logs/match_<data>.jsonl`.
 
+## Palestra di situazioni
+
+Scheda **Palestra** dell'app: scegli o disegni una situazione (palla e robot si trascinano; la punta
+davanti al robot lo gira, quella della palla le dà velocità), scegli lo sketch e quante prove, e leggi
+quante volte riesce. Con "Confronta con" due versioni giocano le stesse prove. **Prova tutte** passa
+in rassegna le situazioni salvate: da fare prima di cambiare il codice della gara. Dal replay di una
+partita **Allena questo momento** apre la situazione di quell'istante.
+
+- Da terminale: `python3 scripts/scenarios.py run rigore --yellow nuovo --against vecchio --tries 20`,
+  `... all --yellow nuovo`, `... list`. Le situazioni sono file in `situazioni/`: vanno in git.
+- Dove sta cosa: `controllers/referee/drill.py` (formato, controlli, variazioni, esiti; senza Webots),
+  `scripts/scenarios.py` (file, lancio, statistica), `app/drill_app.py` (route `/api/situazioni…`),
+  `drillTab` in `app/ui/app.js`. Formato ed esiti: SPEC §6ter.
+- Un obiettivo nuovo va in `GOALS` e in `Drill._outcome`, un esito nuovo in `WHY` e in `DRILL_WHY` di
+  `app.js`, con un caso in `tests/unit/test_scenarios.py`.
+- Quando scrivi una situazione provala anche col robot **fermo**: se riesce lo stesso non misura niente.
+- Insidia di Webots: se la palla viene spostata e spinta nello stesso passo resta ferma, perciò
+  `place_ball` e `roll_ball` sono in passi diversi (lo controlla il test).
+
 ## Progetti PlatformIO
 
 Il robot si programma con **VS Code e PlatformIO**, in file `.cpp` e `.h`; build e upload sul

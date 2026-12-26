@@ -283,6 +283,7 @@ def describe(event):
         "half_time": "FINE DEL PRIMO TEMPO",
         "match_end": "FINE DELLA PARTITA",
         "kickoff": "CALCIO D'INIZIO %s" % ("NEUTRO" if team is None else team_text),
+        "try_end": "PROVA %s %s" % (event.get("try"), "RIUSCITA" if event.get("ok") else "FALLITA"),
     }
     return texts.get(kind)
 

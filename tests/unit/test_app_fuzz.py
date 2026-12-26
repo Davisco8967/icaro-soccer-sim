@@ -29,7 +29,7 @@ VALUES = [None, True, False, 0, -1, 1, 3.5, 1e308, float("nan"), float("inf"), 1
           {"componenti": {"kicker": None}}, {"wiring": [1]}, {"ledColors": [[1]]}, {"tipo": "motore", "parametri": {}},
           {"tipo": [], "parametri": 3}, {"tipo": "microcontrollore", "parametri": {"pin_pwm": [99]}}, {"omniMirrorProfile": [1]},
           {"bodyMeshes": ["x"]}, {"irResponseAngles": [], "irResponseGains": []}, {"motorStallTorque": 0}]
-SOURCES = ("app/icaro_app.py", "app/omni_app.py", "app/flash_app.py")
+SOURCES = ("app/drill_app.py", "app/icaro_app.py", "app/omni_app.py", "app/flash_app.py")
 
 
 def parameter_names():

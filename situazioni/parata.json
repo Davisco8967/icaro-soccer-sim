@@ -1,0 +1,21 @@
+{
+  "descrizione": "Tiro verso la nostra porta: il portiere deve fermarlo.",
+  "obiettivo": "difendi",
+  "tempo": 4,
+  "palla": {
+    "x": 0.2,
+    "y": 0.1,
+    "vx": -2.2,
+    "vy": -0.15
+  },
+  "robot": {
+    "Y1": {
+      "x": -0.7,
+      "y": 0
+    }
+  },
+  "variazione": {
+    "posizione": 0.08,
+    "direzione": 5
+  }
+}

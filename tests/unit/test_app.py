@@ -698,6 +698,30 @@ class ApiTest(unittest.TestCase):
         for body in ({"config": []}, {"config": {"wiring": "kicker = 3"}}, {"config": {"wiring": ['a"b']}}):
             self.assertEqual(self.client.call("POST", "/api/robot/pins", body)[0], 400, body)
 
+    def test_drills(self):
+        status, found = self.client.call("GET", "/api/situazioni")
+        self.assertEqual((status, found["situazioni"]), (200, []))
+        good = {"robot": {"Y1": {"x": -0.2}}, "palla": {"x": 0.3}}
+        self.assertEqual(self.client.call("POST", "/api/situazioni/controlla", {"situazione": good})[1], {"ok": True})
+        status, res = self.client.call("POST", "/api/situazioni/controlla", {"situazione": {"robot": {}}})
+        self.assertEqual((status, res["ok"]), (200, False))
+        self.assertIn("robot giallo", res["errore"])
+        self.assertEqual(self.client.call("POST", "/api/situazioni/salva", {"nome": "prova", "situazione": good})[0], 200)
+        self.assertEqual(self.client.call("POST", "/api/situazioni/salva", {"nome": "prova", "situazione": good})[0], 400)
+        for body in ({}, {"nome": "../x", "situazione": good}, {"nome": "a", "situazione": 3}):
+            self.assertEqual(self.client.call("POST", "/api/situazioni/salva", body)[0], 400, body)
+        run = {"nome": "prova", "situazione": good, "sketch": "esempio_attaccante"}
+        for wrong in ({"sketch": "nessuno"}, {"prove": 0}, {"prove": 10 ** 6}, {"seme": "1"}, {"contro": "nessuno"}, {"robot": "nessuno"}):
+            self.assertEqual(self.client.call("POST", "/api/situazioni/prova", dict(run, **wrong))[0], 400, wrong)
+        self.assertEqual([s["nome"] for s in self.client.call("GET", "/api/situazioni")[1]["situazioni"]], ["prova"])
+        self.assertEqual(self.client.call("POST", "/api/situazioni/elimina", {"nome": "prova"})[0], 200)
+        self.assertEqual(self.client.call("POST", "/api/situazioni/elimina", {"nome": "prova"})[0], 400)
+        import drill_app
+        self.assertEqual(drill_app.try_line('referee: {"t": 1, "event": "try_end", "try": 2, "ok": true, "why": "gol", "time": 1.5}'),
+                         {"try": 2, "ok": True, "why": "gol", "time": 1.5})
+        self.assertIsNone(drill_app.try_line('Y1: "try_end"'))
+        self.assertIsNone(drill_app.try_line('referee: {"event": "try_end"'))
+
     def test_parts_list(self):
         config = {"wheelAngles": [60, 180, 300], "pezzi": [{"nome": "motore", "massa": 0.1, "x": 0.05, "ruote": True, "costo": 20}]}
         status, res = self.client.call("POST", "/api/componenti/campi", {"config": config})

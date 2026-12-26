@@ -46,6 +46,7 @@
     <button data-tab="camera" title="Camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">Camera</span></button>
     <div class="nav-group">Gara</div>
     <button data-tab="partita" class="active" title="Partita"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.3 3.1-1.6 5H9.3l-1.6-5z"/></svg><span class="lbl">Partita</span></button>
+    <button data-tab="palestra" title="Palestra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span class="lbl">Palestra</span></button>
     <div class="nav-group">Analisi</div>
     <button data-tab="telemetria" title="Telemetria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 19h18"/><path d="M4 15l4.5-5 4 3.5L20 5.5"/></svg><span class="lbl">Telemetria</span></button>
     <button data-tab="taratura" title="Taratura"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="9" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="19" cy="8" r="2"/></svg><span class="lbl">Taratura</span></button>
@@ -240,6 +241,7 @@
                   <option value="B1">Calore: Blu 1</option><option value="B2">Calore: Blu 2</option>
                 </select>
               </div>
+              <button class="btn small" id="rp-train" title="Apre nella Palestra palla e robot come sono in questo istante">Allena questo momento</button>
               <select id="rp-tel" class="hidden" title="Apre la telemetria di questo robot allo stesso istante"></select>
             </div>
             <div class="muted rp-keys"><kbd>spazio</kbd> avvia o ferma · <kbd>←</kbd> <kbd>→</kbd> un secondo
@@ -682,6 +684,55 @@
           </div>
         </div>
       </aside>
+    </div>
+  </section>
+
+  <!-- ======================= Palestra (fase 40) ======================= -->
+  <section id="tab-palestra" class="hidden">
+    <div class="dr-grid">
+      <div class="card">
+        <div class="card-head"><h2>Situazione</h2><span class="spacer"></span>
+          <button class="btn small" id="dr-new">+ Nuova</button>
+          <button class="btn small" id="dr-delete">Elimina</button></div>
+        <div class="dr-list" id="dr-list" role="group" aria-label="Situazioni salvate"></div>
+        <svg id="dr-pitch" class="dr-pitch" role="application" aria-label="Campo: trascina palla e robot"></svg>
+        <p class="muted small">Trascina palla e robot. La punta davanti al robot lo gira, quella della palla le dà velocità.
+          I gialli attaccano verso destra: sono loro che si allenano.</p>
+        <div class="sb-problems hidden" id="dr-error" role="alert"></div>
+        <div class="dr-robots" id="dr-robots"></div>
+        <div class="dr-fields">
+          <label class="field"><span>Obiettivo dei gialli</span><select id="dr-goal"></select></label>
+          <label class="field"><span>Tempo per prova (s)</span><input type="number" id="dr-time" min="0.5" max="60" step="0.5"></label>
+          <label class="field"><span>Posizioni a caso entro (cm)</span><input type="number" id="dr-var" min="0" max="30" step="1"></label>
+          <label class="field"><span>Direzioni a caso entro (°)</span><input type="number" id="dr-turn" min="0" max="180" step="1"></label>
+        </div>
+        <label class="field"><span>Descrizione</span><input type="text" id="dr-text" maxlength="400"></label>
+        <div class="row dr-save">
+          <label class="field"><span>Nome</span><input type="text" id="dr-name" maxlength="31" spellcheck="false" autocomplete="off" placeholder="es. tiro_da_lontano"></label>
+          <button class="btn" id="dr-save">Salva situazione</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Allenamento</h2></div>
+        <div class="dr-fields">
+          <label class="field"><span>Sketch dei gialli</span><select id="dr-sketch"></select></label>
+          <label class="field"><span>Confronta con</span><select id="dr-against"></select></label>
+          <label class="field"><span>Sketch dei blu</span><select id="dr-blue"></select></label>
+          <label class="field"><span>Robot dei gialli</span><select id="dr-robot"></select></label>
+          <label class="field"><span>Prove</span><select id="dr-tries"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
+        </div>
+        <div class="row"><button class="btn primary dr-go" id="dr-run">▶ Prova</button>
+          <button class="btn" id="dr-all" title="Tutte le situazioni salvate, una dopo l'altra: la versione nuova ha rotto qualcosa?">Prova tutte</button></div>
+        <div id="dr-results"><p class="muted">Ogni prova ricomincia con posizioni un po' diverse. Alla fine sai quante volte la
+          situazione riesce, e con due sketch quale va meglio sulle stesse prove.</p></div>
+        <details class="help"><summary>Come funziona</summary>
+          <p>I programmi si riaccendono prima di ogni prova. Le variazioni dipendono solo dal numero della prova: due sketch
+            affrontano gli stessi casi e la differenza sta nel codice.</p>
+          <p>La percentuale vera sta quasi sempre dentro l'intervallo indicato: più prove fai, più si stringe. Una prova finisce
+            subito se un robot giallo tocca il muro o entra del tutto in un'area.</p>
+          <p>Puoi anche partire da un momento di una partita: nel replay, <b>Allena questo momento</b>.</p>
+        </details>
+      </div>
     </div>
   </section>
 
