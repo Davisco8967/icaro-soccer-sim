@@ -1,11 +1,11 @@
-// test_rules_robot: robot size, mass and colour against the 2026 rules
+// test_rules_robot: robot size, mass and colour against the 2027 rules
 // (docs/SPEC.md §4, docs/regolamento/rules.adoc):
 // - fits in a cylinder of diameter 22.0 cm centred on the robot, height <= 22.0 cm;
 // - mass <= 1500 g (sum of every Physics node);
 // - ball-capturing zone <= 1.5 cm: the ball, stopped by the kicker plate, enters the convex
 //   hull of the robot (seen from above) by 15 mm at most (docs/ROADMAP.md fase 18);
 // - body colour not orange, yellow or blue;
-// - a warning (WARN, not a failure) for LEDs in red or orange: the rules 2026 make teams
+// - a warning (WARN, not a failure) for LEDs in red or orange: the rules 2027 make teams
 //   cover red lights that the cameras of the opponents may take for the ball.
 // Walks every Solid of each robot (joints included) and samples the surface of every
 // bounding object in world coordinates, so whatever the PROTO builds is measured.
@@ -31,7 +31,7 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kMaxDiameter = 0.22;
 constexpr double kMaxHeight = 0.22;
 constexpr double kMaxMass = 1.5;
-constexpr double kMaxCapture = 0.015;  // rules 2026, Soccer Infrared
+constexpr double kMaxCapture = 0.015;  // rules 2027, Soccer Infrared
 constexpr int kSamples = 72;  // points per circle: 0.1 mm error on a 22 cm circle
 
 struct Pose {

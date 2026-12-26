@@ -8,7 +8,7 @@
 // - always face the opponent goal (heading 0 = direction at start), so that the four
 //   ultrasonic sensors give the position on the field (icaro_common/field.h);
 // - guard: on the front line of the own penalty area, partly inside it and never completely
-//   (2026 rules), sliding along it to stand between the ball and the middle of the goal;
+//   (2027 rules), sliding along it to stand between the ball and the middle of the goal;
 // - clear: only a ball close and in front makes it come out, straight at the ball, and kick
 //   it away when it is in the mouth; back to the line when the ball is farther or behind;
 // - the limits of field.h keep it off the walls and never completely inside an area; the
@@ -27,7 +27,7 @@ const float ESCAPE_DUTY = 0.6f;     // away from a line near a wall
 const unsigned long ESCAPE_MS = 220;
 const float TURN_GAIN = 0.012f;     // per degree of heading error
 const float TURN_MAX = 0.35f;
-const float KICK_POWER = 0.3f;      // legal power: passes the 2026 kicker test
+const float KICK_POWER = 0.3f;      // legal power: passes the 2027 kicker test
 const float KICK_AIM_DEG = 20.0f;   // largest heading error for a clearing kick
 const float KICKOFF_X = -0.75f;     // m: where the referee puts the second robot of a team
 // Guard line, its ends, when to come out: icaro::GoalieParams (libraries/icaro_common/goalie.h),

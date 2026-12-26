@@ -14,7 +14,7 @@
 //   round it the robot stays near it (the camera gives the distance): a wide circle would
 //   take it into its own penalty area when the ball is in front of it. A ball just off the
 //   front in the blind zone is not pushed but walked round, or it would roll off sideways;
-// - lines: the line sensors, escape away from the white (2026 rules: never touch a wall,
+// - lines: the line sensors, escape away from the white (2027 rules: never touch a wall,
 //   never completely inside a penalty area). The direction is the one of the first contact,
 //   kept until the line is behind: halfway across, "away from the white" would be forwards;
 // - near the opponent goal (camera distance) the motion towards it slows down and stops
@@ -48,7 +48,7 @@ const float NEAR_CM = 30.0f;         // camera: ball this near = closeness 1 (ne
 const float NEAR_PULSE = 300.0f;     // IR pulse (us) where circling starts to widen
 const float CLOSE_PULSE = 470.0f;    // IR pulse (us) of a ball touching the front
 const float BLIND_CLOSENESS = 0.85f; // IR closeness of a ball the camera does not see: blind zone
-const float KICK_POWER = 0.3f;       // legal power: passes the 2026 kicker test
+const float KICK_POWER = 0.3f;       // legal power: passes the 2027 kicker test
 const float KICK_AIM_DEG = 10.0f;    // goal this close to straight ahead: shoot
 const float KICK_MAX_CM = 170.0f;    // goal nearer than this
 const float SLOW_CM = 75.0f;         // opponent goal nearer than this: slow down towards it

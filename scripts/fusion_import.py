@@ -61,7 +61,7 @@ TYPE_ROLE = {"solenoide": "kicker", "motore": "motore"}
 NOT_IN_SHAPE = ("ruota", "camera", "ignora")
 DIRECTIVE = re.compile(r"\bicaro\b(.*)", re.I | re.S)
 PAIR = re.compile(r"([A-Za-z_]+)\s*=\s*(\"[^\"]*\"|[^\s]+)")
-RULES_RADIUS, RULES_HEIGHT = 0.11, 0.22  # 2026 rules: fits a 22 cm cylinder, 22 cm high
+RULES_RADIUS, RULES_HEIGHT = 0.11, 0.22  # 2027 rules: fits a 22 cm cylinder, 22 cm high
 
 
 class FusionError(Exception):
@@ -620,7 +620,7 @@ def analyze(export, options=None, components_folder=components.FOLDER):
     if export.get("massa"):
         fields["mass"] = _r(_clamp(export["massa"], 0.1, 10))
         if export["massa"] > robots.MAX_MASS:
-            warnings.append("massa %.0f g: il regolamento 2026 ne ammette %.0f" % (1000 * export["massa"], 1000 * robots.MAX_MASS))
+            warnings.append("massa %.0f g: il regolamento 2027 ne ammette %.0f" % (1000 * export["massa"], 1000 * robots.MAX_MASS))
     elif export["formato"] == FORMAT and export.get("massa") is not None:
         warnings.append("massa zero: assegna i materiali in Fusion")
     if export.get("baricentro"):

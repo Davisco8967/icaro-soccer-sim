@@ -334,7 +334,7 @@ COMPONENTS = [components.FOLDER]
 SLOTS_KEY = "componenti"
 PARTS_KEY = parts.KEY          # the parts list: mass, centre of mass and inertia (parts.py)
 PARTS_FIELDS = parts.FIELDS
-MAX_MASS = 1.5                 # kg, regolamento 2026 Soccer Infrared (SPEC §4)
+MAX_MASS = 1.5                 # kg, regolamento 2027 Soccer Infrared (SPEC §4)
 SPECIAL_KEYS = (SLOTS_KEY, PARTS_KEY)  # keys of a configuration that are not PROTO fields
 
 
