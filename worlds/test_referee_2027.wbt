@@ -5,11 +5,11 @@ EXTERNPROTO "../protos/IRBall.proto"
 EXTERNPROTO "../protos/IcaroRobot.proto"
 RCJWorldInfo {
   info [
-    "test_referee_2026: the referee and the 2026 rules with four hal_probe robots (docs/ROADMAP.md fase 18):"
+    "test_referee_2027: the referee and the 2027 rules with four hal_probe robots (docs/ROADMAP.md fase 18):"
     "a robot turned over is damaged and comes back upright; only the robot out of play sees stop;"
     "a ball on the goal roof is no goal; an early start is damaged; pause and resume from control.json."
   ]
-  title "I.C.A.RO Soccer Sim - test_referee_2026"
+  title "I.C.A.RO Soccer Sim - test_referee_2027"
 }
 Viewpoint {
   orientation -0.3401 0.3401 0.8768 1.7019
@@ -120,9 +120,9 @@ Robot {
     "--lop-time"
     "1000"
     "--log"
-    "../../build/test_referee_2026.jsonl"
+    "../../build/test_referee_2027.jsonl"
     "--control"
-    "../../build/test_referee_2026_control.json"
+    "../../build/test_referee_2027_control.json"
   ]
   supervisor TRUE
 }
@@ -148,7 +148,7 @@ Robot {
       channel 24
     }
   ]
-  name "test_referee_2026"
-  controller "test_referee_2026"
+  name "test_referee_2027"
+  controller "test_referee_2027"
   supervisor TRUE
 }

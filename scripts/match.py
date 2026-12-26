@@ -64,7 +64,7 @@ ROBOT_NAMES = {"Y1": "yellow 1", "Y2": "yellow 2", "B1": "blue 1", "B2": "blue 2
 EXTERN = "<extern>"
 # Events worth showing (the others are kick-offs, starts and stops).
 SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
-                "lack_of_progress", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed",
+                "lack_of_progress", "robot_return", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed",
                 "try_end")
 # The human referee (the app) writes its commands here, in the match folder; the referee
 # reads them (controllers/referee/referee.py --control).

@@ -696,9 +696,9 @@ const DAMAGE_TEXT = {
 // Colour of the dot of an event in the list.
 const EVENT_KIND = { goal: "goal", half_time: "time", match_end: "time", damaged: "damage", team_damaged: "damage",
   out_of_bounds: "foul", pushed_out: "foul", multiple_defense: "foul", pushing: "foul", ball_out: "foul",
-  lack_of_progress: "foul", unstuck: "foul", goal_disallowed: "foul", righted: "foul" };
+  lack_of_progress: "foul", unstuck: "foul", goal_disallowed: "foul", righted: "foul", robot_return: "time" };
 // Why the referee did not grant a goal.
-const DISALLOW_TEXT = { pushing: "spinta in area", out_of_bounds: "un robot di chi segna era fuori campo" };
+const DISALLOW_TEXT = { pushing: "spinta in area", out_of_bounds: "segnato da un robot fuori campo" };
 const HISTORY_SHOWN = 8;  // matches listed before "Mostra tutte"
 
 const DRILL_WHY = { gol: "gol", subito: "gol subito", tempo: "tempo scaduto", fuori: "robot fuori", palla_fuori: "palla fuori",
@@ -720,7 +720,8 @@ function eventText(e) {
     case "resumed": return "Si riprende";
     case "multiple_defense": return "Difesa multipla: " + robotName(e.robot);
     case "pushing": return "Spinta tra " + (e.robots || []).map(robotName).join(" e ");
-    case "lack_of_progress": return "Mancanza di progresso: palla al punto neutro";
+    case "lack_of_progress": return "Mancanza di progresso: " + (e.returned ? "rientra chi ha finito la penalità" : "palla al punto neutro");
+    case "robot_return": return "Rientra: " + robotName(e.robot);
     case "ball_out": return "Palla fuori (ultimo tocco " + robotName(e.robot) + ")";
     case "goal_disallowed": return "Gol dei " + (TEAM_NAMES[e.team] || e.team) + " annullato (" + (DISALLOW_TEXT[e.reason] || e.reason) + ")";
     case "righted": return "Rimesso in piedi: " + robotName(e.robot) + " (ribaltato da un avversario)";
@@ -1506,7 +1507,7 @@ const refereeRules = {
 
   // "Allenamento · 2 modifiche", for the badge and the summary next to Gioca.
   text() {
-    if (!this.info || !this.state) return "Regolamento 2026";
+    if (!this.info || !this.state) return "Regolamento 2027";
     const n = Object.keys(this.state.settings).length;
     return this.info.presets[this.state.preset].label + (n ? ` · ${n} ${n === 1 ? "modifica" : "modifiche"}` : "");
   },

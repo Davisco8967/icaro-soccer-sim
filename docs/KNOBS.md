@@ -198,6 +198,7 @@ File: `controllers/referee/rcj_rules.py`
 | `ball_out_margin` | `0.03` | m beyond the walls before the ball is out of the field | Palla |
 | `pushed_out_nudge` | `0.12` | m a robot pushed out by an opponent is moved back into the field | Misure del robot |
 | `flip_contact_time` | `1.0` | s: touching an opponent this long before turning over = turned over by it | Misure del robot |
+| `pushing_again` | `1.0` | s apart before the same two robots, without the ball, push again | Misure del robot |
 
 ## Modelli OpenMV: sensore e tempi del processore (`libraries/openmv_sim/models.py`)
 
@@ -277,4 +278,4 @@ File: `scripts/flash.py`
 |---|---|---|---|
 | `USB_PORT_BASE` | `8650` | TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651). | Simulazione e arbitro |
 
-Totale: 189 knob.
+Totale: 190 knob.

@@ -215,18 +215,92 @@ class OutOfBoundsTest(unittest.TestCase):
         m.robots["B1"].y = 0.0
         self.assertEqual(events(m.step(5.0, Ball(0.0, 0.0)), "out_of_bounds"), [])
 
-    def test_return_after_one_minute_at_furthest_spot_facing_own_goal(self):
-        m = started()
+    def out(self, m, name="Y1", t=5.0, ball=None):
+        """`name` touches a wall at t."""
+        m.robots[name].x, m.robots[name].y = 0.0, rules.HY - FLAT + 0.002
+        res = m.step(t, ball or Ball(0.6, 0.35))
+        self.assertIn(name, [e["robot"] for e in events(res, "out_of_bounds")])
+
+    def test_back_in_a_corner_at_the_first_interruption_after_the_minute(self):
+        m = started(damage_still=False, lack_of_progress=False)
         park(m, "Y1")
-        m.robots["Y1"].x, m.robots["Y1"].y = 0.0, rules.HY - FLAT + 0.002
-        m.step(5.0, Ball(0.6, 0.35))
-        self.assertEqual(events(m.step(64.9, Ball(0.6, 0.35)), "robot_return"), [])
-        res = m.step(65.0, Ball(0.6, 0.35))
-        back = events(res, "robot_return")
-        self.assertEqual(back[0]["robot"], "Y1")
-        self.assertEqual(tuple(back[0]["spot"]), (-0.645, -0.40))  # furthest from the ball
+        self.out(m)
+        for t in (64.9, 65.0, 90.0):  # the minute is over, but nothing interrupts the game
+            self.assertEqual(events(m.step(t, Ball(0.6, 0.35)), "robot_return"), [], t)
+        res = m.step(91.0, Ball(0.0, rules.HY + 0.2))  # ball out of the field
+        self.assertEqual([e["robot"] for e in events(res, "robot_return")], ["Y1"])
         place = [a for a in res[1] if a["do"] == "place_robot"][0]
-        self.assertAlmostEqual(place["yaw"], math.pi)  # yellow defends -X: faces it
+        robot = m.robots["Y1"]
+        self.assertEqual((robot.x, robot.y, robot.yaw), (place["x"], place["y"], place["yaw"]))
+        # A corner of its own half (yellow defends -X), off the white lines and the area.
+        self.assertLess(robot.x, -0.85)
+        self.assertGreater(abs(robot.y), 0.55)
+        for x, y in robot.corners():
+            self.assertLess(abs(x), rules.GOAL_MOUTH)     # inner edges of the boundary line
+            self.assertLess(abs(y), 0.77)
+        self.assertFalse(robot.partly_in_area(-1))
+        # Facing its own goal: straight ahead there is the middle of the mouth.
+        goal = math.atan2(-robot.y, -rules.GOAL_MOUTH - robot.x)
+        self.assertAlmostEqual(robot.yaw, goal)
+
+    def test_an_interruption_within_the_minute_does_not_bring_it_back(self):
+        m = started(damage_still=False)
+        park(m, "Y1")
+        self.out(m)
+        self.assertEqual(events(m.step(50.0, Ball(0.0, rules.HY + 0.2)), "robot_return"), [])
+        self.assertIn("Y1", m.penalties)
+
+    def test_two_robots_back_together_take_a_corner_each(self):
+        m = started(damage_still=False, lack_of_progress=False)
+        park(m, "Y1", "Y2")
+        self.out(m, "Y1")
+        self.out(m, "Y2", 6.0)
+        res = m.step(80.0, Ball(0.0, rules.HY + 0.2))
+        self.assertEqual(len(events(res, "robot_return")), 2)
+        a, b = m.robots["Y1"], m.robots["Y2"]
+        self.assertAlmostEqual(a.x, b.x)
+        self.assertAlmostEqual(a.y, -b.y)
+
+    def test_corners_taken_by_opponents(self):
+        m = started(damage_still=False, lack_of_progress=False)
+        park(m, "Y1")
+        self.out(m)
+        m.robots["B1"].x, m.robots["B1"].y = -0.93, 0.62
+        m.robots["B2"].x, m.robots["B2"].y = -0.93, -0.62
+        m.step(80.0, Ball(0.0, rules.HY + 0.2))
+        for name in ("B1", "B2"):
+            self.assertGreater(m.robots["Y1"].distance(m.robots[name].x, m.robots[name].y), 2 * R)
+        self.assertLess(m.robots["Y1"].x, 0)
+
+    def test_back_when_the_referee_resumes_the_game(self):
+        m = started(damage_still=False, lack_of_progress=False)
+        park(m, "Y1")
+        self.out(m)
+        m.step(70.0, Ball(0.6, 0.35))
+        m.pause(71.0)
+        m.resume(75.0)
+        self.assertEqual(len(events(m.step(75.1, Ball(0.6, 0.35)), "robot_return")), 1)
+
+    def test_everybody_out_is_a_neutral_kickoff(self):
+        m = started()
+        park(m)
+        for k, name in enumerate(("Y1", "Y2", "B1", "B2")):
+            r = m.robots[name]
+            r.x, r.y = 0.35 * k - 0.5, rules.HY - FLAT + 0.002
+        res = m.step(5.0, Ball(0.0, 0.0))
+        self.assertEqual(len(events(res, "out_of_bounds")), 4)
+        self.assertIsNone(events(res, "kickoff")[0]["team"])
+        self.assertEqual(m.phase, "kickoff")
+        self.assertEqual(m.penalties, {})  # a kick-off: everybody back at once
+        apply(m, res[1])
+        for r in m.robots.values():
+            self.assertGreater(r.distance(0.0, 0.0), rules.CIRCLE_R)
+        # Three out: play goes on.
+        m = started()
+        park(m)
+        for k, name in enumerate(("Y1", "Y2", "B1")):
+            m.robots[name].x, m.robots[name].y = 0.35 * k - 0.5, rules.HY - FLAT + 0.002
+        self.assertEqual(events(m.step(5.0, Ball(0.0, 0.0)), "kickoff"), [])
 
     def test_back_early_at_kickoff(self):
         m = started()
@@ -261,7 +335,7 @@ class PushingTest(unittest.TestCase):
     def setUp(self):
         self.m = started()
         park(self.m, "Y1", "B1")
-        self.m.robots["Y1"].x, self.m.robots["Y1"].y = -0.86, 0.0   # defender, partly in its area
+        self.m.robots["Y1"].x, self.m.robots["Y1"].y = -0.86, 0.0   # defender, over its pushing line
         self.m.robots["B1"].x, self.m.robots["B1"].y = -0.86 + 2 * R + 0.005, 0.0  # attacker touching
         reach = R + rules.BALL_R                                       # ball touching the defender
         self.ball = Ball(-0.86 + reach * math.cos(math.radians(60)), reach * math.sin(math.radians(60)))
@@ -277,8 +351,50 @@ class PushingTest(unittest.TestCase):
         names = [e["event"] for e in self.m.step(5.0, self.ball)[0]]
         self.assertLess(names.index("pushing"), names.index("multiple_defense"))
 
-    def test_no_pushing_without_ball(self):
+    def test_contact_without_the_ball_is_called_once(self):
+        away = Ball(0.5, 0.5)
+        self.assertEqual(len(events(self.m.step(5.0, away), "pushing")), 1)
+        for k in range(1, 30):  # still in contact: the ball has already been moved
+            self.assertEqual(events(self.m.step(5.0 + 0.1 * k, away), "pushing"), [])
+        # The ball between them again: a new pushing.
+        self.assertEqual(len(events(self.m.step(8.0, self.ball), "pushing")), 1)
+        # Apart for more than pushing_again, then in contact again: another one.
+        x = self.m.robots["B1"].x
+        self.m.robots["B1"].x = x + 0.1
+        self.m.step(8.1, away)
+        self.m.robots["B1"].x = x
+        self.assertEqual(len(events(self.m.step(9.6, away), "pushing")), 1)
+
+    def test_only_a_defender_on_the_line(self):
+        def place(name, x):
+            self.m.robots[name].x = x
+        # Reaching into the area but not the line, 5 cm inside its edge: no pushing.
+        place("Y1", -0.825 - 0.04 + R)
+        place("B1", -0.825 - 0.04 + 3 * R + 0.005)
+        self.assertTrue(self.m.robots["Y1"].partly_in_area(-1))
         self.assertEqual(events(self.m.step(5.0, Ball(0.5, 0.5)), "pushing"), [])
+        place("Y1", -0.825 - 0.06 + FLAT)
+        place("B1", -0.825 - 0.06 + FLAT + 2 * R + 0.005)
+        self.assertEqual(len(events(self.m.step(5.1, Ball(0.5, 0.5)), "pushing")), 1)
+        # In the other area the robots swap roles: yellow on the line attacks, blue defends outside.
+        m = started()
+        park(m, "Y1", "B1")
+        m.robots["Y1"].x, m.robots["Y1"].y = 0.86, 0.0
+        m.robots["B1"].x, m.robots["B1"].y = 0.86 - 2 * R - 0.005, 0.0
+        self.assertEqual(events(m.step(5.0, Ball(-0.5, 0.5)), "pushing"), [])
+
+    def test_robot_ball_robot(self):
+        gap = 2 * (R + rules.BALL_R) + 0.005  # apart, the ball between them
+        self.m.robots["B1"].x = -0.86 + gap
+        res = self.m.step(5.0, Ball(-0.86 + gap / 2, 0.0))
+        self.assertEqual(events(res, "pushing")[0]["robots"], ["B1", "Y1"])
+
+    def test_line_as_drawn(self):
+        # 5 cm inside the outer edge of the area line, following its shape (field drawing 2027).
+        sdf = rules.area_sdf
+        for x, y in ((0.875, 0.0), (1.0, 0.35), (0.975 - 0.10 * math.cos(0.8), 0.25 + 0.10 * math.sin(0.8))):
+            self.assertAlmostEqual(sdf(x, y, 1, rules.PUSH_LINE), 0.0)
+            self.assertAlmostEqual(sdf(x, y, 1), -0.05)
 
 
 class LackOfProgressTest(unittest.TestCase):
@@ -297,6 +413,22 @@ class LackOfProgressTest(unittest.TestCase):
         m.step(12.2, on_spot)
         res = m.step(22.3, on_spot)
         self.assertNotEqual(tuple(events(res, "lack_of_progress")[0]["spot"]), (0.645, 0.40))
+
+    def test_robots_out_come_back_before_the_ball_is_moved(self):
+        m = started(penalty_time=5.0, damage_still=False)
+        park(m)
+        ball = Ball(0.5, 0.45)
+        m.robots["Y1"].x, m.robots["Y1"].y = 0.0, rules.HY - FLAT + 0.002
+        m.step(3.0, ball)
+        res = m.step(13.1, ball)
+        self.assertEqual(events(res, "lack_of_progress")[0]["returned"], ["Y1"])
+        self.assertEqual(events(res, "robot_return")[0]["robot"], "Y1")
+        self.assertFalse(any(a["do"] == "place_ball" for a in res[1]))
+        # Not enough: another lop_time, and the ball is moved.
+        self.assertEqual(events(m.step(23.0, ball), "lack_of_progress"), [])
+        res = m.step(23.2, ball)
+        self.assertEqual(tuple(events(res, "lack_of_progress")[0]["spot"]), (0.645, 0.40))
+        self.assertTrue(any(a["do"] == "place_ball" for a in res[1]))
 
     def test_moving_ball_is_progress(self):
         m = started(lop_time=10.0)
@@ -459,7 +591,7 @@ class DamagedTest(unittest.TestCase):
             m.robots["Y1"].x, m.robots["Y1"].y = 0.0, wall
             res = m.step(t, Ball(0.5, 0.0))
             self.assertEqual(events(res, "damaged"), [])
-            apply(m, m.step(t + 5.0, Ball(0.5, 0.0))[1])  # back after the penalty
+            apply(m, m.step(t + 5.0, Ball(0.0, rules.HY + 0.2))[1])  # back after the penalty (ball out)
         m.robots["Y1"].x, m.robots["Y1"].y = 0.0, wall
         res = m.step(20.0, Ball(0.5, 0.0))
         self.assertEqual(len(events(res, "out_of_bounds")), 1)
@@ -477,7 +609,7 @@ class DamagedTest(unittest.TestCase):
             res = m.step(t, Ball(0.5, 0.0))
             self.assertEqual(len(events(res, "out_of_bounds")), 1)
             self.assertEqual(events(res, "damaged"), [])
-            apply(m, m.step(t + 5.0, Ball(0.5, 0.0))[1])
+            apply(m, m.step(t + 5.0, Ball(0.0, rules.HY + 0.2))[1])
 
     def test_repeated_multiple_defense(self):
         m = started()
@@ -620,6 +752,19 @@ class TeamDamagedTest(unittest.TestCase):
         ev, _ = m.neutral_kickoff(6.0)
         self.assertEqual(len(events((ev, []), "team_damaged")), 2)
         self.assertEqual(events(m.step(50.0, Ball()), "goal"), [])
+        res = m.step(65.0, Ball())  # the first repaired: yellow and blue were both out until now
+        self.assertEqual(events(res, "goal"), [])
+
+    def test_goals_count_from_the_first_team_back(self):
+        m = started(repair_time=60.0)
+        for name, t in (("Y1", 5.0), ("Y2", 5.0), ("B1", 50.0), ("B2", 50.0)):
+            m.deem_damaged(t, name)
+        m.neutral_kickoff(51.0)
+        for k in range(14):  # both teams out, until yellow is repaired at 65
+            self.assertEqual(events(m.step(51.5 + k, Ball()), "goal"), [])
+        self.assertIn("Y1", events(m.step(65.0, Ball()), "robots_return")[0]["robots"])
+        self.assertEqual(events(m.step(94.0, Ball()), "goal"), [])
+        self.assertEqual([g["team"] for g in events(m.step(95.0, Ball()), "goal")], ["yellow"])
 
 
 class UnstickTest(unittest.TestCase):
@@ -664,8 +809,9 @@ class HumanRefereeTest(unittest.TestCase):
         m.step(5.0, Ball(0.5, 0.0))
         m.pause(10.0)
         m.resume(30.0)
-        self.assertEqual(events(m.step(70.0, Ball(0.5, 0.0)), "robot_return"), [])
-        self.assertEqual(len(events(m.step(85.0, Ball(0.5, 0.0)), "robot_return")), 1)
+        out = Ball(0.0, rules.HY + 0.2)  # an interruption
+        self.assertEqual(events(m.step(70.0, out), "robot_return"), [])
+        self.assertEqual(len(events(m.step(85.0, out), "robot_return")), 1)
 
     def test_neutral_kickoff(self):
         m = started()
@@ -772,19 +918,54 @@ class AccuracyTest(unittest.TestCase):
         self.assertEqual(m.score, {"yellow": 0, "blue": 0})
         self.assertTrue(any(a["do"] == "place_ball" for a in res[1]))
 
-    def test_goal_with_a_scorer_out_of_bounds_is_not_granted(self):
-        m = started()
-        park(m, "Y2")
-        m.robots["Y2"].x, m.robots["Y2"].y = -0.3, rules.HY - FLAT + 0.002  # touching the wall
-        res = m.step(5.0, Ball(rules.GOAL_BACK - rules.BALL_R, 0.0))
+    GOAL = (rules.GOAL_BACK - rules.BALL_R, 0.0)
+
+    def pushes_it_in(self, **cfg):
+        """Y1 fully inside the blue area, on the ball: out of bounds while it pushes it in."""
+        m = started(**cfg)
+        park(m, "Y1")
+        m.robots["Y1"].x, m.robots["Y1"].y = 0.95, 0.0
+        return m, Ball(0.95 + R + rules.BALL_R, 0.0)
+
+    def test_goal_of_a_robot_out_of_bounds_is_not_granted(self):
+        m, ball = self.pushes_it_in()
+        self.assertEqual(events(m.step(5.0, ball), "out_of_bounds")[0]["robot"], "Y1")
+        res = m.step(5.1, Ball(*self.GOAL))  # taken off the field; the ball rolls in
         self.assertEqual(events(res, "goal_disallowed")[0]["reason"], "out_of_bounds")
-        self.assertEqual(events(res, "out_of_bounds")[0]["robot"], "Y2")
         self.assertEqual(m.score["yellow"], 0)
         # Switched off: the goal stands.
-        m = started(disallow_goals=False)
+        m, ball = self.pushes_it_in(disallow_goals=False)
+        m.step(5.0, ball)
+        self.assertEqual(len(events(m.step(5.1, Ball(*self.GOAL)), "goal")), 1)
+
+    def test_goals_that_stand_with_a_robot_out_of_bounds(self):
+        # A teammate of the scorer is out: the goal counts.
+        m = started()
         park(m, "Y2")
         m.robots["Y2"].x, m.robots["Y2"].y = -0.3, rules.HY - FLAT + 0.002
-        self.assertEqual(len(events(m.step(5.0, Ball(rules.GOAL_BACK - rules.BALL_R, 0.0)), "goal")), 1)
+        self.assertEqual(len(events(m.step(5.0, Ball(*self.GOAL)), "goal")), 1)
+        # Somebody touched the ball after the robot out of bounds.
+        m, ball = self.pushes_it_in()
+        m.step(5.0, ball)
+        m.robots["Y2"].x, m.robots["Y2"].y = 0.7, 0.0
+        m.step(5.1, Ball(0.7 + R + rules.BALL_R, 0.0))
+        self.assertEqual(len(events(m.step(5.5, Ball(*self.GOAL)), "goal")), 1)
+        # Kicked before going out: the ball had already left the robot.
+        m = started()
+        park(m, "Y1")
+        m.robots["Y1"].x, m.robots["Y1"].y = 0.7, 0.0
+        m.step(5.0, Ball(0.7 + R + rules.BALL_R, 0.0))
+        m.robots["Y1"].x = 0.95
+        self.assertEqual(len(events(m.step(5.2, Ball(0.6, 0.6)), "out_of_bounds")), 1)
+        self.assertEqual(len(events(m.step(5.3, Ball(*self.GOAL)), "goal")), 1)
+
+    def test_own_goal_of_a_robot_out_of_bounds_counts(self):
+        m = started()
+        park(m, "B1")
+        m.robots["B1"].x, m.robots["B1"].y = 0.95, 0.0  # blue, fully in its own area
+        m.step(5.0, Ball(0.95 + R + rules.BALL_R, 0.0))
+        self.assertIn("B1", m.penalties)
+        self.assertEqual(events(m.step(5.1, Ball(*self.GOAL)), "goal")[0]["team"], "yellow")
 
     def test_opponent_beside_does_not_push_out(self):
         m = started()
@@ -865,7 +1046,7 @@ class CustomRulesTest(unittest.TestCase):
                 rules.resolve(bad)
         with self.assertRaises(ValueError):
             new_match(lop_time=-1.0)
-        # The test worlds switch a rule off with a long time (test_referee_2026: --lop-time 1000).
+        # The test worlds switch a rule off with a long time (test_referee_2027: --lop-time 1000).
         self.assertEqual(new_match(lop_time=1000.0, still_time=1000.0, unstick_time=1000.0).cfg["lop_time"], 1000.0)
 
     def test_switched_off_rules(self):
@@ -884,13 +1065,18 @@ class CustomRulesTest(unittest.TestCase):
         self.assertEqual(events(m.step(7.0, Ball()), "damaged"), [])
 
     def test_multiple_defense_only_in_own_area(self):
-        m = started(multiple_defense_area="own")
+        m = started()
         park(m, "Y1", "Y2")
         m.robots["Y1"].x, m.robots["Y1"].y = 0.85, 0.2    # both in the blue area (first half)
         m.robots["Y2"].x, m.robots["Y2"].y = 0.85, -0.25
         self.assertEqual(events(m.step(5.0, Ball(0.6, 0.3)), "multiple_defense"), [])
         m.robots["Y1"].x, m.robots["Y2"].x = -0.85, -0.85  # now in their own
         self.assertEqual(len(events(m.step(5.1, Ball(-0.6, 0.3)), "multiple_defense")), 1)
+        m = started(multiple_defense_area="any")
+        park(m, "Y1", "Y2")
+        m.robots["Y1"].x, m.robots["Y1"].y = 0.85, 0.2
+        m.robots["Y2"].x, m.robots["Y2"].y = 0.85, -0.25
+        self.assertEqual(len(events(m.step(5.0, Ball(0.6, 0.3)), "multiple_defense")), 1)
 
     def test_no_score_cap(self):
         m = started(half_length=30.0, max_goal_difference=0)
