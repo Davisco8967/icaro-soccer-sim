@@ -6,8 +6,9 @@ robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
 
 ## Lavoro in corso (leggi subito)
-Le fasi 12-24 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
-della 13 e della 15 con il codice del team. **Per cominciare segui `docs/ROADMAP.md`, sezione
+Le fasi 12-34 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e il collaudo
+della 13 e della 15 con il codice del team. **Il lavoro nuovo sono le fasi 35-49** ("Il robot
+prima del robot"): quattro filoni per lavorare in più sessioni senza conflitti, ROADMAP "Fasi 35-49". **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
 - **Fase 34 finita**: collaudo di tutto il progetto (errori corretti con i loro test, ROADMAP fase
   34), editor dei componenti nel Costruttore (`/api/componenti/controlla` e `/salva`, tipi nuovi:
