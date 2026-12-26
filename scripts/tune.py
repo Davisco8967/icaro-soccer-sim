@@ -58,7 +58,8 @@ CONSTANT = re.compile(r"^(?=\s*(?:(?:static|inline)\s+)*const(?:expr)?\s)(?P<hea
 DEFINE = re.compile(r"^(?P<head>\s*#\s*define\s+(?P<name>[A-Za-z_]\w*)\s+\(?)(?P<value>%s)(?P<suffix>[fFuUlL]*)"
                     r"(?P<tail>\)?\s*(?://.*|/\*.*)?)$" % NUMBER)
 MARK = re.compile(r"@regola\b\s*(?P<rest>.*)$")
-RANGE = re.compile(r"^:?\s*(?P<lo>%s)\s*(?:\.\.+|,|;|\s)\s*(?P<hi>%s)(?![\w.])" % (NUMBER, NUMBER))
+LIMIT = r"[-+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?"  # in a comment also 0,5 as Italians write it
+RANGE = re.compile(r"^:?\s*(?P<lo>%s)(?:\s*\.\.+\s*|\s*;\s*|,\s+|\s+)(?P<hi>%s)(?![\w.,]\w)" % (LIMIT, LIMIT))
 
 HEADER_TEXT = """// Written by scripts/tune.py: the constants being tuned read their value here.
 #pragma once
@@ -148,7 +149,7 @@ def constants_of(text, path=""):
                 row["errore"] = "%s: dopo @regola servono il minimo e il massimo, per esempio @regola 0.2 .. 0.8" % row["nome"]
             else:
                 try:
-                    row["min"], row["max"] = check_range(row, float(r.group("lo")), float(r.group("hi")))
+                    row["min"], row["max"] = check_range(row, *(float(r.group(k).replace(",", ".")) for k in ("lo", "hi")))
                 except UserError as e:
                     row["errore"] = str(e)
         out.append(row)

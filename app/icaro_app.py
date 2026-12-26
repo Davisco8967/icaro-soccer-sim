@@ -1775,7 +1775,7 @@ def selftest_tune(client, expect):
     expect(status == 200, "search started: %s" % (res.get("error") or ""))
     if status != 200:
         return
-    job = client.wait(timeout=400)
+    job = client.wait()
     found = job["result"] or {}
     expect(job["state"] == "done" and found.get("stato") == "finita" and found["fatte"] == found["chieste"],
            "search finished: %s %s" % (job.get("error") or "", found.get("testo")))

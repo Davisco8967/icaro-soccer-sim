@@ -565,6 +565,14 @@ class FolderTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.root)
 
+    def test_drills_do_not_hide_the_matches(self):
+        for n in range(6):
+            folder = os.path.join(self.root, "logs", "match_20260101_00000%d" % n)
+            os.makedirs(folder)
+            match.write_info(folder, dict({"stamp": str(n)}, **({"drill": {"nome": "x"}} if n > 0 else {})))
+        found = match.list_matches(self.root, limit=2)
+        self.assertEqual([(m["stamp"], "drill" in m) for m in found], [("5", True), ("4", True), ("0", False)])
+
     def test_list_matches_newest_first(self):
         for stamp in ("20260101_100000", "20260102_100000"):
             folder = match.match_folder(stamp, self.root)

@@ -50,6 +50,14 @@ class ReadTest(unittest.TestCase):
         self.assertEqual(got("BACK"), (-0.4, False, None, None, False))
         self.assertEqual(found["DUTY"]["riga"], 5)
 
+    def test_ranges_as_people_write_them(self):
+        for text, want in (("0.2 .. 0.8", (0.2, 0.8)), ("0,2 .. 0,8", (0.2, 0.8)), (": 0.2..0.8, prova", (0.2, 0.8)), ("0.2, 0.8", (0.2, 0.8)),
+                           ("0,2; 0,8", (0.2, 0.8)), ("0 1", (0, 1)), ("0..1", (0, 1)), ("-1 .. 1e0", (-1, 1)), ("0.2 ... 0.8.", (0.2, 0.8)),
+                           (".2 .. .8", (0.2, 0.8)), ("0,8", None), ("0.2", None), ("0.2 .. alto", None)):
+            row = tune.constants_of("const float A = 0.5f; // @regola " + text)[0]
+            self.assertEqual((row["min"], row["max"]), want or (None, None), (text, row))
+            self.assertEqual("errore" in row, want is None, text)
+
     def test_wrong_marks_are_told(self):
         for line, said in (("const float A = 0.5f; // @regola", "minimo e il massimo"),
                            ("const float A = 0.5f; // @regola 0.9 .. 0.1", "più piccolo"),

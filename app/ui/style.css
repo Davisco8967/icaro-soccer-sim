@@ -1623,3 +1623,5 @@ body.fx-open { overflow: hidden; }
 
 /* Narrow window with the sidebar: the project is already in the sidebar, the state stays readable. */
 @media (min-width: 701px) and (max-width: 980px) { header .crumb, header #palette-open { display: none; } }
+
+#tab-partita > .grid.two:last-child { align-items: start; }

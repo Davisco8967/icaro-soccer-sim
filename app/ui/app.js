@@ -296,8 +296,10 @@ const home = {
     this.frame();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     this.playing = true;
+    const turn = (this.turn = (this.turn || 0) + 1);  // left and opened again at once: only the newest goes on
     let last = performance.now();
     const step = (now) => {
+      if (turn !== this.turn) return;
       if (!this.playing || !this.visible() || !this.match || !this.match.data) { this.playing = false; return; }
       this.t += Math.min(0.1, (now - last) / 1000) * 1.5;  // a little faster than real time
       last = now;
@@ -1027,19 +1029,21 @@ const matchTab = {
 
   history(matches) {
     this.matches = matches;
-    const all = this.allMatches || matches.length <= HISTORY_SHOWN + 2;
-    const rows = (all ? matches : matches.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => this.review(m.id) },
+    // The short list has the matches; "Mostra tutte" also the tries of the Palestra.
+    const games = matches.filter((m) => !m.drill), few = games.length <= HISTORY_SHOWN + 2;
+    const all = this.allMatches || (few && games.length === matches.length);
+    const rows = (all ? matches : few ? games : games.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => this.review(m.id) },
     el("td", { class: "small" }, stampText(m.stamp)),
     el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot + (m.yellow.camera ? " · " + m.yellow.camera : ""))),
     el("td", { class: "result" }, el("b", null, m.drill && m.drill.n ? `${m.drill.riuscite} su ${m.drill.n}` : m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
     el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot + (m.blue.camera ? " · " + m.blue.camera : ""))),
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
-    if (matches.length > HISTORY_SHOWN + 2) {
+    if (!few || games.length < matches.length) {
       rows.push(el("tr", null, el("td", { colspan: 5, class: "more-row" }, el("button", { class: "btn small", onclick: () => {
         this.allMatches = !all;
         this.history(this.matches);
-      } }, all ? "Mostra meno" : `Mostra tutte (${matches.length})`))));
+      } }, all ? "Mostra meno" : games.length < matches.length ? "Mostra anche le prove della Palestra" : `Mostra tutte (${matches.length})`))));
     }
     $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita: premi ", el("b", { style: "display:inline" }, "▶ Gioca"), " qui sopra"))]));
   },

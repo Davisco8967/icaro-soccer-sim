@@ -573,16 +573,21 @@ def read_info(folder):
 
 
 def list_matches(root=ROOT, limit=50):
-    """Info of the matches in logs/match_*/, newest first, with the score of each."""
-    matches = []
-    for folder in sorted(glob.glob(os.path.join(root, "logs", "match_*")), reverse=True):
+    """Info of the matches in logs/match_*/, newest first, with the score of each: at most `limit`
+    matches and `limit` runs of the Palestra ("drill"), so that many of these never hide the matches."""
+    matches, left = [], {True: limit, False: limit}
+    for folder in sorted(glob.glob(os.path.join(root, "logs", "match_*")), reverse=True)[:20 * limit]:
         info = read_info(folder) if os.path.isdir(folder) else None
         if info is None:
             continue
+        drill = bool(info.get("drill"))
+        if not left[drill]:
+            continue
+        left[drill] -= 1
         info["id"] = os.path.basename(folder)
         info["files"] = sorted(n for n in os.listdir(folder) if n != "info.json")
         matches.append(info)
-        if len(matches) >= limit:
+        if not any(left.values()):
             break
     return matches
 

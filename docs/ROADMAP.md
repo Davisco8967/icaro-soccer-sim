@@ -939,6 +939,13 @@ Giro 1 (26 dicembre 2026), finito:
 - [x] Menu dei componenti uno sopra l'altro nel Costruttore
 - [x] L'import da Fusion avvisava oltre 1,1 kg: il regolamento 2026 ne ammette 1,5 (`MAX_MASS`)
 
+Giro 2 (26 dicembre 2026), finito, insieme alle fasi 42 e 50:
+- [x] "Come andrà" e distinta in errore per ogni robot con un driver a due ingressi (`test_saved_robots_open`)
+- [x] Porte gialla e blu mai visibili sul campo 2D: stavano sotto la moquette
+- [x] Dopo tante prove della Palestra le partite vere sparivano dallo storico
+  (`test_drills_do_not_hide_the_matches`)
+- [x] Cambiando sezione la pagina restava scorsa a metà
+
 ## Fase 49 — Un'applicazione sola
 Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Terminale.
 **Dipende da**: 25, 27b. **File principali**: `tools/windows/`, `tools/macos/`, `app/app_window.py`, `package.py`.
