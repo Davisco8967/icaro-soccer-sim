@@ -3149,7 +3149,7 @@ const tuneCard = {
     const parts = [];
     if (running) {
       parts.push(el("h3", null, `Cerco i valori di ${t.sketch}`), el("div", { class: "tn-bar", role: "progressbar", "aria-label": "Prove fatte", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(100 * share)) }, el("i", { style: `width:${100 * share}%` })),
-        el("p", { class: "muted small" }, `${t.fase || "Preparo"} · ${t.fatte} prove su ${t.chieste}` + (t.mancano ? ` · ${t.mancano < 90 ? "circa 1 min" : `circa ${Math.round(t.mancano / 60)} min`} alla fine` : "")));
+        el("p", { class: "muted small" }, (t.fase ? `${t.fase} · ${t.fatte} prove su ${t.chieste}` : "Preparo la copia di prova: compilarla prende circa mezzo minuto") + (t.mancano ? ` · ${t.mancano < 90 ? "circa 1 min" : `circa ${Math.round(t.mancano / 60)} min`} alla fine` : "")));
     } else if (t.stato === "finita") {
       parts.push(el("p", { class: "verdict " + (good ? "a" : "more") }, t.testo + "."));
     } else {

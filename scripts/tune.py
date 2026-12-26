@@ -554,10 +554,10 @@ def run(state, build, root=ROOT, parallel=2, webots=None, robot_config=None, on_
     if fingerprint(state["sketch"], root) != state["impronta"]:
         raise UserError("%s è cambiato da quando la ricerca è cominciata: fanne una nuova" % state["sketch"])
     lock, failed = threading.Lock(), threading.Event()
-    spent, started = state.get("secondi", 0), time.monotonic()
+    spent, started = state.get("secondi", 0), [None]  # started: when the tries begin, the build is not counted
 
     def save(s):
-        s["secondi"] = round(spent + time.monotonic() - started, 1)  # for how long is left
+        s["secondi"] = round(spent + (time.monotonic() - started[0] if started[0] else 0), 1)  # for how long is left
         with lock:
             match.write_json(path_of(s["id"], root), {k: v for k, v in s.items() if k != "id"})
         on_change(s)
@@ -602,6 +602,7 @@ def run(state, build, root=ROOT, parallel=2, webots=None, robot_config=None, on_
     try:
         copy = make_tunable(state["sketch"], state["parametri"], root)
         build(copy)
+        started[0] = time.monotonic()
         search(state, evaluate, save)
     except Stopped:
         state["stato"] = "interrotta"

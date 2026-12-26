@@ -1772,7 +1772,7 @@ def selftest_tune(client, expect):
     status, res = client.call("POST", "/api/regola/avvia", {
         "sketch": "esempio_attaccante", "parametri": {"ORBIT_DUTY": [0.15, 0.7]}, "situazioni": ["palla_alle_spalle"],
         "candidati": 2, "prove": 2, "finale": 10, "insieme": 2})
-    expect(status == 200, "search started: %s" % res.get("error", ""))
+    expect(status == 200, "search started: %s" % (res.get("error") or ""))
     if status != 200:
         return
     job = client.wait(timeout=400)
