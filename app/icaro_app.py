@@ -50,6 +50,7 @@ import compare_runs  # noqa: E402
 import components  # noqa: E402
 import design  # noqa: E402
 import drill_app  # noqa: E402  (app/: the Palestra, fase 40)
+import tune_app  # noqa: E402  (app/: the autotuning, fase 42)
 import flash  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import fusion_import  # noqa: E402
@@ -538,6 +539,7 @@ class Job:
         self.events_path = None  # referee log of the match, for the live score
         self.series_folder = None  # folder of a series, for its progress
         self.drill = None  # tries of a situation so far (drill_app.py)
+        self.tune = None  # a search so far (tune_app.py)
         self.stream = None  # port of the 3D view streamed by Webots (fase 27a)
         self.started = time.time()
         self.lock = threading.Lock()
@@ -587,6 +589,8 @@ class Job:
             snap["series"] = series_view(self.series_folder)
         if self.drill:
             snap["drill"] = self.drill
+        if self.tune:
+            snap["tune"] = self.tune
         if self.stream:
             snap["stream"] = self.stream
         return snap
@@ -624,7 +628,7 @@ class Jobs:
 
 # ---- The app ------------------------------------------------------------------------------
 
-class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
+class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_app.TuneMixin):
     def __init__(self, root=ROOT, robots_folder=None, webots=None, windows=os.name == "nt"):
         self.root, self.windows = root, windows
         self.robots_folder = robots_folder or os.path.join(root, "robots")
@@ -1516,6 +1520,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
         ("POST", "/api/quit"): "quit",
         **omni_app.ROUTES,
         **drill_app.ROUTES,
+        **tune_app.ROUTES,
         **flash_app.ROUTES,
     }
     RAW_BODY = ("/api/upload", "/api/robot/fusion/analizza", "/api/robot/fusion/importa") + flash_app.RAW_BODY
@@ -1761,6 +1766,24 @@ def selftest_drill(client, expect):
     expect(won["nobody"] == 0 and (won["goalkeeper"] or 0) >= 3, "saves out of 4: %s" % won)
 
 
+def selftest_tune(client, expect):
+    """The autotuning (fase 42): a small search on the example striker, circling round the ball at
+    a third of its speed or more. The values must reach the program, nothing must be left behind."""
+    status, res = client.call("POST", "/api/regola/avvia", {
+        "sketch": "esempio_attaccante", "parametri": {"ORBIT_DUTY": [0.15, 0.7]}, "situazioni": ["palla_alle_spalle"],
+        "candidati": 2, "prove": 2, "finale": 10, "insieme": 2})
+    expect(status == 200, "search started: %s" % res.get("error", ""))
+    if status != 200:
+        return
+    job = client.wait(timeout=400)
+    found = job["result"] or {}
+    expect(job["state"] == "done" and found.get("stato") == "finita" and found["fatte"] == found["chieste"],
+           "search finished: %s %s" % (job.get("error") or "", found.get("testo")))
+    expect(not found.get("inutile") and bool(found.get("migliore")), "the values change what the robot does")
+    left = [n for n in os.listdir(os.path.join(ROOT, "sketches")) if n.startswith(tune_app.tune.COPY_PREFIX)]
+    expect(not left, "no working copy left: %s" % left)
+
+
 def selftest_camera(client, app, status, expect):
     """Part of selftest(): a camera preview job of the standard robot, then openmv/icaro_base
     on its image without Webots; its packets must put the ball where it is."""
@@ -1982,6 +2005,7 @@ def selftest():
         expect(bool(res.get("summary")) and res["summary"].get("matches") == 2,
                "series summary: %s" % (res.get("summary") or {}).get("verdict_text"))
         selftest_drill(client, expect)
+        selftest_tune(client, expect)
         status, job = client.call("POST", "/api/robot/check", {"name": "tre_ruote"})
         job = client.wait()
         res = job["result"] or {}

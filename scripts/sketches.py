@@ -53,6 +53,7 @@ def check_name(name):
 
 
 PLATFORMIO_INI = "platformio.ini"
+WORKING_COPY = ".icaro_tune"  # file in a sketch that only lives during a search of scripts/tune.py
 SRC, INCLUDE, LIB = "src", "include", "lib"  # the folders of a PlatformIO project
 MAIN = "main.cpp"
 SIM_ENV = "sim"                              # [env:sim] of tools/platformio/icaro_sim.py
@@ -99,13 +100,14 @@ def sketch_path(name, root=ROOT):
     return os.path.join(folder, name + ".ino")
 
 
-def list_sketches(root=ROOT):
+def list_sketches(root=ROOT, copies=False):
     """Names of the sketches (folders of sketches/ with a PlatformIO project that has sources,
-    or an .ino of the same name), sorted."""
+    or an .ino of the same name), sorted; with `copies` also the working copies of scripts/tune.py."""
     folder = os.path.join(root, "sketches")
     if not os.path.isdir(folder):
         return []
     return sorted(n for n in os.listdir(folder) if NAME.match(n) and (
+        copies or not os.path.exists(os.path.join(folder, n, WORKING_COPY))) and (
         project_sources(n, root) if is_platformio(n, root) else os.path.isfile(sketch_path(n, root))))
 
 
@@ -670,7 +672,7 @@ def _make_safe(lib, base):
 def library_build(name, root=ROOT, env=None, base=None, notes=None):
     """(include folders, sources) of the libraries of sketch `name`, relative to `base` (the
     current folder by default: controllers/<name>/ for sketch.mk)."""
-    if name not in list_sketches(root):
+    if name not in list_sketches(root, copies=True):
         raise UserError("sketch sconosciuto: %s" % name)
     base = os.getcwd() if base is None else base
     includes, sources = [], []

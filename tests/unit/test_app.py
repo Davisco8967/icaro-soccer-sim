@@ -722,6 +722,49 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(drill_app.try_line('Y1: "try_end"'))
         self.assertIsNone(drill_app.try_line('referee: {"event": "try_end"'))
 
+    def test_tuning(self):
+        # Palestra, "Regola da solo i numeri": the numbers of a sketch, a search, the new sketch.
+        path = os.path.join(self.root, "sketches", "esempio", "src", "main.cpp")
+        if not os.path.isfile(path):
+            path = os.path.join(self.root, "sketches", "esempio", "esempio.ino")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\nconst float DUTY = 0.2f;  // @regola 0.1 .. 0.9\nconst int STEPS = 4;\n")
+        good = {"robot": {"Y1": {"x": -0.2}}, "palla": {"x": 0.3}}
+        self.client.call("POST", "/api/situazioni/salva", {"nome": "prova", "situazione": good})
+        status, res = self.client.call("GET", "/api/regola?sketch=esempio")
+        self.assertEqual((status, res["nome"], res["ricerche"]), (200, "esempio_regolato", []))
+        found = {r["nome"]: (r["dichiarato"], r["da"], r["a"]) for r in res["costanti"]}
+        self.assertEqual(found, {"DUTY": (True, 0.1, 0.9), "STEPS": (False, 2, 6)})
+        ask = {"sketch": "esempio", "parametri": {"DUTY": [0.1, 0.9]}, "situazioni": ["prova"], "blu": "esempio", "candidati": 6,
+               "prove": 4, "finale": 40}
+        for wrong in ({"sketch": "x"}, {"parametri": {}}, {"parametri": []}, {"parametri": {"DUTY": [1, 2]}}, {"parametri": {"NO": [1, 2]}},
+                      {"situazioni": []}, {"situazioni": ["boh"]}, {"situazioni": [3]}, {"insieme": 99}, {"candidati": 10 ** 6},
+                      {"blu": "x"}, {"robot": "x"}, {"robot": 3}, {"riprendi": "tune_1"}, {"riprendi": "../x"}):
+            status, res = self.client.call("POST", "/api/regola/avvia", dict(ask, **wrong))
+            self.assertEqual(status, 400, (wrong, res))
+
+        def played(name, yellow, blue, tries, seed, situation, root, env=None, folder=None, **kw):
+            duty = float(env["ICARO_TUNE"].split("=")[1])
+            os.makedirs(folder)
+            return {"id": "x", "problems": [], "drill": {"n": tries, "prove": [
+                {"try": i, "ok": duty > 0.4, "why": "gol", "time": 5 - duty} for i in range(tries)]}}
+
+        with mock.patch.object(self.app, "require_webots", return_value="webots"), mock.patch.object(self.app, "build"), \
+                mock.patch.object(app.tune_app.tune.scenarios, "run", played):
+            status, res = self.client.call("POST", "/api/regola/avvia", ask)
+            self.assertEqual(status, 200, res)
+            job = self.client.wait()
+        self.assertEqual((job["state"], job["result"]["migliore"]["verdetto"]), ("done", "meglio"), job.get("error"))
+        self.assertGreater(job["result"]["migliore"]["valori"]["DUTY"], 0.4)
+        self.assertNotIn("giocate", job["result"])
+        found = self.client.call("GET", "/api/regola?sketch=esempio")[1]["ricerche"]
+        self.assertEqual([t["id"] for t in found], [job["result"]["id"]])
+        self.assertEqual(self.client.call("POST", "/api/regola/avvia", {"riprendi": found[0]["id"]})[0], 400)  # over
+        for name in ("esempio", "../x", None):
+            self.assertEqual(self.client.call("POST", "/api/regola/crea", {"id": found[0]["id"], "nome": name})[0], 400, name)
+        self.assertEqual(self.client.call("POST", "/api/regola/crea", {"id": found[0]["id"], "nome": "esempio_nuovo"})[0], 200)
+        self.assertIn("esempio_nuovo", [s["name"] for s in self.client.call("GET", "/api/status")[1]["sketches"]])
+
     def test_parts_list(self):
         config = {"wheelAngles": [60, 180, 300], "pezzi": [{"nome": "motore", "massa": 0.1, "x": 0.05, "ruote": True, "costo": 20}]}
         status, res = self.client.call("POST", "/api/componenti/campi", {"config": config})

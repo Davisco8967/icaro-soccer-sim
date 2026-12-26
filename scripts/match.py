@@ -589,7 +589,8 @@ def list_matches(root=ROOT, limit=50):
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None, drill=None):
+         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None, drill=None,
+         env=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -602,7 +603,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
     of the 3D view (VIEWS); stream: no Webots window, the 3D view streamed for the app (fase
     27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match);
-    drill: tries of a situation instead of a match (scenarios.run; info["drill"] keeps it)."""
+    drill: tries of a situation instead of a match (scenarios.run; info["drill"] keeps it); env: variables
+    added to the environment of Webots and of its programs (scripts/tune.py)."""
     try:  # a referee that refuses its settings leaves Webots open with nobody to end the match
         rcj_rules.resolve(dict(rules or {}, half_length=half))
     except ValueError as e:
@@ -661,7 +663,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
         cmd = webots_command(webots, path, fast, field_only, stream=stream)
         if EXTERN in sketches["yellow"] + sketches["blue"]:
             cmd[-1:-1] = ["--extern-urls"]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+                                env=dict(os.environ, **env) if env else None)
         if on_start:
             on_start(proc)
         for raw in proc.stdout:

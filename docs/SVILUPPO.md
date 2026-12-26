@@ -152,6 +152,30 @@ partita **Allena questo momento** apre la situazione di quell'istante.
 - Insidia di Webots: se la palla viene spostata e spinta nello stesso passo resta ferma, perciò
   `place_ball` e `roll_ball` sono in passi diversi (lo controlla il test).
 
+## Autotuning
+
+Riquadro **Regola da solo i numeri** in fondo alla Palestra: scegli i numeri dello sketch che possono
+cambiare (con minimo e massimo) e le situazioni; il computer prova tante versioni e propone la migliore,
+che diventa uno sketch **nuovo**. Per proporre un numero già pronto, un commento sulla sua riga:
+
+```cpp
+const float CHASE_DUTY = 0.5f;   // going to the ball @regola 0.3 .. 0.9
+#define FRONT_DEG 12             // @regola 5 .. 25
+```
+
+- Da terminale: `python3 scripts/tune.py <sketch> --exam palla_alle_spalle` (`--list` elenca i numeri,
+  `--set NOME=MIN..MAX` ne sceglie altri, `--resume tune_...` riprende). Metodo e verdetti: SPEC §6quater.
+- Dove sta cosa: `scripts/tune.py` (lettura dello sketch, ricerca `search()` senza Webots, copie, file),
+  `app/tune_app.py` (route `/api/regola…`), `tuneCard` in `app/ui/app.js`.
+- **Una sola compilazione**: lo sketch viene copiato in `sketches/icaro_regola_<nome>/` (nascosto dagli
+  elenchi, fuori da git, cancellato alla fine) e lì i numeri scelti diventano
+  `icaro_tune_value("NOME", valore)`, che legge la variabile d'ambiente `ICARO_TUNE`. Un numero usato
+  dove il C++ vuole una costante (grandezza di un array, `case`, `#if`) non compila: l'errore lo dice.
+- Si possono regolare solo costanti scritte come numero semplice (`const`, `constexpr`, `#define`),
+  una volta sola nello sketch; quelle calcolate da loro (`const float META = VEL / 2;`) le seguono.
+- La ricerca sta in `logs/tune_<data>.json`, con ogni prova fatta: fermarla o chiudere l'app non perde
+  niente. Se lo sketch cambia nel frattempo non si riprende (`impronta`).
+
 ## Progetti PlatformIO
 
 Il robot si programma con **VS Code e PlatformIO**, in file `.cpp` e `.h`; build e upload sul

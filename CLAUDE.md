@@ -10,6 +10,8 @@ Le fasi 12-34 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e 
 della 13 e della 15 con il codice del team. **Il lavoro nuovo sono le fasi 35-49** ("Il robot
 prima del robot"): quattro filoni per lavorare in più sessioni senza conflitti, ROADMAP "Fasi 35-49". **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 42 finita**: autotuning (`scripts/tune.py`, `app/tune_app.py`, riquadro in fondo alla
+  Palestra): SPEC §6quater, `docs/SVILUPPO.md` "Autotuning".
 - **Fase 50 finita**: interfaccia nuova (pagina Inizio, Partita su due colonne, un solo pulsante
   arancione per sezione): prima di toccare `app/ui/` leggi "Interfaccia nuova" in `docs/SVILUPPO.md`.
 - **Fase 40 finita**: palestra di situazioni (`situazioni/*.json`, `scripts/scenarios.py`,

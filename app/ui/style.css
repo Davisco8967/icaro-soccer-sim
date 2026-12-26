@@ -1524,6 +1524,31 @@ body.fx-open { overflow: hidden; }
 .dr-dots { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .dr-dot { width: 14px; height: 14px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); }
 .dr-dot.ok { background: var(--ok); border-color: var(--ok); }
+/* Autotuning (fase 42) */
+.tn-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 32px; align-items: start; }
+@media (max-width: 1000px) { .tn-grid { grid-template-columns: minmax(0, 1fr); } }
+.tn-grid h3 { font-size: 14px; margin: 18px 0 8px; }
+.tn-param { display: grid; grid-template-columns: minmax(0, 1fr) 5.4em 1em 5.4em; gap: 8px; align-items: center; padding: 5px 0; }
+.tn-param + .tn-param { border-top: 1px solid var(--line); }
+.tn-param .check { min-width: 0; }
+.tn-param .check span { overflow-wrap: anywhere; font: 13px var(--mono); }
+.tn-param input[type="text"] { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.tn-more { margin-top: 8px; }
+.tn-more summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--accent); }
+.tn-exams { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.tn-setup > .btn { margin: 4px 0 12px; }
+.tn-bar { height: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; margin: 8px 0; }
+.tn-bar i { display: block; height: 100%; background: var(--primary); transition: width var(--dur); }
+.tn-value { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.tn-value .mono { overflow-wrap: anywhere; }
+.tn-value b { font: 700 18px var(--display); font-variant-numeric: tabular-nums; }
+.tn-range { grid-column: 1 / -1; position: relative; height: 14px; }
+.tn-range::before { content: ""; position: absolute; inset: 6px 0; border-radius: 1px; background: var(--line-strong); }
+.tn-range i { position: absolute; top: 0; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--muted); }
+.tn-range i.now { background: var(--primary); }
+.tn-list { list-style: none; margin: 0; padding: 0; }
+.tn-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tn-list .spacer { flex: 1; }
 .dr-dot.bad { border: 2px solid var(--bad); background: transparent; }
 
 /* ---- Inizio ---- */

@@ -771,6 +771,44 @@
         </details>
       </div>
     </div>
+    <div class="card" id="tn-card">
+      <div class="card-head"><h2>Regola da solo i numeri</h2><span class="muted small">il computer prova tanti valori e tiene i migliori</span></div>
+      <div class="tn-grid">
+        <div class="tn-setup">
+          <label class="field"><span>Sketch da regolare</span><select id="tn-sketch"></select></label>
+          <h3>Quali numeri</h3>
+          <div id="tn-params"></div>
+          <details class="tn-more" id="tn-more"><summary id="tn-more-title">Altri numeri dello sketch</summary><div id="tn-others"></div></details>
+          <h3>Su quali situazioni</h3>
+          <div class="tn-exams" id="tn-exams" role="group" aria-label="Situazioni su cui provare"></div>
+          <h3>Quanto cercare</h3>
+          <div class="row">
+            <span class="seg" id="tn-size">
+              <button data-v="veloce" title="8 versioni, verifica su 30 prove">Veloce</button>
+              <button data-v="normale" class="on" title="16 versioni, verifica su 40 prove">Normale</button>
+              <button data-v="fondo" title="32 versioni, verifica su 100 prove">A fondo</button>
+            </span>
+            <label class="row small"><span>Webots insieme</span><select id="tn-parallel"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+          </div>
+          <p class="muted small" id="tn-cost"></p>
+          <button class="btn strong" id="tn-run">▶ Cerca i valori migliori</button>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Lo sketch com'è adesso e tante versioni con numeri diversi affrontano le stesse prove. A ogni giro le peggiori
+              escono e le altre ne fanno il doppio, sempre nuove. L'ultima rimasta sfida quella di partenza su prove mai
+              viste: solo se vince anche lì viene detta migliore.</p>
+            <p>Il tuo sketch non viene toccato: i valori migliori diventano uno sketch nuovo. Se fermi la ricerca o chiudi
+              l'app, la riprendi da dov'era.</p>
+            <p>Per proporre un numero già pronto, scrivi accanto alla sua riga, nel codice:
+              <span class="mono">const float VELOCITA = 0.5f; // @regola 0.3 .. 0.9</span></p>
+            <p>Usa lo sketch dei blu e il robot scelti sopra, in Allenamento.</p>
+          </details>
+        </div>
+        <div class="tn-out">
+          <div id="tn-results"></div>
+          <div id="tn-past"></div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ======================= Camera ======================= -->

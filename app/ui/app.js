@@ -572,7 +572,7 @@ function renderChips(st) {
 
 const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", series: "Serie finita", drill: "Prove finite", try: "Prova finita",
   rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita",
-  campo: "Campo di prova acceso", carica: "Programma caricato" };
+  tune: "Ricerca finita", campo: "Campo di prova acceso", carica: "Programma caricato" };
 
 function setBusy(busy, title) {
   $("job").classList.toggle("hidden", !busy);
@@ -630,6 +630,7 @@ function update(s) {
   if (s.kind === "match" && s.live) matchTab.live(s.live, s.state === "running");
   if (s.kind === "series" && s.series) seriesTab.show(s.series, s.state === "running");
   if (s.kind === "drill" && s.drill) drillTab.results(s.drill, s.state === "running");
+  if (s.kind === "tune" && s.tune) tuneCard.show(s.tune, s.state === "running");
 }
 
 function finished(s) {
@@ -643,6 +644,7 @@ function finished(s) {
   if (s.kind === "match") matchTab.finished(s);
   if (s.kind === "series" && s.result) seriesTab.show(s.result, false);
   if (s.kind === "drill" && s.drill) drillTab.results(s.drill, false);
+  if (s.kind === "tune") tuneCard.finished(s);
   if (s.kind === "rules") robotTab.rules(s);
   if (s.kind === "trial") trialTab.finished(s);
   if (s.kind === "preview") robotTab.preview(s);
@@ -3010,6 +3012,201 @@ const SLOT_GROUPS = {
 };
 
 // ---- Palestra (fase 40): a situation drawn on the field, tried many times (scripts/scenarios.py) --
+// Autotuning (fase 42, scripts/tune.py): which numbers of a sketch may change, the search, its winner.
+const TUNE_SIZES = { veloce: [8, 6, 30], normale: [16, 6, 40], fondo: [32, 10, 100] };  // candidates, tries, final tries
+
+const tuneCard = {
+  info: null,      // GET /api/regola of the sketch chosen
+  picked: {},      // {name: [min, max] as written} of the numbers ticked
+
+  init() {
+    $("tn-run").dataset.act = "1";
+    $("tn-run").addEventListener("click", () => this.run());
+    $("tn-sketch").addEventListener("change", () => { store.set("tn-sketch", $("tn-sketch").value); this.load(); });
+    $("tn-parallel").value = store.get("tn-parallel", "2");
+    $("tn-parallel").addEventListener("change", () => store.set("tn-parallel", $("tn-parallel").value));
+    const size = $("tn-size"), pick = (v) => { for (const b of size.querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === v); };
+    pick(store.get("tn-size", "normale") in TUNE_SIZES ? store.get("tn-size", "normale") : "normale");
+    size.addEventListener("click", (e) => {
+      const v = e.target.dataset.v;
+      if (!v) return;
+      pick(v);
+      store.set("tn-size", v);
+      this.cost();
+    });
+  },
+
+  // Palestra opened: the sketches and situations may have changed.
+  open() {
+    const names = (STATUS ? STATUS.sketches : []).map((s) => s.name);
+    const want = store.get("tn-sketch", store.get("project", ""));
+    $("tn-sketch").replaceChildren(...names.map((n) => el("option", { value: n }, n)));
+    $("tn-sketch").value = names.includes(want) ? want : names[0] || "";
+    this.exams();
+    return this.load();
+  },
+
+  exams() {
+    const list = drillTab.info ? drillTab.info.situazioni.filter((s) => !s.errore) : [];
+    const on = store.get("tn-on", [drillTab.name || (list[0] || {}).nome]);  // one alone at first: each makes the search longer
+    $("tn-exams").replaceChildren(...list.map((s) => el("label", { class: "check", title: s.descrizione },
+      el("input", { type: "checkbox", value: s.nome, checked: on.includes(s.nome), onchange: () => {
+        store.set("tn-on", this.chosen());
+        this.cost();
+      } }), el("span", null, s.nome.replace(/_/g, " ")))));
+    this.cost();
+  },
+
+  async load() {
+    const name = $("tn-sketch").value;
+    if (!name) return;
+    const res = await act(() => api("GET", "/api/regola?sketch=" + encodeURIComponent(name)));
+    if (!res || $("tn-sketch").value !== name) return;
+    if (!this.info || this.info.sketch !== name) this.picked = Object.fromEntries(res.costanti.filter((r) => r.min !== null && r.min !== undefined && !r.errore).map((r) => [r.nome, [r.da, r.a]]));
+    this.info = res;
+    const known = res.costanti.filter((r) => r.valore !== undefined && !r.doppio);
+    for (const n of Object.keys(this.picked)) if (!known.some((r) => r.nome === n)) delete this.picked[n];
+    const first = known.filter((r) => r.dichiarato), others = known.filter((r) => !r.dichiarato);
+    const wrong = res.costanti.filter((r) => r.dichiarato && r.errore);
+    $("tn-params").replaceChildren(...first.map((r) => this.param(r)),
+      ...wrong.map((r) => el("p", { class: "small muted" }, `${r.file}, riga ${r.riga}: ${r.errore}`)),
+      ...(first.length ? [] : [el("p", { class: "muted small" }, known.length ? "Scegline qualcuno qui sotto, con il minimo e il massimo da provare."
+        : "Questo sketch non ha numeri con un nome: scrivili come const float NOME = 0.5f; e tornano qui.")]));
+    $("tn-more").classList.toggle("hidden", !others.length);
+    $("tn-more").open = $("tn-more").open || !first.length;
+    $("tn-more-title").textContent = `${first.length ? "Altri numeri" : "I numeri"} dello sketch (${others.length})`;
+    $("tn-others").replaceChildren(...others.map((r) => this.param(r)));
+    this.cost();
+    this.past();
+  },
+
+  param(r) {
+    const range = this.picked[r.nome] || [r.da, r.a];
+    const text = (v) => String(v).replace(".", ",");
+    const box = (i, label) => el("input", { type: "text", inputmode: "decimal", value: text(range[i]), "aria-label": `${label} di ${r.nome}`,
+      oninput: (e) => {
+        range[i] = e.target.value;
+        if (!tick.checked) { tick.checked = true; this.picked[r.nome] = range; this.cost(); }
+      } });
+    const tick = el("input", { type: "checkbox", checked: r.nome in this.picked, onchange: () => {
+      if (tick.checked) this.picked[r.nome] = range; else delete this.picked[r.nome];
+      this.cost();
+    } });
+    return el("div", { class: "tn-param", title: `${r.file}, riga ${r.riga}` },
+      el("label", { class: "check" }, tick, el("span", null, r.nome, el("span", { class: "muted" }, " = " + text(r.valore)))),
+      box(0, "Minimo"), el("span", { class: "muted small" }, "–"), box(1, "Massimo"));
+  },
+
+  size() { return TUNE_SIZES[$("tn-size").querySelector("button.on").dataset.v]; },
+  chosen() { return [...$("tn-exams").querySelectorAll("input:checked")].map((i) => i.value); },
+
+  // How many tries the search asks for (tune.rounds()).
+  cost() {
+    const [n, tries, final] = this.size(), exams = this.chosen().length, params = Object.keys(this.picked).length;
+    let who = n, each = tries, total = 2 * final;
+    for (;;) {
+      total += (who + 1) * each;
+      if (who <= 2) break;
+      who = Math.max(2, Math.ceil(who / 3));
+      each = Math.min(2 * each, 50);
+    }
+    $("tn-cost").textContent = !params ? "Scegli almeno un numero." : !exams ? "Scegli almeno una situazione."
+      : `${n} versioni, circa ${num(total * exams, 0)} prove in tutto` + this.howLong(total * exams) + "." + (params > 3 ? " Con tanti numeri insieme conviene «A fondo»." : "");
+  },
+
+  // From the speed of the last search on this computer.
+  howLong(tries) {
+    const t = ((this.info || {}).ricerche || []).find((r) => r.fatte >= 20 && r.secondi);
+    return t ? `: su questo computer ${Math.max(1, Math.round(tries * t.secondi / t.fatte / 60))} min o giù di lì` : "";
+  },
+
+  async run() {
+    const parametri = {};
+    for (const [n, range] of Object.entries(this.picked)) {
+      const [lo, hi] = range.map((v) => (String(v).trim() === "" ? NaN : Number(String(v).replace(",", "."))));
+      if (!isFinite(lo) || !isFinite(hi)) return toast(`${n}: minimo e massimo devono essere numeri`, "bad");
+      parametri[n] = [lo, hi];
+    }
+    const [candidati, prove, finale] = this.size();
+    this.follow(await act(() => api("POST", "/api/regola/avvia", { sketch: $("tn-sketch").value, parametri, situazioni: this.chosen(),
+      candidati, prove, finale, insieme: Number($("tn-parallel").value), blu: $("dr-blue").value, robot: $("dr-robot").value })));
+  },
+
+  async resume(id) { this.follow(await act(() => api("POST", "/api/regola/avvia", { riprendi: id, insieme: Number($("tn-parallel").value) }))); },
+
+  follow(snap) {
+    if (!snap) return;
+    $("tn-results").replaceChildren(el("p", { class: "muted" }, "Preparo la copia di prova e la compilo…"));
+    follow(snap);
+  },
+
+  // A search, running or over (tune.view()).
+  show(t, running) {
+    const best = t.migliore, last = t.giri[t.giri.length - 1];
+    const lead = best ? best.valori : last ? (t.candidati[(last.ordine.find((o) => o.candidato) || {}).candidato] || null) : null;
+    const share = t.chieste ? t.fatte / t.chieste : 0, good = best && ["meglio", "veloce"].includes(best.verdetto);
+    const text = (v) => String(v).replace(".", ",");
+    const parts = [];
+    if (running) {
+      parts.push(el("h3", null, `Cerco i valori di ${t.sketch}`), el("div", { class: "tn-bar", role: "progressbar", "aria-label": "Prove fatte", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(100 * share)) }, el("i", { style: `width:${100 * share}%` })),
+        el("p", { class: "muted small" }, `${t.fase || "Preparo"} · ${t.fatte} prove su ${t.chieste}` + (t.mancano ? ` · ${t.mancano < 90 ? "circa 1 min" : `circa ${Math.round(t.mancano / 60)} min`} alla fine` : "")));
+    } else if (t.stato === "finita") {
+      parts.push(el("p", { class: "verdict " + (good ? "a" : "more") }, t.testo + "."));
+    } else {
+      parts.push(el("p", null, `Ricerca su ${t.sketch} fermata a ${t.fatte} prove su ${t.chieste}. `), el("button", { class: "btn", "data-act": "1", disabled: job.polling && running, onclick: () => this.resume(t.id) }, "Riprendi da qui"));
+    }
+    if (lead && !t.inutile) {
+      parts.push(el("h3", null, best ? "I valori trovati" : "I migliori finora"), ...t.parametri.map((p) => {
+        const at = (v) => `left:${100 * (v - p.min) / (p.max - p.min)}%`;
+        return el("div", { class: "tn-value" }, el("span", { class: "mono" }, p.nome), el("span", null, el("span", { class: "muted" }, text(p.valore) + " → "), el("b", null, text(lead[p.nome]))),
+          el("div", { class: "tn-range", title: `da ${text(p.min)} a ${text(p.max)}` }, el("i", { style: at(p.valore) }), el("i", { class: "now", style: at(lead[p.nome]) })));
+      }));
+    }
+    if (best) {
+      parts.push(el("table", { class: "compact" }, el("thead", null, el("tr", null, el("th", null, "Prove mai viste"), el("th", null, "Prima"), el("th", null, "Con i valori nuovi"))),
+        el("tbody", null, Object.entries(best.per_situazione).map(([n, r]) => el("tr", null, el("td", null, n.replace(/_/g, " ")),
+          el("td", null, `${r.originale.riuscite} su ${r.originale.n}`), el("td", null, `${r.nuovo.riuscite} su ${r.nuovo.n}`))))));
+      const name = el("input", { type: "text", value: this.freeName(t.sketch), maxlength: "31", spellcheck: "false", "aria-label": "Nome dello sketch nuovo" });
+      const save = el("button", { class: "btn" + (good ? " strong" : ""), onclick: () => this.save(t.id, name.value.trim()) }, "Crea lo sketch");
+      name.addEventListener("keydown", (e) => enterOnce(e, () => save.click()));
+      parts.push(el("div", { class: "row dr-save" }, el("label", { class: "field" }, el("span", null, "Sketch nuovo con questi valori"), name), save));
+    }
+    $("tn-results").replaceChildren(...parts);
+  },
+
+  freeName(sketch) {
+    if (this.info && this.info.sketch === sketch) return this.info.nome;
+    return (sketch.slice(0, 22) + "_regolato");
+  },
+
+  async save(id, nome) {
+    const res = await act(() => api("POST", "/api/regola/crea", { id, nome }));
+    if (!res) return;
+    toast(`Creato ${res.sketch}: compilalo e mettilo in campo dalla sezione Codice`, "ok");
+    await refresh();
+    this.open();
+  },
+
+  finished(s) {
+    if (s.tune) this.show(s.tune, false); else $("tn-results").replaceChildren();
+    this.load();
+  },
+
+  past() {
+    const list = this.info.ricerche;
+    if (!list.length) {
+      if (!$("tn-results").childNodes.length) $("tn-results").replaceChildren(el("p", { class: "muted" }, "Qui compaiono i valori trovati, prima e dopo, e il pulsante per farne uno sketch nuovo."));
+      $("tn-past").replaceChildren();
+      return;
+    }
+    const said = (t) => (t.stato !== "finita" ? `fermata a ${t.fatte} su ${t.chieste}` : t.inutile ? "parametri senza effetto"
+      : { meglio: "migliore", veloce: "più veloce", peggio: "peggiore", incerto: "nessuna differenza sicura" }[t.migliore.verdetto]);
+    $("tn-past").replaceChildren(el("h3", null, "Ultime ricerche"), el("ul", { class: "tn-list" }, list.map((t) => el("li", null,
+      el("b", null, t.sketch), el("span", { class: "muted small" }, t.parametri.map((p) => p.nome).join(", ")), el("span", { class: "spacer" }),
+      el("span", { class: "small" }, said(t)), el("button", { class: "btn small", onclick: () => this.show(t, false) }, "Apri")))));
+  },
+};
+
 const drillTab = {
   info: null,      // GET /api/situazioni
   name: "",        // the saved situation shown, "" for a new one
@@ -3065,6 +3262,7 @@ const drillTab = {
     this.selects(STATUS);
     if (!this.info) await this.load(this.name || store.get("dr-open", ""));
     else this.draw();
+    tuneCard.open();
   },
 
   // The saved situations; opens `name`, or the first one if nothing is open.
@@ -4998,6 +5196,7 @@ function init() {
   refereeRules.init();
   seriesTab.init();
   drillTab.init();
+  tuneCard.init();
   replay.init();
   sketchTab.init();
   fieldTab.init();

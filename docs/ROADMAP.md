@@ -147,7 +147,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | libera | |
 | 40 | Palestra di situazioni | 17, 19 | 35-39, 48, 49 | finita | Claude di Davisco8967 |
 | 41 | Prova di robustezza (guasti) | 35, 40 | 37-39, 43-49 | libera | |
-| 42 | Autotuning dei parametri dello sketch | 40 | 37-39, 43-49 | libera | |
+| 42 | Autotuning dei parametri dello sketch | 40 | 37-39, 43-49 | finita | Claude di Davisco8967 |
 | 43 | Analista della partita | 17, 19 | 35-42, 45, 48, 49 | libera | |
 | 44 | Moviola con i "pensieri" del robot | 19 | 35-42, 45, 48, 49 | libera | |
 | 45 | Campionato e avversari graduati | 17 | 35-44, 48, 49 | libera | |
@@ -873,11 +873,16 @@ Provare un caso preciso in pochi secondi invece di aspettare che capiti in parti
 
 ## Fase 42 — Autotuning
 **Dipende da**: 40. **File principali**: nuovo `scripts/tune.py`, `app/`.
-- [ ] Parametri dichiarati nello sketch con un commento (minimo, massimo), letti senza cambiarlo
-- [ ] Ricerca a caso, poi scarto progressivo dei peggiori; riprendibile se si interrompe
-- [ ] Verifica finale su semi mai usati nella ricerca: se non migliora lo dice
-- [ ] La versione migliore diventa uno sketch nuovo, mai scritta sopra quella del team
+- [x] Parametri dichiarati nello sketch con un commento (minimo, massimo), letti senza cambiarlo
+- [x] Ricerca a caso, poi scarto progressivo dei peggiori; riprendibile se si interrompe
+- [x] Verifica finale su semi mai usati nella ricerca: se non migliora lo dice
+- [x] La versione migliore diventa uno sketch nuovo, mai scritta sopra quella del team
 - **Accettazione**: ritrova un parametro rovinato apposta
+- Fatta: riquadro "Regola da solo i numeri" della Palestra, `scripts/tune.py`, `app/tune_app.py`. Prova in
+  Webots (26 dicembre 2026): `ORBIT_DUTY` di `esempio_attaccante` portato da 0,4 a 0,22; con "palla alle
+  spalle" in 4 s la ricerca propone 0,541 e su 24 prove nuove riesce 24 volte, prima 10.
+- Attenzione: i valori trovati valgono per il robot simulato. Prima della gara servono le misure della
+  fase 9, e una prova sul campo vero.
 
 ## Fase 43 — Analista della partita
 **Dipende da**: 17, 19. **File principali**: `scripts/stats.py`, `app/`.

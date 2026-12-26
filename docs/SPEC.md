@@ -791,6 +791,23 @@ mette `drill.Drill` (`controllers/referee/drill.py`) al posto della partita.
 - **Risultati** in `logs/match_*/`: `drill.json` (richiesta), `events.jsonl` con `drill_start`,
   `try_start`, `try_end` `{try, ok, why, time}`, `poses.csv` (replay), `info.json` → `drill`.
 
+
+## 6quater. Autotuning (fase 42)
+
+- Candidati: lo sketch com'è e N versioni (16) sparse a caso tra minimo e massimo in modo che ogni tratto
+  dell'intervallo venga provato (ipercubo latino), dal seme: stessa ricerca, stesso risultato.
+- Giri: tutti fanno le stesse prove (6 per situazione); passa un terzo, con il doppio di prove **nuove**,
+  finché ne restano 2. Lo sketch di partenza gioca sempre. Punteggio: media sulle situazioni della quota
+  di prove riuscite; a parità, il tempo medio di quelle riuscite.
+- Verifica finale: la migliore contro quella di partenza su prove **mai usate** nella ricerca (40 per
+  situazione), test dei segni esatto sulle coppie come in §6ter (soglia 5%):
+  - **migliore** o **peggiore**: la differenza di prove riuscite non è un caso;
+  - **più veloce**: ne riesce almeno altrettante e ci mette meno (test dei segni sui tempi);
+  - **nessun miglioramento sicuro**: tutto il resto.
+- Se al primo giro ogni versione fa le stesse identiche cose la ricerca si ferma: in quelle situazioni i
+  parametri non contano.
+- Al massimo 8 parametri insieme. Il codice della squadra non viene mai scritto.
+
 ## 6bis. Strumenti (fase 8)
 
 - **Telemetria**: `IcaroRobot { telemetry TRUE }` → la HAL scrive
