@@ -636,7 +636,7 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   un'altezza (si allungherebbe all'infinito); per quello c'è `--bar-h`.
 - Navigazione per progetto (fase 28b): le sezioni stanno in una barra a sinistra (`nav#tabs`,
   gli stessi pulsanti `data-tab` di prima, quindi `showTab()` non cambia), divise in
-  Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita) e Analisi
+  Inizio, Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita, Palestra) e Analisi
   (Telemetria, Taratura). Il pulsante in fondo la riduce alle sole icone (chiave
   `nav-collapsed`); sotto 600 px diventa una barra orizzontale in alto. In cima alla barra il
   blocco Progetto: uno sketch (`#project-select`, chiave `project`) e una configurazione del
@@ -644,16 +644,32 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   degli sketch (Partita, Camera) e dei robot (`.robot-select`), che poi restano libere. Il
   progetto scelto si legge in alto, accanto al nome dell'app. Scorciatoie (oggetti `nav`,
   `project` e `palette` in `app.js`): Ctrl+K (⌘K sul Mac) apre la palette dei comandi
-  (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…7 (fuori dai campi di
+  (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…9 (fuori dai campi di
   testo) porta alle sezioni nell'ordine della barra. Non toccano i tasti del replay, che
   ignorano Ctrl, ⌘ e Alt.
-- Primi passi (fase 34, oggetto `welcome` di `app.js`): in cima a Partita quattro passi con il
+- Interfaccia nuova (fase 50). Regole da tenere quando si aggiunge qualcosa:
+  - **Colori**: la cornice (`header`, `.sidebar`) è verde campo nei due temi e ridefinisce lì i token;
+    il giallo e il blu dicono solo le squadre; `--accent` (verde) è per link, fuoco e cose scelte;
+    `--select` per i segmenti e le spunte; `--part` per i disegni meccanici. I colori scuri sono
+    scritti due volte (sistema scuro, tema fissato) e devono restare uguali.
+  - **Un solo pulsante arancione per sezione** (`.btn.primary`): la cosa da fare lì. Gli altri
+    pulsanti importanti sono `.btn.strong`. Lo controlla `PageTest.test_sections`; i contrasti li
+    controlla `PageTest.test_text_can_be_read` (almeno 4,5 a 1).
+  - La pallina `#nav-ball` rotola alla sezione aperta (`nav.ball()`, chiamata da `showTab`).
+  - Il campo 2D è `makePitch(id dell'svg, id della nota, panchina)`: `pitch` in Partita, `home.pitch`
+    in Inizio (senza la striscia "fuori gioco"). Il robot dall'alto è `robotTab.drawTopOf(svg, val)`.
+- Inizio (fase 50, oggetto `home`): la sezione che si apre per prima. Il progetto scelto, l'ultima
+  partita con `poses.csv` rigiocata in continuo (ferma con "riduci movimento" del sistema e quando la
+  sezione è nascosta), le cose da fare con il loro stato, il robot dall'alto con i numeri del banco
+  di progetto (`POST /api/robot/progetto`).
+- Partita (fase 50): da 1240 px in su `.match-stage` mette squadre e impostazioni a sinistra, con
+  Gioca sempre visibile in fondo, e tabellone e campo a destra; sotto, tutto in colonna.
+- Primi passi (fase 34, oggetto `welcome` di `app.js`): in cima a Inizio quattro passi con il
   loro stato letto da `GET /api/status` (Webots e compilatore, tutti gli sketch "pronto", almeno
   una partita giocata, uno sketch che non è un esempio `esempio_*`/`prova_*`) e il pulsante del
   passo dopo ("Gioca 1 minuto" sceglie 1 min e preme Gioca). "Nascondi" lo toglie (chiave
-  `welcome-hidden`); la palette (Ctrl+K) ha "Primi passi" per rivederlo. Con i quattro passi
-  fatti diventa una riga sola ("Vedi i passi" la riapre, `welcome.open`), così le impostazioni
-  della partita restano in alto.
+  `welcome-hidden`) e con i quattro passi fatti sparisce da solo; la palette (Ctrl+K) ha "Primi
+  passi" per rivederlo (`welcome.open`).
 - Secondo avvio: se l'app è già aperta sullo stesso progetto (file di contatto
   `~/.icaro-sim/app.json` con la stessa cartella e il server che risponde), il lanciatore riapre la
   sua finestra invece di avviare un secondo server su un'altra porta (`running_app`). `--new`

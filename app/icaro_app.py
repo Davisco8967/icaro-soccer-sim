@@ -1109,6 +1109,14 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
         saved = robots.save_config(name, body.get("config", {}), self.fields, self.robots_folder)
         return {"name": name, "config": saved}
 
+    def _check_but_wiring(self, config):
+        """The configuration being edited without its wiring lines, which have their own check. The
+        components apart: the default wiring need not fit them (a DRV8833 has two inputs per motor)."""
+        robots.check_config({k: v for k, v in config.items() if k not in ("wiring", robots.SLOTS_KEY)},
+                            self.fields, limits=False)
+        if config.get(robots.SLOTS_KEY):
+            robots.expand({robots.SLOTS_KEY: config[robots.SLOTS_KEY]})
+
     def robot_wiring(self, query, body):
         """Errors of the wiring lines of a configuration being edited (scheda Robot,
         "Collegamenti"), one message per wrong line, "riga N (...)" first."""
@@ -1118,10 +1126,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
         robots.format_value("MFString", lines)
         known = robots.configurable(self.fields)
         config = {k: v for k, v in config.items() if (k in known or k in robots.SPECIAL_KEYS) and k != "wiring"}
-        slots = {robots.SLOTS_KEY: config[robots.SLOTS_KEY]} if config.get(robots.SLOTS_KEY) else {}
-        # The other fields alone: the default wiring need not fit the components here.
-        robots.check_config({k: v for k, v in config.items() if k != robots.SLOTS_KEY}, self.fields, limits=False)
-        robots.expand(slots)
+        self._check_but_wiring(config)
         return {"errors": robots.wiring_problems(lines, config, self.fields),
                 "board": boards.board(robots.wiring_board(config))}
 
@@ -1154,7 +1159,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
         config, other = body.get("config"), body.get("confronta")
         if not isinstance(config, dict):
             raise UserError("serve config (un oggetto)")
-        robots.check_config({k: v for k, v in config.items() if k != "wiring"}, self.fields, limits=False)
+        self._check_but_wiring(config)
         res = {"righe": [dict(zip(("id", "nome", "unita", "decimali", "fattore", "meglio"), row)) for row in design.ROWS],
                "robot": design.report(config, self.fields)}
         if other:
@@ -1249,7 +1254,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin):
             raise UserError("config deve essere un oggetto")
         config = {k: v for k, v in config.items() if k not in robots.PARTS_FIELDS}
         listed = config.pop(robots.PARTS_KEY, None) or []
-        robots.check_config({k: v for k, v in config.items() if k != "wiring"}, self.fields, limits=False)
+        self._check_but_wiring(config)
         values = {f["name"]: f["default"] for f in self.fields}
         values.update(robots.expand(config))
         try:

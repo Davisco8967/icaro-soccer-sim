@@ -753,6 +753,18 @@ class ApiTest(unittest.TestCase):
         for body in ({}, {"config": []}, {"config": {"mass": "tanta"}}, {"config": {}, "confronta": "nessuno"}):
             self.assertEqual(call(body)[0], 400, body)
 
+    def test_saved_robots_open(self):
+        # Every robot of robots/ opens in the pages that read it: figures, parts list, components.
+        # esempio_fusion has a DRV8833, whose wiring is not the default one.
+        for name in app.robots.list_configs():
+            config = app.robots.load_config(name, self.app.fields, limits=False)
+            status, res = self.client.call("POST", "/api/robot/progetto", {"config": config, "confronta": ""})
+            self.assertEqual((status, res.get("error")), (200, None), name)
+            self.assertNotIn("errori", res["robot"], name)
+            status, res = self.client.call("POST", "/api/componenti/campi",
+                                           {"componenti": config.get("componenti", {}), "config": config})
+            self.assertEqual((status, res.get("error")), (200, None), name)
+
     def test_components(self):
         # Scheda Robot, "Componenti elettronici": import, slots, fields, wiring on the board.
         folder = os.path.join(self.root, "componenti")
@@ -1267,6 +1279,45 @@ class PageTest(unittest.TestCase):
         for name in ("light", "dark"):
             self.assertIn('[data-theme="%s"]' % name, css)
         self.assertIn("@media (prefers-color-scheme: dark)", css)
+
+    def test_sections(self):
+        # Every button of the sidebar opens a section, and the page starts on the first one.
+        html, js = self.read("index.html"), self.read("app.js")
+        tabs = re.findall(r'<button data-tab="([a-z]+)"', html)
+        sections = re.findall(r'<section id="tab-([a-z]+)"( class="hidden")?>', html)
+        self.assertEqual(sorted(tabs), sorted(name for name, _ in sections))
+        self.assertEqual([name for name, hidden in sections if not hidden], [tabs[0]])
+        self.assertIn('store.get("tab", "%s")' % tabs[0], js)
+        self.assertLessEqual(len(tabs), 9)  # Alt+1..9
+        for name in set(re.findall(r"""showTab\(["']([a-z]+)["']\)""", js)):
+            self.assertIn(name, tabs)
+        for part in re.split(r"<section ", html)[1:]:
+            # One orange button per section: the thing to do. Dialogs and editors come after the sections.
+            main = re.findall(r'class="btn[^"]*\bprimary\b[^"]*"', part.split("</section>")[0])
+            self.assertLessEqual(len(main), 1, part[:40])
+
+    def test_text_can_be_read(self):
+        # Contrast (WCAG) of the text colours of the two themes on what is behind them.
+        css = self.read("style.css")
+
+        def tokens(selector):
+            body = css[css.index(selector) + len(selector):]
+            return dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b", body[:body.index("}")]))
+
+        def light(color):
+            rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            rgb = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+        day = tokens(":root {")
+        auto, night = tokens(':root:not([data-theme="light"]) {'), tokens(':root[data-theme="dark"] {')
+        self.assertEqual(auto, night, "the dark theme is written twice, the same way")
+        for name, theme in (("light", day), ("dark", dict(day, **night))):
+            for text, behind in (("text", "bg"), ("text", "panel"), ("text", "panel-2"), ("muted", "bg"), ("muted", "panel"),
+                                 ("muted", "panel-2"), ("accent", "bg"), ("accent", "panel"), ("accent-strong", "accent-soft"),
+                                 ("primary-text", "primary"), ("select-text", "select"), ("ok", "ok-soft"), ("bad", "bad-soft")):
+                a, b = sorted((light(theme[text]), light(theme[behind])), reverse=True)
+                self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, (name, text, behind))
 
     def test_controls_have_names(self):
         # Each control of the page has a name a screen reader can say: an aria-label or title,

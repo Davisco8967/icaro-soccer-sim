@@ -155,6 +155,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 47 | Sfide tecniche a punteggio | 40 | 35-39, 43-46, 48, 49 | libera | |
 | 48 | Collaudo pesante | — | tutte | in corso (a giri) | Claude di Davisco8967 |
 | 49 | Un'applicazione sola: finestra sua, aggiornamenti, firma | 25, 27b | 35-48 | libera | |
+| 50 | Interfaccia nuova: aspetto, pagina Inizio, Partita su due colonne | 31, 34 | tutte | finita | Claude di Davisco8967 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -943,3 +944,13 @@ Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Termi
 - [ ] Firma: serve un account Apple Developer e un certificato per Windows (**scelta e costo del
   team**); il workflow firma se trova i certificati
 - **Accettazione**: il workflow Package installa, apre, aggiorna e disinstalla su Windows e Mac
+
+## Fase 50 — Interfaccia nuova
+**Dipende da**: 31, 34. **File principali**: `app/ui/`. Regole in `docs/SVILUPPO.md` "L'app".
+- [x] Aspetto nuovo nei due temi: cornice verde, un solo pulsante arancione per sezione, giallo e blu
+  solo per le squadre; contrasti controllati da un test
+- [x] Pagina "Inizio": progetto, ultima partita che si rigioca, cosa fare, robot con i suoi numeri
+- [x] Partita con impostazioni a sinistra e campo sempre in vista; Campo di prova con i comandi in alto
+- [x] Difetti trovati: porte invisibili sul campo 2D; "Come andrà" e distinta in errore con un driver a
+  due ingressi (DRV8833); lista degli sketch accavallata su schermi stretti
+- **Accettazione**: nessuna sezione che esce di lato da 360 a 1920 px, nessun errore nella console

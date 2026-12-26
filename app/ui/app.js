@@ -105,6 +105,7 @@ let job = { id: null, since: 0, polling: false };
 // ---- Tabs ----------------------------------------------------------------------------------
 
 function showTab(name) {
+  if ($("tab-" + name).classList.contains("hidden")) window.scrollTo(0, 0);  // a new section starts from its top
   for (const b of document.querySelectorAll("#tabs button")) {
     b.classList.toggle("active", b.dataset.tab === name);
     // On a phone the bar scrolls sideways: the section shown stays in view.
@@ -112,6 +113,8 @@ function showTab(name) {
   }
   for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hidden", s.id !== "tab-" + name);
   store.set("tab", name);
+  nav.ball();
+  if (name === "inizio") home.show(); else home.hide();
   if (name === "campo") fieldTab.show(); else fieldTab.hide();
   if (name === "robot") robotTab.show();
   if (name === "palestra") drillTab.show();
@@ -125,7 +128,7 @@ function showTab(name) {
 const welcome = {
   render(st) {
     const box = $("welcome");
-    if (!st || store.get("welcome-hidden", false)) { box.classList.add("hidden"); return; }
+    if (!st || (store.get("welcome-hidden", false) && !this.open)) { box.classList.add("hidden"); return; }
     const ready = !!st.webots && st.compiler.ok && (!st.webots_version || st.webots_version === st.webots_wanted);
     const built = st.sketches.length > 0 && st.sketches.every((x) => x.state === "pronto");
     const played = st.matches.length > 0;
@@ -137,7 +140,7 @@ const welcome = {
           : !st.compiler.ok ? st.compiler.hint : "Serve Webots " + st.webots_wanted + "." },
       { done: built, title: "Compila tutto", text: built ? "Tutti gli sketch sono compilati." : "Una volta sola, qualche minuto: dopo si ricompila solo quello che cambi.",
         action: built ? null : { label: "Compila tutto", run: () => $("build-all").click(), busy: true } },
-      { done: played, title: "Gioca una partita di prova", text: played ? "Fatto: la trovi in «Partite giocate» qui sotto."
+      { done: played, title: "Gioca una partita di prova", text: played ? "Fatto: la rivedi qui sotto."
           : "Due robot di esempio per squadra, due tempi da un minuto, in 3D qui nella pagina.",
         action: played ? null : { label: "▶ Gioca 1 minuto", run: () => this.play(), busy: true } },
       { done: own, title: "Metti il tuo codice", text: own ? "C'è: provalo nel Campo di prova, poi giocaci una partita."
@@ -145,29 +148,15 @@ const welcome = {
         action: own ? { label: "Campo di prova", run: () => showTab("campo") } : { label: "Apri Codice", run: () => showTab("sketch") } },
     ];
     const next = steps.findIndex((x) => !x.done);
-    box.classList.remove("hidden");
-    // All done: one thin line instead of four cards, so the match settings come first.
-    const compact = next < 0 && !this.open;
-    box.classList.toggle("compact", compact);
+    box.classList.toggle("hidden", next < 0 && !this.open);  // all done: the page starts with the project
     const hide = el("button", { class: "btn small ghost", title: "Si riapre dalla palette dei comandi (Ctrl+K): «Primi passi»",
-      onclick: () => { store.set("welcome-hidden", true); this.render(STATUS); } }, "Nascondi");
-    if (compact) {
-      box.replaceChildren(el("div", { class: "card-head" },
-        el("span", { class: "welcome-n", "aria-hidden": "true" }, "✓"),
-        el("h2", { id: "welcome-title" }, "Primi passi"),
-        el("span", { class: "muted small" }, "tutto pronto: Webots, sketch compilati, una partita giocata e il tuo codice."),
-        el("div", { class: "card-actions" },
-          el("button", { class: "btn small ghost", onclick: () => { this.open = true; this.render(STATUS); } }, "Vedi i passi"), hide)));
-      return;
-    }
+      onclick: () => { store.set("welcome-hidden", true); this.open = false; this.render(STATUS); } }, "Nascondi");
     box.replaceChildren(
       el("div", { class: "card-head" },
         el("h2", { id: "welcome-title" }, "Primi passi"),
         el("span", { class: "muted small" }, next < 0 ? "tutto pronto: puoi nascondere questo riquadro"
           : steps.filter((x) => x.done).length + " di " + steps.length + " fatti"),
-        el("div", { class: "card-actions" },
-          next < 0 ? el("button", { class: "btn small ghost", onclick: () => { this.open = false; this.render(STATUS); } }, "Riduci") : null,
-          hide)),
+        el("div", { class: "card-actions" }, hide)),
       el("ol", { class: "welcome-steps" }, steps.map((x, i) => el("li", { class: x.done ? "done" : i === next ? "next" : "" },
         el("span", { class: "welcome-n", "aria-hidden": "true" }, x.done ? "✓" : String(i + 1)),
         el("div", { class: "welcome-txt" }, el("b", null, x.title), el("span", { class: "muted small" }, x.text)),
@@ -182,12 +171,161 @@ const welcome = {
     matchTab.play();
   },
 
-  show() { store.set("welcome-hidden", false); this.open = true; showTab("partita"); this.render(STATUS); },
+  show() { store.set("welcome-hidden", false); this.open = true; showTab("inizio"); this.render(STATUS); },
+};
+
+// ---- Inizio: the project, its last match played again on the field, its robot ----------------
+
+const home = {
+  pitch: null,     // makePitch("home-pitch")
+  match: null,     // the match on the field: {id, data (poses), score}
+  robot: null,     // name of the robot drawn
+  t: 0,
+
+  init() {
+    this.pitch = makePitch("home-pitch", null, 0);
+    $("home-play").addEventListener("click", () => { showTab("partita"); $("play").focus({ preventScroll: true }); });
+    $("home-field").addEventListener("click", () => showTab("campo"));
+    $("home-robot-open").addEventListener("click", () => this.openRobot());
+    $("home-review").addEventListener("click", () => this.match && matchTab.review(this.match.id));
+  },
+
+  async openRobot() {
+    const name = $("project-robot").value;
+    showTab("robot");
+    await robotTab.show();
+    if (robotTab.selected !== name && robotTab.confirmLeave()) robotTab.select(name);
+  },
+
+  visible() { return !$("tab-inizio").classList.contains("hidden"); },
+  show() { this.robot = null; this.render(); },
+  hide() { this.playing = false; },
+
+  render() {
+    if (!STATUS || !this.visible()) return;
+    const st = STATUS, name = $("project-select").value, sk = st.sketches.find((x) => x.name === name);
+    // A long name breaks after an underscore.
+    $("home-project").replaceChildren(...(name || "Nessuno sketch ancora").split(/(?<=_)/).flatMap((part) => [part, el("wbr")]));
+    const ready = sk && sk.state === "pronto";
+    $("home-state").replaceChildren(...(sk ? [el("span", { class: "badge " + (ready ? "ok" : "warn") }, ready ? "compilato" : sk.state),
+      " sul robot ", el("b", null, $("project-robot").value)] : ["Creane uno in Codice, o importa il progetto del robot vero."]));
+    this.ways(st);
+    this.showRobot($("project-robot").value);
+    this.showMatch(st);
+  },
+
+  // What can be done from here, each with how things are now.
+  ways(st) {
+    const row = (tab, title, text, now) => el("a", { class: "home-way", href: "#" + tab, onclick: (e) => { e.preventDefault(); showTab(tab); } },
+      el("span", null, el("b", null, title), el("small", null, text)), el("span", { class: "home-now" }, now));
+    const own = st.sketches.filter((x) => !/^(esempio|prova|misura)_/.test(x.name)).length;
+    const old = st.sketches.filter((x) => x.state !== "pronto").length;
+    const played = st.matches.filter((m) => m.score && !m.drill).length;
+    $("home-ways").replaceChildren(
+      row("sketch", "Scrivi il codice", "Lo stesso programma del Teensy, compilato per il simulatore.",
+        old ? `${old} da compilare` : own ? `${own} vostri` : `${st.sketches.length} sketch`),
+      row("campo", "Provalo sul campo", "Carica, guarda sensori e Serial, sposta la palla.", st.campo && st.campo.acceso ? "acceso" : "spento"),
+      row("palestra", "Allena una situazione", "Lo stesso caso tante volte: quante ne riesce?", this.drills === undefined ? "" : `${this.drills} situazioni`),
+      row("partita", "Gioca e confronta", "Partite 2 contro 2 con l'arbitro, e serie tra due versioni.", played ? `${played} giocate` : "nessuna ancora"),
+      row("robot", "Progetta il robot", "Motori, sensori e pezzi: scopri come va prima di costruirlo.", `${st.robots.length} robot`));
+    if (this.drills === undefined) {
+      this.drills = null;
+      api("GET", "/api/situazioni").then((r) => { this.drills = r.situazioni.length; if (STATUS) this.ways(STATUS); }).catch(() => {});
+    }
+  },
+
+  async showRobot(name) {
+    if (!name || this.robot === name) return;
+    this.robot = name;
+    $("home-robot-name").textContent = name;
+    try {
+      const { config } = await api("GET", "/api/robot?name=" + encodeURIComponent(name));
+      const [fields, given, design] = await Promise.all([
+        robotTab.fields ? { fields: robotTab.fields } : api("GET", "/api/robot/fields"),
+        api("POST", "/api/componenti/campi", { componenti: config.componenti || {}, config }),
+        api("POST", "/api/robot/progetto", { config, confronta: "" })]);
+      if (this.robot !== name) return;  // another one chosen meanwhile
+      const base = Object.fromEntries(fields.fields.map((f) => [f.name, f.default]));
+      const val = (k) => (k in config ? config[k] : k in given.fields ? given.fields[k][0] : base[k]);
+      robotTab.drawTopOf($("home-robot-top"), val);
+      const r = design.robot;
+      const figure = (id) => {
+        const row = design.righe.find((x) => x.id === id);
+        return !row || r.errori ? null : el("div", null, el("dt", null, row.nome.replace(/ da fermo$/, "")),
+          el("dd", null, r[id] === null || r[id] === undefined ? "—" : num(r[id] * row.fattore, row.decimali), el("small", null, " " + row.unita)));
+      };
+      $("home-figures").replaceChildren(...["avanti", "metro", "rotazione", "massa"].map(figure).filter(Boolean));
+      const warn = r.errori ? r.errori.map(robotProblem) : r.avvisi.filter((a) => a.livello !== "nota").map((a) => a.testo);
+      $("home-robot-note").textContent = warn.length ? warn[0] + (warn.length > 1 ? ` (e altri avvisi: ${warn.length - 1})` : "") : "Nessun avviso dal banco di progetto.";
+    } catch (e) {
+      $("home-figures").replaceChildren();
+      $("home-robot-note").textContent = "Questo robot non si legge: " + e.message;
+    }
+  },
+
+  // The last match with its poses, played again and again.
+  async showMatch(st) {
+    const m = st.matches.find((x) => x.score && !x.drill && (x.files || []).includes("poses.csv"));
+    $("home-review").classList.toggle("hidden", !m);
+    if (!m) {
+      this.match = null;
+      this.playing = false;
+      $("home-score").replaceChildren();
+      $("home-match-note").textContent = "Qui gira l'ultima partita giocata: ancora nessuna.";
+      this.pitch.draw({ ball: [0, 0], robots: [["Y1", -0.35, 0, 0], ["Y2", -0.85, 0.05, 0], ["B1", 0.4, 0.25, 180], ["B2", 0.85, 0, 180]].map(([n, x, y, a]) =>
+        ({ name: n, team: n[0] === "Y" ? "yellow" : "blue", x, y, yaw: a * Math.PI / 180 })) });
+      return;
+    }
+    if (!this.match || this.match.id !== m.id) {
+      this.match = { id: m.id, data: null };
+      const side = (team) => el("span", { class: team }, m[team].sketch);
+      $("home-score").replaceChildren(side("yellow"), el("b", null, `${m.score.yellow} – ${m.score.blue}`), side("blue"));
+      $("home-match-note").textContent = "L'ultima partita, " + stampText(m.stamp);
+      this.pitch.draw({});
+      let data = null;
+      try { data = await api("GET", "/api/match/poses?id=" + encodeURIComponent(m.id)); } catch (e) { /* the empty field stays */ }
+      if (!this.match || this.match.id !== m.id || !data || data.t.length < 2) return;
+      this.match.data = data;
+      this.t = data.t[Math.max(0, data.phase.indexOf("play"))];
+    }
+    this.play();
+  },
+
+  play() {
+    if (this.playing || !this.match || !this.match.data) return;
+    this.frame();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    this.playing = true;
+    let last = performance.now();
+    const step = (now) => {
+      if (!this.playing || !this.visible() || !this.match || !this.match.data) { this.playing = false; return; }
+      this.t += Math.min(0.1, (now - last) / 1000) * 1.5;  // a little faster than real time
+      last = now;
+      this.frame();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
+
+  frame() {
+    const d = this.match.data, ts = d.t;
+    if (this.t >= ts[ts.length - 1]) this.t = ts[0];
+    let i = this.at || 0;
+    if (i >= ts.length - 1 || ts[i] > this.t) i = 0;
+    while (i < ts.length - 2 && ts[i + 1] <= this.t) i++;
+    this.at = i;
+    const f = Math.max(0, Math.min(1, (this.t - ts[i]) / Math.max(1e-6, ts[i + 1] - ts[i])));
+    // Between two samples; a jump (the referee moved it) is not a movement.
+    const mix = (xs) => (Math.abs(xs[i + 1] - xs[i]) > 0.35 ? xs[i] : xs[i] + f * (xs[i + 1] - xs[i]));
+    const turn = (a) => { const by = Math.atan2(Math.sin(a[i + 1] - a[i]), Math.cos(a[i + 1] - a[i])); return a[i] + f * by; };
+    this.pitch.draw({ ball: [mix(d.ball[0]), mix(d.ball[1])], robots: Object.entries(d.robots).map(([n, r]) =>
+      ({ name: n, team: n[0] === "Y" ? "yellow" : "blue", x: mix(r.x), y: mix(r.y), yaw: turn(r.yaw), out: !!r.out[i] })) });
+  },
 };
 
 // ---- Navigation: sidebar, project, command palette -----------------------------------------
 
-// The sections in sidebar order (Alt+1..7), read from the page.
+// The sections in sidebar order (Alt+1..9), read from the page.
 const navTabs = () => [...document.querySelectorAll("#tabs button[data-tab]")]
   .map((b) => ({ tab: b.dataset.tab, label: b.textContent.trim() }));
 
@@ -205,8 +343,8 @@ const PROJECT_SKETCH_SELECTS = ["yellow-sketch", "yellow2-sketch", "blue-sketch"
 
 const project = {
   init() {
-    $("project-select").addEventListener("change", () => this.choose($("project-select").value));
-    $("project-robot").addEventListener("change", () => this.chooseRobot($("project-robot").value));
+    $("project-select").addEventListener("change", () => { this.choose($("project-select").value); home.render(); });
+    $("project-robot").addEventListener("change", () => { this.chooseRobot($("project-robot").value); home.render(); });
   },
   render(st) {
     const sketches = st.sketches.map((s) => s.name);
@@ -241,8 +379,8 @@ const project = {
   },
   crumb() {
     const name = $("project-select").value, robot = $("project-robot").value;
-    $("crumb").replaceChildren(...(name ? [el("span", { class: "muted" }, "Progetto: "), el("b", null, name),
-      el("span", { class: "muted" }, " · Robot: "), el("b", null, robot || "—")] : []));
+    $("crumb").replaceChildren(...(name ? [el("b", null, name),
+      el("span", { class: "muted" }, " su "), el("b", null, robot || "—")] : []));
   },
 };
 
@@ -259,15 +397,23 @@ const nav = {
     // The sidebar sits under the sticky header, whose height depends on the window width.
     const header = document.querySelector("header");
     const fit = () => document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
-    if (window.ResizeObserver) new ResizeObserver(fit).observe(header);
+    if (window.ResizeObserver) {
+      new ResizeObserver(fit).observe(header);
+      new ResizeObserver(() => this.ball()).observe($("tabs"));
+    }
     fit();
+  },
+  // The orange ball beside the section shown.
+  ball() {
+    const on = document.querySelector("#tabs button.active");
+    if (on) $("nav-ball").style.transform = `translateY(${on.offsetTop + on.offsetHeight / 2 - 6}px)`;
   },
   collapse(on) {
     document.body.classList.toggle("nav-collapsed", !!on);
     store.set("nav-collapsed", !!on);
     $("nav-collapse").title = on ? "Allarga il menu" : "Riduci il menu alle sole icone";
   },
-  // Ctrl+K / Cmd+K: the palette; Alt+1..7: the sections. The replay keys ignore Ctrl, Cmd and Alt.
+  // Ctrl+K / Cmd+K: the palette; Alt+1..9: the sections. The replay keys ignore Ctrl, Cmd and Alt.
   key(e) {
     if (palette.node && !palette.node.classList.contains("hidden")) {  // the palette has its own keys
       if (e.key === "Escape") palette.close();
@@ -388,6 +534,7 @@ async function refresh() {
   cameraTab.render(st);
   project.render(st);
   welcome.render(st);
+  home.render();
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
 
@@ -745,8 +892,8 @@ const matchTab = {
       hall.flicker > 0 ? "sfarfallio " + num(hall.flicker, 2) : null, hall.audience ? "pubblico" : null].filter(Boolean);
     $("env-summary").textContent = room.length ? "· sala: " + room.join(", ") : "· sala normale, senza pubblico";
     $("play-summary").replaceChildren(
-      el("div", { class: "ps-teams" }, el("i", { class: "swatch yellow" }), el("b", null, "Gialli"), " " + team("yellow"),
-        el("span", { class: "ps-vs" }, "contro"), el("i", { class: "swatch blue" }), el("b", null, "Blu"), " " + team("blue")),
+      el("div", { class: "ps-teams" }, el("span", null, el("i", { class: "swatch yellow" }), " ", el("b", null, "Gialli"), " " + team("yellow")),
+        el("span", null, el("i", { class: "swatch blue" }), " ", el("b", null, "Blu"), " " + team("blue"))),
       el("div", { class: "ps-more muted" }, [`2 tempi da ${segText("half")}`, how,
         saved.length ? "salva " + saved.join(" e ") : "senza replay 3D né telemetria", ...room,
         "arbitro: " + refereeRules.text()].join(" · ")));
@@ -867,14 +1014,19 @@ const matchTab = {
     if (info.id) replay.open(info.id);  // the 2D replay, if the match has poses.csv
   },
 
+  // A played match, from its id, in the Partita section.
+  async review(id) {
+    const info = await act(() => api("GET", "/api/match?id=" + encodeURIComponent(id)));
+    if (!info) return;
+    showTab("partita");
+    this.show(info, info.live.events);
+    $("scoreboard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  },
+
   history(matches) {
     this.matches = matches;
     const all = this.allMatches || matches.length <= HISTORY_SHOWN + 2;
-    const rows = (all ? matches : matches.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => act(async () => {
-      const info = await api("GET", "/api/match?id=" + encodeURIComponent(m.id));
-      this.show(info, info.live.events);
-      $("scoreboard").scrollIntoView({ behavior: "smooth", block: "start" });
-    }) },
+    const rows = (all ? matches : matches.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => this.review(m.id) },
     el("td", { class: "small" }, stampText(m.stamp)),
     el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot + (m.yellow.camera ? " · " + m.yellow.camera : ""))),
     el("td", { class: "result" }, el("b", null, m.drill && m.drill.n ? `${m.drill.riuscite} su ${m.drill.n}` : m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
@@ -918,7 +1070,9 @@ const prism = (R) => Array.from({ length: 12 }, (_, i) => {
 }).join(" ");
 const TRAIL_PARTS = 6;   // a trail fades in this many steps towards its tail
 
-const pitch = {
+// svgId: the <svg>; emptyId: the note shown over an empty field, if there is one.
+// bench: with the strip above the field where the robots out of play wait.
+const makePitch = (svgId, emptyId, bench = BENCH) => ({
   geo: null,
   layers: null,
 
@@ -929,51 +1083,52 @@ const pitch = {
     if (!g) return false;
     if (this.geo === g) return true;
     this.geo = g;
-    const m = 0.06, svg = $("pitch");
+    const m = 0.06, svg = $(svgId);
     // World (x, y) -> SVG (x, -y): +X to the right (blue goal), +Y up.
-    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - BENCH - m} ${2 * (g.hx + m)} ${2 * g.hy + BENCH + 2 * m}`);
+    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - bench - m} ${2 * (g.hx + m)} ${2 * g.hy + bench + 2 * m}`);
     // As wide as the field at the highest the drawing gets (max-height of .pitch): no empty bands.
-    svg.parentNode.style.maxWidth = Math.round(PITCH_MAX_H * (g.hx + m) / (g.hy + BENCH / 2 + m)) + "px";
+    svg.parentNode.style.maxWidth = Math.round(PITCH_MAX_H * (g.hx + m) / (g.hy + bench / 2 + m)) + "px";
     const goal = (side) => {
       const x0 = side < 0 ? -g.goal_back : g.goal_mouth, w = g.goal_back - g.goal_mouth, t = 0.012;
       return [svgEl("rect", { class: "goal-frame", x: x0 - t, y: -g.goal_half_w - t, width: w + 2 * t, height: 2 * (g.goal_half_w + t) }),
         svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"), x: x0, y: -g.goal_half_w, width: w, height: 2 * g.goal_half_w })];
     };
-    const bench = svgEl("text", { class: "bench-label", x: -g.hx + 0.03, y: -g.hy - BENCH + 0.075 });
-    bench.textContent = "FUORI GIOCO";
+    const label = svgEl("text", { class: "bench-label", x: -g.hx + 0.03, y: -g.hy - bench + 0.075 });
+    label.textContent = "FUORI GIOCO";
     const defs = svgEl("defs");
     defs.innerHTML = `
-      <filter id="pitch-shadow" x="-50%" y="-50%" width="200%" height="200%">
+      <filter id="${svgId}-shadow" x="-50%" y="-50%" width="200%" height="200%">
         <feDropShadow dx="0.006" dy="0.012" stdDeviation="0.01" flood-color="#000" flood-opacity="0.45"/>
       </filter>
-      <filter id="pitch-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0.022"/></filter>
-      <radialGradient id="pitch-ball" cx="35%" cy="30%" r="75%">
+      <filter id="${svgId}-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0.022"/></filter>
+      <radialGradient id="${svgId}-ball" cx="35%" cy="30%" r="75%">
         <stop offset="0" stop-color="#ffd2a0"/><stop offset="0.45" stop-color="#ff8a1f"/><stop offset="1" stop-color="#c85400"/>
       </radialGradient>
-      <radialGradient id="pitch-glow"><stop offset="0" stop-color="#ff8a1f" stop-opacity="0.7"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
-      <radialGradient id="pitch-light" cx="50%" cy="45%" r="70%">
+      <radialGradient id="${svgId}-glow"><stop offset="0" stop-color="#ff8a1f" stop-opacity="0.7"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${svgId}-light" cx="50%" cy="45%" r="70%">
         <stop offset="0" stop-color="#fff" stop-opacity="0.10"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/>
       </radialGradient>`;
-    this.layers = { heat: svgEl("g", { filter: "url(#pitch-blur)" }), trails: svgEl("g", { class: "trails" }),
-      robots: svgEl("g", { filter: "url(#pitch-shadow)" }), ball: svgEl("g") };
+    this.layers = { heat: svgEl("g", { filter: `url(#${svgId}-blur)` }), trails: svgEl("g", { class: "trails" }),
+      robots: svgEl("g", { filter: `url(#${svgId}-shadow)` }), ball: svgEl("g") };
     svg.replaceChildren(defs,
-      svgEl("rect", { class: "outside", x: -g.hx - m, y: -g.hy - BENCH - m, width: 2 * (g.hx + m), height: 2 * g.hy + BENCH + 2 * m }),
-      svgEl("rect", { class: "bench", x: -g.hx, y: -g.hy - BENCH, width: 2 * g.hx, height: BENCH - 0.03, rx: 0.03 }),
-      ...goal(-1), ...goal(1),
+      svgEl("rect", { class: "outside", x: -g.hx - m, y: -g.hy - bench - m, width: 2 * (g.hx + m), height: 2 * g.hy + bench + 2 * m }),
+      ...(bench ? [svgEl("rect", { class: "bench", x: -g.hx, y: -g.hy - bench, width: 2 * g.hx, height: bench - 0.03, rx: 0.03 })] : []),
       svgEl("rect", { class: "carpet", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
       svgEl("image", { href: "/field.png", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, preserveAspectRatio: "none" }),
-      svgEl("rect", { x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, fill: "url(#pitch-light)" }),
+      ...goal(-1), ...goal(1),  // on the carpet, or it hides them
+      svgEl("rect", { x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, fill: `url(#${svgId}-light)` }),
       svgEl("rect", { class: "walls", x: -g.hx - 0.012, y: -g.hy - 0.012, width: 2 * g.hx + 0.024, height: 2 * g.hy + 0.024, rx: 0.006 }),
-      bench, this.layers.heat, this.layers.trails, this.layers.robots, this.layers.ball);
+      ...(bench ? [label] : []), this.layers.heat, this.layers.trails, this.layers.robots, this.layers.ball);
     return true;
   },
 
   // The field is always there; without robots and ball a note says why.
   show(on, title, text) {
-    $("pitch-empty").classList.toggle("hidden", !!on);
+    const note = $(emptyId);
+    note.classList.toggle("hidden", !!on);
     if (!on) {
-      $("pitch-empty").querySelector("b").textContent = title || "Nessuna partita in corso";
-      $("pitch-empty").querySelector("span").textContent = text
+      note.querySelector("b").textContent = title || "Nessuna partita in corso";
+      note.querySelector("span").textContent = text
         || "Premi ▶ Gioca, oppure scegli una partita giocata per rivederla qui.";
       if (this.setup()) this.draw({});
     }
@@ -997,10 +1152,10 @@ const pitch = {
       }
     }
     L.trails.replaceChildren(...trails);
-    const robots = (state.robots || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const robots = (state.robots || []).filter((r) => bench || !r.out).sort((a, b) => a.name.localeCompare(b.name));
     L.robots.replaceChildren(...robots.map((r, slot) => {
       const R = r.radius || 0.1085;
-      const x = r.out ? -g.hx + (slot + 0.5) * g.hx / 2 : r.x, y = r.out ? g.hy + BENCH / 2 : r.y;
+      const x = r.out ? -g.hx + (slot + 0.5) * g.hx / 2 : r.x, y = r.out ? g.hy + bench / 2 : r.y;
       const body = svgEl("g", { transform: `rotate(${(-r.yaw * 180 / Math.PI).toFixed(1)})` });
       body.append(svgEl("polygon", { class: "body", points: prism(R) }),
         svgEl("circle", { class: "ring", r: (0.9 * R).toFixed(4) }),
@@ -1017,10 +1172,12 @@ const pitch = {
     }));
     const br = Math.max(g.ball_r, 0.025);
     L.ball.replaceChildren(...(state.ball ? [
-      svgEl("circle", { cx: state.ball[0], cy: -state.ball[1], r: 3 * br, fill: "url(#pitch-glow)" }),
-      svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1], r: br, fill: "url(#pitch-ball)" })] : []));
+      svgEl("circle", { cx: state.ball[0], cy: -state.ball[1], r: 3 * br, fill: `url(#${svgId}-glow)` }),
+      svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1], r: br, fill: `url(#${svgId}-ball)` })] : []));
   },
-};
+});
+
+const pitch = makePitch("pitch", "pitch-empty");
 
 // While a match runs: live.json of its folder, four times a second.
 const liveView = {
@@ -1535,7 +1692,7 @@ const sketchTab = {
         this.boardSelect(s, st.boards),
         el("button", { class: "btn small", "data-act": "1", disabled: job.polling, onclick: () => this.build(s.name) }, "Compila"),
         // Primary only for the project's sketch: one blue button per page, not one per row.
-        el("button", { class: "btn small" + (s.name === store.get("project", "") ? " primary" : ""), "data-act": "1", disabled: job.polling,
+        el("button", { class: "btn small" + (s.name === store.get("project", "") ? " strong" : ""), "data-act": "1", disabled: job.polling,
           title: "Compila lo sketch e lo mette sul robot giallo 1 del campo di prova", onclick: () => this.tryIt(s.name) }, "Prova in campo"),
         el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")))));
   },
@@ -1734,7 +1891,7 @@ const fieldTab = {
         ...end.errori.map((e) => el("li", { class: "warning" }, e))) : null,
       el("div", { class: "row", style: "margin-top:10px" },
         select,
-        el("button", { class: "btn small primary", "data-act": "1", "data-off": on ? "0" : "1", disabled: !on || job.polling,
+        el("button", { class: "btn small strong", "data-act": "1", "data-off": on ? "0" : "1", disabled: !on || job.polling,
           title: "Compila lo sketch e lo carica sul robot, che riparte da setup()",
           onclick: () => this.load(r.robot, select.value) }, "Carica"),
         el("button", { class: "btn small", disabled: !on, title: "Apre il Serial di questo robot qui sotto", onclick: () => {
@@ -2495,19 +2652,26 @@ const robotTab = {
   // forward is up. Marker sizes of the sensors are only drawing sizes.
   drawTop() {
     if (!this.fields) return;
-    const n = (k, d) => { const v = Number(this.val(k)); return isFinite(v) ? v : d; };
-    const list = (k) => (Array.isArray(this.val(k)) ? this.val(k) : []);
+    this.drawTopOf($("rb-top"), (name) => this.val(name));
+    const items = [["rt-body", "corpo"], ["rt-wheel", "ruote"], ["rt-ir", "IR"], ["rt-line", "linea"],
+      ["rt-us", "ultrasuoni"], ["rt-kicker", "kicker"], ["rt-led", "LED"]].concat(this.val("omniCamera") ? [["rt-omni", "camera omni"]] : []);
+    $("rb-top-legend").replaceChildren(...items.map(([cls, text]) => el("span", null, el("i", { class: "sw " + cls }), text)));
+  },
+
+  // val(name): the value of a PROTO field of the robot to draw in `svg`.
+  drawTopOf(svg, val) {
+    const n = (k, d) => { const v = Number(val(k)); return isFinite(v) ? v : d; };
+    const list = (k) => (Array.isArray(val(k)) ? val(k) : []);
     const R = n("bodyRadius", 0.1), wd = n("wheelDistance", 0), wr = n("wheelRadius", 0), ww = n("wheelWidth", 0);
     const irR = n("irRingRadius", 0), lineR = n("lineSensorRadius", 0), mouth = n("mouthDepth", 0);
-    const E = 1.22 * Math.max(R, wd + ww / 2, irR, lineR, 0.05);
-    const svg = $("rb-top");
+    const E = Math.max(1.22 * Math.max(R, wd + ww / 2, irR, lineR, 0.05), mouth > 0 ? R - mouth + 2 * TOP_BALL_R + 0.004 : 0);
     svg.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
     const g = svgEl("g", { transform: "matrix(0 -1 -1 0 0 0)" });  // (x, y) -> (-y, -x): forward up, left left
     const rad = (a) => a * Math.PI / 180;
     const at = (a, r) => [r * Math.cos(rad(a)), r * Math.sin(rad(a))];
     const titled = (node, text) => { node.append(svgEl("title")); node.lastChild.textContent = text; return node; };
     const mk = R / 30;  // marker size
-    const color = this.val("bodyColor");
+    const color = val("bodyColor");
     g.append(titled(svgEl("polygon", { class: "rt-body", points: prism(R),
       style: Array.isArray(color) ? "fill:" + toHex(color) : "" }), `corpo: Ø ${num(200 * R, 1)} cm`));
     // Mouth: the slot of IcaroRobot.proto, 1.5 mm wider than the ball on each side, cut
@@ -2545,24 +2709,21 @@ const robotTab = {
       const [x, y] = at(a, 0.8 * R);
       g.append(titled(svgEl("circle", { class: "rt-led", cx: x, cy: y, r: 1.6 * mk, style: "fill:" + toHex(c) }), `led ${i}`));
     });
-    if (this.val("omniCamera")) {
+    if (val("omniCamera")) {
       const ox = n("omniCameraOffsetX", 0) / 1000, oy = n("omniCameraOffsetY", 0) / 1000;
       const md = n("omniMirrorDiameter", 0) / 1000;
       g.append(titled(svgEl("circle", { class: "rt-omni", cx: ox, cy: oy, r: md / 2 || 3 * mk }),
         `camera omnidirezionale: specchio Ø ${num(1000 * md, 0)} mm`));
     }
     const fs = E / 11;
-    const arrow = svgEl("path", { class: "rt-arrow", d: `M0 ${-E * 0.99} l${fs * 0.45} ${fs * 0.7} h${-fs * 0.9} z` });
-    const label = svgEl("text", { class: "rt-text", x: fs * 0.7, y: -E + fs * 0.65, "font-size": fs });
+    const arrow = svgEl("path", { class: "rt-arrow", d: `M${-E * 0.9} ${-E * 0.97} l${fs * 0.45} ${fs * 0.7} h${-fs * 0.9} z` });
+    const label = svgEl("text", { class: "rt-text", x: -E * 0.9 + fs * 0.7, y: -E * 0.97 + fs * 0.7, "font-size": fs });
     label.textContent = "avanti";
     // Scale bar: 5 cm.
     const bar = svgEl("path", { class: "rt-scale", d: `M${-E * 0.95} ${E * 0.93} h0.05 m-0.05 ${-fs / 3} v${fs / 3} m0.05 0 v${-fs / 3}` });
     const barText = svgEl("text", { class: "rt-text", x: -E * 0.95 + 0.055 + fs / 4, y: E * 0.95, "font-size": fs });
     barText.textContent = "5 cm";
     svg.replaceChildren(g, arrow, label, bar, barText);
-    const items = [["rt-body", "corpo"], ["rt-wheel", "ruote"], ["rt-ir", "IR"], ["rt-line", "linea"],
-      ["rt-us", "ultrasuoni"], ["rt-kicker", "kicker"], ["rt-led", "LED"]].concat(this.val("omniCamera") ? [["rt-omni", "camera omni"]] : []);
-    $("rb-top-legend").replaceChildren(...items.map(([cls, text]) => el("span", null, el("i", { class: "sw " + cls }), text)));
   },
 
   // "Pin della scheda": POST /api/robot/pins with the configuration being edited.
@@ -3106,7 +3267,7 @@ const drillTab = {
       for (const p of v.prove) why[p.why] = (why[p.why] || 0) + 1;
       return el("div", { class: "dr-result" },
         el("div", { class: "dr-head" }, el("b", null, v.sketch), el("span", { class: "dr-score" }, `${won} su ${n}`),
-          v.id ? el("button", { class: "btn small", onclick: () => this.review(v.id) }, "Rivedi") : null),
+          v.id ? el("button", { class: "btn small", onclick: () => matchTab.review(v.id) }, "Rivedi") : null),
         el("div", { class: "dr-dots" }, dots),
         el("p", { class: "muted small" }, Object.entries(why).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${DRILL_WHY[k] || k} ${c}`).join(" · ")),
         done && done.n ? el("p", { class: "small" }, `Riesce nel ${num(100 * done.quota, 0)}% dei casi (probabile tra ${num(100 * done.da, 0)}% e ${num(100 * done.a, 0)}%)`
@@ -3116,13 +3277,6 @@ const drillTab = {
     const c = r.confronto;
     return el("div", { class: "dr-turn" }, el("h3", null, r.nome.replace(/_/g, " ") + (running && !r.versioni.every((v) => v.risultato) ? " · in corso…" : "")), ...r.versioni.map(row),
       ...(c ? [el("p", { class: "verdict " + (c.verdetto === "incerto" ? "more" : c.verdetto) }, c.testo + ".")] : []));
-  },
-
-  async review(id) {
-    const info = await act(() => api("GET", "/api/match?id=" + encodeURIComponent(id)));
-    if (!info) return;
-    showTab("partita");
-    matchTab.show(info, info.live.events);
   },
 };
 
@@ -4430,7 +4584,7 @@ const cameraTab = {
 
 // ---- Charts --------------------------------------------------------------------------------
 
-const COLORS = ["#1f6feb", "#e0a800", "#1a7f37", "#cf222e", "#8250df", "#0a9396", "#bc4c00", "#d63384", "#6e7781", "#2da44e",
+const COLORS = ["#2b7a9b", "#d98200", "#1a7f37", "#cf222e", "#8250df", "#0a9396", "#bc4c00", "#d63384", "#6e7781", "#2da44e",
   "#9a6700", "#3e8ed0"];
 
 function niceTicks(lo, hi, count) {
@@ -4837,6 +4991,7 @@ function init() {
   });
   theme.init();
   nav.init();
+  home.init();
   project.init();
   env.init();
   matchTab.init();
@@ -4853,7 +5008,7 @@ function init() {
   telemetryTab.init();
   trialTab.init();
   openConsole(store.get("console", false));
-  refresh().then(() => showTab(store.get("tab", "partita")));
+  refresh().then(() => showTab(store.get("tab", "inizio")));
   window.addEventListener("focus", () => { if (!job.polling) refresh(); });
 }
 

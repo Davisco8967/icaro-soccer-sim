@@ -38,6 +38,8 @@
     <label class="field"><span>Robot</span><select id="project-robot" title="Configurazione del robot del progetto"></select></label>
   </div>
   <nav id="tabs" aria-label="Sezioni">
+    <i id="nav-ball" aria-hidden="true"></i>
+    <button data-tab="inizio" class="active" title="Inizio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5V15h-5v5.5H5a1 1 0 0 1-1-1z"/></svg><span class="lbl">Inizio</span></button>
     <div class="nav-group">Sviluppo</div>
     <button data-tab="sketch" title="Codice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/></svg><span class="lbl">Codice</span></button>
     <button data-tab="campo" title="Campo di prova"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.6"/></svg><span class="lbl">Campo di prova</span></button>
@@ -45,7 +47,7 @@
     <button data-tab="robot" title="Costruttore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6l-3-3.2z"/><circle cx="12" cy="14.5" r="2"/></svg><span class="lbl">Costruttore</span></button>
     <button data-tab="camera" title="Camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">Camera</span></button>
     <div class="nav-group">Gara</div>
-    <button data-tab="partita" class="active" title="Partita"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.3 3.1-1.6 5H9.3l-1.6-5z"/></svg><span class="lbl">Partita</span></button>
+    <button data-tab="partita" title="Partita"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.3 3.1-1.6 5H9.3l-1.6-5z"/></svg><span class="lbl">Partita</span></button>
     <button data-tab="palestra" title="Palestra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span class="lbl">Palestra</span></button>
     <div class="nav-group">Analisi</div>
     <button data-tab="telemetria" title="Telemetria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 19h18"/><path d="M4 15l4.5-5 4 3.5L20 5.5"/></svg><span class="lbl">Telemetria</span></button>
@@ -55,11 +57,46 @@
 </aside>
 
 <main>
-  <!-- ======================= Partita ======================= -->
-  <section id="tab-partita">
-    <div class="page-head"><div><h1>Partita</h1><p>Scegli sketch e robot delle due squadre, gioca e rivedi la partita.</p></div><div class="page-actions"></div></div>
+  <!-- ======================= Inizio ======================= -->
+  <section id="tab-inizio">
     <div class="card welcome hidden" id="welcome" aria-labelledby="welcome-title"></div>
-    <div class="grid two">
+    <div class="home-hero">
+      <div class="home-say">
+        <p class="home-kicker">Il vostro progetto</p>
+        <h1 id="home-project">…</h1>
+        <p class="home-state" id="home-state"></p>
+        <div class="home-go">
+          <button class="btn primary big" id="home-play">▶ Prepara la partita</button>
+          <button class="btn large" id="home-field">Prova sul campo</button>
+        </div>
+      </div>
+      <figure class="home-match">
+        <div class="home-score" id="home-score"></div>
+        <svg class="pitch" id="home-pitch" role="img" aria-label="L'ultima partita vista dall'alto"></svg>
+        <figcaption><span id="home-match-note"></span>
+          <button class="btn small" id="home-review">Rivedi</button></figcaption>
+      </figure>
+    </div>
+    <div class="home-more">
+      <nav class="home-ways" id="home-ways" aria-label="Cosa puoi fare"></nav>
+      <div class="card home-robot">
+        <div class="card-head"><h2 id="home-robot-name">Il robot</h2><span class="spacer"></span>
+          <button class="btn small" id="home-robot-open">Modifica</button></div>
+        <div class="home-robot-body">
+          <svg class="rb-top" id="home-robot-top" role="img" aria-label="Il robot visto dall'alto, in scala"></svg>
+          <dl class="home-figures" id="home-figures"></dl>
+        </div>
+        <p class="small home-robot-note" id="home-robot-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Partita ======================= -->
+  <section id="tab-partita" class="hidden">
+    <div class="page-head"><div><h1>Partita</h1><p>Scegli sketch e robot delle due squadre, gioca e rivedi la partita.</p></div><div class="page-actions"></div></div>
+    <div class="match-stage">
+    <div class="match-prep">
+    <div class="match-teams">
       <div class="card team yellow">
         <div class="team-head"><h3><i class="swatch yellow"></i>Gialli</h3><span class="team-role" title="Nella serie di partite la versione A usa le impostazioni dei Gialli">A nella serie</span></div>
         <div class="robot-block">
@@ -181,6 +218,7 @@
         <button class="btn primary big" id="play">▶ Gioca</button>
       </div>
     </div>
+    </div>
     <div class="card scoreboard" id="scoreboard">
       <div class="score">
         <div class="y"><div class="name" id="sb-yellow">Gialli</div><div class="goals" id="sb-y">0</div></div>
@@ -222,7 +260,7 @@
             </div>
             <div class="rp-controls">
               <div class="rp-group">
-                <button class="btn small primary" id="rp-play" title="Avvia o ferma (barra spaziatrice)">▶ Avvia</button>
+                <button class="btn small strong" id="rp-play" title="Avvia o ferma (barra spaziatrice)">▶ Avvia</button>
                 <span class="rp-clock" id="rp-clock"></span>
               </div>
               <div class="rp-group">
@@ -256,6 +294,7 @@
         </div>
       </div>
     </div>
+    </div>
     <div class="card" id="series-card">
       <div class="card-head"><h2>Serie di partite</h2><span class="muted small">confronta due versioni: A (Gialli) contro B (Blu)</span></div>
       <details class="help"><summary>Come funziona</summary>
@@ -286,7 +325,7 @@
           </div>
         </div>
         <div class="setup-group setup-go">
-          <button class="btn primary" id="series-play">▶ Gioca la serie</button>
+          <button class="btn strong" id="series-play">▶ Gioca la serie</button>
         </div>
       </div>
       <div class="hidden series-view" id="series-view">
@@ -336,23 +375,23 @@
         <label class="field"><span>Nome</span><input type="text" id="new-name" placeholder="es. attaccante_2026" maxlength="31"></label>
         <label class="field" style="margin-top:10px"><span>Parti da</span><select id="new-template"></select></label>
         <div class="row"><button class="btn primary" id="new-create">Crea</button></div>
-        <p class="note small" style="margin-top:14px">Il nome: lettere minuscole, cifre e <b>_</b>. L'app crea un
+        <details class="help" style="margin-top:12px"><summary>Cosa crea</summary><p>Il nome: lettere minuscole, cifre e <b>_</b>. L'app crea un
           progetto <b>PlatformIO</b> (<b>platformio.ini</b>, <b>src/main.cpp</b>, <b>include/</b>, <b>lib/</b>) da aprire
-          in VS Code, e tutto quello che serve a Webots.</p>
-        <h2 style="margin-top:22px">Importa progetto PlatformIO</h2>
-        <p class="note small">Il progetto del robot vero, la cartella con <b>platformio.ini</b>: l'app ne copia
+          in VS Code, e tutto quello che serve a Webots.</p></details>
+        <h2 style="margin-top:26px">Importa dal robot vero</h2>
+        <details class="help" style="margin-bottom:10px"><summary>Quale cartella</summary><p>Il progetto PlatformIO del robot vero, la cartella con <b>platformio.ini</b>: l'app ne copia
           <b>src</b>, <b>include</b>, <b>lib</b> e le librerie già scaricate (<b>.pio/libdeps</b>) negli sketch, per
-          giocarci partite e serie. Dopo una modifica in VS Code premi <b>Aggiorna</b>.</p>
+          giocarci partite e serie. Dopo una modifica in VS Code premi <b>Aggiorna</b>.</p></details>
         <label class="field"><span>Cartella del progetto</span><input type="text" id="import-folder"
           placeholder="es. C:\Users\nome\Documents\PlatformIO\Projects\robot"></label>
         <label class="field" style="margin-top:10px"><span>Nome dello sketch</span><input type="text" id="import-name"
           placeholder="es. robot_ikaro" maxlength="31"></label>
-        <div class="row"><button class="btn primary" id="import-create">Importa</button>
+        <div class="row"><button class="btn strong" id="import-create">Importa</button>
           <button class="btn" id="import-update">Aggiorna</button></div>
-        <h2 style="margin-top:22px">Librerie Arduino</h2>
-        <p class="note small">Le librerie del progetto stanno nella sua cartella <b>lib</b> o in <b>lib_deps</b>
+        <h2 style="margin-top:26px">Librerie Arduino</h2>
+        <details class="help"><summary>Dove metterle</summary><p>Le librerie del progetto stanno nella sua cartella <b>lib</b> o in <b>lib_deps</b>
           (dopo il primo build in VS Code, in <b>.pio/libdeps</b>). Quelle comuni a tutti gli sketch vanno nella
-          cartella <b>librerie</b>, una cartella per libreria: basta l'<b>#include</b> e la compilazione le trova.</p>
+          cartella <b>librerie</b>, una cartella per libreria: basta l'<b>#include</b> e la compilazione le trova.</p></details>
         <div class="row"><button class="btn" id="libraries-open">Apri librerie</button></div>
       </div>
       <div class="card">
@@ -370,36 +409,32 @@
 
   <!-- ======================= Campo di prova ======================= -->
   <section id="tab-campo" class="hidden">
-    <div class="page-head"><div><h1>Campo di prova</h1><p>Carica il programma sui robot del campo e guarda sensori, pin e Serial dal vivo.</p></div><div class="page-actions"></div></div>
-    <div class="card">
-      <div class="row">
-        <h2 style="margin:0">Campo di prova</h2>
-        <span class="badge" id="field-badge">spento</span>
-        <span class="muted small" id="field-time"></span>
-        <span class="spacer"></span>
+    <div class="page-head"><div><h1>Campo di prova <span class="badge" id="field-badge">spento</span></h1>
+      <p>Carica il programma sui robot del campo e guarda sensori, pin e Serial dal vivo. <span id="field-time"></span></p></div>
+      <div class="page-actions">
         <span class="seg" id="field-view3d" title="Dove si vede il campo in 3D">
           <button data-v="app" class="on" title="Qui nella pagina: la finestra di Webots non si apre">3D nell'app</button>
           <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
         </span>
         <label class="check small" title="Senza grafica, il più veloce possibile"><input type="checkbox" id="field-fast"> Veloce</label>
-        <button class="btn primary" id="field-start" data-act="1">Accendi</button>
         <button class="btn" id="field-ball" title="La palla ferma al centro del campo">Palla al centro</button>
         <button class="btn" id="field-all" title="La palla al centro e i robot dove sono partiti">Rimetti tutto a posto</button>
         <button class="btn danger" id="field-stop">Spegni</button>
-      </div>
-      <p class="note small" style="margin:12px 0 0">Webots apre il campo con quattro robot (in 3D qui sotto, o nella sua finestra): ognuno è un
+        <button class="btn primary" id="field-start" data-act="1">▶ Accendi il campo</button>
+      </div></div>
+    <details class="help"><summary>Come funziona</summary>
+      <p>Webots apre il campo con quattro robot (in 3D qui sotto, o nella sua finestra): ognuno è un
         <b>Teensy collegato via USB</b>. Carica uno sketch da qui, oppure dal tuo editor con <b>Upload</b>
         (PlatformIO, sotto): il robot riparte da <b>setup()</b> e Webots non si chiude. Ogni robot ha la sua
         <b>porta USB</b> per il Serial Monitor; <b>while (!Serial)</b> aspetta che un monitor sia aperto, come sul
-        robot vero. Un robot senza programma (o il cui programma si è fermato) resta fermo.</p>
-    </div>
-    <div class="card view3d hidden" id="field-3d" style="margin-top:16px">
+        robot vero. Un robot senza programma (o il cui programma si è fermato) resta fermo.</p></details>
+    <div class="card view3d hidden" id="field-3d">
       <div class="view3d-host"></div>
       <div class="row view3d-bar"><span class="muted small view3d-note"></span><span class="spacer"></span>
         <button class="btn small view3d-full" title="Solo la vista 3D, a schermo intero (Esc per uscire)">Schermo intero</button></div>
     </div>
-    <div class="grid two" id="field-robots" style="margin-top:16px"></div>
-    <div class="card" id="io-card" style="margin-top:16px">
+    <div class="grid two" id="field-robots"></div>
+    <div class="card" id="io-card">
       <div class="row">
         <h3 style="margin:0">Sensori e pin dal vivo</h3>
         <label class="field" style="grid-auto-flow:column;align-items:center">Robot <select id="io-robot"></select></label>
@@ -408,7 +443,7 @@
       </div>
       <div id="io-body"></div>
     </div>
-    <div class="grid two" style="margin-top:16px">
+    <div class="grid two">
       <div class="card">
         <div class="row">
           <h3 style="margin:0">Serial</h3>
@@ -435,7 +470,7 @@
         <div class="row" style="margin-top:10px">
           <label class="field" style="grid-auto-flow:column;align-items:center">Robot <select id="pio-robot"></select></label>
           <span class="spacer"></span>
-          <button class="btn primary" id="pio-link">Collega PlatformIO</button>
+          <button class="btn strong" id="pio-link">Collega PlatformIO</button>
         </div>
         <pre class="omni-prints" id="pio-result"></pre>
       </div>
@@ -450,7 +485,7 @@
         <div class="row" style="margin-top:10px">
           <span class="muted small" id="ard-state"></span>
           <span class="spacer"></span>
-          <button class="btn primary" id="ard-install">Installa per l'Arduino IDE</button>
+          <button class="btn strong" id="ard-install">Installa per l'Arduino IDE</button>
         </div>
         <pre class="omni-prints" id="ard-result"></pre>
       </div>
@@ -459,7 +494,15 @@
 
   <!-- ======================= Robot ======================= -->
   <section id="tab-robot" class="hidden">
-    <div class="page-head"><div><h1>Costruttore</h1><p>Configura il robot: misure, motori, sensori, componenti e pin della scheda.</p></div><div class="page-actions"></div></div>
+    <div class="page-head"><div><h1>Costruttore</h1><p>Configura il robot: misure, motori, sensori, componenti e pin della scheda.</p></div>
+      <div class="page-actions fx-start">
+        <button class="btn" id="fx-import" title="Un file .icaro.zip dello script ICARO Sim Export, oppure un .obj o .stl esportato da Fusion">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          Importa da Fusion</button>
+        <input type="file" id="fx-file" accept=".zip,.obj,.stl" class="hidden">
+        <button class="btn small" id="fx-script" title="Apre la cartella dello script ICARO Sim Export da aggiungere a Fusion">Script per Fusion</button>
+      </div>
+    </div>
     <div class="card rb-config" id="rb-config">
       <div class="rb-head">
         <span class="rb-step">1</span>
@@ -482,13 +525,6 @@
       <div class="rb-save">
         <label class="field"><span>Salva come</span><input type="text" id="robot-name" maxlength="31" placeholder="es. robot_2026"></label>
         <button class="btn primary" id="robot-save">Salva</button>
-      </div>
-      <div class="fx-start">
-        <button class="btn primary" id="fx-import" title="Un file .icaro.zip dello script ICARO Sim Export, oppure un .obj o .stl esportato da Fusion">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-          Importa da Fusion</button>
-        <input type="file" id="fx-file" accept=".zip,.obj,.stl" class="hidden">
-        <button class="btn small" id="fx-script" title="Apre la cartella dello script ICARO Sim Export da aggiungere a Fusion">Script per Fusion</button>
       </div>
       <details class="fx-steps" id="fx-steps">
         <summary>Come si esporta da Fusion</summary>
@@ -526,7 +562,7 @@
             <span class="spacer"></span>
             <button class="btn" id="comp-import" title="Un file JSON di componenti/ (formato in docs/SVILUPPO.md)">Importa…</button>
             <input type="file" id="comp-file" accept=".json,application/json" class="hidden">
-            <button class="btn primary" id="comp-new" title="Un componente nuovo dai numeri del suo datasheet">+ Nuovo componente</button>
+            <button class="btn strong" id="comp-new" title="Un componente nuovo dai numeri del suo datasheet">+ Nuovo componente</button>
           </div>
           <div class="comp-slots" id="comp-slots"></div>
           <ul class="errors" id="comp-errors"></ul>
@@ -586,7 +622,7 @@
             <span class="spacer"></span>
             <button class="btn small" id="bom-csv" title="La lista della spesa, da aprire con Excel o Fogli Google">Scarica CSV</button>
             <button class="btn small" id="bom-comps" title="Aggiunge i componenti scelti nella scheda 2 che hanno una massa">+ Componenti scelti</button>
-            <button class="btn small primary" id="bom-add">+ Pezzo</button>
+            <button class="btn small strong" id="bom-add">+ Pezzo</button>
           </div>
           <p class="muted small rb-lead">Elenca i pezzi con peso e posizione: massa, baricentro e inerzia del robot si calcolano da soli.
             Senza pezzi valgono i numeri della scheda 4.</p>
@@ -645,7 +681,7 @@
         <div class="card hidden" id="pv-card">
           <div class="rb-head">
             <h2>Anteprima della camera omnidirezionale</h2><span class="spacer"></span>
-            <button class="btn primary" id="pv-run" title="Webots mostra cosa vede la OpenMV di questo robot, senza finestra">Anteprima</button>
+            <button class="btn strong" id="pv-run" title="Webots mostra cosa vede la OpenMV di questo robot, senza finestra">Anteprima</button>
           </div>
           <p class="muted small rb-lead">Cosa vede la OpenMV di questo robot, anche con le modifiche non salvate. I cerchi
             sono i punti del pavimento a 25, 50, 100 e 150 cm dal centro del robot.</p>
@@ -680,7 +716,7 @@
           <p class="muted small rb-hint">Passa sopra un pezzo per il suo numero. Mostra anche le modifiche non salvate.</p>
           <div class="rb-savebox hidden" id="rb-savebox">
             <span><b>Modifiche non salvate</b><span class="muted small" id="rb-savebox-text"></span></span>
-            <button class="btn primary small" id="rb-save-side">Salva</button>
+            <button class="btn strong small" id="rb-save-side">Salva</button>
           </div>
         </div>
       </aside>
@@ -689,6 +725,7 @@
 
   <!-- ======================= Palestra (fase 40) ======================= -->
   <section id="tab-palestra" class="hidden">
+    <div class="page-head"><div><h1>Palestra</h1><p>Un momento di gioco provato tante volte: quante ne riesce, e quale versione va meglio.</p></div><div class="page-actions"></div></div>
     <div class="dr-grid">
       <div class="card">
         <div class="card-head"><h2>Situazione</h2><span class="spacer"></span>
@@ -750,7 +787,7 @@
           <h3>Nuovo script</h3>
           <label class="field"><span>Nome</span><input type="text" id="cs-name" placeholder="es. porte_2026" maxlength="31"></label>
           <label class="field"><span>Parti da</span><select id="cs-template" class="camera-script"></select></label>
-          <button class="btn primary" id="cs-create">Crea</button>
+          <button class="btn strong" id="cs-create">Crea</button>
         </div>
       </div>
       <details class="help"><summary>Come funziona</summary>
@@ -839,7 +876,7 @@
       <div class="cam-head">
         <span class="cam-step">3</span><h2>In campo</h2><span class="spacer"></span>
         <button class="btn" id="live-snap" disabled title="Salva quello che vede la camera, senza i disegni dello script">Salva foto</button>
-        <button class="btn primary" id="live-run">Avvia in Webots</button>
+        <button class="btn strong" id="live-run">Avvia in Webots</button>
       </div>
       <p class="muted small cam-lead">Il robot da solo in campo con la camera e lo script scelto: qui vedi cosa vede la
         OpenMV e cosa manda allo sketch.</p>
@@ -940,7 +977,7 @@
           <label class="field grow"><span>Simulazione</span><select id="cmp-sim"></select></label>
           <label class="field grow"><span>Robot vero</span><select id="cmp-real"></select></label>
           <label class="field tol" title="Sopra questo valore la colonna è da tarare"><span>Tolleranza</span><input type="number" id="cmp-tol" value="0.15" step="0.01" min="0"></label>
-          <button class="btn primary" id="cmp-run">Confronta</button>
+          <button class="btn strong" id="cmp-run">Confronta</button>
         </div>
       </div>
     </div>
