@@ -1938,7 +1938,7 @@ const fieldTab = {
 // Label, unit shown, factor from the PROTO unit to the unit shown, presets.
 const LABELS = {
   bodyRadius: ["Raggio del corpo", "cm", 100], bodyHeight: ["Altezza del corpo", "cm", 100],
-  groundClearance: ["Distanza da terra", "cm", 100], mass: ["Massa totale", "kg"],
+  groundClearance: ["Distanza da terra", "cm", 100], mass: ["Massa totale", "kg"], centerOfMassX: ["Baricentro in avanti", "cm", 100], centerOfMassY: ["Baricentro a sinistra", "cm", 100], bodyInertia: ["Inerzia del corpo (vuota: cilindro pieno)", "kg m²"],
   centerOfMassHeight: ["Altezza del baricentro", "cm", 100], bodyColor: ["Colore del corpo", ""],
   wheelAngles: ["Angoli delle ruote", "°", 1, { "3 ruote": [60, 180, 300], "4 ruote": [45, 135, 225, 315] }],
   wheelRadius: ["Raggio della ruota", "cm", 100], wheelDistance: ["Distanza ruota–centro", "cm", 100],
@@ -1998,7 +1998,7 @@ const LABELS = {
   omniEnvResolution: ["Risoluzione delle viste (0 = 192)", "px"], omniParallax: ["Correzione della parallasse", ""],
 };
 const GROUPS = [
-  ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "bodyColor"]],
+  ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "centerOfMassX", "centerOfMassY", "bodyInertia", "bodyColor"]],
   ["Ruote e motori", ["wheelAngles", "wheelRadius", "wheelDistance", "motorNoLoadSpeed", "motorStallTorque", "motorMaxTorque",
     "motorNominalVoltage", "encoderCountsPerTurn", "wheelWidth", "wheelMass", "motorFrictionTorque", "motorRotorInertia", "motorStallCurrent",
     "motorTolerance", "motorGains"]],
@@ -2111,6 +2111,7 @@ const robotTab = {
     $("robot-check").addEventListener("click", () => this.check());
     $("comp-import").addEventListener("click", () => $("comp-file").click());
     $("comp-new").addEventListener("click", () => compEditor.open({}));
+    bomCard.init();
     $("comp-file").addEventListener("change", (e) => this.importComponent(e.target));
     $("pv-run").dataset.act = "1";
     $("pv-run").addEventListener("click", () => this.runPreview());
@@ -2193,14 +2194,22 @@ const robotTab = {
 
   async componentsChanged() {
     $("comp-errors").replaceChildren();
-    this.compFields = {};
-    if (Object.keys(this.slots()).length) {
-      const res = await act(() => api("POST", "/api/componenti/campi", { componenti: this.slots() }));
-      if (res) this.compFields = res.fields;
-    }
+    await this.loadGiven();
+    bomCard.render();
     this.renderComponents();
     this.renderWiring();
     this.renderForm();
+  },
+
+  // The fields that the components and the parts list give, and the totals of the list.
+  async loadGiven() {
+    const parts = bomCard.parts;
+    if (!Object.keys(this.slots()).length && !parts.length) { this.compFields = {}; bomCard.total = null; return; }
+    const seq = (this.givenSeq = (this.givenSeq || 0) + 1);
+    const res = await act(() => api("POST", "/api/componenti/campi", { componenti: this.slots(), config: this.edit }));
+    if (seq !== this.givenSeq) return;
+    this.compFields = res ? res.fields : {};
+    bomCard.total = res ? res.distinta : null;
   },
 
   renderComponents() {
@@ -2369,7 +2378,15 @@ const robotTab = {
     this.drawTop();
     this.renderSummary();
     clearTimeout(this.pinsTimer);
-    this.pinsTimer = setTimeout(() => { this.loadPins(); this.loadDesign(); }, 250);
+    this.pinsTimer = setTimeout(async () => {
+      this.loadPins();
+      if (bomCard.parts.length) {  // the wheels and their mass count in its totals
+        await this.loadGiven();
+        bomCard.refresh();
+        this.renderSummary();
+      }
+      this.loadDesign();
+    }, 250);
   },
 
   // ---- "Come andrà": POST /api/robot/progetto (scripts/design.py) with the edited robot ----
@@ -2707,9 +2724,13 @@ const robotTab = {
       input,
       presetButtons.length ? el("div", { class: "presets" }, presetButtons) : null,
       el("div", { class: "def" }, def !== "" ? "default: " + (f.type === "SFBool" ? (f.default ? "sì" : "no") : def) : "",
-        f.name in this.compFields ? el("span", { class: "muted" }, " · dal componente " + this.slots()[this.compFields[f.name][1]]) : null,
+        f.name in this.compFields ? el("span", { class: "muted" }, this.compFields[f.name][1] === "pezzi" ? " · dalla distinta dei pezzi"
+          : " · dal componente " + this.slots()[this.compFields[f.name][1]]) : null,
         f.name in this.edit ? el("button", { class: "reset", onclick: () => change(this.base(f)) }, "ripristina") : null),
     ].filter(Boolean));
+    if (f.name in this.compFields && this.compFields[f.name][1] === "pezzi") {  // computed: robots.check_config refuses it by hand
+      for (const i of box.querySelectorAll("input, button")) i.disabled = true;
+    }
     return box;
   },
 
@@ -2819,6 +2840,199 @@ const SLOT_GROUPS = {
   "Sensori": ["sensori_ir", "sensori_linea", "ultrasuoni", "imu"],
 };
 
+// ---- Parts list of the robot (scripts/parts.py, fase 37): this.edit.pezzi, metres and kg --------
+const bomCard = {
+  total: null,   // parts.summary() of the server, or {errore}
+  picked: -1,
+
+  get parts() { return (robotTab.edit && robotTab.edit.pezzi) || []; },
+
+  init() {
+    $("bom-add").addEventListener("click", () => this.add([{ nome: "Pezzo " + (this.parts.length + 1), massa: 0.01, z: 0.03 }]));
+    $("bom-comps").addEventListener("click", () => this.addComponents());
+    $("bom-csv").addEventListener("click", () => this.csv());
+    for (const [id, up] of [["bom-top", false], ["bom-side", true]]) {
+      const svg = $(id);
+      svg.addEventListener("pointerdown", (e) => {
+        const node = e.target.closest("[data-part]");
+        if (!node) return;
+        this.drag = { i: Number(node.dataset.part), up };
+        this.pick(this.drag.i);
+        svg.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      svg.addEventListener("pointermove", (e) => this.drag && this.move(svg, e));
+      for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => {
+        if (!this.drag) return;
+        this.drag = null;
+        this.render();
+      });
+    }
+  },
+
+  // The computed fields leave the hand-written ones (the server refuses both).
+  add(rows) {
+    const byHand = ["mass", "centerOfMassX", "centerOfMassY", "centerOfMassHeight", "bodyInertia"].filter((k) => k in robotTab.edit);
+    if (!this.parts.length && byHand.length) {
+      if (!confirm("Con la distinta, massa e baricentro si calcolano dai pezzi: i numeri scritti a mano nella scheda 4 si perdono. Continuo?")) return;
+      for (const k of byHand) delete robotTab.edit[k];
+    }
+    robotTab.edit.pezzi = this.parts.concat(rows);
+    this.picked = this.parts.length - 1;
+    robotTab.componentsChanged();
+  },
+
+  addComponents() {
+    const all = (robotTab.comps && robotTab.comps.components) || [];
+    const rows = [], missing = [];
+    for (const [slot, id] of Object.entries(robotTab.slots())) {
+      const c = all.find((x) => x.id === id);
+      if (!c || c.errore || this.parts.some((p) => p.nome === (c.nome || id))) continue;
+      if (["kicker", "ruote"].includes(slot)) continue;  // already in the robot (wheelMass, kickerMass)
+      if (!c.massa) { missing.push(c.nome || id); continue; }
+      const row = { nome: c.nome || id, massa: c.massa, z: 0.03 };
+      if (c.costo) row.costo = c.costo;
+      if (/^https?:/.test(c.datasheet || "")) row.link = c.datasheet;
+      if (slot === "motori") Object.assign(row, { ruote: true, x: round(Math.max(0, robotTab.val("wheelDistance") - 0.04), 6), z: robotTab.val("wheelRadius") });
+      rows.push(row);
+    }
+    if (missing.length) toast("Senza massa nel loro file, quindi non aggiunti: " + missing.join(", ") + ". Scrivila con ✎ nella scheda 2.", "bad");
+    else if (!rows.length) toast("Nessun componente nuovo da aggiungere: sceglili nella scheda 2.");
+    if (rows.length) this.add(rows);
+  },
+
+  changed() {
+    robotTab.markDirty();
+    robotTab.renderExtras();
+    this.draw();
+  },
+
+  remove(i) {
+    const left = this.parts.filter((_, k) => k !== i);
+    if (left.length) robotTab.edit.pezzi = left; else delete robotTab.edit.pezzi;
+    this.picked = -1;
+    robotTab.componentsChanged();
+  },
+
+  pick(i) {
+    this.picked = i;
+    [...$("bom-rows").children].forEach((tr, k) => tr.classList.toggle("sel", k === i));
+    this.draw();
+  },
+
+  // The rows are built again only when a part comes, goes or was dragged: typing keeps the focus.
+  render() {
+    const parts = this.parts;
+    $("bom-body").classList.toggle("hidden", !parts.length);
+    $("bom-csv").disabled = !parts.length;
+    const set = (i, key, v) => {
+      const p = parts[i] = { ...parts[i], [key]: v };
+      if (v === "" || v === false || v === null || (v === 0 && key !== "massa" && key !== "quantita")) delete p[key];
+      this.changed();
+    };
+    const number = (i, key, factor, more, fallback = 0) => el("input", { type: "number", step: "any", ...more,
+      value: String(round((parts[i][key] ?? fallback) * factor, 6)), oninput: (e) => set(i, key, round(Number(e.target.value) / factor, 9)) });
+    $("bom-rows").replaceChildren(...parts.map((p, i) => {
+      const named = (what) => ({ "aria-label": what + " di " + p.nome });
+      const size = p.dimensioni ? p.dimensioni.map((v) => round(v * 1000, 5)).join(" × ") : "";
+      return el("tr", { class: i === this.picked ? "sel" : "", onfocusin: () => this.picked !== i && this.pick(i) },
+        el("td", null, el("input", { type: "text", class: "bom-name", maxlength: "120", value: p.nome, "aria-label": "Nome del pezzo", oninput: (e) => set(i, "nome", e.target.value) })),
+        el("td", null, number(i, "massa", 1000, { min: "0", ...named("Massa") })),
+        el("td", null, p.ruote ? el("span", { class: "muted" }, String((robotTab.val("wheelAngles") || []).length))
+          : el("input", { type: "number", min: "0", step: "1", value: String(p.quantita ?? 1), ...named("Quantità"),
+            oninput: (e) => set(i, "quantita", Math.max(0, Math.round(Number(e.target.value)))) })),
+        el("td", null, el("input", { type: "checkbox", checked: !!p.ruote, ...named("Uno per ruota"), onchange: (e) => { set(i, "ruote", e.target.checked); this.render(); } })),
+        el("td", null, number(i, "x", 1000, named("X"))),
+        el("td", null, p.ruote ? el("span", { class: "muted" }, "—") : number(i, "y", 1000, named("Y"))),
+        el("td", null, number(i, "z", 1000, { min: "0", ...named("Z") })),
+        el("td", null, el("input", { type: "text", class: "bom-size", placeholder: "—", value: size, ...named("Misure"), onchange: (e) => {
+          const v = (e.target.value.replace(/,/g, ".").match(/[\d.]+/g) || []).map((x) => round(Number(x) / 1000, 9));
+          set(i, "dimensioni", v.length ? v : null);
+        } })),
+        el("td", null, number(i, "costo", 1, { min: "0", ...named("Costo") })),
+        el("td", null, el("input", { type: "url", class: "bom-link", placeholder: "https://…", maxlength: "400", value: p.link || "", ...named("Link"), onchange: (e) => set(i, "link", e.target.value.trim()) })),
+        el("td", null, el("button", { class: "btn small", title: "Togli il pezzo", ...named("Togli"), onclick: () => this.remove(i) }, "−")));
+    }));
+    this.refresh();
+  },
+
+  refresh() {
+    const t = this.total, bad = t && t.errore;
+    showProblems("bom-error", bad ? [["Distinta", t.errore]] : []);
+    this.draw();
+    if (!t || bad || !this.parts.length) return;
+    const c = t.campi, left = t.massimo - c.mass, mm = (v) => num(1000 * v, 0);
+    const items = [["Massa totale", num(1000 * c.mass, 0) + " g"], [left < 0 ? "Oltre il limite di" : "Margine sul limite", num(1000 * Math.abs(left), 0) + " g"],
+      ["Baricentro da terra", mm(c.centerOfMassHeight) + " mm"], ["Baricentro avanti · sinistra", `${mm(c.centerOfMassX)} · ${mm(c.centerOfMassY)} mm`],
+      ["Costo", num(t.costo, 2) + " €"]];
+    if (!("mass" in c)) return;
+    $("bom-totals").replaceChildren(...items.map(([k, v], i) => el("div", { class: "rb-stat" + (i === 1 && left < 0 ? " bad" : "") }, el("span", null, k), el("b", null, v))));
+    $("bom-auto").textContent = "Aggiunti da soli: " + t.da_soli.map((r) => `${r.nome.toLowerCase()} ${r.quantita > 1 ? r.quantita + " × " : ""}${num(1000 * r.massa, 0)} g`).join(", ") + ".";
+  },
+
+  // Metres to the drawings: from above (x up, y left) and from the side (x right, z up).
+  draw() {
+    if (!this.parts.length || !robotTab.fields) return;
+    const R = Number(robotTab.val("bodyRadius")) || 0.1, H = Number(robotTab.val("bodyHeight")) || 0.15, E = 1.15 * R;
+    const c = this.total && this.total.campi;
+    const angles = robotTab.val("wheelAngles") || [];
+    const sizeOf = (p) => (p.dimensioni && p.dimensioni.length === 3 ? p.dimensioni : [0.02, 0.02, 0.02]);
+    const top = $("bom-top"), side = $("bom-side");
+    top.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
+    side.setAttribute("viewBox", `${-E} ${-H * 1.08} ${2 * E} ${H * 1.16}`);
+    const cls = (i) => "bom-part" + (i === this.picked ? " sel" : "");
+    const titled = (node, text) => { node.append(svgEl("title")); node.lastChild.textContent = text; return node; };
+    const cross = (x, y) => svgEl("path", { class: "bom-com", d: `M${x - 0.006} ${y}h0.012M${x} ${y - 0.006}v0.012` });
+    const above = svgEl("g", { transform: "matrix(0 -1 -1 0 0 0)" });
+    above.append(svgEl("circle", { class: "bom-body", r: R }));
+    const flank = svgEl("g");
+    flank.append(svgEl("rect", { class: "bom-body", x: -R, y: -H, width: 2 * R, height: H }),
+      svgEl("path", { class: "bom-floor", d: `M${-E} 0H${E}` }));
+    // The big ones first: a plate must not cover the parts on it.
+    const volume = (p) => sizeOf(p).reduce((a, v) => a * v, 1);
+    const order = this.parts.map((p, i) => [p, i]).sort((a, b) => volume(b[0]) - volume(a[0]));
+    order.forEach(([p, i]) => {
+      const [l, w, h] = sizeOf(p), x = p.x || 0, y = p.y || 0, z = p.z || 0;
+      for (const a of p.ruote ? angles : [0]) {
+        above.append(titled(svgEl("rect", { class: cls(i), "data-part": i, x: x - l / 2, y: y * !p.ruote - w / 2, width: l, height: w, transform: `rotate(${a})` }), p.nome));
+        const t = a * Math.PI / 180, wide = Math.abs(l * Math.cos(t)) + Math.abs(w * Math.sin(t));
+        flank.append(titled(svgEl("rect", { class: cls(i), "data-part": i, x: x * Math.cos(t) - wide / 2, y: -z - h / 2, width: wide, height: h }), p.nome));
+      }
+    });
+    if (c && "mass" in c) { above.append(cross(c.centerOfMassX, c.centerOfMassY)); flank.append(cross(c.centerOfMassX, -c.centerOfMassHeight)); }
+    top.replaceChildren(above);
+    side.replaceChildren(flank);
+  },
+
+  // Dragging, to the millimetre; a part "per ruota" moves along the axles (from above) or in height.
+  move(svg, e) {
+    const m = svg.getScreenCTM();
+    if (!m) return;
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    const mm = (v, lo, hi) => Math.round(1000 * Math.min(hi, Math.max(lo, v))) / 1000;
+    const { i, up } = this.drag, p = { ...this.parts[i] };
+    if (up) { p.z = mm(-at.y, 0, 0.25); if (!p.ruote) p.x = mm(at.x, -0.15, 0.15); }
+    else if (p.ruote) p.x = mm(Math.hypot(at.x, at.y), 0, 0.15);
+    else { p.x = mm(-at.y, -0.15, 0.15); p.y = mm(-at.x, -0.15, 0.15); }
+    this.parts[i] = p;
+    this.changed();
+  },
+
+  csv() {
+    const n = (robotTab.val("wheelAngles") || []).length;
+    const text = (v) => { v = String(v); return '"' + (/^[=+@-]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"'; };  // no formulas in Excel
+    const it = (v) => String(round(v, 9)).replace(".", ",");
+    const rows = this.parts.map((p) => {
+      const q = p.ruote ? n : p.quantita ?? 1;
+      return [text(p.nome), q, it(1000 * p.massa), it(p.costo || 0), it(q * (p.costo || 0)), text(p.link || "")].join(";");
+    });
+    const file = new Blob(["\ufeff" + ["Pezzo;Quantità;Massa di uno (g);Costo di uno (€);Costo totale (€);Link", ...rows].join("\r\n") + "\r\n"], { type: "text/csv" });
+    const a = el("a", { href: URL.createObjectURL(file), download: `distinta_${robotTab.selected}.csv` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+};
+
 const compEditor = {
   mode: "new",   // "new" or "edit" (the id cannot change: duplicate instead)
   slot: null,    // the robot slot that asked for a new component: it gets it once saved
@@ -2841,7 +3055,7 @@ const compEditor = {
       this.changed();
     });
     $("ce-id").addEventListener("input", () => { this.idTouched = true; this.changed(); });
-    for (const id of ["ce-maker", "ce-code", "ce-datasheet", "ce-note"]) $(id).addEventListener("input", () => this.changed());
+    for (const id of ["ce-maker", "ce-code", "ce-datasheet", "ce-note", "ce-mass", "ce-cost"]) $(id).addEventListener("input", () => this.changed());
   },
 
   get comps() { return robotTab.comps; },
@@ -2870,6 +3084,8 @@ const compEditor = {
     $("ce-code").value = meta.codice || "";
     $("ce-datasheet").value = meta.datasheet || "";
     $("ce-note").value = meta.note || "";
+    $("ce-mass").value = meta.massa ? round(meta.massa * 1000, 6) : "";
+    $("ce-cost").value = meta.costo || "";
     this.renderParams(source ? source.parametri : {});
     this.show(true);
     this.changed(true);
@@ -3026,6 +3242,8 @@ const compEditor = {
       const v = $(id).value.trim();
       if (v) data[key] = v;
     }
+    if (Number($("ce-mass").value)) data.massa = round(Number($("ce-mass").value) / 1000, 9);
+    if (Number($("ce-cost").value)) data.costo = Number($("ce-cost").value);
     data.parametri = params;
     return { id: $("ce-id").value.trim(), data };
   },

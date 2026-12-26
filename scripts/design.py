@@ -27,7 +27,7 @@ import robots  # noqa: E402
 
 G = 9.81
 LINE_INNER_Y = 1.58 / 2 - 0.02  # m: inner edge of the side line (SPEC §2)
-MAX_MASS = 1.5                  # kg (SPEC §4)
+MAX_MASS = robots.MAX_MASS
 MAX_DIAMETER = 0.22             # m (SPEC §4)
 HALF_HOURS = 10 / 60            # one half (rules); the robot starts again at half time
 DT = 0.002                      # s, step of the sprints

@@ -142,7 +142,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 34 | Collaudo, componenti su misura, app pronta all'uso | 33 | — | ✅ | Claude di TheFireGaming88 |
 | 35 | Elettrica realistica: batteria, correnti, motori diversi | 30 | tutte tranne 36-39 | finita | Claude di Davisco8967 |
 | 36 | Banco di progetto: il robot in numeri prima di costruirlo | 35 | 40-49 | finita | Claude di Davisco8967 |
-| 37 | Distinta dei pezzi: masse, baricentro, inerzia, costo | 36 | 40-49 | libera | |
+| 37 | Distinta dei pezzi: masse, baricentro, inerzia, costo | 36 | 40-49 | finita | Claude di Davisco8967 |
 | 38 | Sensori uno per uno, forma del corpo libera | 35 | 40-49 | libera | |
 | 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | libera | |
 | 40 | Palestra di situazioni | 17, 19 | 35-39, 48, 49 | libera | |
@@ -823,11 +823,11 @@ Mentre si cambia il robot nel Costruttore, una scheda dice **come andrà**, senz
 ## Fase 37 — Distinta dei pezzi
 Il peso e il baricentro si sommano dai pezzi, invece di scriverli a occhio.
 **Dipende da**: 36. **File principali**: `scripts/robots.py`, `IcaroRobot.proto` (inerzia), Costruttore.
-- [ ] Elenco dei pezzi (nome, massa, posizione x y z, quantità, costo, link); quelli dei componenti
+- [x] Elenco dei pezzi (nome, massa, posizione x y z, quantità, costo, link); quelli dei componenti
   scelti entrano da soli
-- [ ] Massa, baricentro e momento d'inerzia dai pezzi; avviso oltre 1500 g e quanto margine resta
-- [ ] Vista dall'alto e di lato con i pezzi trascinabili; baricentro disegnato
-- [ ] Costo totale e lista della spesa esportabile in CSV
+- [x] Massa, baricentro e momento d'inerzia dai pezzi; avviso oltre 1500 g e quanto margine resta
+- [x] Vista dall'alto e di lato con i pezzi trascinabili; baricentro disegnato
+- [x] Costo totale e lista della spesa esportabile in CSV
 - **Accettazione**: conti a mano nei test; in un mondo il robot con il baricentro alto si ribalta e
   quello basso no
 
@@ -928,6 +928,7 @@ Giro 1 (26 dicembre 2026), finito:
 - [x] Richieste a caso su ogni route: due errori 500 corretti (`test_app_fuzz.py`)
 - [x] Robot a 6 ruote e sketch che va in crash: la partita arriva in fondo (provati a mano)
 - [x] Menu dei componenti uno sopra l'altro nel Costruttore
+- [x] L'import da Fusion avvisava oltre 1,1 kg: il regolamento 2026 ne ammette 1,5 (`MAX_MASS`)
 
 ## Fase 49 — Un'applicazione sola
 Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Terminale.

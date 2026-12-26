@@ -105,7 +105,7 @@ class ReportTest(unittest.TestCase):
     def test_odd_robots_give_numbers_not_errors(self):
         for config in ({"motorStallTorque": 0.001}, {"motorMaxTorque": 0.001}, {"motorFrictionTorque": 10},
                        {"motorGains": [0, 0, 0, 0]}, {"motorGains": [1, 0, 1, 0]}, {"batteryResistance": 5},
-                       {"centerOfMassX": 0.5}, {"centerOfMassHeight": 0}, {"wheelAngles": [0, 0, 0]},
+                       {"centerOfMassX": 0.09}, {"centerOfMassHeight": 0}, {"wheelAngles": [0, 0, 0]},
                        {"wheelAngles": list(range(0, 360, 30)), "mass": 2}, {"batteryVoltage": 1}, {"electronicsCurrent": 20},
                        {"motorNoLoadSpeed": 1000}):
             with self.subTest(config=config):

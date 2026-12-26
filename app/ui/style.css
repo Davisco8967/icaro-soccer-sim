@@ -1211,6 +1211,28 @@ body.fx-open { overflow: hidden; }
 #tab-robot .rd-mini.bad { background: var(--bad-soft); }
 @media (max-width: 700px) { #tab-robot .rd-grid { grid-template-columns: 1fr; } #tab-robot .rd-rose { max-width: 260px; margin: 0 auto; } }
 
+/* 5. Parts list (scripts/parts.py) */
+#tab-robot .bom-totals { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-top: 12px; }
+#tab-robot .rb-stat.bad { background: var(--bad-soft); }
+#tab-robot .bom-views { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; align-items: end; }
+#tab-robot .bom-views figure { margin: 0; text-align: center; min-width: 0; }
+#tab-robot .bom-views svg { width: 100%; max-height: 300px; touch-action: none; }
+#tab-robot .bom-body { fill: var(--panel-2); stroke: var(--line); stroke-width: 0.0008; }
+#tab-robot .bom-floor { stroke: var(--muted); stroke-width: 0.001; }
+#tab-robot .bom-part { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 0.0007; cursor: grab; }
+#tab-robot .bom-part.sel { fill: color-mix(in srgb, var(--accent) 65%, transparent); stroke-width: 0.0015; }
+#tab-robot .bom-com { stroke: var(--bad); stroke-width: 0.0018; fill: none; pointer-events: none; }
+#tab-robot .bom-table input:not([type=checkbox]) { width: 64px; padding: 5px 6px; font-size: 13px; }
+#tab-robot .bom-table th, #tab-robot .bom-table td { padding-left: 4px; padding-right: 4px; }
+#tab-robot .bom-table th { white-space: normal; vertical-align: bottom; }
+#tab-robot .bom-table :is(th, td):last-child { position: sticky; right: 0; background: var(--panel); }
+#tab-robot .bom-table :is(th, td):first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+#tab-robot .bom-table input.bom-name:not([type=checkbox]) { width: 130px; }
+#tab-robot .bom-table input.bom-size:not([type=checkbox]) { width: 112px; }
+#tab-robot .bom-table input.bom-link:not([type=checkbox]) { width: 130px; }
+#tab-robot .bom-table tr.sel td { background: var(--accent-soft, var(--panel-2)); }
+@media (max-width: 700px) { #tab-robot .bom-views { grid-template-columns: 1fr; } }
+
 #tab-robot .rb-stat { background: var(--panel-2); border-radius: 8px; padding: 6px 9px; min-width: 0; }
 #tab-robot .rb-stat span { display: block; font-size: 11.5px; color: var(--muted); }
 #tab-robot .rb-stat b { display: block; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

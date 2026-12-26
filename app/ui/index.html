@@ -577,9 +577,48 @@
           <div id="robot-form"></div>
         </div>
 
-        <div class="card" id="rd-card">
+        <div class="card" id="bom-card">
           <div class="rb-head">
             <span class="rb-step">5</span>
+            <h2>Distinta dei pezzi</h2>
+            <span class="spacer"></span>
+            <button class="btn small" id="bom-csv" title="La lista della spesa, da aprire con Excel o Fogli Google">Scarica CSV</button>
+            <button class="btn small" id="bom-comps" title="Aggiunge i componenti scelti nella scheda 2 che hanno una massa">+ Componenti scelti</button>
+            <button class="btn small primary" id="bom-add">+ Pezzo</button>
+          </div>
+          <p class="muted small rb-lead">Elenca i pezzi con peso e posizione: massa, baricentro e inerzia del robot si calcolano da soli.
+            Senza pezzi valgono i numeri della scheda 4.</p>
+          <div class="sb-problems hidden" id="bom-error" role="alert"></div>
+          <div id="bom-body" class="hidden">
+            <div class="rb-summary bom-totals" id="bom-totals"></div>
+            <div class="bom-views">
+              <figure><svg id="bom-top" role="img" aria-label="Pezzi visti dall'alto"></svg>
+                <figcaption class="muted small">Dall'alto, avanti in alto</figcaption></figure>
+              <figure><svg id="bom-side" role="img" aria-label="Pezzi visti di lato"></svg>
+                <figcaption class="muted small">Di lato, avanti a destra</figcaption></figure>
+            </div>
+            <div class="table-wrap"><table class="compact bom-table">
+              <thead><tr><th>Pezzo</th><th>Massa (g)</th><th>N.</th><th title="Uno per ogni ruota, lungo il suo asse">Per ruota</th>
+                <th title="Millimetri in avanti dal centro">X avanti (mm)</th><th title="Millimetri a sinistra dal centro">Y sinistra (mm)</th>
+                <th title="Millimetri da terra">Z da terra (mm)</th><th title="Lunga × larga × alta, in millimetri">Misure (mm)</th>
+                <th>Costo (€)</th><th>Link</th><th></th></tr></thead>
+              <tbody id="bom-rows"></tbody>
+            </table></div>
+            <p class="muted small" id="bom-auto"></p>
+          </div>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Pesa ogni pezzo (o leggi la sua scheda) e trascinalo al suo posto nei due disegni. La croce è il baricentro:
+              più è basso e centrato, meno il robot si ribalta e più va dritto.</p>
+            <p>Le <b>misure</b> sono facoltative: senza, il pezzo conta come un cubetto di 2 cm. Con <b>per ruota</b> ne basta una
+              riga per tutti i motori: X è la distanza dal centro.</p>
+            <p>Ruote, pistone del kicker, rullo del dribbler e camera omni si aggiungono da soli con le masse della scheda 4:
+              non elencarli di nuovo.</p>
+          </details>
+        </div>
+
+        <div class="card" id="rd-card">
+          <div class="rb-head">
+            <span class="rb-step">6</span>
             <h2>Come andrà</h2>
             <span class="spacer"></span>
             <label class="field rd-other"><span>Confronta con</span><select id="rd-other"></select></label>
@@ -948,6 +987,8 @@
             <small class="muted">componenti/<b id="ce-id-show">…</b>.json · minuscole, cifre e _</small></label>
           <label class="field"><span>Produttore</span><input type="text" id="ce-maker" maxlength="120"></label>
           <label class="field"><span>Codice</span><input type="text" id="ce-code" maxlength="120" placeholder="es. JF-0530B"></label>
+          <label class="field"><span>Massa di uno (g)</span><input type="number" id="ce-mass" min="0" max="5000" step="0.1"></label>
+          <label class="field"><span>Costo di uno (€)</span><input type="number" id="ce-cost" min="0" step="0.01"></label>
           <label class="field ce-wide"><span>Datasheet (link)</span><input type="url" id="ce-datasheet" maxlength="400" placeholder="https://…"></label>
           <label class="field ce-wide"><span>Note</span><textarea id="ce-note" rows="2" maxlength="400"></textarea></label>
         </div>

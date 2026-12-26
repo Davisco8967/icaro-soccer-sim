@@ -55,6 +55,7 @@ import fusion_import  # noqa: E402
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
 import rcj_rules  # noqa: E402  (the field the 2D view draws, as the referee sees it)
+import parts  # noqa: E402
 import robots  # noqa: E402
 import run_trial  # noqa: E402
 import series  # noqa: E402
@@ -1112,7 +1113,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             raise UserError("servono lines (lista di righe) e config")
         robots.format_value("MFString", lines)
         known = robots.configurable(self.fields)
-        config = {k: v for k, v in config.items() if (k in known or k == robots.SLOTS_KEY) and k != "wiring"}
+        config = {k: v for k, v in config.items() if (k in known or k in robots.SPECIAL_KEYS) and k != "wiring"}
         slots = {robots.SLOTS_KEY: config[robots.SLOTS_KEY]} if config.get(robots.SLOTS_KEY) else {}
         # The other fields alone: the default wiring need not fit the components here.
         robots.check_config({k: v for k, v in config.items() if k != robots.SLOTS_KEY}, self.fields, limits=False)
@@ -1129,7 +1130,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         if not isinstance(config, dict):
             raise UserError("serve config (un oggetto)")
         known = robots.configurable(self.fields)
-        config = {k: v for k, v in config.items() if k in known or k == robots.SLOTS_KEY}
+        config = {k: v for k, v in config.items() if k in known or k in robots.SPECIAL_KEYS}
         lines = config.get("wiring")
         if lines is None:
             lines = {f["name"]: f["default"] for f in self.fields}.get("wiring") or []
@@ -1226,7 +1227,9 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         return {"id": cid, "component": saved}
 
     def components_fields(self, query, body):
-        """{field: [value, slot]} that the components {slot: id} of a robot give."""
+        """{field: [value, slot]} that the components {slot: id} of a robot give, and its parts
+        list with slot "pezzi". "distinta": the totals of the list (parts.summary) of "config", the
+        robot being edited, or {"errore"} of a wrong part."""
         slots = body.get("componenti") or {}
         out = {}
         try:
@@ -1237,7 +1240,20 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                 out.setdefault(field, [value, "driver_motori"])  # what two slots give together
         except components.ComponentError as e:
             raise UserError(str(e))
-        return {"fields": out}
+        config = body.get("config") or {}
+        if not isinstance(config, dict):
+            raise UserError("config deve essere un oggetto")
+        config = {k: v for k, v in config.items() if k not in robots.PARTS_FIELDS}
+        listed = config.pop(robots.PARTS_KEY, None) or []
+        robots.check_config({k: v for k, v in config.items() if k != "wiring"}, self.fields, limits=False)
+        values = {f["name"]: f["default"] for f in self.fields}
+        values.update(robots.expand(config))
+        try:
+            total = parts.summary(listed, values)
+            out.update((field, [value, robots.PARTS_KEY]) for field, value in total["campi"].items())
+        except parts.PartsError as e:
+            total = {"errore": str(e)}
+        return {"fields": out, "distinta": dict(total, massimo=robots.MAX_MASS)}
 
     def components_delete(self, query, body):
         cid = body.get("id")

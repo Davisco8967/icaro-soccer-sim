@@ -39,6 +39,7 @@ MAX_PINS = 64  # libraries/arduino_sim/pin_bus.h kMaxPins
 # Boards of libraries/arduino_sim/boards.h, and the generic core: a component cannot be one.
 RESERVED_BOARDS = ("teensy41", "teensy40", "generic")
 TEXT_KEYS = ("nome", "produttore", "codice", "datasheet", "note")
+NUMBER_KEYS = {"massa": 5, "costo": 100000}  # kg and euro of one: for the parts list of the robot (parts.py)
 MACRO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 FQBN = re.compile(r"^[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+$")
 PIO_BOARD = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
@@ -304,7 +305,7 @@ def check_component(data, cid=None):
     """`data` (a parsed component file) checked; ComponentError with the reason otherwise."""
     if not isinstance(data, dict):
         _err("un componente è un oggetto JSON")
-    allowed = {"formato", "tipo", "parametri", "id"} | set(TEXT_KEYS)
+    allowed = {"formato", "tipo", "parametri", "id"} | set(TEXT_KEYS) | set(NUMBER_KEYS)
     unknown = sorted(set(data) - allowed)
     if unknown:
         _err("chiavi sconosciute: %s" % ", ".join(unknown))
@@ -317,6 +318,10 @@ def check_component(data, cid=None):
         v = data.get(k, "")
         if not isinstance(v, str) or len(v) > 400 or any(ord(c) < 32 and c not in "\n\t" for c in v):
             _err("%s: serve un testo di al massimo 400 caratteri" % k)
+    for k, top in NUMBER_KEYS.items():
+        v = data.get(k, 0)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= top:
+            _err("%s: serve un numero da 0 a %d" % (k, top))
     params = data.get("parametri", {})
     if not isinstance(params, dict):
         _err("parametri: serve un oggetto JSON")

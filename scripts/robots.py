@@ -17,6 +17,7 @@ import re
 
 import boards
 import components
+import parts
 from sketches import NAME, UserError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -265,6 +266,14 @@ def _shown(v):
     return format(v, ".4g").replace(".", ",")
 
 
+def _positive_definite(m):
+    """As the check of bodyInertia in the PROTO: [ixx, iyy, izz, ixy, ixz, iyz]."""
+    if len(m) != 6:
+        return False
+    a, b, c, d, e, f = m
+    return a > 0 and a * b - d * d > 0 and a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e) > 0
+
+
 def limit_problems(config, fields, path=PROTO):
     """Errors (Italian) of a configuration whose values the PROTO would not use: out of range,
     lists too short or too long, masses that do not add up. Only what the configuration
@@ -295,6 +304,11 @@ def limit_problems(config, fields, path=PROTO):
         errors.append("motorGains: più valori (%d) che ruote (%d)" % (len(values["motorGains"]), len(values["wheelAngles"])))
     if len(values["irResponseAngles"]) < 2 or len(values["irResponseAngles"]) != len(values["irResponseGains"]):
         errors.append("irResponseAngles e irResponseGains: servono due liste lunghe uguali, di almeno 2 valori")
+    inertia = values["bodyInertia"]
+    if inertia and not _positive_definite(inertia):
+        errors.append("bodyInertia: servono 6 numeri (ixx iyy izz ixy ixz iyz) di un corpo possibile")
+    if any(n in given and abs(values[n]) > values["bodyRadius"] for n in ("centerOfMassX", "centerOfMassY")):
+        errors.append("centerOfMassX e centerOfMassY: il baricentro è fuori dal corpo")
     if len(values["ledColors"]) > 8:
         errors.append("ledColors: al massimo 8 LED")
     if values["batteryEmptyVoltage"] > values["batteryVoltage"]:
@@ -314,13 +328,34 @@ CHECKS = {"wiring": wiring_problems, "bodyMeshes": mesh_problems}
 # Folder of the components (a list, so the tests and the app can point it elsewhere).
 COMPONENTS = [components.FOLDER]
 SLOTS_KEY = "componenti"
+PARTS_KEY = parts.KEY          # the parts list: mass, centre of mass and inertia (parts.py)
+PARTS_FIELDS = parts.FIELDS
+MAX_MASS = 1.5                 # kg, regolamento 2026 Soccer Infrared (SPEC §4)
+SPECIAL_KEYS = (SLOTS_KEY, PARTS_KEY)  # keys of a configuration that are not PROTO fields
+
+
+_defaults_cache = {}
+
+
+def _defaults(path=PROTO):
+    """{field: default} of the PROTO (a new dict)."""
+    if path not in _defaults_cache:
+        _defaults_cache[path] = {f["name"]: f["default"] for f in proto_fields(path)}
+    return dict(_defaults_cache[path])
 
 
 def expand(config):
-    """`config` with its components turned into fields (components.expand)."""
+    """`config` with its components (components.expand) and its parts list (parts.fields_of)
+    turned into fields."""
     try:
-        return components.expand(config, COMPONENTS[0])
-    except components.ComponentError as e:
+        config = components.expand(config, COMPONENTS[0])
+        listed = config.pop(PARTS_KEY, None)
+        if listed is not None:
+            values = _defaults()
+            values.update((k, v) for k, v in config.items() if k not in PARTS_FIELDS)
+            config.update(parts.fields_of(listed, values))
+        return config
+    except (components.ComponentError, parts.PartsError) as e:
         raise UserError(str(e))
 
 
@@ -337,8 +372,16 @@ def check_config(config, fields, limits=True):
         else:
             for name, value in expand({SLOTS_KEY: config[SLOTS_KEY]}).items():
                 format_value(allowed[name]["type"], value)
+    if PARTS_KEY in config:
+        if not config[PARTS_KEY]:
+            config = {k: v for k, v in config.items() if k != PARTS_KEY}
+        else:
+            expand({PARTS_KEY: config[PARTS_KEY]})
+            twice = [n for n in PARTS_FIELDS if n in config]
+            if twice:
+                raise UserError("%s: con la distinta dei pezzi si calcola da solo, toglilo dai campi" % ", ".join(twice))
     for name, value in config.items():
-        if name == SLOTS_KEY:
+        if name in SPECIAL_KEYS:
             continue
         if name not in allowed:
             raise UserError("campo sconosciuto o non modificabile: %s" % name)
@@ -364,7 +407,7 @@ def only_changes(config, fields):
     a value that differs from what a component gives stays, as it wins over it."""
     defaults = {f["name"]: f["default"] for f in fields}
     given = expand({SLOTS_KEY: config[SLOTS_KEY]}) if config.get(SLOTS_KEY) else {}
-    return {k: v for k, v in config.items() if (k != SLOTS_KEY or v)
+    return {k: v for k, v in config.items() if (k not in SPECIAL_KEYS or v)
             and (v != defaults.get(k) or (k in given and v != given[k]))}
 
 
@@ -373,7 +416,7 @@ def set_fields(world, values, fields, def_name=None, node="IcaroRobot"):
     (every `node` node if None). Lines already setting those fields are replaced.
     `fields` is proto_fields() of the PROTO of `node`; `telemetry`, `camera` and
     `omniScript` of IcaroRobot may be set here too."""
-    if SLOTS_KEY in values:
+    if SLOTS_KEY in values or PARTS_KEY in values:
         values = expand(values)
     by_name = {f["name"]: f for f in fields}
     for name in values:

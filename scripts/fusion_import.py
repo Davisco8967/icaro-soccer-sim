@@ -618,8 +618,8 @@ def analyze(export, options=None, components_folder=components.FOLDER):
     # Mass and centre of mass (Fusion's physical properties).
     if export.get("massa"):
         fields["mass"] = _r(_clamp(export["massa"], 0.1, 10))
-        if export["massa"] > 1.1:
-            warnings.append("massa %.2f kg: il regolamento 2026 vuole al massimo 1,1 kg" % export["massa"])
+        if export["massa"] > robots.MAX_MASS:
+            warnings.append("massa %.0f g: il regolamento 2026 ne ammette %.0f" % (1000 * export["massa"], 1000 * robots.MAX_MASS))
     elif export["formato"] == FORMAT and export.get("massa") is not None:
         warnings.append("massa zero: assegna i materiali in Fusion")
     if export.get("baricentro"):

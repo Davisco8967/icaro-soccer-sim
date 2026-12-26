@@ -698,6 +698,18 @@ class ApiTest(unittest.TestCase):
         for body in ({"config": []}, {"config": {"wiring": "kicker = 3"}}, {"config": {"wiring": ['a"b']}}):
             self.assertEqual(self.client.call("POST", "/api/robot/pins", body)[0], 400, body)
 
+    def test_parts_list(self):
+        config = {"wheelAngles": [60, 180, 300], "pezzi": [{"nome": "motore", "massa": 0.1, "x": 0.05, "ruote": True, "costo": 20}]}
+        status, res = self.client.call("POST", "/api/componenti/campi", {"config": config})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["fields"]["mass"][1], "pezzi")
+        self.assertAlmostEqual(res["distinta"]["corpo"], 0.3)
+        self.assertEqual((res["distinta"]["costo"], res["distinta"]["massimo"]), (60, 1.5))
+        config["pezzi"][0]["nome"] = ""  # while typing: a reason, not a 400
+        status, res = self.client.call("POST", "/api/componenti/campi", {"config": config})
+        self.assertEqual((status, res["fields"]), (200, {}))
+        self.assertIn("manca il nome", res["distinta"]["errore"])
+
     def test_robot_design(self):
         # Scheda Robot, "Come andrà": numbers of the edited robot, beside a saved one.
         call = lambda body: self.client.call("POST", "/api/robot/progetto", body)  # noqa: E731

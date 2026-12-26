@@ -169,6 +169,13 @@ Implementazione (fase 3):
 - Velocità con duty 0,5 e 12 V: 1,35 m/s avanti e di lato con 4 ruote, 1,10 m/s avanti e
   0,95 m/s di lato con 3 ruote, 11,2 rad/s in rotazione. Costante di tempo circa 0,2 s.
 
+- **Massa, baricentro e inerzia dai pezzi** (fase 37): la distinta `pezzi` di `robots/<nome>.json`
+  (`scripts/parts.py`) dà `mass`, `centerOfMassX/Y/Height` e `bodyInertia` (6 numeri attorno al
+  baricentro, come `inertiaMatrix` di Webots). Ogni pezzo è un parallelepipedo omogeneo; senza
+  misure, un cubetto di 2 cm. Ruote, pistone del kicker, rullo del dribbler e camera omni sono
+  corpi a parte (`wheelMass`…) e si sommano da soli. Senza distinta il corpo resta il cilindro pieno
+  di sempre. Mondo `test_parts`: due corpi che differiscono di 0,001 kg·m² girano come devono.
+
 ### 4.2 Sensori
 
 | Sensore | Modello reale | Implementazione Webots | Uscita firmware |

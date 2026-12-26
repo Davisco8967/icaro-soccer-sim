@@ -30,6 +30,7 @@ PROTO IcaroRobot [
   field SFFloat    centerOfMassHeight   0.035              # [knob] SPEC §4: low centre of mass.
   field SFFloat    centerOfMassX        0                  # [knob] m forward of the centre (robots from Fusion, docs/FUSION.md).
   field SFFloat    centerOfMassY        0                  # [knob] m left of the centre.
+  field MFFloat    bodyInertia          []                 # [knob] kg m^2 about the centre of mass: ixx iyy izz ixy ixz iyz (SPEC §4.1); empty: a full cylinder.
   # Shape of a robot imported from Fusion (docs/FUSION.md): OBJ files relative to worlds/
   # (e.g. "../robots/mio/mesh_0.obj"), drawn instead of the prism, one colour each. The
   # bounding object stays the prism of bodyRadius and bodyHeight, sized on the shape.
@@ -552,6 +553,15 @@ PROTO IcaroRobot [
     // Inertia: uniform cylinder.
     const izz = 0.5 * bodyMass * R * R;
     const ixx = bodyMass * (3 * R * R + bodyH * bodyH) / 12;
+    let inertia = [ixx, ixx, izz, 0, 0, 0];
+    if (fields.bodyInertia.value.length > 0) {
+      const I = fields.bodyInertia.value;
+      // Positive definite, or the physics engine refuses the body.
+      const det2 = I[0] * I[1] - I[3] * I[3];
+      const det3 = I[0] * (I[1] * I[2] - I[5] * I[5]) - I[3] * (I[3] * I[2] - I[5] * I[4]) + I[4] * (I[3] * I[5] - I[1] * I[4]);
+      if (I.length === 6 && I[0] > 0 && det2 > 0 && det3 > 0) inertia = I;
+      else console.error('bodyInertia needs 6 numbers of a positive definite matrix. Using a full cylinder.');
+    }
     // Wheel: disc about the axle plus the motor rotor seen through the gearbox.
     const wheelAxle = 0.5 * wm * wr * wr + rotor;
     const wheelOther = wm * (3 * wr * wr + ww * ww) / 12;
@@ -1267,8 +1277,8 @@ PROTO IcaroRobot [
         %<= f(Math.max(-R, Math.min(R, fields.centerOfMassX.value))) >% %<= f(Math.max(-R, Math.min(R, fields.centerOfMassY.value))) >% %<= f(comH) >%
       ]
       inertiaMatrix [
-        %<= f(ixx) >% %<= f(ixx) >% %<= f(izz) >%
-        0 0 0
+        %<= inertia.slice(0, 3).map(f).join(' ') >%
+        %<= inertia.slice(3).map(f).join(' ') >%
       ]
     }
   }

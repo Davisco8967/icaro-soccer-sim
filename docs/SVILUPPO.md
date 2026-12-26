@@ -379,6 +379,28 @@ attrito delle ruote): se ne cambi uno, cambia anche `design.py`.
 - Non sa quello che dipende dal gioco: urti, palla, sketch. È un modello: vale quanto i numeri che
   riceve, e il valore vero esce dal robot (`docs/TARATURA.md`).
 
+## Distinta dei pezzi
+
+La card **Distinta dei pezzi** del Costruttore scrive `pezzi` nel file del robot (metri e kg; x
+avanti, y a sinistra, z da terra, del centro del pezzo):
+
+```json
+{"pezzi": [
+  {"nome": "Motore", "massa": 0.082, "x": 0.05, "z": 0.025, "ruote": true, "dimensioni": [0.06, 0.028, 0.028]},
+  {"nome": "Batteria", "massa": 0.12, "z": 0.06, "quantita": 1, "costo": 15, "link": "https://..."}
+]}
+```
+
+- `ruote`: uno per ogni ruota, a distanza `x` dal centro lungo il suo asse. Solo `nome` e `massa` sono
+  obbligatori. Controlli in `parts.check`.
+- `robots.expand` trasforma la distinta in campi, come fa con i componenti: partite, banco di progetto
+  e campo di prova la usano senza sapere che c'è. I campi che calcola (`parts.FIELDS`) non si
+  possono scrivere anche a mano: sarebbero due verità.
+- Un componente può avere `massa` (kg) e `costo` (€) accanto a `nome`: "+ Componenti scelti" li copia
+  nella distinta.
+- L'app chiede i totali a `POST /api/componenti/campi` (`config` → `distinta`): i conti stanno solo in
+  Python. "Scarica CSV" è la lista della spesa (separatore `;`, si apre con Excel in italiano).
+
 ## Componenti elettronici
 
 Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa
