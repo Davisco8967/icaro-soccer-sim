@@ -3,7 +3,7 @@
 
 Writes into protos/textures/:
   rcj_field.png   floor inside the walls: white boundary line, penalty areas,
-                  black centre circle and neutral spots on green carpet
+                  black centre circle, neutral spots and pushing lines on green carpet
   rcj_carpet.png  plain carpet, used by the wedges so both greens always match
 
 Run again after changing a number below, then commit both PNGs:
@@ -32,6 +32,7 @@ AREA_HALF_W = 0.40                   # 80 cm wide, line included
 AREA_R = 0.15                        # outer radius of the front corners (inner 13 cm)
 CIRCLE_R = 0.30                      # centre circle, to the middle of the marker line
 MARKER_W = 0.003                     # thin black marker (width not in the rules)
+PUSH_LINE = 0.05                     # pushing line: its middle, inside the outer edge of the area line
 SPOT_R = 0.005                       # neutral spots, 1 cm diameter
 SPOT_X = PLAY_HX - 0.45              # 45 cm from the short edge of the playing field
 SPOT_Y = 0.40                        # aligned with the sides of the penalty areas
@@ -91,6 +92,16 @@ def sdf_penalty_area_line(x, y, side):
     return max(inner_band(d, LINE_W), u - (PLAY_HX - LINE_W / 2))
 
 
+def sdf_pushing_line(x, y, side):
+    """Pushing line of the area in front of the goal at side * X (rules 2027): a marker line that
+    follows the shape of the penalty area PUSH_LINE inside its edge, up to the boundary line."""
+    u = side * x
+    front = PLAY_HX - LINE_W - AREA_DEPTH + PUSH_LINE
+    back = 1.5
+    d = sdf_round_box(u, y, (front + back) / 2, 0.0, (back - front) / 2, AREA_HALF_W - PUSH_LINE, AREA_R - PUSH_LINE)
+    return max(abs(d) - MARKER_W / 2, u - (PLAY_HX - LINE_W))
+
+
 def sdf_centre_circle(x, y):
     return abs(math.hypot(x, y) - CIRCLE_R) - MARKER_W / 2
 
@@ -148,6 +159,12 @@ def render_field():
         lo, hi = front - m, PLAY_HX
         _paint(white, area, min(side * lo, side * hi), max(side * lo, side * hi),
                -AREA_HALF_W - m, AREA_HALF_W + m)
+
+        def pushing(x, y, side=side):
+            return sdf_pushing_line(x, y, side)
+        lo, hi = front + PUSH_LINE - m, PLAY_HX - LINE_W
+        _paint(black, pushing, min(side * lo, side * hi), max(side * lo, side * hi),
+               -AREA_HALF_W, AREA_HALF_W)
 
     r = CIRCLE_R + MARKER_W
     _paint(black, sdf_centre_circle, -r, r, -r, r)

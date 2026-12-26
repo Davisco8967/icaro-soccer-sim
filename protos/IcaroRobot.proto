@@ -1,6 +1,6 @@
 #VRML_SIM R2027a utf8
 # template language: javascript
-# I.C.A.RO robot for RoboCupJunior Soccer Infrared 2026 (docs/SPEC.md §4), parametric.
+# I.C.A.RO robot for RoboCupJunior Soccer Infrared 2027 (docs/SPEC.md §4), parametric.
 # Origin on the floor under the centre, +X forward (kicker side), +Y left, +Z up.
 #
 # Drive (SPEC §4.1): one omni wheel per entry of wheelAngles. Wheel i is the endPoint of

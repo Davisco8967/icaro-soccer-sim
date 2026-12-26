@@ -1,6 +1,6 @@
 #VRML_SIM R2027a utf8
 # template language: javascript
-# RoboCupJunior Soccer Infrared field, rules 2026 (docs/SPEC.md §2).
+# RoboCupJunior Soccer Infrared field, rules 2027 (docs/SPEC.md §2).
 # Origin at the field centre on the carpet, +X towards the blue goal, +Z up.
 # Floor texture from scripts/gen_field_texture.py, hall floor from scripts/gen_textures.py.
 # Contact materials for
@@ -110,7 +110,7 @@ PROTO RCJInfraredField [
     translation IS translation
     rotation IS rotation
     name IS name
-    model "RCJ Soccer Infrared field 2026"
+    model "RCJ Soccer Infrared field 2027"
     contactMaterial "carpet"
     children [
       DEF FLOOR Shape {

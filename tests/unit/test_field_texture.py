@@ -163,6 +163,21 @@ class MarksTest(unittest.TestCase):
             self.assertTrue(is_green(pixel(0.31 * math.cos(a), 0.31 * math.sin(a))), deg)
             self.assertTrue(is_green(pixel(0.29 * math.cos(a), 0.29 * math.sin(a))), deg)
 
+    def test_pushing_lines(self):
+        # Rules 2027: a thin black line 5 cm inside the outer edge of the penalty area line,
+        # following its shape (front corners R 10 cm), up to the white boundary line.
+        front = 0.825 + 0.05
+        for s in (1, -1):
+            self.assertTrue(is_black(pixel(s * front, 0.0)))
+            self.assertTrue(is_green(pixel(s * (front + 0.006), 0.0)))
+            self.assertTrue(is_green(pixel(s * (front - 0.006), 0.0)))
+            for sy in (1, -1):
+                self.assertTrue(is_black(pixel(s * 1.0, sy * 0.35)))
+                self.assertTrue(is_black(pixel(s * 1.07, sy * 0.35)))
+                self.assertTrue(is_white(pixel(s * 1.085, sy * 0.35)))   # not over the white line
+                a = math.radians(45)
+                self.assertTrue(max(pixel(s * (0.975 - 0.10 * math.cos(a)), sy * (0.25 + 0.10 * math.sin(a)))) < 110)
+
     def test_neutral_spots(self):
         for x, y in ((0, 0), (0.645, 0.40), (0.645, -0.40), (-0.645, 0.40), (-0.645, -0.40)):
             self.assertTrue(is_black(pixel(x, y)), (x, y))
