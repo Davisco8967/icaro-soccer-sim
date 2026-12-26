@@ -21,7 +21,6 @@ import argparse
 import concurrent.futures
 import glob
 import hashlib
-import json
 import math
 import os
 import random
@@ -511,8 +510,8 @@ def load(tid, root=ROOT):
     path = path_of(tid, root)
     try:
         with open(path, encoding="utf-8") as f:
-            state = json.load(f)
-    except (OSError, ValueError, RecursionError):
+            state = files.load_json(f)
+    except (OSError, ValueError):
         state = None
     if not _is_search(state):
         raise UserError("la ricerca %s non c'è o non si legge" % tid)

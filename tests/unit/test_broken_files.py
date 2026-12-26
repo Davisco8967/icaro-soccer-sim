@@ -61,7 +61,7 @@ TEXT_FILES = {
     "sketches/progetto/src/main.cpp": "#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n",
     "sketches/esempio/sketch.yaml": "default_fqbn: teensy:avr:teensy41\n",
 }
-RAW = [None, b"", b"\x00\xff\xfe\x80", b"; velocit\xe0\n", b"[]", b"null", b"3", b'"x"', b"{}", b'{"a": ', b"[" * 5000, "folder"]
+RAW = [None, b"", b"\x00\xff\xfe\x80", b"; velocit\xe0\n", b"[]", b"null", b"3", b'"x"', b"{}", b'{"a": ', b"[" * 5000, b"[" * 100000, "folder"]
 WRONG = [None, "x", -1, 1e308, [], {}, [None], {"a": 1}, True]
 ALWAYS = [("status", {}), ("components_list", {}), ("drills_list", {}), ("telemetry_files", {}), ("field_state", {}), ("omni_photos", {}),
           ("omni_scripts", {}), ("robot_fields", {})]

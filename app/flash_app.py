@@ -100,7 +100,7 @@ def remove_contact(path=None):
     path = path or contact_path()
     try:
         with open(path, encoding="utf-8") as f:
-            mine = json.load(f).get("pid") == os.getpid()
+            mine = files.load_json(f).get("pid") == os.getpid()
     except (OSError, ValueError, AttributeError):
         return
     if mine:
@@ -544,7 +544,7 @@ class FieldMixin:
                 self._loaded = {}
                 try:
                     with open(os.path.join(self.logs(), PROGRAMS, LOADED_FILE), encoding="utf-8") as f:
-                        saved = json.load(f)
+                        saved = files.load_json(f)
                     self._loaded = {r: (list(v["argv"]), v["label"], v.get("cwd")) for r, v in saved.items()
                                     if r in flash.ROBOTS and all(os.path.isfile(a) for a in v["argv"][:1])}
                 except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -876,7 +876,7 @@ class FieldMixin:
             return {"robot": robot, "acceso": False, "live": None, "age": None}
         try:
             with open(board.live, encoding="utf-8") as f:
-                live = json.load(f)
+                live = files.load_json(f)
             age = round(max(0.0, time.time() - os.path.getmtime(board.live)), 1)
         except (OSError, ValueError):
             live, age = None, None

@@ -100,8 +100,8 @@ def read_live(folder):
     """The last live.json of a match folder (the referee replaces it whole), or None."""
     try:
         with open(os.path.join(folder, LIVE_FILE), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError, RecursionError):
+            data = files.load_json(f)
+    except (OSError, ValueError):
         return None  # not there yet, or (Windows) being replaced
     return data if isinstance(data, dict) else None
 
@@ -119,9 +119,10 @@ def referee_command(folder, do, robot=None):
     path = os.path.join(folder, CONTROL_FILE)
     try:
         with open(path, encoding="utf-8") as f:
-            commands = json.load(f).get("commands", [])
+            commands = files.load_json(f).get("commands", [])
     except (OSError, ValueError, AttributeError):
         commands = []
+    commands = commands if isinstance(commands, list) else []
     command = {"id": max([c.get("id", 0) for c in commands if isinstance(c, dict)] + [0]) + 1, "do": do}
     if do == "damaged":
         command["robot"] = robot
@@ -399,8 +400,8 @@ def read_events(log_path):
         with open(log_path, encoding="utf-8", errors="replace") as f:
             for raw in f:
                 try:
-                    event = json.loads(raw)
-                except (ValueError, RecursionError):
+                    event = files.parse_json(raw)
+                except ValueError:
                     continue
                 if isinstance(event, dict):
                     events.append(event)
@@ -475,7 +476,7 @@ def load_rules(path):
     """Referee settings of a rules file (JSON), checked: RuntimeError if wrong."""
     try:
         with open(path, encoding="utf-8") as f:
-            rules = json.load(f)
+            rules = files.load_json(f)
         if not isinstance(rules, dict):
             raise ValueError("deve essere un oggetto JSON")
         rcj_rules.resolve(rules)
@@ -598,8 +599,8 @@ def read_info(folder):
     """info.json of a match folder, or None (not there, cut in half, not a match)."""
     try:
         with open(os.path.join(folder, "info.json"), encoding="utf-8") as f:
-            info = json.load(f)
-    except (OSError, ValueError, RecursionError):
+            info = files.load_json(f)
+    except (OSError, ValueError):
         return None
     if not _is_info(info):
         return None

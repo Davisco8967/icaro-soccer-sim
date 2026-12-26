@@ -3,9 +3,25 @@ save must leave the old file, never half of the new one: the robots, components,
 series of the team go through here. Python 3 standard library only."""
 
 import errno
+import json
 import os
 import threading
 import time
+
+
+def parse_json(text):
+    """json.loads for text that a person or a cut save can have ruined: whatever is wrong is a
+    ValueError. Python raises RecursionError for thousands of open brackets, at a depth that
+    changes with its version."""
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("troppe parentesi una dentro l'altra")
+
+
+def load_json(f):
+    """parse_json of an open file."""
+    return parse_json(f.read())
 
 
 def replace(tmp, path, attempts=20):

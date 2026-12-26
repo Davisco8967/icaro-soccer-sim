@@ -482,7 +482,7 @@ def configs_using_component(cid, folder=FOLDER):
     for name in list_configs(folder):
         try:
             with open(config_path(name, folder), encoding="utf-8") as f:
-                config = json.load(f)
+                config = files.load_json(f)
             slots, wiring = config.get("componenti") or {}, config.get("wiring") or []
         except (OSError, ValueError, AttributeError):
             continue
@@ -504,7 +504,7 @@ def load_config(name, fields, folder=FOLDER, limits=True):
         raise UserError("configurazione robot sconosciuta: %s" % name)
     with open(path, encoding="utf-8") as f:
         try:
-            config = json.load(f)
+            config = files.load_json(f)
         except ValueError as e:
             raise UserError("robots/%s.json non è JSON valido: %s" % (name, e))
     return check_config(config, fields, limits)

@@ -53,7 +53,7 @@ def load(name, root=ROOT):
     """The situation `name`, checked and with every value."""
     try:
         with open(path_of(name, root), encoding="utf-8") as f:
-            data = json.load(f)
+            data = files.load_json(f)
     except FileNotFoundError:
         raise UserError("situazione sconosciuta: %s" % name)
     except (OSError, ValueError) as e:

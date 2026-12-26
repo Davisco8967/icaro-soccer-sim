@@ -16,11 +16,11 @@ prints the summary and the verdict. Run `make build` first. Python 3 standard li
 
 import argparse
 import concurrent.futures
-import json
 import os
 import sys
 import threading
 
+import files
 import match
 import robots as robot_configs
 import stats
@@ -65,8 +65,8 @@ def read_series(folder):
     """series.json of a series folder, or None (not there, cut in half, not a series)."""
     try:
         with open(os.path.join(folder, "series.json"), encoding="utf-8") as f:
-            s = json.load(f)
-    except (OSError, ValueError, RecursionError):
+            s = files.load_json(f)
+    except (OSError, ValueError):
         return None
     ok = (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("stamp", "a", "b")) and
           isinstance(s.get("planned"), int) and isinstance(s.get("matches"), list) and

@@ -25,6 +25,7 @@ for _path in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "libraries", "op
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import files  # noqa: E402
 import match  # noqa: E402
 import openmv_scripts  # noqa: E402
 import robots  # noqa: E402
@@ -459,7 +460,7 @@ class OmniMixin:
                 match.remove_world(path)
             try:
                 with open(out + ".json", encoding="utf-8") as f:
-                    info = json.load(f)
+                    info = files.load_json(f)
             except (OSError, ValueError):
                 raise UserError("l'anteprima non è riuscita: guarda la console")
             prune(folder, PREVIEW_KEEP, (".bmp", ".json"))

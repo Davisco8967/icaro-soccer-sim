@@ -69,6 +69,13 @@ class FilesTest(unittest.TestCase):
         self.assertEqual([open(p, encoding="utf-8").read() for p in paths], before)  # noqa: SIM115
         self.assertEqual([n for n in os.listdir(folder) if n.endswith(".tmp")], [])
 
+    def test_nested_beyond_reason(self):
+        """RecursionError comes at a depth that changes with the Python: always a ValueError."""
+        for depth in (3000, 100000):
+            with self.assertRaises(ValueError):
+                files.parse_json("[" * depth)
+        self.assertEqual(files.parse_json('{"a": [1]}'), {"a": [1]})
+
     def test_two_saves_at_once(self):
         path, texts, errors = os.path.join(self.root, "a.json"), ["a" * 50000, "b" * 50000], []
 

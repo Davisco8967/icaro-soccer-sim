@@ -546,8 +546,8 @@ def load(cid, folder=FOLDER):
         _err("componente sconosciuto: %s" % cid)
     with open(path, encoding="utf-8") as f:
         try:
-            data = json.load(f)
-        except (ValueError, RecursionError) as e:
+            data = files.load_json(f)
+        except ValueError as e:
             _err("componenti/%s.json non è JSON valido: %s" % (cid, e))
     try:
         return check_component(data, cid)
@@ -593,7 +593,7 @@ def parse_import(text, filename=None):
     if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_BYTES:
         _err("il file deve essere un testo JSON di al massimo %d KB" % (MAX_BYTES // 1024))
     try:
-        data = json.loads(text)
+        data = files.parse_json(text)
     except ValueError as e:
         where = " (riga %d, colonna %d)" % (e.lineno, e.colno) if hasattr(e, "lineno") else ""
         _err("il file non è JSON valido%s: controlla virgole, virgolette e parentesi" % where)

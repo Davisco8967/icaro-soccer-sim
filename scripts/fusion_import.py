@@ -25,6 +25,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import components  # noqa: E402
+import files  # noqa: E402
 import robots  # noqa: E402
 from sketches import NAME, UserError  # noqa: E402
 
@@ -236,7 +237,7 @@ def read_export(data, filename):
         if "robot.json" not in names:
             _err("nel file manca robot.json: esportalo con lo script ICARO Sim Export di Fusion")
         try:
-            doc = json.loads(archive.read("robot.json").decode("utf-8"))
+            doc = files.parse_json(archive.read("robot.json").decode("utf-8"))
         except ValueError as e:
             _err("robot.json non è JSON valido: %s" % e)
         if not isinstance(doc, dict) or doc.get("formato") != FORMAT:

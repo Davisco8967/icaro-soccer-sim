@@ -361,7 +361,7 @@ def package_info(root=ROOT):
     """pacchetto.json of the single package (scripts/package.py), or None in a repository."""
     try:
         with open(os.path.join(root, "pacchetto.json"), encoding="utf-8") as f:
-            info = json.load(f)
+            info = files.load_json(f)
     except (OSError, ValueError):
         return None
     return info if isinstance(info, dict) else None
@@ -1296,7 +1296,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_a
             raise UserError("file vuoto: scegli l'export di Fusion (.icaro.zip, .obj o .stl)")
         text = (query.get("opzioni") or [""])[0]
         try:
-            options = json.loads(text) if text else {}
+            options = files.parse_json(text) if text else {}
         except ValueError:
             raise UserError("opzioni non valide")
         if not isinstance(options, dict):
@@ -1655,7 +1655,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.read_body(MAX_UPLOAD)
             else:
                 raw = self.read_body(MAX_JSON)
-                body = json.loads(raw.decode("utf-8")) if raw else {}
+                body = files.parse_json(raw.decode("utf-8")) if raw else {}
                 if not isinstance(body, dict):
                     raise UserError("richiesta non valida")
             result = getattr(self.app, handler)(query, body)
@@ -2069,7 +2069,7 @@ def running_app(root, path=None, timeout=2.0):
     another server on the next port (two apps would build and write the same files)."""
     try:
         with open(path or flash_app.contact_path(), encoding="utf-8") as f:
-            info = json.load(f)
+            info = files.load_json(f)
     except (OSError, ValueError):
         return None
     if not isinstance(info, dict):
