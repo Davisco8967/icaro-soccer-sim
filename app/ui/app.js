@@ -1842,6 +1842,8 @@ const fieldTab = {
     const tiles = el("div", { class: "rules" },
       tile("arbitro", live.playing ? "gioca" : "fermo", live.playing ? "" : "bad"),
       tile("batteria", `${num(live.battery, 2)} V`),
+      ...(isFinite(live.battery_current) ? [tile("corrente", `${num(live.battery_current, 1)} A`),
+        tile("consumati", `${num(live.battery_used_mah, 0)} mAh`)] : []),
       tile("bussola", `${num(live.heading, 1)}°`),
       tile("giroscopio", `${num(live.gyro, 0)} °/s`),
       tile("palla in bocca", live.mouth ? "sì" : "no", live.mouth ? "ok" : ""),
@@ -1850,9 +1852,9 @@ const fieldTab = {
       tile("buzzer", buzzer),
       ...live.leds.map((on, i) => tile("LED " + i, on ? "acceso" : "spento", on ? "ok" : "")));
     const motors = el("table", { class: "compact", style: "margin-top:12px" },
-      el("tr", null, el("th", null, "Motore"), el("th", null, "Comando"), el("th", null, "Ruota"), el("th", null, "Encoder")),
+      el("tr", null, el("th", null, "Motore"), el("th", null, "Comando"), el("th", null, "Ruota"), el("th", null, "Corrente"), el("th", null, "Encoder")),
       ...live.motors.map((m, i) => el("tr", null, el("td", null, i), el("td", null, `${num(m.duty * 100, 0)} %`),
-        el("td", null, `${num(m.speed, 1)} rad/s`), el("td", { class: "mono" }, isFinite(m.encoder) ? String(Math.round(m.encoder)) : "—"))));
+        el("td", null, `${num(m.speed, 1)} rad/s`), el("td", null, isFinite(m.current) ? `${num(m.current, 1)} A` : "—"), el("td", { class: "mono" }, isFinite(m.encoder) ? String(Math.round(m.encoder)) : "—"))));
     const left = el("div", null, tiles, motors,
       this.ioBars("ir", "Sensori IR (larghezza dell'impulso, µs)", live.ir, "µs"),
       this.ioBars("line", "Sensori di linea (lettura)", live.line, ""),
@@ -1944,6 +1946,10 @@ const LABELS = {
   motorNominalVoltage: ["Tensione nominale motori", "V"], motorFrictionTorque: ["Attrito del riduttore", "N·m"],
   motorRotorInertia: ["Inerzia del rotore", "kg·m²"], encoderCountsPerTurn: ["Impulsi encoder per giro", ""],
   batteryVoltage: ["Tensione a inizio partita", "V"], batteryDropPerMinute: ["Calo della batteria", "V/min"],
+  batteryResistance: ["Resistenza interna (con cavi e connettori)", "mΩ", 1000], batteryCapacity: ["Capacità (0 = non si scarica)", "mAh", 1000],
+  batteryEmptyVoltage: ["Tensione da scarica (0 = come all'inizio)", "V"], electronicsCurrent: ["Consumo dell'elettronica", "A"],
+  motorStallCurrent: ["Corrente di stallo", "A"], motorGains: ["Forza misurata di ogni motore (1 = datasheet)", ""],
+  motorTolerance: ["Differenza tra i motori", "%", 100], dribblerStallCurrent: ["Corrente di stallo", "A"],
   irSensorAngles: ["Angoli dei sensori IR", "°", 1, "even:8,12,16,24"], irRingRadius: ["Raggio dell'anello IR", "cm", 100],
   irRingHeight: ["Altezza da terra", "cm", 100], irRange: ["Portata", "m"], irSoftness: ["Morbidezza dei gradini", ""],
   irNoise: ["Rumore", "µs"], irChannel: ["Canale della palla", ""], irResponseAngles: ["Risposta: angoli", "°"],
@@ -1992,8 +1998,10 @@ const LABELS = {
 const GROUPS = [
   ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "bodyColor"]],
   ["Ruote e motori", ["wheelAngles", "wheelRadius", "wheelDistance", "motorNoLoadSpeed", "motorStallTorque", "motorMaxTorque",
-    "motorNominalVoltage", "encoderCountsPerTurn", "wheelWidth", "wheelMass", "motorFrictionTorque", "motorRotorInertia"]],
-  ["Batteria", ["batteryVoltage", "batteryDropPerMinute"]],
+    "motorNominalVoltage", "encoderCountsPerTurn", "wheelWidth", "wheelMass", "motorFrictionTorque", "motorRotorInertia", "motorStallCurrent",
+    "motorTolerance", "motorGains"]],
+  ["Batteria", ["batteryVoltage", "batteryResistance", "batteryCapacity", "batteryEmptyVoltage", "electronicsCurrent",
+    "batteryDropPerMinute"]],
   ["Sensori IR (palla)", ["irSensorAngles", "irRingRadius", "irRingHeight", "irRange", "irSoftness", "irNoise", "irChannel",
     "irResponseAngles", "irResponseGains"]],
   ["Sensori di linea", ["lineSensorAngles", "lineSensorRadius", "lineSensorHeight", "lineSensorRange", "lineSensorNoise"]],
@@ -2002,7 +2010,7 @@ const GROUPS = [
   ["Kicker e bocca", ["kickerForce", "kickerRecharge", "kickerStroke", "kickerPulse", "kickerMass", "kickerReturnForce",
     "mouthDepth", "mouthHeight"]],
   ["Dribbler", ["dribblerNoLoadSpeed", "dribblerStallTorque", "dribblerMaxTorque", "dribblerRadius", "dribblerMass",
-    "dribblerRotorInertia", "dribblerSqueeze"]],
+    "dribblerRotorInertia", "dribblerStallCurrent", "dribblerSqueeze"]],
   ["Camera e LED", ["camera", "cameraWidth", "cameraHeight", "cameraFov", "cameraTilt", "ledColors"]],
   ["Collegamenti (sketch per Teensy)", ["wiring"]],
   ["Camera omnidirezionale", ["omniCamera", "omniCameraModel", "omniLensFov", "omniLensProjection", "omniLensK1", "omniLensK2",
@@ -3947,7 +3955,7 @@ function legend(box, series) {
 // ---- Telemetria ----------------------------------------------------------------------------
 
 const COLUMN_GROUPS = [
-  ["Stato", /^(heading|gyro|battery|mouth|kicker_ready|playing)$/],
+  ["Stato", /^(heading|gyro|battery|battery_current|battery_used_mah|mouth|kicker_ready|playing)$/],
   ["Motori", /^motor\d+_/], ["Dribbler", /^dribbler_/], ["IR", /^ir\d+$/], ["Linea", /^line\d+$/],
   ["Ultrasuoni", /^us\d+$/], ["Encoder", /^enc\d+$/],
 ];

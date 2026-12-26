@@ -42,6 +42,7 @@
 #include "sim_models/imu.h"
 #include "sim_models/ir_ring.h"
 #include "sim_models/live_json.h"
+#include "sim_models/motor_gains.h"
 #include "sim_models/noise.h"
 #include "sim_models/params.h"
 #include "sim_models/referee_signal.h"
@@ -59,16 +60,19 @@ struct Wheel {
   double lastPosition = NAN;
   double speed = 0;
   double torque = 0;
+  double current = 0;  // A in the windings
 };
 
 webots::Robot *robot = nullptr;
 simmodels::Params params;
 simmodels::DcMotorParams motor;
+std::vector<simmodels::DcMotorParams> wheelMotors;  // `motor` with the gain of each wheel
 std::vector<Wheel> wheels;
 int stepMs = 4;
 double bootTime = 0;  // simulation time of halBegin(): halMicros() counts from there
-double battery = 12;
-double batteryDrop = 0;  // V per minute
+simmodels::BatteryParams battery;
+double electronicsCurrent = 0;  // A
+double batteryCurrent = 0, batterySag = 0, batteryUsedAh = 0;  // of the last step (sag: V)
 double encoderCountsPerTurn = 0;
 simmodels::Rng rng;
 
@@ -138,9 +142,24 @@ void ensureBegun() {
 }
 
 void applyMotors() {
+  // What everything on board takes from the battery at `volts`; braking gives back at most
+  // what the rest is using (the driver cannot charge the battery).
+  const auto currentAt = [](double volts) {
+    double total = electronicsCurrent;
+    for (size_t i = 0; i < wheels.size(); i++)
+      total += simmodels::dcMotorBatteryCurrent(wheelMotors[i], wheels[i].duty, wheels[i].speed, volts);
+    total += simmodels::dcMotorBatteryCurrent(dribblerMotor, dribbler.duty, dribbler.speed, volts);
+    return total > 0 ? total : 0;
+  };
+  const double open = simmodels::openCircuitVoltage(battery, robot->getTime(), batteryUsedAh);
+  batterySag = open - simmodels::loadedVoltage(open, battery.resistance, currentAt);
   const double volts = batteryVolts();
-  for (Wheel &w : wheels) {
-    w.torque = simmodels::dcMotorTorque(motor, w.duty, w.speed, volts);
+  batteryCurrent = open > 0 ? currentAt(volts) : 0;
+  batteryUsedAh += batteryCurrent * stepMs / 3.6e6;
+  for (size_t i = 0; i < wheels.size(); i++) {
+    Wheel &w = wheels[i];
+    w.torque = simmodels::dcMotorTorque(wheelMotors[i], w.duty, w.speed, volts);
+    w.current = simmodels::dcMotorCurrent(wheelMotors[i], w.duty, w.speed, volts);
     w.motor->setTorque(w.torque);
   }
   dribbler.torque = simmodels::dcMotorTorque(dribblerMotor, dribbler.duty, dribbler.speed, volts);
@@ -257,6 +276,9 @@ void openTelemetry() {
   for (size_t i = 0; i < ultrasonicValues.size(); i++) cols.push_back("us" + std::to_string(i));
   if (icarohal::omniPresent())
     for (const char *c : {"omni_fps", "omni_latency_ms", "uart_rx", "uart_dropped"}) cols.push_back(c);
+  for (size_t i = 0; i < wheels.size(); i++) cols.push_back("motor" + std::to_string(i) + "_current");
+  cols.push_back("battery_current");
+  cols.push_back("battery_used_mah");
   // Controllers run in controllers/<name>/: the log goes to logs/ at the top of the project.
   const std::string dir = "../../logs";
   std::error_code ec;
@@ -289,6 +311,9 @@ void writeTelemetry() {
     v.push_back(static_cast<double>(s.uartRx));
     v.push_back(static_cast<double>(s.uartDropped));
   }
+  for (const Wheel &w : wheels) v.push_back(w.current);
+  v.push_back(batteryCurrent);
+  v.push_back(1000 * batteryUsedAh);
   telemetryLog.row(v);
 }
 
@@ -300,7 +325,7 @@ void writeLive() {
   for (size_t i = 0; i < wheels.size(); i++) {
     simmodels::JsonObject m;
     m.number("duty", wheels[i].duty, 3).number("speed", wheels[i].speed, 4);
-    m.number("encoder", encoderCount(static_cast<int>(i)), 10);
+    m.number("encoder", encoderCount(static_cast<int>(i)), 10).number("current", wheels[i].current, 3);
     motors += (i ? "," : "") + m.str();
   }
   simmodels::JsonObject dribblerJson;
@@ -309,6 +334,7 @@ void writeLive() {
   simmodels::JsonObject o;
   o.string("robot", robot->getName()).number("t", robot->getTime(), 8).boolean("playing", playing);
   o.number("battery", batteryVolts(), 4).number("heading", headingValue, 4).number("gyro", gyroValue, 4);
+  o.number("battery_current", batteryCurrent, 4).number("battery_used_mah", 1000 * batteryUsedAh, 4);
   o.boolean("mouth", mouthValue).boolean("kicker_ready", kickerReady());
   o.raw("motors", motors + "]").raw("dribbler", dribblerJson.str()).number("buzzer", buzzerHz);
   o.numbers("ir", std::vector<double>(irValues.begin(), irValues.end()));
@@ -344,8 +370,13 @@ void halBegin() {
   motor.nominalVoltage = params.number("motor_nominal_voltage", motor.nominalVoltage);
   motor.maxTorque = params.number("motor_max_torque", motor.maxTorque);
   motor.frictionTorque = params.number("motor_friction_torque", motor.frictionTorque);
-  battery = params.number("battery_voltage", battery);
-  batteryDrop = params.number("battery_drop_per_minute", 0);
+  motor.stallCurrent = params.number("motor_stall_current", 0);
+  battery.startVolts = params.number("battery_voltage", battery.startVolts);
+  battery.dropPerMinute = params.number("battery_drop_per_minute", 0);
+  battery.resistance = params.number("battery_resistance", 0);
+  battery.capacityAh = params.number("battery_capacity", 0);
+  battery.emptyVolts = params.number("battery_empty_voltage", 0);
+  electronicsCurrent = params.number("electronics_current", 0);
   encoderCountsPerTurn = params.number("encoder_counts_per_turn", 0);
   rng = simmodels::Rng(static_cast<uint64_t>(params.number("noise_seed", 1)));
   teamNumber = static_cast<int>(params.number("robot_number", 1));
@@ -361,6 +392,9 @@ void halBegin() {
     w.motor->setTorque(0);
     wheels.push_back(w);
   }
+  for (double g : simmodels::motorGains(wheels.size(), params.numbers("motor_gains"), params.number("motor_tolerance", 0),
+                                        static_cast<uint64_t>(params.number("noise_seed", 1))))
+    wheelMotors.push_back(simmodels::dcMotorWithGain(motor, g));
 
   irReceiver = device(robot->getReceiver("ir receiver"), "ir receiver");
   irReceiver->enable(stepMs);
@@ -419,6 +453,7 @@ void halBegin() {
   dribblerMotor.nominalVoltage = motor.nominalVoltage;
   dribblerMotor.maxTorque = params.number("dribbler_max_torque", 0);
   dribblerMotor.frictionTorque = 0;
+  dribblerMotor.stallCurrent = params.number("dribbler_stall_current", 0);
 
   refereeReceiver = device(robot->getReceiver("referee receiver"), "referee receiver");
   refereeReceiver->enable(stepMs);
@@ -490,7 +525,8 @@ int32_t encoderCount(int i) {
 }
 
 float batteryVolts() {
-  return static_cast<float>(simmodels::batteryVoltage(battery, batteryDrop, robot ? robot->getTime() : 0));
+  const double v = simmodels::openCircuitVoltage(battery, robot ? robot->getTime() : 0, batteryUsedAh) - batterySag;
+  return static_cast<float>(v > 0 ? v : 0);
 }
 
 int irCount() { return static_cast<int>(irValues.size()); }

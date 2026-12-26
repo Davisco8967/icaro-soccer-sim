@@ -189,6 +189,7 @@ PARAMS = {
         "attrito": ("Attrito del riduttore", "N m", _not_negative, False),
         "inerzia_rotore": ("Inerzia del rotore alla ruota", "kg m²", _not_negative, False),
         "impulsi_giro": ("Impulsi dell'encoder per giro della ruota", "", _positive, False),
+        "tolleranza": ("Differenza tra un motore e l'altro (deviazione standard relativa)", "", _not_negative, False),
     },
     "driver_motori": {
         "interfaccia": ("Ingressi", "", _choice("pwm_dir", "in1_in2"), False),
@@ -221,6 +222,9 @@ PARAMS = {
     "batteria": {
         "tensione": ("Tensione a inizio partita", "V", _positive, False),
         "calo": ("Calo della tensione", "V/min", _not_negative, False),
+        "resistenza": ("Resistenza interna, con cavi e connettori", "ohm", _not_negative, False),
+        "capacita": ("Capacità", "Ah", _positive, False),
+        "tensione_scarica": ("Tensione da scarica", "V", _positive, False),
     },
     "ruota": {
         "raggio": ("Raggio della ruota omni", "m", _positive, False),
@@ -242,11 +246,12 @@ SLOTS = {
     "motori": ("Motori delle ruote", "motore", {
         "coppia_stallo": "motorStallTorque", "velocita_vuoto": "motorNoLoadSpeed",
         "tensione_nominale": "motorNominalVoltage", "attrito": "motorFrictionTorque",
-        "inerzia_rotore": "motorRotorInertia", "impulsi_giro": "encoderCountsPerTurn"}),
+        "inerzia_rotore": "motorRotorInertia", "impulsi_giro": "encoderCountsPerTurn",
+        "corrente_stallo": "motorStallCurrent", "tolleranza": "motorTolerance"}),
     "driver_motori": ("Driver dei motori", "driver_motori", {}),
     "dribbler": ("Motore del dribbler", "motore", {
         "coppia_stallo": "dribblerStallTorque", "velocita_vuoto": "dribblerNoLoadSpeed",
-        "inerzia_rotore": "dribblerRotorInertia"}),
+        "inerzia_rotore": "dribblerRotorInertia", "corrente_stallo": "dribblerStallCurrent"}),
     "multiplexer": ("Multiplexer dei sensori", "multiplexer", {}),
     "sensori_ir": ("Sensori IR della palla", "sensore_ir", {"portata": "irRange", "morbidezza": "irSoftness",
                                                             "rumore": "irNoise"}),
@@ -254,7 +259,9 @@ SLOTS = {
     "ultrasuoni": ("Ultrasuoni", "ultrasuoni", {"apertura": "ultrasonicAperture", "portata": "ultrasonicMaxRange",
                                                  "rumore": "ultrasonicNoise"}),
     "imu": ("IMU", "imu", {"rumore_direzione": "imuHeadingNoise", "deriva": "imuDrift", "rumore_giroscopio": "gyroNoise"}),
-    "batteria": ("Batteria", "batteria", {"tensione": "batteryVoltage", "calo": "batteryDropPerMinute"}),
+    "batteria": ("Batteria", "batteria", {"tensione": "batteryVoltage", "calo": "batteryDropPerMinute",
+                                              "resistenza": "batteryResistance", "capacita": "batteryCapacity",
+                                              "tensione_scarica": "batteryEmptyVoltage"}),
     "ruote": ("Ruote", "ruota", {"raggio": "wheelRadius", "larghezza": "wheelWidth", "massa": "wheelMass"}),
 }
 

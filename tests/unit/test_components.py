@@ -110,7 +110,7 @@ class SlotsTest(Folder):
         self.assertAlmostEqual(fields["motorMaxTorque"], 0.15)
         self.assertNotIn("kickerMass", fields)  # not in the datasheet: the PROTO default stays
         dribbler = components.fields_of({"dribbler": "mot"}, self.folder)
-        self.assertEqual(sorted(dribbler), ["dribblerNoLoadSpeed", "dribblerStallTorque"])
+        self.assertEqual(sorted(dribbler), ["dribblerNoLoadSpeed", "dribblerStallCurrent", "dribblerStallTorque"])
 
     def test_a_field_by_hand_wins(self):
         values = robots.expand({"componenti": {"kicker": "sol"}, "kickerForce": 120, "mass": 1.3})

@@ -226,6 +226,87 @@ def mesh_problems(lines, config, fields):
             for line in lines if not MESH_PATH.match(line)]
 
 
+# ---- Limits: the PROTO replaces a value out of its range with the default, with only a line in
+# Webots' console, so the robot tried would not be the robot designed. The ranges are read from
+# the calls of the PROTO that check them (no number is copied here).
+LIMIT = re.compile(r"\b(?:checked|mmOf)\(fields\.(\w+), '(\w+)', ([^,()]+), ([^,()]+)\)")
+BALL_RADIUS = re.compile(r"const BALL_R = ([\d.]+) / 2;")
+_limits_cache = {}
+
+
+def proto_limits(path=PROTO):
+    """{field: (lowest, highest)} as written in the PROTO: numbers, or expressions with H (body
+    height) and BALL_R (ball radius)."""
+    if path not in _limits_cache:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        ball = BALL_RADIUS.search(text)
+        _limits_cache[path] = ({name: (lo.strip(), hi.strip()) for name, _, lo, hi in LIMIT.findall(text)},
+                               float(ball.group(1)) / 2 if ball else 0.0)
+    return _limits_cache[path]
+
+
+def _limit_value(text, height, ball_radius):
+    """Value of a limit such as "0.3", "H", "H - 0.02" or "2 * BALL_R + 0.004"."""
+    names = {"H": height, "BALL_R": ball_radius}
+    total, sign = 0.0, 1
+    for term in re.split(r" ([+-]) ", text):
+        if term in ("+", "-"):
+            sign = 1 if term == "+" else -1
+            continue
+        product = 1.0
+        for factor in term.split(" * "):
+            product *= names[factor] if factor in names else float(factor)
+        total += sign * product
+    return total
+
+
+def _shown(v):
+    return format(v, ".4g").replace(".", ",")
+
+
+def limit_problems(config, fields, path=PROTO):
+    """Errors (Italian) of a configuration whose values the PROTO would not use: out of range,
+    lists too short or too long, masses that do not add up. Only what the configuration
+    changes is checked, on the robot it gives."""
+    given = expand(config)
+    values = {f["name"]: f["default"] for f in fields}
+    values.update(given)
+    if "wheelAngles" not in values:
+        return []  # not the fields of IcaroRobot
+    limits, ball_radius = proto_limits(path)
+    height = values.get("bodyHeight", 0)
+    errors = []
+    for name, (lo, hi) in limits.items():
+        # The limits of some fields move with the body height.
+        if name not in given and not ("H" in hi.split() and "bodyHeight" in given):
+            continue
+        low, high = _limit_value(lo, height, ball_radius), _limit_value(hi, height, ball_radius)
+        if not low <= values[name] <= high:
+            errors.append("%s: %s è fuori dai limiti, da %s a %s" % (name, _shown(values[name]), _shown(low), _shown(high)))
+    if len(values["wheelAngles"]) < 3:
+        errors.append("wheelAngles: servono almeno 3 ruote")
+    for name in ("wheelAngles", "irSensorAngles", "lineSensorAngles", "ultrasonicAngles"):
+        if any(not -360 <= a <= 360 for a in values[name]):
+            errors.append("%s: gli angoli vanno da -360 a 360 gradi" % name)
+    if any(not 0 <= g <= 2 for g in values["motorGains"]):
+        errors.append("motorGains: ogni valore va da 0 a 2 (1 = come il datasheet)")
+    if len(values["motorGains"]) > len(values["wheelAngles"]):
+        errors.append("motorGains: più valori (%d) che ruote (%d)" % (len(values["motorGains"]), len(values["wheelAngles"])))
+    if len(values["irResponseAngles"]) < 2 or len(values["irResponseAngles"]) != len(values["irResponseGains"]):
+        errors.append("irResponseAngles e irResponseGains: servono due liste lunghe uguali, di almeno 2 valori")
+    if len(values["ledColors"]) > 8:
+        errors.append("ledColors: al massimo 8 LED")
+    if values["batteryEmptyVoltage"] > values["batteryVoltage"]:
+        errors.append("batteryEmptyVoltage: la tensione da scarica supera quella a inizio partita")
+    parts = (len(values["wheelAngles"]) * values["wheelMass"] + values["kickerMass"] + values["dribblerMass"]
+             + (values["omniMass"] if values["omniCamera"] else 0))
+    if values["mass"] <= parts + 0.1:
+        errors.append("mass: %s kg non bastano, solo ruote, kicker, dribbler e camera pesano %s kg (al corpo ne servono"
+                      " almeno 0,1)" % (_shown(values["mass"]), _shown(parts)))
+    return errors
+
+
 # Checks of a whole value beyond its type: field -> function(value, config, fields) -> [errors].
 CHECKS = {"wiring": wiring_problems, "bodyMeshes": mesh_problems}
 
@@ -243,10 +324,10 @@ def expand(config):
         raise UserError(str(e))
 
 
-def check_config(config, fields):
+def check_config(config, fields, limits=True):
     """`config` with every value checked against the PROTO `fields` (from proto_fields());
-    UserError on an unknown field, a value of the wrong type, a wrong component or a wrong
-    wiring."""
+    UserError on an unknown field, a value of the wrong type, a value the PROTO would not use
+    (limit_problems; not with limits=False), a wrong component or a wrong wiring."""
     if not isinstance(config, dict):
         raise UserError("la configurazione deve essere un oggetto JSON")
     allowed = configurable(fields)
@@ -265,6 +346,9 @@ def check_config(config, fields):
             format_value(allowed[name]["type"], value, allowed[name].get("choices"))
         except UserError as e:
             raise UserError("%s: %s" % (name, e))
+    errors = limit_problems(config, fields) if limits else []
+    if errors:
+        raise UserError("; ".join(errors))
     defaults = {f["name"]: f["default"] for f in fields}
     for name, check in CHECKS.items():
         # With components, the default wiring must fit them too (e.g. another board).
@@ -352,8 +436,9 @@ def configs_using_component(cid, folder=FOLDER):
     return users
 
 
-def load_config(name, fields, folder=FOLDER):
-    """{field: value} of configuration `name` ({} for STANDARD without a file), checked."""
+def load_config(name, fields, folder=FOLDER, limits=True):
+    """{field: value} of configuration `name` ({} for STANDARD without a file), checked. With
+    limits=False values out of range are let through: the Costruttore opens them to be fixed."""
     if not isinstance(name, str) or not NAME.match(name):
         raise UserError("nome di configurazione non valido: %r" % (name,))
     path = config_path(name, folder)
@@ -366,7 +451,7 @@ def load_config(name, fields, folder=FOLDER):
             config = json.load(f)
         except ValueError as e:
             raise UserError("robots/%s.json non è JSON valido: %s" % (name, e))
-    return check_config(config, fields)
+    return check_config(config, fields, limits)
 
 
 def save_config(name, config, fields, folder=FOLDER):

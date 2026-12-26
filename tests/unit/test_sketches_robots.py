@@ -2,6 +2,7 @@
 configurations written into a world). No Webots needed."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -319,6 +320,48 @@ def wiring_cases():
             want, text = raw.rstrip("\n").split("\t", 1)
             out.append((want == "ok", [line.strip() for line in text.split("|")]))
     return out
+
+
+class LimitsTest(unittest.TestCase):
+    """The PROTO silently replaces a value it does not accept: a configuration must be refused first."""
+
+    def setUp(self):
+        self.fields = robots.proto_fields()
+
+    def problems(self, config):
+        return robots.limit_problems(config, self.fields)
+
+    def test_every_check_of_the_proto_is_read(self):
+        with open(robots.PROTO, encoding="utf-8") as f:
+            names = set(re.findall(r"\b(?:checked|mmOf)\(fields\.(\w+)", f.read()))
+        limits = robots.proto_limits()[0]
+        self.assertEqual(names, set(limits))
+        self.assertGreater(len(limits), 90)
+        for lo, hi in limits.values():
+            self.assertLess(robots._limit_value(lo, 0.15, 0.02), robots._limit_value(hi, 0.15, 0.02))
+
+    def test_limit_expressions(self):
+        self.assertEqual(robots._limit_value("-60", 0.15, 0.02), -60)
+        self.assertAlmostEqual(robots._limit_value("H - 0.02", 0.15, 0.02), 0.13)
+        self.assertAlmostEqual(robots._limit_value("2 * BALL_R + 0.004", 0.15, 0.02), 0.044)
+        self.assertEqual(robots._limit_value("1e6", 0.15, 0.02), 1e6)
+
+    def test_standard_robot_and_saved_ones_are_fine(self):
+        self.assertEqual(self.problems({}), [])
+        for name in robots.list_configs():
+            robots.load_config(name, self.fields)
+
+    def test_impossible_robots(self):
+        for config, word in (({"mass": 50}, "fuori dai limiti"), ({"mass": 0.3}, "non bastano"),
+                             ({"wheelRadius": 0}, "wheelRadius"), ({"wheelAngles": [0, 180]}, "almeno 3 ruote"),
+                             ({"irSensorAngles": [400]}, "gradi"), ({"irResponseAngles": [0]}, "liste"),
+                             ({"ledColors": [[1, 0, 0]] * 9}, "8 LED"), ({"motorGains": [1, 3, 1, 1]}, "motorGains"),
+                             ({"motorGains": [1] * 5}, "ruote"), ({"bodyHeight": 0.05}, "mouthHeight"),
+                             ({"batteryVoltage": 9, "batteryEmptyVoltage": 10}, "scarica")):
+            with self.subTest(config=config):
+                self.assertTrue(any(word in e for e in self.problems(config)), self.problems(config))
+                with self.assertRaises(UserError):
+                    robots.check_config(config, self.fields)
 
 
 class BoardsTest(unittest.TestCase):

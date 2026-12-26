@@ -49,9 +49,16 @@ File: `protos/IcaroRobot.proto`
 | `motorMaxTorque` | `0.4` | SPEC §4.1: driver current limit, N m. | Trazione |
 | `motorFrictionTorque` | `0` | SPEC §4.1: gearbox Coulomb friction, N m. | Trazione |
 | `motorRotorInertia` | `5e-5` | Rotor inertia seen at the wheel (x ratio^2), kg m^2. | Trazione |
+| `motorStallCurrent` | `4.9` | SPEC §4.1: A at stall, nominal voltage (current and battery sag). | Trazione |
+| `motorGains` | `[]` | Measured strength of each wheel motor, 1 = datasheet; empty: all 1. | Trazione |
+| `motorTolerance` | `0` | Relative standard deviation between motors, drawn from noiseSeed. | Trazione |
 | `encoderCountsPerTurn` | `460` | SPEC §4.1: counts per wheel turn. | Trazione |
 | `batteryVoltage` | `12` | SPEC §4.2: at the start of the match. | Batteria |
 | `batteryDropPerMinute` | `0` | SPEC §4.2: linear discharge, V per minute. | Batteria |
+| `batteryResistance` | `0` | SPEC §4.2: ohm, cells + wires + connectors: the voltage sags under load. | Batteria |
+| `batteryCapacity` | `0` | SPEC §4.2: Ah, 0 = never runs down. | Batteria |
+| `batteryEmptyVoltage` | `0` | SPEC §4.2: V with the capacity used up, 0 = as at the start. | Batteria |
+| `electronicsCurrent` | `0` | A always drawn by boards, sensors and camera. | Misure del robot |
 | `irSensorAngles` | `[0 22.5 45 67.5 90 112.5 135 157.5 180 202.5 225 247.5 270 292.5 315 337.5]` | degrees CCW from forward. | Anello IR |
 | `irRingRadius` | `0.09` | SPEC §4.2. | Anello IR |
 | `irRingHeight` | `0.03` | Above the floor. | Anello IR |
@@ -87,6 +94,7 @@ File: `protos/IcaroRobot.proto`
 | `dribblerNoLoadSpeed` | `150` | rad/s at nominal voltage. | Dribbler |
 | `dribblerMaxTorque` | `0.04` | N m, driver limit. | Dribbler |
 | `dribblerRotorInertia` | `5e-6` | kg m^2 seen at the roller. | Dribbler |
+| `dribblerStallCurrent` | `0` | A at stall, nominal voltage; 0 = its current is not counted. | Dribbler |
 | `dribblerSqueeze` | `0.0015` | m the roller presses into a ball against the plate. | Dribbler |
 | `omniLensFov` | `70.8` | Lens: degrees across the full sensor width (2.8 mm M12 lens on the OV7725). | Camera omnidirezionale |
 | `omniLensProjection` | `"rettilineo"` | Lens projection. | Camera omnidirezionale |
@@ -268,4 +276,4 @@ File: `scripts/flash.py`
 |---|---|---|---|
 | `USB_PORT_BASE` | `8650` | TCP port of the USB port of robot n: USB_PORT_BASE + n (giallo1 = 8651). | Simulazione e arbitro |
 
-Totale: 180 knob.
+Totale: 188 knob.

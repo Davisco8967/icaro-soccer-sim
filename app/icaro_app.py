@@ -1091,7 +1091,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
     def robot_get(self, query, body):
         name = (query.get("name") or [robots.STANDARD])[0]
-        return {"name": name, "config": robots.load_config(name, self.fields, self.robots_folder)}
+        return {"name": name, "config": robots.load_config(name, self.fields, self.robots_folder, limits=False)}
 
     def robot_save(self, query, body):
         name = body.get("name")
@@ -1109,7 +1109,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         config = {k: v for k, v in config.items() if (k in known or k == robots.SLOTS_KEY) and k != "wiring"}
         slots = {robots.SLOTS_KEY: config[robots.SLOTS_KEY]} if config.get(robots.SLOTS_KEY) else {}
         # The other fields alone: the default wiring need not fit the components here.
-        robots.check_config({k: v for k, v in config.items() if k != robots.SLOTS_KEY}, self.fields)
+        robots.check_config({k: v for k, v in config.items() if k != robots.SLOTS_KEY}, self.fields, limits=False)
         robots.expand(slots)
         return {"errors": robots.wiring_problems(lines, config, self.fields),
                 "board": boards.board(robots.wiring_board(config))}
