@@ -121,7 +121,7 @@ def read_platformio_ini(path):
     ini = configparser.ConfigParser(interpolation=None, strict=False, inline_comment_prefixes=(";",),
                                     comment_prefixes=(";", "#"))
     ini.optionxform = str
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:  # an accent saved by an old editor
         try:
             ini.read_string(f.read(), source=path)
         except configparser.Error as e:
@@ -212,7 +212,7 @@ def sketch_board(name, root=ROOT):
     path = os.path.join(root, "sketches", name, SKETCH_YAML)
     if not os.path.isfile(path):
         return None
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         m = FQBN_LINE.search(f.read())
     return boards.board_of_fqbn(m.group(1)) if m else None
 
@@ -234,7 +234,10 @@ def set_board(name, board_id, root=ROOT):
     text = ""
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as f:
-            text = f.read()
+            try:
+                text = f.read()
+            except UnicodeDecodeError:  # rewriting it would lose its accents
+                raise UserError("%s non è in UTF-8: salvalo di nuovo in UTF-8 dal tuo editor" % path)
     # What the file holds besides the board (e.g. Arduino CLI profiles) stays as it is.
     text = FQBN_LINE.sub("", text.replace(YAML_HEADER, "")).strip("\n")
     if board_id:

@@ -175,7 +175,8 @@ class SeriesViewTest(unittest.TestCase):
         """Fase 24: a running series shows the time left, counting down from its last match."""
         folder = tempfile.mkdtemp()
         try:
-            data = {"state": "running", "planned": 4, "parallel": 1, "matches": [{"wall_s": 100.0}]}
+            data = {"stamp": "x", "a": "a", "b": "b", "state": "running", "planned": 4, "parallel": 1,
+                    "matches": [{"wall_s": 100.0}]}
             series.write_series(folder, data)
             mtime = os.path.getmtime(os.path.join(folder, "series.json"))
             self.assertAlmostEqual(app.series_view(folder, now=mtime + 30)["eta_s"], 270.0)
@@ -1003,7 +1004,8 @@ class ApiTest(unittest.TestCase):
         folder = os.path.join(self.root, "logs", "match_20261104_120000")
         os.makedirs(folder)
         with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
-            json.dump({"stamp": "20261104_120000", "score": {"yellow": 2, "blue": 1}}, f)
+            json.dump({"stamp": "20261104_120000", "score": {"yellow": 2, "blue": 1},
+                       "yellow": {"sketch": "a"}, "blue": {"sketch": "b"}}, f)
         write(os.path.join(folder, "events.jsonl"), json.dumps(
             {"t": 3.0, "half": 1, "event": "goal", "team": "yellow", "score": {"yellow": 1, "blue": 0}}) + "\n")
         status, info = self.client.call("GET", "/api/match?id=match_20261104_120000")

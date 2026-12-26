@@ -32,6 +32,7 @@ import sys
 import threading
 import time
 
+import files
 import match
 import robots as robot_configs
 import scenarios
@@ -88,8 +89,7 @@ def _read(path):
 
 
 def _write(path, text):
-    with open(path, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
-        f.write(text)
+    files.write_whole(path, text, errors="surrogateescape", newline="")
 
 
 def source_files(name, root=ROOT):
@@ -496,14 +496,25 @@ def path_of(tid, root=ROOT):
     return os.path.join(root, "logs", tid + ".json")
 
 
+def _is_search(state):
+    """Whether the file holds a search: a broken one is not listed instead of stopping the page."""
+    if not isinstance(state, dict):
+        return False
+    played = state.get("giocate")
+    return (all(isinstance(state.get(k), list) for k in ("parametri", "candidati")) and isinstance(state.get("situazioni"), dict) and
+            isinstance(played, dict) and
+            all(isinstance(r, dict) and isinstance(r.get("prove"), list) and all(isinstance(t, dict) for t in r["prove"])
+                for r in played.values()))
+
+
 def load(tid, root=ROOT):
     path = path_of(tid, root)
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         state = None
-    if not isinstance(state, dict) or "giocate" not in state:
+    if not _is_search(state):
         raise UserError("la ricerca %s non c'è o non si legge" % tid)
     return dict(state, id=tid)
 

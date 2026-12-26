@@ -17,7 +17,8 @@ import math
 import os
 import sys
 
-import match  # same folder: play (and it finds controllers/referee)
+import files  # same folder
+import match  # play (and it finds controllers/referee)
 import robots as robot_configs
 import stats
 from sketches import NAME, UserError
@@ -82,11 +83,7 @@ def save(name, data, root=ROOT, replace=True):
     if not replace and os.path.exists(path):
         raise UserError("la situazione %s c'è già" % name)
     os.makedirs(folder_of(root), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, path)
+    files.write_whole(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return dict(data, nome=name)
 
 

@@ -62,12 +62,18 @@ def write_series(folder, series):
 
 
 def read_series(folder):
-    """series.json of a series folder, or None."""
+    """series.json of a series folder, or None (not there, cut in half, not a series)."""
     try:
         with open(os.path.join(folder, "series.json"), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+            s = json.load(f)
+    except (OSError, ValueError, RecursionError):
         return None
+    ok = (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("stamp", "a", "b")) and
+          isinstance(s.get("planned"), int) and isinstance(s.get("matches"), list) and
+          all(isinstance(m, dict) for m in s["matches"]) and isinstance(s.get("summary"), (dict, type(None))))
+    if ok and s.get("state") == "running" and match.abandoned(folder):
+        s["state"] = "stopped"
+    return s if ok else None
 
 
 def list_series(root=ROOT, limit=20):

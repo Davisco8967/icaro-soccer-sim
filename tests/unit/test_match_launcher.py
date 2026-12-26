@@ -569,7 +569,8 @@ class FolderTest(unittest.TestCase):
         for n in range(6):
             folder = os.path.join(self.root, "logs", "match_20260101_00000%d" % n)
             os.makedirs(folder)
-            match.write_info(folder, dict({"stamp": str(n)}, **({"drill": {"nome": "x"}} if n > 0 else {})))
+            match.write_info(folder, dict({"stamp": str(n), "yellow": {"sketch": "a"}, "blue": {"sketch": "b"}},
+                                         **({"drill": {"nome": "x"}} if n > 0 else {})))
         found = match.list_matches(self.root, limit=2)
         self.assertEqual([(m["stamp"], "drill" in m) for m in found], [("5", True), ("4", True), ("0", False)])
 
@@ -577,7 +578,8 @@ class FolderTest(unittest.TestCase):
         for stamp in ("20260101_100000", "20260102_100000"):
             folder = match.match_folder(stamp, self.root)
             os.makedirs(folder)
-            match.write_info(folder, {"stamp": stamp, "score": {"yellow": 1, "blue": 0}})
+            match.write_info(folder, {"stamp": stamp, "score": {"yellow": 1, "blue": 0},
+                                      "yellow": {"sketch": "a"}, "blue": {"sketch": "b"}})
             open(os.path.join(folder, "events.jsonl"), "w", encoding="utf-8").close()
         os.makedirs(match.match_folder("20260103_100000", self.root))  # no info.json: not a match
         found = match.list_matches(self.root)
