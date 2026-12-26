@@ -375,8 +375,11 @@ def open_folder(path, platform=sys.platform, popen=subprocess.Popen):
     if platform.startswith("win"):
         os.startfile(path)  # noqa: only on Windows
     else:
-        popen(["open" if platform == "darwin" else "xdg-open", path],
-              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            popen(["open" if platform == "darwin" else "xdg-open", path],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            raise UserError("non riesco ad aprire la cartella da qui: è %s" % path)
 
 
 def view3d_of(body):
@@ -770,6 +773,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
     def build_job(self, query, body):
         names = body.get("sketches")
         if names is not None:
+            if not isinstance(names, list):
+                raise UserError("sketches: serve una lista di nomi")
             names = [self.check_sketch(n) for n in names]
         title = "Compila " + (", ".join(names) if names else "tutto")
         return self.jobs.start("build", title, lambda job: (self.build(job, names), {"built": names or "tutto"})[1])

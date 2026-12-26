@@ -140,8 +140,8 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 32 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 34 | Collaudo, componenti su misura, app pronta all'uso | 33 | — | ✅ | Claude di TheFireGaming88 |
-| 35 | Elettrica realistica: batteria, correnti, motori diversi | 30 | tutte tranne 36-39 | in corso | Claude di Davisco8967 |
-| 36 | Banco di progetto: il robot in numeri prima di costruirlo | 35 | 40-49 | in corso | Claude di Davisco8967 |
+| 35 | Elettrica realistica: batteria, correnti, motori diversi | 30 | tutte tranne 36-39 | finita | Claude di Davisco8967 |
+| 36 | Banco di progetto: il robot in numeri prima di costruirlo | 35 | 40-49 | finita | Claude di Davisco8967 |
 | 37 | Distinta dei pezzi: masse, baricentro, inerzia, costo | 36 | 40-49 | libera | |
 | 38 | Sensori uno per uno, forma del corpo libera | 35 | 40-49 | libera | |
 | 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | libera | |
@@ -800,23 +800,23 @@ Oggi la batteria è una retta e i motori sono tutti uguali: il robot vero cala d
 spinge e va storto perché nessun motore è identico all'altro.
 **Dipende da**: 30. **File principali**: `libraries/sim_models/battery.h`, `dc_motor.h`,
 `hal_webots.cpp`, `IcaroRobot.proto`, `scripts/components.py`.
-- [ ] Batteria: resistenza interna (la tensione cala con la corrente) e capacità (si scarica con
+- [x] Batteria: resistenza interna (la tensione cala con la corrente) e capacità (si scarica con
   quello che i motori consumano davvero)
-- [ ] Corrente di ogni motore e della batteria nella telemetria e nei dati dal vivo
-- [ ] Motori diversi tra loro: un guadagno per ruota, o una tolleranza estratta dal seme
-- [ ] Componenti: i parametri nuovi di batteria e motore, nell'editor dell'app
+- [x] Corrente di ogni motore e della batteria nella telemetria e nei dati dal vivo
+- [x] Motori diversi tra loro: un guadagno per ruota, o una tolleranza estratta dal seme
+- [x] Componenti: i parametri nuovi di batteria e motore, nell'editor dell'app
 - **Accettazione**: test unitari dei modelli; un mondo in cui la batteria debole rallenta il robot;
   `poses.csv` identico a prima con i default
 
 ## Fase 36 — Banco di progetto
 Mentre si cambia il robot nel Costruttore, una scheda dice **come andrà**, senza avviare Webots.
 **Dipende da**: 35. **File principali**: nuovo `scripts/design.py` (puro), `app/`.
-- [ ] Velocità massima in ogni direzione, accelerazione (limite di coppia o di aderenza),
+- [x] Velocità massima in ogni direzione, accelerazione (limite di coppia o di aderenza),
   rotazione, spazio di frenata
-- [ ] Corrente in uso e allo stallo, tensione sotto sforzo, autonomia
-- [ ] Buchi dell'anello IR e dei sensori di linea; margine per fermarsi sulla linea
-- [ ] Limiti del regolamento e avvisi in parole ("il driver taglia la corrente", "le ruote slittano")
-- [ ] Confronto con un'altra configurazione salvata
+- [x] Corrente in uso e allo stallo, tensione sotto sforzo, autonomia
+- [x] Buchi dell'anello IR e dei sensori di linea; margine per fermarsi sulla linea
+- [x] Limiti del regolamento e avvisi in parole ("il driver taglia la corrente", "le ruote slittano")
+- [x] Confronto con un'altra configurazione salvata
 - **Accettazione**: test unitari con conti fatti a mano; la velocità calcolata entro il 10% di
   quella misurata in Webots
 
@@ -913,11 +913,21 @@ Il regolamento prevede Technical Challenges che cambiano ogni anno (`docs/regola
 Non finisce mai: ogni giro si sceglie una zona, cerca errori apposta e lascia un test per ognuno.
 **Dipende da**: —. Un giro per PR. Zone:
 - [ ] Costruttore e componenti: valori estremi, file rotti, combinazioni che il PROTO rifiuta
-- [ ] API dell'app: richieste a caso su ogni route (mai un 500), file spariti a metà, due finestre
-- [ ] Partite: robot con 3, 5, 6 ruote, sketch che si blocca o esce, disco pieno, serie interrotta
+- [ ] API dell'app: file spariti a metà, due finestre
+- [ ] Partite: disco pieno, serie interrotta
 - [ ] Nomi utente con spazi e accenti su Windows e Mac
 - [ ] Una notte di partite: memoria e file aperti stabili
 - **Accettazione**: ogni errore trovato ha un test che fallisce senza la correzione
+
+Giro 1 (26 dicembre 2026), finito:
+- [x] Il Costruttore accettava robot impossibili e Webots li cambiava di nascosto (`LimitsTest`)
+- [x] Uno sketch in un ciclo senza fine bloccava la partita per sempre (mondo `test_stuck`)
+- [x] Con un tempo sotto i 5 s, o se l'arbitro muore, Webots restava aperto per sempre; uno sketch
+  non compilato giocava da fermo senza dirlo; un crash si leggeva solo nella console, e una serie
+  lo contava come una sconfitta normale (`BrokenProgramsTest`)
+- [x] Richieste a caso su ogni route: due errori 500 corretti (`test_app_fuzz.py`)
+- [x] Robot a 6 ruote e sketch che va in crash: la partita arriva in fondo (provati a mano)
+- [x] Menu dei componenti uno sopra l'altro nel Costruttore
 
 ## Fase 49 — Un'applicazione sola
 Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Terminale.

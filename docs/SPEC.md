@@ -216,6 +216,29 @@ Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
   stessa partita anche tra macOS e Linux; la sequenza di rumore è la stessa anche su Windows
   (`tests/unit/test_noise.cpp` ne fissa il primo valore e gira anche nella CI Windows).
 
+#### Elettrica (fase 35)
+
+Tutti i campi nuovi valgono 0 (o vuoto) nel robot standard: senza misure il robot resta quello di
+prima, con la stessa partita byte per byte a parità di seme.
+
+- **Batteria** (`libraries/sim_models/battery.h`): tensione a vuoto = `batteryVoltage`, meno
+  `batteryDropPerMinute`, meno la parte di carica usata tra `batteryVoltage` e
+  `batteryEmptyVoltage` (retta su `batteryCapacity`, Ah). Ai morsetti si toglie `batteryResistance`
+  (Ω: celle, cavi, connettori e interruttore insieme) per la corrente. Corrente e tensione
+  dipendono l'una dall'altra: si risolvono insieme a ogni passo, per bisezione. Carica finita =
+  0 V: il robot si ferma.
+- **Correnti** (`dc_motor.h`): il motore prende I = (d · V_batt / V_nom − ω / ω₀) · I_stallo
+  (`motorStallCurrent`, 4,9 A per il motore di default; `dribblerStallCurrent` per il dribbler) entro
+  il limite del driver; con il PWM la batteria vede |d| · I. Si aggiunge `electronicsCurrent`
+  (scheda, sensori, camera). I motori che frenano non ricaricano la batteria.
+- **Motori diversi** (`motor_gains.h`): `motorGains` moltiplica la forza di ogni ruota (misurata),
+  `motorTolerance` la estrae dal seme (deviazione standard relativa).
+- Nella telemetria `motorN_current`, `battery_current` (A) e `battery_used_mah`; gli stessi nei dati
+  dal vivo. Scelta di modello: all'intervallo l'arbitro riavvia i programmi e la carica usata
+  riparte da zero, come con una batteria cambiata.
+- Mondo `test_electrics`: con 0,2 Ω la partenza scende a 9,93 V come dice la legge di Ohm e il robot
+  fa meno strada; con una ruota all'85% gira da solo di circa 24° in 2 m.
+
 ### 4.3 Attuatori della palla
 
 - **Kicker**: solenoide con piastra, `SliderJoint` + `LinearMotor`. Impulso di forza,
@@ -810,6 +833,12 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   Controllato da `make test`: `test_match_short` stampa un'impronta (`DIGEST`, hash di
   tutte le posizioni di palla e robot a ogni passo, `libraries/sim_test/digest.h`) e
   `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
+- Programmi rotti (fase 48): Webots aspetta tutti i controller a ogni passo, quindi uno sketch in un
+  ciclo senza fine fermerebbe la partita per tutti. Dopo 10 s veri passati nel solo sketch l'HAL
+  chiude quel programma (`kStuckSeconds`, stato 3) e gli altri giocano; con un debugger si spegne
+  con `ICARO_WATCHDOG=0`. `match.play` mette in `info.json` i programmi finiti da soli
+  (`problems`: `[controller, perché]`), la partita e la serie li mostrano; se a morire è l'arbitro la
+  partita si chiude. Mondo `test_stuck`.
 - Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
   partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.
   Con il robot della fase 21 (meno figli con forma per i raggi dei sensori di linea, §4), sulla

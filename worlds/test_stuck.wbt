@@ -1,0 +1,63 @@
+#VRML_SIM R2027a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_stuck: a sketch in an endless loop is stopped and the others play on (docs/ROADMAP.md fase 48)."
+  ]
+}
+Viewpoint {
+  orientation -0.5 0.5 0.7 1.9
+  position 0 -6 6
+}
+DEF FLOOR Solid {
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.13 0.47 0.2
+        roughness 1
+        metalness 0
+      }
+      geometry DEF FLOOR_PLANE Plane {
+        size 20 20
+      }
+    }
+  ]
+  name "carpet floor"
+  contactMaterial "carpet"
+  boundingObject USE FLOOR_PLANE
+}
+DEF STUCK IcaroRobot {
+  translation -1 0.5 0
+  name "robot stuck"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 1
+    }
+  ]
+}
+DEF GOOD IcaroRobot {
+  translation -1 -0.5 0
+  name "robot good"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 2
+    }
+  ]
+}
+Robot {
+  children [
+    Emitter {
+      name "command emitter"
+    }
+  ]
+  name "test_stuck"
+  controller "test_stuck"
+  supervisor TRUE
+}

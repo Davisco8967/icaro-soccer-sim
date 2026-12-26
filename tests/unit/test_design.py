@@ -93,6 +93,12 @@ class ReportTest(unittest.TestCase):
         self.assertIn("non vede la palla", warnings({"irSensorAngles": []}))
         self.assertIn("non si accorge", warnings({"lineSensorAngles": []}))
 
+    def test_safe_speed_near_the_line(self):
+        r, b = design.report({}, FIELDS), bot()
+        x = lambda v: b.move(0, -1, speed=v, until_still=True)["x"]  # noqa: E731
+        self.assertLess(x(r["velocita_linea"] - 0.03), r["margine_linea"])
+        self.assertGreater(x(r["velocita_linea"] + 0.03), r["margine_linea"])
+
     def test_impossible_robot(self):
         self.assertIn("mass", design.report({"mass": 50}, FIELDS)["errori"][0])
 

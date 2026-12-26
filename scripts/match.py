@@ -380,6 +380,24 @@ def stream_port(line):
     return int(m.group(1)) if m else None
 
 
+# What Webots (or the HAL's watchdog) prints when a program ends by itself.
+CONTROLLER_END = re.compile(r"'([^']+)' controller (crashed|exited with status: (-?\d+))")
+
+
+def controller_end(line):
+    """(controller, why) if `line` of the Webots output says that a program ended with an error
+    during the simulation, else None. Status 3 of a sketch: the HAL's watchdog (a sketch stuck in
+    an endless loop, hal_webots.cpp)."""
+    m = CONTROLLER_END.search(line)
+    if not m or m.group(3) == "0":
+        return None
+    if m.group(2) == "crashed":
+        return m.group(1), "il programma si è interrotto (crash): puntatori e indici fuori dagli array"
+    if m.group(3) == "3":
+        return m.group(1), "lo sketch si è bloccato in un ciclo senza fine"
+    return m.group(1), "il programma è uscito da solo (stato %s)" % m.group(3)
+
+
 def read_events(log_path):
     """Events of a referee log (JSON lines); a half-written last line is skipped."""
     events = []
@@ -578,11 +596,10 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
     of the 3D view (VIEWS); stream: no Webots window, the 3D view streamed for the app (fase
     27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match)."""
-    if rules:
-        try:
-            rcj_rules.resolve(rules)
-        except ValueError as e:
-            raise RuntimeError("regole dell'arbitro: %s" % e)
+    try:  # a referee that refuses its settings leaves Webots open with nobody to end the match
+        rcj_rules.resolve(dict(rules or {}, half_length=half))
+    except ValueError as e:
+        raise RuntimeError("regole dell'arbitro: %s" % e)
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2027a or pass --webots")
@@ -590,6 +607,10 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     for sketch in set(sketches["yellow"] + sketches["blue"]):
         if sketch != EXTERN and not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
             raise RuntimeError("no controller for sketch '%s' (controllers/%s): make build" % (sketch, sketch))
+        # Webots would play on with that robot still, and only a line in its console.
+        program = os.path.join(root, "controllers", sketch, sketch + (".exe" if os.name == "nt" else ""))
+        if sketch != EXTERN and not os.path.isfile(program):
+            raise RuntimeError("sketch '%s' is not compiled: make build" % sketch)
     cameras = {team: per_robot(scripts) for team, scripts in (cameras or {}).items() if any(per_robot(scripts))}
     for script in {s for pair in cameras.values() for s in pair if s}:
         try:
@@ -625,6 +646,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     path = temporary_world(world, "match", root)
     since, started = time.time(), time.monotonic()
     proc = None
+    problems = []
     try:
         # Own process group (macOS, Linux; ignored on Windows): run_trial.stop() ends it all.
         cmd = webots_command(webots, path, fast, field_only, stream=stream)
@@ -634,8 +656,15 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
         if on_start:
             on_start(proc)
         for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
             if on_line:
-                on_line(raw.decode("utf-8", "replace").rstrip())
+                on_line(line)
+            end = controller_end(line)
+            if end and list(end) not in problems:
+                problems.append(list(end))
+                if end[0] == "referee":  # nobody would end the match
+                    import run_trial  # see below
+                    run_trial.stop(proc)
         status = proc.wait()
     finally:
         if proc is not None and proc.poll() is None:
@@ -647,7 +676,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     events = read_events(os.path.join(folder, "events.jsonl"))
     ends = [e for e in events if e["event"] == "match_end"]
     info.update(state="finished" if ends else "stopped", score=ends[-1]["score"] if ends else None,
-                status=status, wall_s=round(time.monotonic() - started, 1),
+                status=status, problems=problems, wall_s=round(time.monotonic() - started, 1),
                 sim_s=events[-1].get("t", 0.0) if events else 0.0,
                 telemetry_files=gather_telemetry(folder, since, root) if telemetry else [])
     write_info(folder, info)
@@ -734,6 +763,8 @@ def main(argv=None):
     folder = os.path.join("logs", info["id"])
     lines, score, sim_end = summary(os.path.join(ROOT, folder, "events.jsonl"))
     print("\n".join(lines))
+    for name, why in info["problems"]:
+        print("ATTENZIONE %s: %s" % (name, why))
     if score is None:
         print("match not finished; log in %s" % folder)
         return 1

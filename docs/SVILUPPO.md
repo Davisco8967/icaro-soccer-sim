@@ -357,6 +357,28 @@ manda gli stessi byte a `POST /api/robot/fusion/importa` con il nome (come i nom
 route ricevono il file come corpo grezzo (`App.RAW_BODY`, massimo 64 MB). Test:
 `test_app.py` (`test_fusion`).
 
+**Valori impossibili**: `robots.limit_problems` legge gli intervalli dal PROTO stesso (le chiamate
+`checked(...)` e `mmOf(...)`) e rifiuta un robot che Webots cambierebbe di nascosto (50 kg, ruota di
+raggio 0). Un campo nuovo del PROTO passato da `checked` è controllato senza scrivere altro. Un
+robot sbagliato già salvato si apre lo stesso, per correggerlo.
+
+## Banco di progetto
+
+La card **Come andrà** del Costruttore (`scripts/design.py`, solo libreria standard) calcola dalla
+configurazione, senza Webots e anche prima di salvare: velocità in ogni direzione, rotazione,
+accelerazione, primo metro, frenata, corrente e tensione allo spunto, corrente media che la batteria
+regge per un tempo, spazio per fermarsi sulla linea, zone cieche dell'anello IR; più gli avvisi in
+parole e il confronto con un robot salvato. Usa gli stessi modelli dell'HAL (motore, batteria,
+attrito delle ruote): se ne cambi uno, cambia anche `design.py`.
+
+- API: `POST /api/robot/progetto` `{config, confronta}` → `{righe, robot, confronto}`. Da terminale:
+  `python3 scripts/design.py standard tre_ruote`.
+- Una riga nuova va in `ROWS`, un avviso in `_warnings`.
+- Verifica: `tests/unit/test_design.py` confronta velocità e frenata con quelle misurate in Webots
+  (`test_drive`, `test_electrics`): entro il 5%.
+- Non sa quello che dipende dal gioco: urti, palla, sketch. È un modello: vale quanto i numeri che
+  riceve, e il valore vero esce dal robot (`docs/TARATURA.md`).
+
 ## Componenti elettronici
 
 Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa
@@ -383,14 +405,14 @@ Unità SI come nel PROTO. Tipi e parametri (elenco completo in `PARAMS` di `comp
 |---|---|---|
 | `microcontrollore` | `pin_digitali` (max 64), `pin_analogici` (pin di A0, A1...), `pin_pwm`, `i2c` (`[{"wire":0,"sda":18,"scl":19}]`), `risoluzione_adc`, `risoluzione_pwm`, `media_adc`, `vref`, `seriali`, `eeprom`, `f_cpu`, `led_builtin`, `macro`, `fqbn`, `platformio`, `tempi` | una scheda del core simulato |
 | `solenoide` | `forza`, `corsa`, `massa_pistone`, `impulso`, `molla_ritorno`, `ricarica` | `kicker*` |
-| `motore` | `coppia_stallo`, `velocita_vuoto` (rad/s alla ruota: rpm × 0,1047), `tensione_nominale`, `corrente_stallo`, `attrito`, `inerzia_rotore`, `impulsi_giro` | `motor*`, `encoderCountsPerTurn` (o `dribbler*`) |
+| `motore` | `coppia_stallo`, `velocita_vuoto` (rad/s alla ruota: rpm × 0,1047), `tensione_nominale`, `corrente_stallo`, `attrito`, `inerzia_rotore`, `impulsi_giro`, `tolleranza` (relativa) | `motor*`, `encoderCountsPerTurn` (o `dribbler*`) |
 | `driver_motori` | `interfaccia` (`pwm_dir` o `in1_in2`), `corrente_max` | `motorMaxTorque` = coppia di stallo × corrente_max / corrente_stallo; controllo dei collegamenti |
 | `multiplexer` | `canali` (8 o 16) | controllo dei collegamenti (s0-s2 o s0-s3) |
 | `sensore_ir` | `portata` (m), `morbidezza` (ottave), `rumore` (µs) | `irRange`, `irSoftness`, `irNoise` |
 | `sensore_linea` | `portata` (m), `rumore` (relativo) | `lineSensorRange`, `lineSensorNoise` |
 | `ultrasuoni` | `apertura` (rad), `portata` (m), `rumore` (relativo) | `ultrasonicAperture`, `ultrasonicMaxRange`, `ultrasonicNoise` |
 | `imu` | `rumore_direzione` (°), `deriva` (°/min), `rumore_giroscopio` (°/s) | `imuHeadingNoise`, `imuDrift`, `gyroNoise` |
-| `batteria` | `tensione` (V), `calo` (V/min) | `batteryVoltage`, `batteryDropPerMinute` |
+| `batteria` | `tensione` (V), `calo` (V/min), `resistenza` (Ω), `capacita` (Ah), `tensione_scarica` (V) | `batteryVoltage`, `batteryDropPerMinute`, `batteryResistance`, `batteryCapacity`, `batteryEmptyVoltage` |
 | `ruota` | `raggio`, `larghezza` (m), `massa` (kg) | `wheelRadius`, `wheelWidth`, `wheelMass` |
 
 Gli ultimi sei usano le unità dei campi del PROTO (per l'IMU gradi, non radianti).
@@ -553,6 +575,8 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   vista 3D, che passa da una scheda all'altra.
 - Un lavoro alla volta (compilazione, partita, prova) in un thread; la pagina chiede lo stato
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
+- `tests/unit/test_app_fuzz.py` manda richieste sbagliate a ogni route: la risposta deve essere un
+  messaggio (`UserError`, `ValueError`), mai un errore interno. Le route nuove ci entrano da sole.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
   `app.js` esista nel server e che ogni `$("id")` di `app.js` esista in `index.html`.
 - Aspetto (fase 21): i colori sono variabili CSS in cima a `style.css`, per il tema chiaro e

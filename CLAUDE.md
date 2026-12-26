@@ -10,6 +10,10 @@ Le fasi 12-34 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e 
 della 13 e della 15 con il codice del team. **Il lavoro nuovo sono le fasi 35-49** ("Il robot
 prima del robot"): quattro filoni per lavorare in più sessioni senza conflitti, ROADMAP "Fasi 35-49". **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fasi 35 e 36 finite**: elettrica realistica (batteria che cala sotto sforzo, correnti, motori
+  diversi: SPEC §4.2 "Elettrica", mondo `test_electrics`) e banco di progetto (`scripts/design.py`,
+  card "Come andrà" del Costruttore: `docs/SVILUPPO.md` "Banco di progetto"). Fase 48, giro 1:
+  programmi bloccati o in crash (SPEC §7, mondo `test_stuck`), `tests/unit/test_app_fuzz.py`.
 - **Fase 34 finita**: collaudo di tutto il progetto (errori corretti con i loro test, ROADMAP fase
   34), editor dei componenti nel Costruttore (`/api/componenti/controlla` e `/salva`, tipi nuovi:
   sensori IR, linea, ultrasuoni, IMU, batteria, ruote), "Primi passi" nell'app. `docs/SVILUPPO.md`

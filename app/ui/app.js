@@ -855,6 +855,7 @@ const matchTab = {
     }
     $("sb-links").replaceChildren(...links);
     $("sb-links").classList.toggle("hidden", !links.length);
+    showProblems("sb-problems", info.problems);
     if (info.id) replay.open(info.id);  // the 2D replay, if the match has poses.csv
   },
 
@@ -1430,6 +1431,7 @@ const seriesTab = {
       el("li", null, "Possesso di A ", el("b", null, pct(sum.possession_a))),
     ] : []));
     $("series-chart").replaceChildren(this.chart(s));
+    showProblems("series-problems", s.matches.flatMap((m) => m.problems || []));
     $("series-rows").replaceChildren(...s.matches.map((m) => {
       const score = m.score || {};
       return el("tr", null, el("td", null, m.number), el("td", null, m.seed),
@@ -2059,6 +2061,13 @@ function sameValue(a, b) {
   return a === b;
 }
 const toHex = (c) => "#" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
+// The programs that ended by themselves during a match: [[controller, why], ...] (match.play).
+function showProblems(id, problems) {
+  const texts = new Map((problems || []).map((p) => [p.join(), p]));
+  $(id).replaceChildren(...[...texts.values()].map(([name, why]) => el("p", null, el("b", null, name), ": " + why)));
+  $(id).classList.toggle("hidden", !texts.size);
+}
+
 // An error of robots.limit_problems ("wheelRadius: 0 è fuori dai limiti, da 0,005 a 0,06") with
 // the label and the unit of the form instead of the PROTO's.
 function robotProblem(text) {

@@ -29,7 +29,7 @@ OPEN_CHECK = "world_open_check"
 TIMEOUT_S = 600
 # Worlds that need more. test_omni_striker simulates 13 s with the omni camera at 150 fps:
 # about 270 s on a Linux CI runner and 520 s on Windows, more than twice that on a slow one.
-TIMEOUTS = {"test_omni_striker": 1800}
+TIMEOUTS = {"test_omni_striker": 1800, "test_stuck": 120}
 STOP_WAIT_S = 60  # after stopping a world that ran out of time, for the rest of its output
 
 # Messages about the host, not about the world (CI and cloud run Webots as root,
@@ -44,6 +44,9 @@ IGNORED = (
     # for the Command Line Tools) can take longer, then the rpath just stays as it is.
     'QProcess: Destroyed while process ("bash") is still running',
 )
+
+# Warnings a world is there to cause.
+EXPECTED = {"test_stuck": ("'hal_probe' controller exited with status: 3",)}
 
 OPEN_CHECK_NODE = """
 Robot {
@@ -134,7 +137,7 @@ def problems_in(output, status, name):
         problems.append("Webots exit status %s" % status)
     if not passed(output, name):
         problems.append('missing "PASS %s"' % name)
-    problems += ["warning: " + w for w in warnings_in(output)]
+    problems += ["warning: " + w for w in warnings_in(output) if not any(e in w for e in EXPECTED.get(name, ()))]
     return problems
 
 

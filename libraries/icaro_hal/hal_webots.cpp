@@ -23,6 +23,7 @@
 #include <webots/Supervisor.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -31,6 +32,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "icaro_hal/hal_sim.h"
@@ -135,6 +137,36 @@ webots::Receiver *teamReceiver = nullptr;
 void fatal(const char *message) {
   std::fprintf(stderr, "icaro_hal: %s\n", message);
   std::exit(1);
+}
+
+// A sketch that never comes back to the HAL ("while (true) {}") would stop the whole match: Webots
+// waits for every controller at every step. After kStuckSeconds of real time in the sketch alone
+// (steps, a paused Webots and the camera script do not count) the program is ended, as a
+// board that hangs, and the others play on. ICARO_WATCHDOG=0 turns it off (debugger).
+constexpr int kStuckSeconds = 10;
+std::atomic<unsigned> stepsDone{0};
+std::atomic<bool> inSketch{false};
+
+void startWatchdog() {
+  const char *off = std::getenv("ICARO_WATCHDOG");
+  if (off && std::strcmp(off, "0") == 0) return;
+  std::thread([] {
+    unsigned last = 0;
+    int stuck = 0;  // counted in ticks, not with a clock: a computer that slept is not a stuck sketch
+    while (true) {
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      const unsigned now = stepsDone;
+      stuck = inSketch && now == last ? stuck + 1 : 0;
+      last = now;
+      if (stuck < kStuckSeconds) continue;
+      std::fprintf(stderr,
+                   "icaro_hal: %s: lo sketch e' bloccato da %d s (un ciclo senza fine che non legge ne' aspetta niente?): "
+                   "programma fermato\n",
+                   robotName.c_str(), kStuckSeconds);
+      std::fflush(stderr);
+      std::_Exit(3);
+    }
+  }).detach();
 }
 
 void ensureBegun() {
@@ -478,10 +510,12 @@ void halBegin() {
 
   // Sensors give their first values after one step.
   halStep();
+  startWatchdog();
 }
 
 void halStep() {
   ensureBegun();
+  inSketch = false;
   applyMotors();
   if (robot->step(stepMs) == -1) {
     delete robot;
@@ -492,6 +526,8 @@ void halStep() {
   icarohal::omniAfterStep(halBootSeconds(), gyro->getValues()[2]);
   if (telemetryLog.isOpen()) writeTelemetry();
   if (!livePath.empty()) writeLive();
+  stepsDone++;
+  inSketch = true;
 }
 
 uint32_t halMicros() {

@@ -31,6 +31,7 @@ MAX_MASS = 1.5                  # kg (SPEC §4)
 MAX_DIAMETER = 0.22             # m (SPEC §4)
 HALF_HOURS = 10 / 60            # one half (rules); the robot starts again at half time
 DT = 0.002                      # s, step of the sprints
+MAX_S = 4.0                     # s, longest sprint worked out
 WORLD_INFO = os.path.join(robots.ROOT, "protos", "RCJWorldInfo.proto")
 
 
@@ -82,7 +83,7 @@ class Robot:
                 d * self.torque(i, d, w, volts)[1] for i, (d, w) in enumerate(zip(duties, omegas))))
         lo, hi = 0.0, open_v
         if r > 0:
-            for _ in range(30):
+            for _ in range(20):
                 mid = 0.5 * (lo + hi)
                 lo, hi = (lo, mid) if mid + r * current(mid) > open_v else (mid, hi)
         return hi, current(hi)
@@ -120,7 +121,9 @@ class Robot:
         spin = [self.wheel_inertia * (s / self.r) ** 2 for s in shares]  # kg, of each rolling wheel
         t = x = 0.0
         out = {"volts": self.v["batteryVoltage"], "amps": 0.0, "slips": False, "accel": None}
-        while t < 10:
+        out["path"] = []  # (speed, metres so far) at each step
+        while t < MAX_S:
+            out["path"].append((speed, x))
             omegas = [speed * s / self.r for s in shares]
             volts, amps = self.battery(duties, omegas)
             pushes = [self.torque(i, duties[i], omegas[i], volts)[0] / self.r for i in range(self.n)]
@@ -224,14 +227,9 @@ def report(config, fields, grip=None):
     out["frenata"] = stop["x"]
     room, room_deg = line_room(values)
     out["margine_linea"] = room
-    # The highest forward speed from which it still stops within that room.
-    lo, hi = 0.0, out["avanti"]
-    if stop["x"] <= room:
-        lo = hi
-    for _ in range(12 if lo < hi else 0):
-        mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if bot.move(0.0, -1.0, speed=mid, until_still=True)["x"] <= room else (lo, mid)
-    out["velocita_linea"] = lo
+    # The highest forward speed from which it still stops within that room: braking passes
+    # through every lower speed, and from there on the road is the same.
+    out["velocita_linea"] = next((v for v, x in stop["path"] if stop["x"] - x <= room), 0.0)
     ah = values["batteryCapacity"]
     out["corrente_media"] = ah / HALF_HOURS if ah > 0 else None
     out["ribaltamento"] = bot.tipping_accel()
