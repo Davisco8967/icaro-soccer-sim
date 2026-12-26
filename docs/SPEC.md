@@ -570,6 +570,14 @@ scelte in §6.
     (COMPASS, NDOF) dal nord magnetico `bno055::northDeg` **[knob]**, con il campo della
     Terra `magHorizontalUt`, `magDownUt` **[knob]** (WMM2025 a Napoli). Fusione ideale e
     calibrazione completa appena il modo usa un sensore.
+  - sensori I2C descritti dai registri (`sensor = <componente> i2c=`, `sim_models/i2c_table.h`):
+    ogni registro è un valore fisso o una grandezza del robot (direzione dal nord, beccheggio,
+    rollio, rotazione, accelerazione, campo magnetico, batteria, corrente, palla, tempo,
+    ultrasuoni, IR, linea, encoder) con `misura × scala + zero`, tenuta nel formato come fa un chip
+    al fondo scala. Assi del robot (x avanti, y sinistra); rumore e deriva sono quelli della IMU;
+  - display SSD1306 (128×64 o 128×32), strisce WS2812/SK6812 (30 µs per LED, 40 con il bianco, 300 µs di
+    silenzio), interruttori e pulsanti (verso massa o verso l'alimentazione, senza rimbalzi), potenziometri
+    (0..1 del riferimento dell'ADC).
 - **Core.** Interrupt (`attachInterrupt` su ogni pin, `noInterrupts`), `IntervalTimer` (4),
   `elapsedMillis`/`elapsedMicros`, `EEPROM.h` (un file per robot, `logs/eeprom_<robot>.bin`,
   resta tra un avvio e l'altro), `Servo.h`, `String` completa, `Print`/`Stream`, `Serial` con
@@ -612,7 +620,8 @@ scelte in §6.
   `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
   HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);
   `sketches/esempio_teensy` (attaccante solo con pin) in `test_striker`;
-  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_bno055` con
+  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_devices` con
+  `sketches/prova_dispositivi` (chip descritti dai file, display, LED, comandi); mondo `test_bno055` con
   `sketches/prova_bno055` (la BNO055 letta dai registri: tempi, id, bus, modi, heading e
   giroscopio uguali a `headingDeg()` e `gyroZ()` del passo di ogni uscita, heading assoluto,
   reset) e, nella CI, `tests/adafruit/esempio_bno055` con le librerie Adafruit vere;
@@ -862,7 +871,9 @@ mette `drill.Drill` (`controllers/referee/drill.py`) al posto della partita.
     `line`, `us`, `leds` e `pins`: con il Teensy virtuale i pin in uso (`pin`, `use` dal
     cablaggio, `mode`; un'uscita ha `out` 0..1 e se serve `servo_us` o `tone_hz`, un ingresso
     `in` e `analog` come frazione del riferimento, oppure `free` se niente lo pilota), `null`
-    per uno sketch scritto con l'HAL. Il Campo di prova dà a ogni robot
+    per uno sketch scritto con l'HAL. Con i collegamenti c'è anche `panel`: `controls` (`kind`, `n`,
+    `pin`, `value`), `displays` (`rows`: i pixel in esadecimale, riga per riga), `strips` (`colors`
+    RRGGBB) e `i2c` (indirizzi usati, `name` vuoto se nessuno risponde). Il Campo di prova dà a ogni robot
     `logs/campo/dal_vivo/live_<robot>.json` e lo mostra nel riquadro "Sensori e pin dal vivo".
 
 ## 7. Prestazioni e test

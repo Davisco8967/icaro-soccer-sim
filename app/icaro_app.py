@@ -52,6 +52,7 @@ import design  # noqa: E402
 import drill_app  # noqa: E402  (app/: the Palestra, fase 40)
 import tune_app  # noqa: E402  (app/: the autotuning, fase 42)
 import flash  # noqa: E402
+import files  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import fusion_import  # noqa: E402
 import match  # noqa: E402
@@ -617,7 +618,8 @@ class Jobs:
                 job.state = "stopped" if job.stopping else "failed"
             except Exception as e:  # shown on the page: the app must keep running
                 job.log(traceback.format_exc())
-                job.error, job.state = "errore interno: %s" % e, "failed"
+                text = files.problem(e) if isinstance(e, OSError) else None
+                job.error, job.state = text or "errore interno: %s" % e, "failed"
 
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
@@ -1096,7 +1098,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_a
             try:
                 status = self.run_process(job, match.webots_command(webots, path, fast=False))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             return {"status": status}
 
         return self.jobs.start("try", "Prova %s" % name, work)
@@ -1131,8 +1133,11 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_a
         known = robots.configurable(self.fields)
         config = {k: v for k, v in config.items() if (k in known or k in robots.SPECIAL_KEYS) and k != "wiring"}
         self._check_but_wiring(config)
+        board_id = robots.wiring_board(config)
         return {"errors": robots.wiring_problems(lines, config, self.fields),
-                "board": boards.board(robots.wiring_board(config))}
+                "warnings": boards.wiring_warnings(lines, board_id),
+                "pins": sorted(boards.pin_usage(lines, board_id)),
+                "board": boards.board(board_id)}
 
     def robot_pins(self, query, body):
         """The pin map of a configuration being edited (scheda Robot, "Pin della scheda"):
@@ -1361,7 +1366,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_a
             try:
                 self.run_process(job, match.webots_command(webots, path, fast=True))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             return rules_result(job.all_lines()[first:])
 
         return self.jobs.start("rules", "Controllo regolamento", work)
@@ -1431,7 +1436,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_a
             except RuntimeError as e:
                 raise UserError(str(e))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             job.log("%d righe -> logs/%s" % (rows, os.path.basename(out)))
             return {"file": rel_log(out, os.path.join(self.root, "logs")), "rows": rows}
 
@@ -1661,6 +1666,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(e)})
         except ValueError as e:
             self.send_json(400, {"error": "richiesta non valida: %s" % e})
+        except OSError as e:
+            text = files.problem(e)
+            if text is None:
+                traceback.print_exc()
+            self.send_json(500 if text is None else 400, {"error": text or "errore interno: %s" % e})
         except Exception as e:  # the app keeps running; the terminal shows what went wrong
             traceback.print_exc()
             self.send_json(500, {"error": "errore interno: %s" % e})
@@ -2097,6 +2107,7 @@ def main(argv=None):
             print("ICARO Sim è già aperto: riapro la sua finestra (%s). Per un'altra app: --new." % url.split("/?")[0])
             show_page(url, args.browser)
             return 0
+    match.sweep_worlds()  # of an app that was killed
     app = App()
     server = serve(app, PORT if args.port is None else args.port)
     url = url_of(server, app)

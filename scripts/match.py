@@ -48,6 +48,7 @@ import time
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "controllers",
                                 "referee"))
 import rcj_rules  # noqa: E402  (pure Python: the referee settings)
+import files  # noqa: E402
 import openmv_scripts  # noqa: E402
 import robots as robot_configs  # noqa: E402
 import webots_prefs  # noqa: E402
@@ -92,17 +93,7 @@ STREAM_LINE = re.compile(r"Streaming server listening on port (\d+)")
 def write_json(path, data, attempts=20):
     """Writes a JSON file at once (temporary file, then replace), for whoever reads it while
     it changes. On Windows the replace fails while a reader has the file open: try again."""
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    for attempt in range(attempts):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(0.05)
+    files.write_whole(path, json.dumps(data, indent=1), attempts)
 
 
 def read_live(folder):
@@ -110,7 +101,7 @@ def read_live(folder):
     try:
         with open(os.path.join(folder, LIVE_FILE), encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None  # not there yet, or (Windows) being replaced
     return data if isinstance(data, dict) else None
 
@@ -404,12 +395,17 @@ def read_events(log_path):
     events = []
     if not os.path.isfile(log_path):
         return events
-    with open(log_path, encoding="utf-8") as f:
-        for raw in f:
-            try:
-                events.append(json.loads(raw))
-            except ValueError:
-                pass
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                try:
+                    event = json.loads(raw)
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(event, dict):
+                    events.append(event)
+    except OSError:  # gone or unreadable: what was read so far
+        pass
     return events
 
 
@@ -547,6 +543,33 @@ def temporary_world(text, kind, root=ROOT):
     return path
 
 
+def remove_world(path):
+    """Removes a temporary world and the file Webots leaves beside it (its window layout)."""
+    folder, name = os.path.split(path)
+    files.remove(path)
+    files.remove(os.path.join(folder, ".%s.wbproj" % os.path.splitext(name)[0]))
+
+
+# The names temporary_world() gives, and Webots' file beside each.
+TEMPORARY_WORLD = re.compile(r"^\.\.?[a-z]+_\d+_\d+\.(wbt|wbproj)$")
+TEMPORARY_WORLD_S = 24 * 3600
+
+
+def sweep_worlds(root=ROOT, older=TEMPORARY_WORLD_S):
+    """Removes the temporary worlds that a program killed in the middle left in worlds/:
+    those not touched for `older` seconds. Returns how many files."""
+    folder, removed = os.path.join(root, "worlds"), 0
+    for name in os.listdir(folder) if os.path.isdir(folder) else ():
+        path = os.path.join(folder, name)
+        try:
+            if TEMPORARY_WORLD.match(name) and time.time() - os.path.getmtime(path) > older:
+                os.remove(path)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def gather_telemetry(folder, since, root=ROOT):
     """Moves the telemetry CSVs written since `since` (time.time()) from logs/ to `folder`;
     returns their new names."""
@@ -559,17 +582,46 @@ def gather_telemetry(folder, since, root=ROOT):
 
 
 def write_info(folder, info):
-    with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
-        json.dump(info, f, indent=2)
-        f.write("\n")
+    files.write_whole(os.path.join(folder, "info.json"), json.dumps(info, indent=2) + "\n")
+
+
+def _is_info(info):
+    """Whether info.json holds a match: one broken file must not take the list of matches (and
+    the whole app with it) down."""
+    def score(s):
+        return s is None or (isinstance(s, dict) and all(isinstance(s.get(t), int) for t in ("yellow", "blue")))
+    return (isinstance(info, dict) and isinstance(info.get("stamp"), str) and score(info.get("score")) and
+            all(isinstance(info.get(t), dict) and isinstance(info[t].get("sketch"), str) for t in ("yellow", "blue")))
 
 
 def read_info(folder):
+    """info.json of a match folder, or None (not there, cut in half, not a match)."""
     try:
         with open(os.path.join(folder, "info.json"), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+            info = json.load(f)
+    except (OSError, ValueError, RecursionError):
         return None
+    if not _is_info(info):
+        return None
+    if info.get("state") == "running" and abandoned(folder):
+        info["state"] = "stopped"
+    return info
+
+
+ABANDONED_S = 300
+
+
+def abandoned(folder, now=None):
+    """Whether what is "running" in `folder` was cut (the computer or the app went off): no file
+    of it, nor of the matches inside, has changed for ABANDONED_S."""
+    newest = 0.0
+    for base, dirs, names in os.walk(folder):
+        for name in names:
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(base, name)))
+            except OSError:
+                pass
+    return (time.time() if now is None else now) - newest > ABANDONED_S
 
 
 def list_matches(root=ROOT, limit=50):
@@ -689,9 +741,9 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
             run_trial.stop(proc)
         if proc is not None:
             proc.stdout.close()
-        os.remove(path)
+        remove_world(path)
     events = read_events(os.path.join(folder, "events.jsonl"))
-    ends = [e for e in events if e["event"] == "match_end"]
+    ends = [e for e in events if e.get("event") == "match_end"]
     info.update(state="finished" if ends else "stopped", score=ends[-1]["score"] if ends else None,
                 status=status, problems=problems, wall_s=round(time.monotonic() - started, 1),
                 sim_s=events[-1].get("t", 0.0) if events else 0.0,
@@ -765,6 +817,7 @@ def main(argv=None):
         rules = load_rules(args.rules) if args.rules else None
     except (robot_configs.UserError, RuntimeError) as e:
         sys.exit(str(e))
+    sweep_worlds()
     hall = {"light": args.light, "flicker": args.flicker, "audience": args.audience}
     print("yellow: %s   blue: %s   %g s per half" % (team_text(sketches["yellow"]), team_text(sketches["blue"]),
                                                     args.half), flush=True)

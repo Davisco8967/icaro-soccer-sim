@@ -110,6 +110,12 @@ buzzer = 14
 battery = A9 ratio=0.25                              partitore: V_pin = ratio × V_batt
 imu = bno055 i2c=0x28                                BNO055 su Wire (pin 18 e 19)
 imu = bno055 i2c=0x29 sda=17 scl=16 mount=p4         su Wire1, chip montato capovolto
+sensor = cmps12 i2c=0x60                             chip descritto da componenti/cmps12.json
+display = ssd1306 i2c=0x3c                           OLED 128x64 (height=32: 128x32)
+switch 0 = 30 on                                     interruttore verso massa, chiuso alla partenza
+push 0 = 31   (active=high: verso l'alimentazione)   pulsante
+pot 0 = A3 value=0.5                                 potenziometro, posizione alla partenza (0-1)
+strip 0 = 32 count=16                                WS2812 (rgbw: SK6812 con il bianco)
 ```
 
 ### 3.3 Segnali (dai modelli che esistono già)

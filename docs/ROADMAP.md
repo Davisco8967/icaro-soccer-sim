@@ -144,7 +144,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 36 | Banco di progetto: il robot in numeri prima di costruirlo | 35 | 40-49 | finita | Claude di Davisco8967 |
 | 37 | Distinta dei pezzi: masse, baricentro, inerzia, costo | 36 | 40-49 | finita | Claude di Davisco8967 |
 | 38 | Sensori uno per uno, forma del corpo libera | 35 | 40-49 | libera | |
-| 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | libera | |
+| 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | **finita** | Claude (Davisco) |
 | 40 | Palestra di situazioni | 17, 19 | 35-39, 48, 49 | finita | Claude di Davisco8967 |
 | 41 | Prova di robustezza (guasti) | 35, 40 | 37-39, 43-49 | libera | |
 | 42 | Autotuning dei parametri dello sketch | 40 | 37-39, 43-49 | finita | Claude di Davisco8967 |
@@ -846,10 +846,15 @@ Oggi i sensori stanno tutti su un anello con un raggio solo e il corpo è un pri
 ## Fase 39 — Dispositivi nuovi
 Quello che la fase 30 ha lasciato fuori: elettronica che il simulatore non conosce ancora.
 **Dipende da**: 30. **File principali**: `libraries/arduino_sim/wire_spi.cpp`, `pin_wiring.h`, `components.py`.
-- [ ] Dispositivo I2C descritto da una tabella di registri (fissi, o presi da una grandezza simulata)
-- [ ] Pulsanti, interruttori e potenziometri azionabili dall'app nel Campo di prova
-- [ ] Display SSD1306 mostrato nell'app; strisce LED indirizzabili
-- **Accettazione**: uno sketch che legge un sensore I2C descritto solo da un file JSON
+- [x] Dispositivo I2C descritto da una tabella di registri (fissi, o presi da una grandezza simulata):
+  tipo `dispositivo_i2c` in `componenti/` (esempi `cmps12`, `hmc5883l`, `ina219`, `mpu6050`), righe
+  `sensor = …` dei collegamenti, editor dei registri e "+ Dispositivo…" nel Costruttore
+- [x] Pulsanti, interruttori e potenziometri azionabili dall'app nel Campo di prova
+- [x] Display SSD1306 mostrato nell'app; strisce LED indirizzabili; elenco di chi risponde sul bus I2C
+- [x] Il Campo di prova con il robot del team (menu "Robot"), non solo con quello standard
+- **Accettazione** (raggiunta): `test_devices`, uno sketch che legge un CMPS12 e un INA219 descritti solo
+  da un file JSON; nella CI anche con le librerie Adafruit vere di SSD1306 e INA219.
+- **Come funziona**: `docs/SVILUPPO.md` "Dispositivi nuovi", SPEC §5.
 
 ## Fase 40 — Palestra di situazioni
 Provare un caso preciso in pochi secondi invece di aspettare che capiti in partita.
@@ -922,9 +927,9 @@ Il regolamento prevede Technical Challenges che cambiano ogni anno (`docs/regola
 Non finisce mai: ogni giro si sceglie una zona, cerca errori apposta e lascia un test per ognuno.
 **Dipende da**: —. Un giro per PR. Zone:
 - [ ] Costruttore e componenti: valori estremi, file rotti, combinazioni che il PROTO rifiuta
-- [ ] API dell'app: file spariti a metà, due finestre
-- [ ] Partite: disco pieno, serie interrotta
-- [ ] Nomi utente con spazi e accenti su Windows e Mac
+- [x] API dell'app: file rotti o spariti (giro 3); da provare: due finestre aperte insieme
+- [x] Partite: disco pieno, serie interrotta (giro 3)
+- [ ] Nomi utente con spazi e accenti su Windows e Mac (giro 3: provati a mano su Linux, funzionano)
 - [ ] Una notte di partite: memoria e file aperti stabili
 - **Accettazione**: ogni errore trovato ha un test che fallisce senza la correzione
 
@@ -945,6 +950,21 @@ Giro 2 (26 dicembre 2026), finito, insieme alle fasi 42 e 50:
 - [x] Dopo tante prove della Palestra le partite vere sparivano dallo storico
   (`test_drills_do_not_hide_the_matches`)
 - [x] Cambiando sezione la pagina restava scorsa a metà
+
+Giro 3 (26 dicembre 2026), finito, insieme alla fase 39 e a un giro di usabilità:
+- [x] **Un solo file rovinato bloccava tutta l'app**: `info.json`, `series.json`, una ricerca
+  dell'autotuning, un componente o uno `sketch.yaml` non in UTF-8 mandavano in errore
+  `/api/status`. Ora quel file si salta o si spiega, il resto funziona (`test_broken_files.py`: ogni
+  file, ogni valore dentro ogni JSON, tutte le letture dell'app)
+- [x] Un salvataggio interrotto o il disco pieno lasciavano mezzo file al posto di quello buono:
+  si scrive tutto o niente (`scripts/files.py`, `test_files.py`)
+- [x] Disco pieno, file protetto o sparito: un messaggio che dice cosa fare invece di "errore interno"
+- [x] Partite e serie interrotte (computer spento, app uccisa) restavano "in corso" per sempre
+- [x] I mondi temporanei di un'app uccisa e i `.wbproj` di Webots si accumulavano in `worlds/`
+- [x] Compilazione, partita e campo di prova in una cartella con spazi, accenti e parentesi (Linux, a mano)
+- [x] Usabilità: Annulla e Ripeti nel Costruttore (Ctrl+Z), avviso se si chiude con modifiche non
+  salvate, indice dei passi sempre in vista, "Accendi e carica" a campo spento, il robot salvato
+  diventa quello del progetto, gli sketch del team prima degli esempi
 
 ## Fase 49 — Un'applicazione sola
 Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Terminale.

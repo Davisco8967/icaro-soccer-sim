@@ -90,7 +90,7 @@ function fill(select, options, keep) {
 }
 
 const num = (v, digits) => (v === null || v === undefined || !isFinite(v)) ? "—"
-  : Number(v).toLocaleString("it-IT", { maximumFractionDigits: digits === undefined ? 3 : digits });
+  : Number(v).toLocaleString("it-IT", { maximumFractionDigits: digits === undefined ? 3 : digits }).replace(/^-(?=[0,]*$)/, "");  // never "-0"
 
 function stampText(stamp) {
   const m = /^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)/.exec(stamp || "");
@@ -376,6 +376,8 @@ const project = {
     if (!name) return;
     store.set("project-robot", name);
     $("project-robot").value = name;
+    fieldTab.useModel(name);
+    robotTab.follow(name);
     for (const s of document.querySelectorAll(".robot-select")) this.pick(s, name);
     this.crumb();
   },
@@ -525,7 +527,6 @@ async function refresh() {
   if (!pitch.geo) pitch.show(false);  // the empty field, until a match or a replay
   matchTab.render(st);
   refereeRules.render(st);
-  sketchTab.render(st);
   robotTab.renderList(st);
   const robotOptions = st.robots.map((r) => ({ value: r, label: r }));
   for (const s of document.querySelectorAll(".robot-select")) fill(s, robotOptions, s.value || store.get(s.id, "standard"));
@@ -535,6 +536,7 @@ async function refresh() {
   matchTab.teamRows();
   cameraTab.render(st);
   project.render(st);
+  sketchTab.render(st);  // after the project: its sketch comes first
   welcome.render(st);
   home.render();
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
@@ -1689,7 +1691,7 @@ const sketchTab = {
 
   render(st) {
     fill($("new-template"), st.templates.map((t) => ({ value: t, label: t === "base" ? "Modello base" : "Copia di " + t })));
-    $("sketch-list").replaceChildren(...st.sketches.map((s) => el("div", { class: "sketch" },
+    const row = (s) => el("div", { class: "sketch" },
       el("div", null,
         el("div", { class: "row" }, el("span", { class: "name" }, s.name), el("span", { class: "badge " + STATE_BADGE[s.state] }, s.state)),
         el("div", { class: "mono muted small sketch-path", style: "margin-top:4px", title: s.path }, this.shortPath(s.path)),
@@ -1700,7 +1702,15 @@ const sketchTab = {
         // Primary only for the project's sketch: one blue button per page, not one per row.
         el("button", { class: "btn small" + (s.name === store.get("project", "") ? " strong" : ""), "data-act": "1", disabled: job.polling,
           title: "Compila lo sketch e lo mette sul robot giallo 1 del campo di prova", onclick: () => this.tryIt(s.name) }, "Prova in campo"),
-        el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")))));
+        el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")));
+    // The team's sketches first; those that come with ICARO (esempio_, prova_...) in their own group.
+    const shipped = (s) => /^(esempio|prova|misura)_/.test(s.name) && s.name !== $("project-select").value;
+    const own = st.sketches.filter((s) => !shipped(s)), examples = st.sketches.filter(shipped);
+    const group = el("details", { class: "group sketch-group", open: store.get("sketch-examples", true) },
+      el("summary", null, "Esempi e prove", el("span", { class: "muted small" }, " " + examples.length)), ...examples.map(row));
+    group.addEventListener("toggle", () => store.set("sketch-examples", group.open));
+    $("sketch-list").replaceChildren(...own.map(row), ...(own.every((s) => /^(esempio|prova|misura)_/.test(s.name))
+      ? [el("p", { class: "muted small sketch-none" }, "Non c'è ancora uno sketch vostro: creane uno qui accanto, anche come copia di un esempio.")] : []), ...(examples.length ? [group] : []));
   },
 
   // sketches/<name>/... of an absolute path inside the project (the whole path in the tooltip).
@@ -1786,6 +1796,7 @@ const fieldTab = {
     $("field-stop").addEventListener("click", () => act(async () => { await api("POST", "/api/campo/stop", {}); this.poll(); }));
     $("field-ball").addEventListener("click", () => this.place({ cosa: "palla", pos: [0, 0] }));
     $("field-all").addEventListener("click", () => this.place({ cosa: "tutto" }));
+    $("field-model").addEventListener("change", () => store.set("field-model", $("field-model").value));
     const robots = Object.entries(FIELD_ROBOTS).map(([value, label]) => ({ value, label }));
     fill($("serial-robot"), robots, store.get("serial-robot", "giallo1"));
     fill($("pio-robot"), robots, store.get("pio-robot", "giallo1"));
@@ -1847,6 +1858,7 @@ const fieldTab = {
     else view3d.hide("field-3d");
     $("field-ball").disabled = $("field-all").disabled = !st.pronto;
     $("field-start").disabled = !!st.acceso;
+    this.renderModel(st);
     const robots = st.robot.length ? st.robot : Object.keys(FIELD_ROBOTS).map((robot) => ({ robot, porta: st.porte[robot] }));
     // Rebuilt only when something but the poses changed: the page polls every second, and a
     // rebuild would close an open sketch list and lose the keyboard focus.
@@ -1863,6 +1875,23 @@ const fieldTab = {
     $("field-robots").replaceChildren(...robots.map((r) => this.robotCard(r, st)));
   },
 
+  // The robot of the project, chosen for the next time the field is turned on.
+  useModel(name) {
+    store.set("field-model", name);
+    this.modelSig = null;
+    if (this.state) this.renderModel(this.state);
+  },
+
+  // The robot of the field: free to choose while it is off, what is on while it is on.
+  renderModel(st) {
+    const select = $("field-model"), names = ["standard", ...(STATUS ? STATUS.robots : [])];
+    const sig = names.join() + st.acceso + st.modello;
+    select.disabled = !!st.acceso;
+    if (sig === this.modelSig) return;
+    this.modelSig = sig;
+    fill(select, names.map((n) => ({ value: n, label: n })), st.acceso ? st.modello : store.get("field-model", st.modello));
+  },
+
   poseText(r) {
     const pose = r.posa ? `x ${num(r.posa[0], 2)} m · y ${num(r.posa[1], 2)} m · ${num(r.posa[2], 0)}°` : "";
     return pose + (r.monitor ? (pose ? " · " : "") + "monitor collegato" : "");
@@ -1877,7 +1906,7 @@ const fieldTab = {
     const select = el("select", { "aria-label": "Sketch per " + FIELD_ROBOTS[r.robot] });
     fill(select, sketches, store.get("field-sketch-" + r.robot, store.get("project", (sketches[0] || {}).value)));
     select.addEventListener("change", () => store.set("field-sketch-" + r.robot, select.value));
-    const on = !!st.pronto;
+    const on = !!st.pronto, off = !st.acceso && !st.partita;
     const kept = (st.caricati || {})[r.robot];
     const program = !st.acceso ? (kept ? "caricato: " + kept : "nessun programma") : !r.collegato ? "aspetta Webots"
       : r.programma === "teensy_vuoto" ? "nessun programma" : r.programma;
@@ -1897,9 +1926,10 @@ const fieldTab = {
         ...end.errori.map((e) => el("li", { class: "warning" }, e))) : null,
       el("div", { class: "row", style: "margin-top:10px" },
         select,
-        el("button", { class: "btn small strong", "data-act": "1", "data-off": on ? "0" : "1", disabled: !on || job.polling,
-          title: "Compila lo sketch e lo carica sul robot, che riparte da setup()",
-          onclick: () => this.load(r.robot, select.value) }, "Carica"),
+        el("button", { class: "btn small strong", "data-act": "1", "data-off": on || off ? "0" : "1", disabled: !(on || off) || job.polling,
+          title: off ? "Accende il campo di prova, compila lo sketch e lo carica sul robot"
+            : "Compila lo sketch e lo carica sul robot, che riparte da setup()",
+          onclick: () => this.load(r.robot, select.value) }, off ? "Accendi e carica" : "Carica"),
         el("button", { class: "btn small", disabled: !on, title: "Apre il Serial di questo robot qui sotto", onclick: () => {
           $("serial-robot").value = r.robot;
           store.set("serial-robot", r.robot);
@@ -1917,15 +1947,20 @@ const fieldTab = {
               onclick: (e) => { e.target.closest("details").open = false; this.place({ cosa: "robot", robot: r.robot }); } }, "Rimetti a posto")))));
   },
 
+  // How the page turns the field on.
+  choices() {
+    return { fast: $("field-fast").checked, modello: $("field-model").value || "standard",
+      view3d: $("field-view3d").querySelector("button.on").dataset.v };
+  },
+
   async start() {
-    const snap = await act(() => api("POST", "/api/campo/start", {
-      fast: $("field-fast").checked, view3d: $("field-view3d").querySelector("button.on").dataset.v }));
+    const snap = await act(() => api("POST", "/api/campo/start", this.choices()));
     if (snap) { follow(snap); toast("Webots si apre con il campo di prova"); }
   },
 
   async load(robot, sketch) {
     if (!sketch) return toast("Nessuno sketch: creane uno nella sezione Codice", "bad");
-    const snap = await act(() => api("POST", "/api/campo/carica", { robot, sketch }));
+    const snap = await act(() => api("POST", "/api/campo/carica", { robot, sketch, accendi: this.choices() }));
     if (snap) follow(snap);
   },
 
@@ -2004,6 +2039,7 @@ const fieldTab = {
     const live = res && res.live;
     $("io-age").textContent = !live ? "" : res.age > IO_STALE_S ? `fermo da ${num(res.age, 0)} s`
       : `simulazione ${num(live.t, 1)} s`;
+    this.panel.render($("io-robot").value, live && res.age <= IO_STALE_S ? live.panel : null);
     if (!live) {
       $("io-body").replaceChildren(el("p", { class: "muted small", style: "margin:8px 0 0" }, !res || !res.acceso
         ? "Accendi il campo di prova: qui compare quello che il programma del robot legge e comanda, 4 volte al secondo."
@@ -2033,6 +2069,139 @@ const fieldTab = {
       this.ioBars("line", "Sensori di linea (lettura)", live.line, ""),
       this.ioBars("us", "Ultrasuoni (cm)", live.us, "cm"));
     $("io-body").replaceChildren(el("div", { class: "io-grid" }, left, this.ioPins(live.pins)));
+  },
+
+  // Switches, buttons, potentiometers, display and LED strips of the wiring: moved and seen here
+  // as on the robot's desk. Built again only when the devices change, not at every reading:
+  // a slider being dragged must stay under the finger.
+  panel: {
+    sig: null, parts: [], held: null,
+
+    render(robot, panel) {
+      const box = $("io-panel");
+      const some = panel && (panel.controls.length || panel.displays.length || panel.strips.length || panel.i2c.length);
+      box.classList.toggle("hidden", !some);
+      if (!some) { this.sig = null; return; }
+      const sig = JSON.stringify([robot, panel.controls.map((c) => [c.kind, c.n, c.pin]),
+        panel.displays.map((d) => [d.address, d.height]), panel.strips.map((s) => [s.n, s.colors.length]),
+        panel.i2c.map((d) => [d.name, d.address, d.sda])]);
+      if (sig !== this.sig) {
+        this.sig = sig;
+        this.parts = [];
+        this.held = null;
+        const group = (title, items, wide) => items.length ? el("div", { class: "io-dev" + (wide ? " wide" : "") }, el("div", { class: "muted small" }, title), items) : null;
+        box.replaceChildren(...[
+          group("Comandi", panel.controls.length ? [el("div", { class: "io-controls" }, panel.controls.map((c, i) => this.control(robot, c, i)))] : []),
+          group("Display", panel.displays.map((d, i) => this.display(d, i))),
+          group("Strisce LED", panel.strips.map((s, i) => this.strip(s, i))),
+          group("Bus I2C", panel.i2c.length ? [this.bus(panel)] : [], true)].filter(Boolean));
+      }
+      for (const update of this.parts) update(panel);
+    },
+
+    async move(robot, c, value) {
+      await act(() => api("POST", "/api/campo/comando", { robot, kind: c.kind, n: c.n, value }));
+    },
+
+    control(robot, c, i) {
+      const where = el("span", { class: "muted small mono" }, "pin " + c.pin);
+      if (c.kind === "pot") {
+        const out = el("output", { class: "mono small" });
+        const range = el("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "Potenziometro " + c.n });
+        const show = () => { out.textContent = range.value + " %"; };
+        // One request at a time while dragging, the last position always sent.
+        let sending = false, next = null;
+        const send = async () => {
+          next = range.value / 100;
+          if (sending) return;
+          sending = true;
+          while (next !== null) { const v = next; next = null; await this.move(robot, c, v); }
+          sending = false;
+        };
+        let until = 0;
+        range.addEventListener("input", () => { until = Date.now() + 1500; show(); send(); });
+        this.parts.push((p) => { if (Date.now() > until && !sending) { range.value = Math.round(100 * p.controls[i].value); show(); } });
+        return el("label", { class: "io-control" }, el("span", null, "Potenziometro " + c.n + " ", where), range, out);
+      }
+      if (c.kind === "switch") {
+        const box = el("input", { type: "checkbox", role: "switch", "aria-label": "Interruttore " + c.n });
+        let until = 0;
+        box.addEventListener("change", () => { until = Date.now() + 1500; this.move(robot, c, box.checked ? 1 : 0); });
+        this.parts.push((p) => { if (Date.now() > until) box.checked = p.controls[i].value > 0.5; });
+        return el("label", { class: "io-control" }, el("span", null, "Interruttore " + c.n + " ", where), box);
+      }
+      const b = el("button", { class: "btn small io-push", type: "button", title: "Tieni premuto: il pulsante resta premuto" }, "Premi");
+      let down = false, since = 0;
+      const press = () => { if (down) return; down = true; since = Date.now(); b.classList.add("on"); this.move(robot, c, 1); };
+      // A quick click too stays down long enough for the program to see it (and to debounce it).
+      const release = () => {
+        if (!down) return;
+        down = false;
+        setTimeout(() => { if (!down) { b.classList.remove("on"); this.move(robot, c, 0); } }, Math.max(0, 200 - (Date.now() - since)));
+      };
+      b.addEventListener("pointerdown", (e) => { b.setPointerCapture(e.pointerId); press(); });
+      for (const what of ["pointerup", "pointercancel", "blur"]) b.addEventListener(what, release);
+      b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); press(); } });
+      b.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") release(); });
+      return el("div", { class: "io-control" }, el("span", null, "Pulsante " + c.n + " ", where), b);
+    },
+
+    display(d, i) {
+      const canvas = el("canvas", { width: d.width, height: d.height, class: "io-oled", role: "img", "aria-label": "Display SSD1306" });
+      const note = el("div", { class: "small muted" });
+      let last = null;
+      this.parts.push((p) => {
+        const now = p.displays[i], key = now.rows + now.on + now.pump;
+        if (key === last) return;
+        last = key;
+        note.textContent = !now.on ? "Spento: lo sketch non ha ancora mandato il comando di accensione (0xAF)"
+          : !now.pump ? "Acceso ma buio: manca la pompa di carica (0x8D 0x14, in Adafruit: SSD1306_SWITCHCAPVCC)" : "";
+        note.className = "small " + (now.on && !now.pump ? "warn-text" : "muted");
+        const ctx = canvas.getContext("2d"), img = ctx.createImageData(now.width, now.height);
+        const lit = now.on && now.pump, stride = now.width / 4;
+        for (let y = 0; y < now.height; y++) {
+          for (let x = 0; x < now.width; x++) {
+            const bit = lit && parseInt(now.rows[y * stride + (x >> 2)], 16) >> (3 - (x & 3)) & 1;
+            img.data.set(bit ? [190, 232, 255, 255] : [6, 12, 18, 255], 4 * (y * now.width + x));
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      });
+      return el("div", null, canvas, note);
+    },
+
+    strip(s, i) {
+      const row = el("div", { class: "io-leds", role: "img", "aria-label": "Striscia LED " + s.n });
+      const note = el("div", { class: "small muted" });
+      let last = null;
+      this.parts.push((p) => {
+        const now = p.strips[i];
+        if (now.colors + now.sent === last) return;
+        last = now.colors + now.sent;
+        // An LED at 40 of 255 is already bright to the eye: the screen gets the same impression.
+        const seen = (c) => "rgb(" + [0, 2, 4].map((k) => Math.round(255 * (parseInt(c.slice(k, k + 2), 16) / 255) ** 0.45)).join() + ")";
+        const colors = now.colors.match(/.{6}/g) || [];
+        row.replaceChildren(...colors.map((c, k) => el("i", { style: `background:${seen(c)}` + (c === "000000" ? "" : `;box-shadow:0 0 8px ${seen(c)}`),
+          title: `LED ${k}: ` + [0, 2, 4].map((j) => parseInt(c.slice(j, j + 2), 16)).join(", ") })));
+        note.textContent = now.sent ? "" : "Lo sketch non ha ancora mandato i colori: serve show()";
+      });
+      return el("div", null, el("div", { class: "small" }, `Striscia ${s.n} `, el("span", { class: "muted mono" }, "pin " + s.pin)), row, note);
+    },
+
+    bus(panel) {
+      const cells = [];
+      const table = el("table", { class: "compact" },
+        el("tr", null, el("th", null, "Indirizzo"), el("th", null, "Chi risponde"), el("th", null, "Pin SDA/SCL"), el("th", null, "Messaggi")),
+        ...panel.i2c.map((d) => {
+          const uses = el("td", { class: "mono" });
+          cells.push(uses);
+          return el("tr", null, el("td", { class: "mono" }, "0x" + d.address.toString(16).padStart(2, "0")),
+            el("td", null, d.name || el("span", { class: "warn-text" }, "nessuno (lo sketch lo cerca, ma manca nei Collegamenti)")),
+            el("td", { class: "mono" }, `${d.sda}/${d.scl}`), uses);
+        }));
+      this.parts.push((p) => p.i2c.forEach((d, i) => { cells[i].textContent = num(d.uses, 0); }));
+      return el("div", { class: "table-wrap" }, table);
+    },
   },
 
   // Bars on a scale that only grows (the largest value seen for this robot), the value below.
@@ -2256,16 +2425,18 @@ const fromHex = (h) => [1, 3, 5].map((i) => round(parseInt(h.slice(i, i + 2), 16
 const TOP_BALL_R = 0.0427 / 2;
 // Pin map: device kinds of the wiring (boards.pin_usage), in the legend's order.
 const PIN_KINDS = [["motor", "motori"], ["encoder", "encoder"], ["ir", "IR"], ["line", "linea"], ["mux", "multiplexer"],
-  ["ultrasonic", "ultrasuoni"], ["kicker", "kicker e dribbler"], ["i2c", "I2C (bussola)"], ["other", "altro"]];
+  ["ultrasonic", "ultrasuoni"], ["kicker", "kicker e dribbler"], ["i2c", "I2C"], ["panel", "comandi e LED"], ["other", "altro"]];
 function pinKind(use) {
   const k = use.split(" ")[0];
   if (k.startsWith("Wire")) return "i2c";
   if (k === "dribbler") return "kicker";
+  if (["switch", "push", "pot", "strip", "led"].includes(k)) return "panel";
   return PIN_KINDS.some(([x]) => x === k) ? k : "other";
 }
 
 // Fields edited outside the groups of the form.
 const WIRING_FIELDS = ["wiring"];
+const UNDO_STEPS = 100, UNDO_JOIN_MS = 400;
 
 const robotTab = {
   fields: null,
@@ -2293,6 +2464,12 @@ const robotTab = {
     $("robot-filter").addEventListener("input", () => this.renderForm());
     $("robot-only-changed").addEventListener("change", () => this.renderForm());
     $("robot-revert").addEventListener("click", () => this.revert());
+    $("robot-undo").addEventListener("click", () => this.undo());
+    $("robot-redo").addEventListener("click", () => this.redo());
+    document.addEventListener("keydown", (e) => this.key(e));
+    // Closing the page with a robot not saved: the browser asks.
+    window.addEventListener("beforeunload", (e) => { if (this.fields && this.dirty()) { e.preventDefault(); e.returnValue = ""; } });
+    this.initSteps();
     $("rd-other").addEventListener("change", (e) => { store.set("robot-compare", e.target.value); this.loadDesign(); });
     $("rd-mini").addEventListener("click", () => $("rd-card").scrollIntoView({ behavior: "smooth", block: "start" }));
     $("robot-name").addEventListener("input", () => this.markDirty());
@@ -2302,7 +2479,35 @@ const robotTab = {
     $("robot-close-all").addEventListener("click", () => this.openGroups(false));
   },
 
+  // The steps of the page, always at hand under the header: a click goes there, and the step on
+  // the screen is lit.
+  initSteps() {
+    const cards = [...document.querySelectorAll("#tab-robot .rb-step")].map((n) => [n, n.closest(".card")]);
+    const buttons = cards.map(([n, card]) => el("button", { onclick: () => {
+      card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    } }, el("i", null, n.textContent), card.querySelector("h2").textContent));
+    $("rb-steps").append(...buttons);
+    let lit = -1;
+    const light = () => {
+      if ($("tab-robot").classList.contains("hidden")) return;
+      const line = $("rb-steps").getBoundingClientRect().bottom + 40;
+      const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      let at = 0;
+      cards.forEach(([, card], i) => { if (card.getBoundingClientRect().top <= line) at = i; });
+      if (end) at = cards.length - 1;
+      buttons.forEach((b, i) => { if (i === at) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+      if (at !== lit) {  // on a phone the bar is wider than the screen
+        const bar = $("rb-steps"), b = buttons[at];
+        bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
+      }
+      lit = at;
+    };
+    addEventListener("scroll", light, { passive: true });
+    this.lightStep = light;
+  },
+
   async show() {
+    this.lightStep();
     if (!this.fields) {
       const res = await act(() => api("GET", "/api/robot/fields"));
       if (!res) return;
@@ -2331,6 +2536,7 @@ const robotTab = {
     store.set("robot", name);
     this.saved = res.config;
     this.edit = JSON.parse(JSON.stringify(res.config));
+    this.history = { back: [], next: [], now: JSON.stringify(this.edit), at: 0 };
     $("robot-title").textContent = name;
     $("robot-name").value = name === "standard" ? "" : name;
     this.markDirty();
@@ -2466,6 +2672,7 @@ const robotTab = {
 
   // Unsaved changes: the badge, "Annulla modifiche", the Save box beside the preview.
   markDirty() {
+    this.remember();
     const dirty = this.dirty();
     $("robot-dirty").classList.toggle("hidden", !dirty);
     $("robot-revert").classList.toggle("hidden", !dirty);
@@ -2473,6 +2680,42 @@ const robotTab = {
     $("rb-savebox").classList.toggle("hidden", !dirty);
     const name = $("robot-name").value.trim();
     $("rb-savebox-text").textContent = name && name !== "standard" ? " in " + name : " · scrivi un nome in «Salva come»";
+  },
+
+  // Annulla and Ripeti: every change goes through markDirty(), which keeps the robot as it was.
+  // Changes that follow within UNDO_JOIN_MS (a slider, one gesture on more fields) are one step.
+  history: { back: [], next: [], now: "{}", at: 0 },
+  remember() {
+    const h = this.history, now = JSON.stringify(this.edit);
+    if (now !== h.now) {
+      if (!h.back.length || Date.now() - h.at > UNDO_JOIN_MS) h.back.push(h.now);
+      if (h.back.length > UNDO_STEPS) h.back.shift();
+      h.next = [];
+      h.now = now;
+      h.at = Date.now();
+    }
+    $("robot-undo").disabled = !h.back.length;
+    $("robot-redo").disabled = !h.next.length;
+  },
+
+  async undo(from = "back", to = "next") {
+    const h = this.history;
+    if (!h[from].length) return;
+    h[to].push(h.now);
+    h.now = h[from].pop();
+    h.at = 0;
+    this.edit = JSON.parse(h.now);
+    this.markDirty();
+    await this.componentsChanged();
+  },
+  redo() { return this.undo("next", "back"); },
+
+  // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on a Mac); inside a text being written the browser's own.
+  key(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !["z", "y"].includes(e.key.toLowerCase())) return;
+    if ($("tab-robot").classList.contains("hidden") || document.querySelector(".fx-modal:not(.hidden)") || typing(e)) return;
+    e.preventDefault();
+    if (e.key.toLowerCase() === "y" || e.shiftKey) this.redo(); else this.undo();
   },
 
   async revert() {
@@ -2528,7 +2771,7 @@ const robotTab = {
       const changed = names.filter((n) => n in this.edit).length;
       // While filtering every group with a match is open (and the choice is not remembered).
       const d = el("details", { class: "group", open: filtering || open.includes(title) },
-        el("summary", null, title, changed ? el("span", { class: "badge warn" }, changed + " cambiati") : null),
+        el("summary", null, title, changed ? el("span", { class: "badge warn" }, changed + (changed === 1 ? " cambiato" : " cambiati")) : null),
         el("div", { class: "fields" }, names.map((n) => this.fieldInput(byName[n]))));
       d.addEventListener("toggle", () => {
         if (filtering) return;
@@ -2921,13 +3164,67 @@ const robotTab = {
     const status = el("div", { class: "small muted" });
     this.checkLines(v, rows, other, status);
     return el("div", { class: "lines" }, rows,
-      el("div", { class: "presets" }, el("button", { class: "btn small", onclick: () => change(v.concat([""])) }, "+ riga"), status),
+      el("div", { class: "presets" }, this.addDevice(v, change), el("button", { class: "btn small", onclick: () => change(v.concat([""])) }, "+ riga"), status),
       other);
+  },
+
+  // "+ Dispositivo": the line of a device ready to use, with the next number and free pins.
+  addDevice(v, change) {
+    const chips = (this.comps ? this.comps.components : []).filter((c) => !c.errore && c.tipo === "dispositivo_i2c");
+    const next = (kind) => {
+      const used = new Set();
+      for (const line of v) {
+        const m = new RegExp(`^\\s*${kind}\\s+(\\d+)(?:\\s*-\\s*(\\d+))?\\s*=`, "i").exec(line);
+        if (m) for (let k = +m[1]; k <= +(m[2] || m[1]) && k < 64; k++) used.add(k);
+      }
+      let n = 0;
+      while (used.has(n)) n++;
+      return `${kind} ${n}`;
+    };
+    const devices = {
+      switch: ["Interruttore", "any", (p) => `${next("switch")} = ${p}`],
+      push: ["Pulsante", "any", (p) => `${next("push")} = ${p}`],
+      pot: ["Potenziometro", "analog", (p) => `${next("pot")} = ${p} value=0.5`],
+      strip: ["Striscia di LED (WS2812)", "any", (p) => `${next("strip")} = ${p} count=8`],
+      display: ["Display OLED SSD1306", null, () => "display = ssd1306 i2c=0x3c"],
+    };
+    for (const c of chips) devices["chip:" + c.id] = [c.nome || c.id, null, () => `sensor = ${c.id} i2c=${c.parametri.indirizzo}`];
+    const option = ([key, [label]]) => el("option", { value: key }, label);
+    const all = Object.entries(devices), isChip = ([k]) => k.startsWith("chip:");
+    const select = el("select", { class: "add-device", "aria-label": "Aggiungi un dispositivo ai collegamenti" },
+      el("option", { value: "" }, "+ Dispositivo…"),
+      el("optgroup", { label: "Comandi, display e LED" }, all.filter((d) => !isChip(d)).map(option)),
+      chips.length ? el("optgroup", { label: "Sensori I2C (componenti)" }, all.filter(isChip).map(option)) : null,
+      el("option", { value: "new" }, "Nuovo sensore I2C dal datasheet…"));
+    select.addEventListener("change", async () => {
+      const key = select.value;
+      select.value = "";
+      if (key === "new") return compEditor.open({ tipo: "dispositivo_i2c" });
+      const [label, need, line] = devices[key];
+      let pin = null;
+      if (need) {
+        const res = await act(() => api("POST", "/api/robot/wiring", { lines: v, config: this.edit }));
+        if (!res) return;
+        const taken = new Set(res.pins), analog = res.board.analog_pins;
+        const i2c = new Set(res.board.i2c.flatMap((b) => [b.sda, b.scl]));
+        // Not the first pins of the I2C buses nor an analog one, while there are others.
+        const free = (need === "analog" ? analog : [...Array(res.board.digital_pins).keys()]).filter((p) => !taken.has(p));
+        if (!free.length) {
+          return toast(`${label}: sulla ${res.board.title} non c'è più un pin ${need === "analog" ? "analogico " : ""}libero. Togli o sposta un altro dispositivo`, "bad");
+        }
+        pin = need === "analog" ? free.find((p) => !i2c.has(p)) ?? free[0]
+          : free.find((p) => p > 1 && !i2c.has(p) && !analog.includes(p)) ?? free.find((p) => p > 1) ?? free[0];
+      }
+      change(v.concat([line(pin)]));
+      toast(`Aggiunto: ${label}` + (pin === null ? "" : ` sul pin ${pin}`) + (key.startsWith("chip:") ? ". Lo sketch lo legge con Wire" : ". Lo trovi nel Campo di prova"), "ok");
+    });
+    return select;
   },
 
   async checkLines(v, rows, other, status) {
     const res = await act(() => api("POST", "/api/robot/wiring", { lines: v, config: this.edit }));
     if (!res) return;
+    for (const w of res.warnings || []) other.append(el("li", { class: "warn" }, w));
     const byRow = new Map();
     for (const e of res.errors) {
       const m = /^riga (\d+) \((.*?)\): (.*)$/.exec(e);
@@ -2952,16 +3249,26 @@ const robotTab = {
     status.className = "small " + (res.errors.length ? "bad-text" : "muted");
   },
 
+  // The project moved to another robot: the Costruttore too, unless it has something to save.
+  follow(name) {
+    if (name === this.selected) return;
+    if (!this.fields) store.set("robot", name);
+    else if (!this.dirty()) this.select(name);
+  },
+
   async save() {
     const name = $("robot-name").value.trim();
     if (!name) { toast("Scrivi un nome per salvare (es. robot_2026)", "bad"); $("robot-name").focus(); return; }
     if (name === "standard") { toast("«standard» è il robot di default: salva con un altro nome", "bad"); $("robot-name").focus(); return; }
     const res = await act(() => api("POST", "/api/robot/save", { name, config: this.edit }));
     if (!res) return;
-    toast("Salvato " + name, "ok");
+    // The project's robot saved with a new name: the project goes on with that one.
+    const adopt = name !== this.selected && this.selected === $("project-robot").value;
     this.saved = res.config;
     await refresh();
     await this.select(name);
+    if (adopt) project.chooseRobot(name);
+    toast("Salvato " + name + (adopt ? ": ora è il robot del progetto" : ""), "ok");
   },
 
   async remove() {
@@ -3000,14 +3307,14 @@ const robotTab = {
 // ---- Componente elettronico: nuovo, modifica, duplica (scripts/components.py) -------------
 
 // How the component form calls the values of a choice parameter.
-const COMP_CHOICES = { pwm_dir: "PWM + direzione (un pin PWM e uno DIR)", in1_in2: "IN1 / IN2 (due pin PWM)",
+const COMP_CHOICES = { no: "no", si: "sì", pwm_dir: "PWM + direzione (un pin PWM e uno DIR)", in1_in2: "IN1 / IN2 (due pin PWM)",
   8: "8 canali (s0-s2)", 16: "16 canali (s0-s3)" };
 
 // "+ nuovo …" under an empty slot, with the right article.
 const NEW_COMPONENT = { microcontrollore: "nuovo microcontrollore", solenoide: "nuovo solenoide", motore: "nuovo motoriduttore",
   driver_motori: "nuova scheda driver", multiplexer: "nuova scheda multiplexer", sensore_ir: "nuovo sensore IR",
   sensore_linea: "nuovo sensore di linea", ultrasuoni: "nuovo sensore a ultrasuoni", imu: "nuova IMU",
-  batteria: "nuova batteria", ruota: "nuova ruota" };
+  batteria: "nuova batteria", ruota: "nuova ruota", dispositivo_i2c: "nuovo dispositivo I2C" };
 // The slots of components.SLOTS in the Costruttore, by group.
 const SLOT_GROUPS = {
   "Scheda ed elettronica": ["microcontrollore", "driver_motori", "multiplexer", "batteria"],
@@ -3675,6 +3982,84 @@ const bomCard = {
   },
 };
 
+// The registers of an I2C device (components.py "dispositivo_i2c"): one row each, as in the
+// table of a datasheet.
+const registerTable = {
+  build(id, inp, list, changed) {
+    const rows = el("div", { class: "rt-rows" });
+    const add = (r) => { rows.append(this.row(inp, r, changed)); };
+    list.forEach(add);
+    return el("div", { id, class: "rt" }, rows,
+      el("button", { type: "button", class: "btn small", onclick: () => {
+        add({ registro: "", grandezza: inp.quantities[0].name });
+        rows.lastChild.querySelector("input").focus();
+        changed();
+      } }, "+ Registro"));
+  },
+
+  row(inp, r, changed) {
+    const field = (label, node, cls) => el("label", { class: "rt-f " + (cls || "") }, el("span", null, label), node);
+    const text = (key, v, more) => el("input", { type: "text", "data-k": key, value: v === undefined ? "" : String(v), spellcheck: "false", oninput: changed, ...more });
+    const what = el("select", { "data-k": "grandezza" }, el("option", { value: "" }, "un valore fisso"),
+      inp.quantities.map((q) => el("option", { value: q.name }, q.label + (q.unit ? ` (${q.unit})` : ""))));
+    what.value = r.grandezza || "";
+    const format = el("select", { "data-k": "formato", onchange: changed }, el("option", { value: "" }, "di base"),
+      inp.formats.map((f) => el("option", { value: f }, formatLabel(f))));
+    format.value = r.formato || "";
+    const rw = el("input", { type: "checkbox", "data-k": "scrivibile", checked: !!r.scrivibile, onchange: changed });
+    const row = el("div", { class: "rt-row" },
+      field("Registro", text("registro", r.registro, { class: "mono", placeholder: "0x02" }), "rt-reg"),
+      field("Nome (facoltativo)", text("nome", r.nome, { maxlength: 60 }), "rt-name"),
+      field("Contiene", what, "rt-what"),
+      field("Valore", text("valore", r.valore, { inputmode: "decimal", placeholder: "0" }), "rt-value"),
+      field("Numero", text("numero", r.numero, { inputmode: "numeric", placeholder: "0" }), "rt-many"),
+      field("Formato", format),
+      field("Scala", text("scala", r.scala, { inputmode: "decimal", placeholder: "1" }), "rt-measure"),
+      field("Zero", text("zero", r.zero, { inputmode: "decimal", placeholder: "0" }), "rt-measure"),
+      field("Sposta (bit)", text("sposta", r.sposta, { inputmode: "numeric", placeholder: "0" })),
+      field("Scrivibile", rw, "rt-value rt-check"),
+      el("button", { type: "button", class: "btn small ghost", title: "Togli questo registro", "aria-label": "Togli questo registro",
+        onclick: () => { row.remove(); changed(); } }, "−"));
+    const show = () => {
+      const q = inp.quantities.find((x) => x.name === what.value);
+      row.classList.toggle("fixed", !q);
+      row.classList.toggle("many", !!q && q.many);
+    };
+    what.addEventListener("change", () => { show(); changed(); });
+    show();
+    return row;
+  },
+
+  // {list} as in the file, or {error}; the server checks the rest.
+  read(box) {
+    const list = [];
+    for (const row of box.querySelectorAll(".rt-row")) {
+      const get = (k) => row.querySelector(`[data-k="${k}"]`), text = (k) => get(k).value.trim();
+      const r = { registro: text("registro") }, fixed = row.classList.contains("fixed");
+      if (!r.registro) return { error: "scrivi l'indirizzo di ogni registro, es. 0x02" };
+      if (text("nome")) r.nome = text("nome");
+      const numbers = fixed ? ["valore"] : ["scala", "zero"].concat(row.classList.contains("many") ? ["numero"] : []);
+      if (fixed) r.valore = 0; else r.grandezza = get("grandezza").value;
+      for (const k of numbers.concat("sposta")) {
+        if (!text(k)) continue;
+        const v = Number(text(k).replace(",", "."));
+        if (!isFinite(v)) return { error: `${r.registro}, ${k}: serve un numero` };
+        r[k] = v;
+      }
+      if (get("formato").value) r.formato = get("formato").value;
+      if (fixed && get("scrivibile").checked) r.scrivibile = true;
+      list.push(r);
+    }
+    return list.length ? { list } : { error: "aggiungi almeno un registro" };
+  },
+};
+
+// "i16be" -> "16 bit con segno, prima il byte alto".
+function formatLabel(f) {
+  const [, sign, bits, order] = /^([ui])(\d+)(be|le)?$/.exec(f);
+  return `${bits} bit ` + (sign === "i" ? "con segno" : "senza segno") + (order ? order === "be" ? ", prima il byte alto" : ", prima il byte basso" : "");
+}
+
 const compEditor = {
   mode: "new",   // "new" or "edit" (the id cannot change: duplicate instead)
   slot: null,    // the robot slot that asked for a new component: it gets it once saved
@@ -3828,6 +4213,7 @@ const compEditor = {
       return el("details", { class: "ce-costs-box", open: v ? true : null },
         el("summary", null, v ? "tempi indicati" : "non indicati: le chiamate non costano tempo"), box);
     }
+    if (inp.kind === "registers") return registerTable.build(id, inp, v || [{ registro: "0x00", grandezza: inp.quantities[0].name }], on);
     const text = inp.kind === "pins" ? (v || []).join(", ")
       : inp.kind === "names" ? (v || []).join(", ")
       : inp.kind === "i2c" ? (v || []).map((b) => `${b.wire}:${b.sda}/${b.scl}`).join(", ")
@@ -3852,6 +4238,12 @@ const compEditor = {
         if (vals.every(([, x]) => x === "")) continue;
         if (vals.some(([, x]) => x === "")) return { error: p.name + ": servono tutti i tempi, o nessuno", param: p.name };
         params[p.name] = Object.fromEntries(vals.map(([k, x]) => [k, Number(x)]));
+        continue;
+      }
+      if (inp.kind === "registers") {
+        const got = registerTable.read(box);
+        if (got.error) return { error: p.name + ": " + got.error, param: p.name };
+        params[p.name] = got.list;
         continue;
       }
       const field = box.querySelector("input, select");
@@ -3952,10 +4344,14 @@ const compEditor = {
       microcontrollore: "Diventa una scheda del core simulato: i collegamenti e la mappa dei pin usano i suoi pin, e lo sketch la sceglie con l'FQBN o la board di PlatformIO.",
       driver_motori: "Con un motore che dà la corrente di stallo, limita la coppia: motorMaxTorque = coppia di stallo × corrente massima / corrente di stallo. Gli ingressi decidono come si scrivono le righe «motor» dei collegamenti.",
       multiplexer: "Decide quanti pin di selezione (s0…) vogliono le righe con «mux» dei collegamenti.",
+      dispositivo_i2c: "Lo sketch lo legge con Wire o con la libreria vera del chip. Copia dal datasheet i registri che lo sketch usa: gli altri rispondono 0. Valore nel registro = (misura + zero) × scala.",
       motore: "Le ruote usano tutti i parametri; il dribbler solo coppia, velocità e inerzia.",
     };
     $("ce-effect").replaceChildren(...[
-      el("p", { class: "small", style: "margin:0 0 8px" }, "Si sceglie in: ", el("b", null, slots.join(", ") || "—")),
+      kind === "dispositivo_i2c"
+        ? el("p", { class: "small", style: "margin:0 0 8px" }, "Si aggiunge nei Collegamenti (passo 3): ", el("b", null, "+ Dispositivo"), ", cioè la riga ",
+          el("code", null, `sensor = ${$("ce-id").value.trim() || "nome"} i2c=${data.parametri.indirizzo || "0x.."}`))
+        : el("p", { class: "small", style: "margin:0 0 8px" }, "Si sceglie in: ", el("b", null, slots.join(", ") || "—")),
       rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "compact fx-table" }, el("tbody", null, rows))) : null,
       notes[kind] ? el("p", { class: "muted small", style: "margin:8px 0 0" }, notes[kind]) : null].filter(Boolean));
   },

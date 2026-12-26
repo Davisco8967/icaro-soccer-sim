@@ -31,6 +31,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -118,13 +120,20 @@ std::vector<int> ledStates;
 webots::Camera *camera = nullptr;
 simmodels::CsvWriter telemetryLog;
 double buzzerHz = 0;  // virtual Teensy: tone() on the buzzer pin (hal_sim.h)
-std::string wiringText, dataDir;
+std::string wiringText, i2cText, dataDir;
 // Live state for the app's test field (docs/ROADMAP.md fase 19): the environment variable
 // ICARO_LIVE names a JSON file, rewritten at most every kLivePeriod of real time.
 constexpr std::chrono::milliseconds kLivePeriod(250);
 std::string livePath;
 std::chrono::steady_clock::time_point nextLive;
 std::string (*livePins)() = nullptr;  // the virtual Teensy's pins (halSimLivePins)
+std::string (*livePanel)() = nullptr;  // its controls, displays, strips (halSimLivePanel)
+// The controls moved from the app (halSimControl): ICARO_CONTROLS names their file, read at
+// most every kControlsPeriod of real time.
+constexpr std::chrono::milliseconds kControlsPeriod(50);
+std::string controlsPath;
+std::chrono::steady_clock::time_point nextControls;
+std::map<std::string, double> controls;  // "switch 0" -> value
 
 // Referee start/stop and team radio.
 webots::Receiver *refereeReceiver = nullptr;
@@ -372,9 +381,21 @@ void writeLive() {
   o.numbers("ir", std::vector<double>(irValues.begin(), irValues.end()));
   o.numbers("line", std::vector<double>(lineValues.begin(), lineValues.end()));
   o.numbers("us", ultrasonicValues, 4).numbers("leds", ledsOn);
-  o.raw("pins", livePins ? livePins() : "null");
+  o.raw("pins", livePins ? livePins() : "null").raw("panel", livePanel ? livePanel() : "null");
   // A failed write (the app reading the file on Windows) is retried at the next period.
   simmodels::writeFileAtomic(livePath, o.str());
+}
+
+void readControls() {
+  const auto now = std::chrono::steady_clock::now();
+  if (now < nextControls) return;
+  nextControls = now + kControlsPeriod;
+  std::ifstream in(controlsPath);
+  std::string kind;
+  int index = 0;
+  double value = 0;
+  // A file being replaced (Windows) or missing leaves the controls as they were.
+  while (in >> kind >> index >> value) controls[kind + " " + std::to_string(index)] = value;
 }
 
 template <typename T>
@@ -507,6 +528,7 @@ void halBegin() {
   icarohal::omniBegin(robot, params, stepMs);
   if (params.number("telemetry", 0) != 0) openTelemetry();
   if (const char *live = std::getenv("ICARO_LIVE")) livePath = live;
+  if (const char *file = std::getenv("ICARO_CONTROLS")) controlsPath = file;
 
   // Sensors give their first values after one step.
   halStep();
@@ -522,6 +544,7 @@ void halStep() {
     std::exit(0);
   }
   readSensors();
+  if (!controlsPath.empty()) readControls();
   // The camera script runs over the same step; its bytes reach SerialN before the sketch reads.
   icarohal::omniAfterStep(halBootSeconds(), gyro->getValues()[2]);
   if (telemetryLog.isOpen()) writeTelemetry();
@@ -668,6 +691,20 @@ const char *halSimWiring() {
   return wiringText.c_str();
 }
 
+const char *halSimI2cDevices() {
+  i2cText = params.text("i2c_devices");
+  return i2cText.c_str();
+}
+
+double halSimBatteryCurrent() { return batteryCurrent; }
+
+bool halSimControl(const std::string &kind, int index, double *value) {
+  auto it = controls.find(kind + " " + std::to_string(index));
+  if (it == controls.end()) return false;
+  *value = it->second;
+  return true;
+}
+
 const char *halSimDataDir() {
   // Controllers run in controllers/<name>/: logs/ at the top of the project.
   if (dataDir.empty()) {
@@ -681,6 +718,8 @@ const char *halSimDataDir() {
 void halSimTone(float hz) { buzzerHz = hz; }
 
 void halSimLivePins(std::string (*provider)()) { livePins = provider; }
+
+void halSimLivePanel(std::string (*provider)()) { livePanel = provider; }
 
 void halSimImu(double rot[9], double rates[3], double accel[3]) {
   std::memcpy(rot, imuRot, sizeof imuRot);

@@ -207,6 +207,106 @@ class BoardTest(Folder):
             self.assertEqual(out.strip(), want)
 
 
+CHIP = {"tipo": "dispositivo_i2c", "parametri": {"indirizzo": "0x60", "registri": [
+    {"registro": "0x02", "grandezza": "direzione_oraria", "formato": "u16be", "scala": 10},
+    {"registro": 30, "nome": "calibrazione", "valore": 255, "scrivibile": True}]}}
+
+
+class I2cDeviceTest(Folder):
+    """Chips described by their registers (fase 39): the file, the line of the field i2cDevices,
+    the "sensor" lines of the wiring."""
+
+    def setUp(self):
+        super().setUp()
+        components.save("bussola", CHIP, self.folder)
+
+    def test_the_line_for_the_robot(self):
+        self.assertEqual(components.device_lines(["bussola", "bussola"], self.folder), [
+            "bussola width=1 bit7=0 period=0.0 boot=0.0 0x02=direzione_oraria:u16be:10.0:0.0:0 0x1e=255.0:u8:1.0:0.0:0:rw"])
+
+    def test_wrong_tables(self):
+        def check(registers=None, **params):
+            data = json.loads(json.dumps(CHIP))
+            data["parametri"].update(params)
+            if registers is not None:
+                data["parametri"]["registri"] = registers
+            components.check_component(data, "x")
+
+        check()
+        good = {"registro": "0x02", "grandezza": "palla"}
+        for registers, text in (
+                ([], "lista"), ("0x02", "lista"), ([3], "oggetto"), ([{}], "manca"), ([dict(good, colore=1)], "colore"),
+                ([dict(good, registro="due")], "indirizzo"), ([dict(good, registro=256)], "0xff"), ([dict(good, registro=True)], "indirizzo"),
+                ([{"registro": 1}], "grandezza"), ([dict(good, valore=1)], "grandezza"), ([dict(good, grandezza="nord")], "sconosciuta"),
+                ([dict(good, formato="u9")], "formato"), ([dict(good, scala=float("nan"))], "numero"), ([dict(good, sposta=8)], "sposta"),
+                ([dict(good, scrivibile=True)], "scrivibile"), ([dict(good, numero=1)], "numero"), ([{"registro": 1, "valore": "x"}], "numero"),
+                ([dict(good, formato="u16be"), {"registro": 3, "valore": 0}], "sovrappongono"),
+                ([dict(good, registro=255, formato="u16be")], "ultimo registro"), ([good] * 65, "64")):
+            with self.assertRaises(ComponentError, msg=registers) as cm:
+                check(registers)
+            self.assertIn(text, str(cm.exception), registers)
+        for address in ("0x07", "0x78", "", None, 3.5, True):
+            with self.assertRaises(ComponentError, msg=address):
+                check(indirizzo=address)
+        with self.assertRaises(ComponentError):  # 8 bits in registers of 16
+            check(byte_per_registro=2, registri=[dict(good, formato="u8")])
+        check(byte_per_registro=2, registri=[good, dict(good, registro=3)])
+
+    def test_formats_and_quantities_are_those_of_the_model(self):
+        with open(os.path.join(ROOT, "libraries", "sim_models", "i2c_table.h"), encoding="utf-8") as f:
+            model = f.read()
+        import re
+        found = {n: many == "true" for n, many in re.findall(r'\{"(\w+)", (true|false)\}', model)}
+        self.assertEqual(found, {n: bool(q[2]) for n, q in components.QUANTITIES.items()})
+
+    def test_wiring_and_robot(self):
+        config = {"wiring": ["sensor = bussola i2c=0x60", "sensor = Bussola i2c=0x61"]}
+        self.assertEqual(robots.wiring_problems(config["wiring"], config, self.fields), [])
+        world = 'DEF R IcaroRobot {\n  name "a"\n}\n'
+        out = robots.set_fields(world, config, self.fields)
+        self.assertEqual(out.count('i2cDevices ["bussola width=1'), 1)
+        self.assertNotIn("i2cDevices", robots.set_fields(world, {"mass": 1.3}, self.fields))
+        for line, text in (("sensor = manca i2c=0x60", "manca"), ("sensor = sol i2c=0x60", "non un dispositivo")):
+            errors = robots.wiring_problems([line], {}, self.fields)
+            self.assertTrue(errors and text in errors[0], errors)
+        # A measure of a sensor that the robot does not have.
+        data = json.loads(json.dumps(CHIP))
+        data["parametri"]["registri"] = [{"registro": 0, "grandezza": "distanza", "numero": 9}]
+        components.save("sonar", data, self.folder)
+        errors = robots.wiring_problems(["sensor = sonar i2c=0x70"], {}, self.fields)
+        self.assertTrue(errors and "ultrasonic 9" in errors[0], errors)
+
+    def test_many_registers_fit_in_a_robot(self):
+        # The line of a chip with every register it may have: longer than a line typed by hand.
+        data = json.loads(json.dumps(CHIP))
+        data["parametri"]["registri"] = [{"registro": k, "grandezza": "direzione_oraria", "scala": 0.7083333} for k in range(64)]
+        components.save("lungo", data, self.folder)
+        out = robots.set_fields('DEF R IcaroRobot {\n}\n', {"wiring": ["sensor = lungo i2c=0x10"]}, self.fields)
+        self.assertIn("0x3f=direzione_oraria", out)
+        self.assertNotIn("i2cDevices", robots.configurable(self.fields))  # not a field of the form
+
+    def test_a_chip_in_use_is_seen(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        robots.save_config("rob", {"wiring": ["sensor = bussola i2c=0x60"]}, self.fields, folder)
+        self.assertEqual(robots.configs_using_component("bussola", folder), ["rob"])
+        self.assertEqual(robots.configs_using_component("sol", folder), [])
+
+    def test_world_of_the_test_has_the_shipped_files(self):
+        with open(os.path.join(ROOT, "worlds", "test_devices.wbt"), encoding="utf-8") as f:
+            world = f.read()
+        for line in components.device_lines(["cmps12", "ina219"]):
+            self.assertIn('"%s"' % line, world, "worlds/test_devices.wbt: i2cDevices is not what componenti/ gives")
+
+    def test_warnings_for_pins_that_cannot(self):
+        warn = boards.wiring_warnings(["pot 0 = 2", "pot 1 = A3", "motor 0 = pwm=30 dir=6", "motor 1 = pwm=3 dir=7"])
+        self.assertEqual(len(warn), 2)
+        self.assertIn("pin 2", warn[0])
+        self.assertIn("pin 30", warn[1])
+        default = {f["name"]: f["default"] for f in self.fields}["wiring"]
+        self.assertEqual(boards.wiring_warnings(default), [])
+
+
 class FormTest(unittest.TestCase):
     """What the app's component editor reads: inputs, the fields a type sets, Italian errors."""
 
@@ -217,7 +317,7 @@ class FormTest(unittest.TestCase):
         self.assertEqual(components.input_of("microcontrollore", "i2c")["kind"], "i2c")
         for kind in components.PARAMS:
             for p in components.param_list(kind):
-                self.assertIn(p["input"]["kind"], ("number", "int", "choice", "pins", "i2c", "names", "text", "costs"), p)
+                self.assertIn(p["input"]["kind"], ("number", "int", "choice", "pins", "i2c", "names", "text", "costs", "registers"), p)
 
     def test_used_fields(self):
         self.assertEqual(components.used_fields("solenoide")["forza"], ["kickerForce"])

@@ -699,6 +699,8 @@ td.result b { font-variant-numeric: tabular-nums; font-size: 15px; }
 /* Robot form */
 details.group { border: 1px solid var(--line); border-radius: 10px; margin-top: 10px; background: var(--panel); box-shadow: var(--shadow); }
 details.group > summary { cursor: pointer; padding: 11px 14px; font-weight: 700; list-style: none; display: flex; gap: 8px; align-items: center; border-radius: 10px; }
+.sketch-group > .sketch { padding-inline: 14px; }
+.sketch-none { margin: 12px 0 4px; }
 details.group > summary:hover { background: var(--panel-2); }
 details.group > summary::-webkit-details-marker { display: none; }
 details.group > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
@@ -777,6 +779,20 @@ label.field.inline { grid-auto-flow: column; align-items: center; gap: 6px; }
 .io-fill { width: 100%; background: var(--part); transition: height .2s; }
 .io-pins { max-height: 420px; overflow: auto; }
 .io-pins td.drive { color: var(--ok); font-weight: 600; }
+/* Devices to move and to see: switches, buttons, potentiometers, display, LED strips, I2C bus */
+.io-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-top: 12px;
+  padding: 14px; background: var(--panel-2); border-radius: var(--radius-md); align-items: start; }
+.io-dev { display: grid; gap: 8px; min-width: 0; }
+.io-dev.wide { grid-column: 1 / -1; }
+.io-controls { display: grid; gap: 8px; }
+.io-control { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; min-height: 32px; }
+.io-control input[type=range] { width: 120px; }
+.io-control output { min-width: 44px; text-align: right; }
+.io-push { touch-action: none; user-select: none; }
+.io-push.on { background: var(--select); color: var(--select-text); }
+.io-oled { width: 100%; max-width: 384px; image-rendering: pixelated; border-radius: 6px; border: 6px solid #060c12; background: #060c12; display: block; }
+.io-leds { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; background: #10151a; border-radius: 6px; margin-top: 4px; }
+.io-leds i { width: 14px; height: 14px; border-radius: 4px; outline: 1px solid rgba(255, 255, 255, .16); }
 .omni-img canvas, img.omni-frame { display: block; max-width: 100%; border-radius: 8px; background: #000; image-rendering: pixelated; }
 img.omni-frame { width: 640px; }
 canvas.drag { cursor: crosshair; }
@@ -829,6 +845,7 @@ body.console-open .console pre { display: block; }
 /* Toasts */
 .toasts { position: fixed; right: var(--sp-4); bottom: 56px; z-index: 40; display: grid; gap: var(--sp-2); max-width: min(420px, calc(100vw - 32px)); }
 body.console-open .toasts { bottom: 308px; } /* above the open console */
+body.fx-open .toasts { bottom: auto; top: var(--sp-4); } /* not on the buttons of an open window */
 .toast {
   display: flex; align-items: flex-start; gap: 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 14px 11px 12px;
@@ -951,6 +968,7 @@ li.empty, td.empty { border: 0; background: none; }
 .rb-pins .pk-ultrasonic, .rb-legend .sw.pk-ultrasonic { background: color-mix(in srgb, var(--yellow) 28%, var(--panel)); }
 .rb-pins .pk-kicker, .rb-legend .sw.pk-kicker { background: color-mix(in srgb, var(--warn) 24%, var(--panel)); }
 .rb-pins .pk-i2c, .rb-legend .sw.pk-i2c { background: color-mix(in srgb, var(--blue) 30%, var(--panel)); }
+.rb-pins .pk-panel, .rb-legend .sw.pk-panel { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); }
 .rb-pins .pk-other, .rb-legend .sw.pk-other { background: color-mix(in srgb, var(--muted) 24%, var(--panel)); }
 .rb-pins .rb-pin.used, .rb-legend .sw[class*="pk-"] { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
 #tab-robot .rb-none { padding: 14px; }
@@ -1216,11 +1234,27 @@ body.fx-open { overflow: hidden; }
 #tab-robot .rb-save .field { flex: 1; max-width: 420px; }
 #tab-robot .rb-config.dirty #robot-save { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 
+/* The steps of the page, sticky under the header */
+#tab-robot .rb-steps {
+  position: sticky; top: calc(var(--header-h) + 6px); z-index: 4; display: flex; gap: 4px; padding: 5px; margin-bottom: 0;
+  overflow-x: auto; scrollbar-width: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 -8px 0 3px var(--bg);  /* the cards that scroll by do not show above it */
+}
+#tab-robot .rb-steps button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 0 auto; min-height: 34px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+#tab-robot .rb-steps button i { font-style: normal; font-size: 12px; opacity: .7; }
+#tab-robot .rb-steps button:hover { color: var(--text); background: var(--panel-2); }
+#tab-robot .rb-steps button[aria-current] { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+#tab-robot .card { scroll-margin-top: calc(var(--header-h) + 66px); }
+#robot-undo, #robot-redo { font-size: 18px; line-height: 1; min-width: 42px; }
+
 /* Layout: steps 2-4 on the left, the preview sticky on the right */
 #tab-robot .rb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
 #tab-robot .rb-main { display: grid; gap: 16px; min-width: 0; }
-#tab-robot .rb-aside { position: sticky; top: calc(var(--header-h) + 16px); min-width: 0; }
-#tab-robot .rb-top-card { max-height: calc(100vh - var(--header-h) - var(--console-h) - 32px); overflow: auto; }
+#tab-robot .rb-aside { position: sticky; top: calc(var(--header-h) + 66px); min-width: 0; }
+#tab-robot .rb-top-card { max-height: calc(100vh - var(--header-h) - var(--console-h) - 82px); overflow: auto; }
 #tab-robot .rb-top { max-width: 260px; margin: 10px auto 4px; }
 #tab-robot .rb-hint { margin: 8px 0 0; }
 #tab-robot .rb-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
@@ -1285,6 +1319,7 @@ body.fx-open { overflow: hidden; }
 #tab-robot .rb-savebox {
   display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 10px;
   background: var(--warn-soft); color: var(--warn); font-size: 13px;
+  position: sticky; bottom: 0;  /* the card scrolls on a low screen: Salva stays in sight */
 }
 #tab-robot .rb-savebox > span { flex: 1; min-width: 0; }
 #tab-robot .rb-savebox.hidden { display: none; }
@@ -1301,6 +1336,7 @@ body.fx-open { overflow: hidden; }
 #tab-robot .rb-wiring .f > .lab { display: none; }  /* the card title says it */
 #tab-robot .rb-wiring .lines { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 14px; }
 #tab-robot .rb-wiring .lines > .presets, #tab-robot .rb-wiring .lines > .errors { grid-column: 1 / -1; }
+#tab-robot .rb-wiring .f select.add-device { width: auto; border-color: var(--line-strong); background-color: var(--panel); }
 #tab-robot .rb-wiring .line-row input { font-size: 12.5px; padding: 5px 8px; }
 
 /* 4. Fields */
@@ -1426,7 +1462,18 @@ body.fx-open { overflow: hidden; }
 .ce-costs-box summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); }
 .ce-costs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
 .ce-cost { display: grid; gap: 2px; font-size: var(--fs-xs); }
-.ce-p:has(.ce-costs-box) { grid-column: 1 / -1; }
+.ce-p:has(.ce-costs-box), .ce-p:has(.rt) { grid-column: 1 / -1; }
+.rt { display: grid; gap: var(--sp-2); justify-items: start; }
+.rt-rows { display: grid; gap: var(--sp-2); width: 100%; }
+.rt-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: end; padding: var(--sp-2); background: var(--panel-2); border-radius: var(--radius-md); }
+.rt-f { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--muted); flex: 0 1 74px; min-width: 0; }
+.rt-f input:not([type=checkbox]), .rt-f select { width: 100%; padding: 5px 7px; font-size: var(--fs-sm); }
+.rt-f.rt-name { flex: 1 1 130px; }
+.rt-f.rt-what { flex: 2 1 190px; }
+.rt-f:has([data-k=formato]) { flex: 1 1 130px; }
+.rt-check { justify-items: center; }
+.rt-row:not(.fixed) .rt-value, .rt-row.fixed .rt-measure, .rt-row:not(.many) .rt-many { display: none; }
+.rt-row > button { margin-left: auto; }
 .ce-effect { font-size: var(--fs-sm); }
 .ce-jsonbox { margin-top: var(--sp-4); }
 .ce-jsonbox summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); }

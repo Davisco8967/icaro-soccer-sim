@@ -81,15 +81,17 @@ def board_of_fqbn(fqbn, path=BOARDS_H):
 
 
 # ---- Wiring (twin of libraries/sim_models/pin_wiring.h) ------------------------------
-INDEXED = ("ir", "line", "ultrasonic", "motor", "encoder", "led")
-SINGLE = ("kicker", "dribbler", "ball", "button", "buzzer", "battery", "imu")
+INDEXED = ("ir", "line", "ultrasonic", "motor", "encoder", "led", "switch", "push", "pot", "strip")
+SINGLE = ("kicker", "dribbler", "ball", "button", "buzzer", "battery", "imu", "sensor", "display")
 PIN_NAMES = ("pwm", "dir", "in1", "in2", "trig", "echo", "a", "b", "servo", "sig", "s0", "s1", "s2", "s3", "pin",
              "sda", "scl")
-VALUE_NAMES = ("ratio", "present", "absent", "min", "max", "ch", "i2c", "mount")
-# BNO055: address with COM3 low or high; Wire on the Teensy 4 when sda=/scl= are not given.
-I2C_ADDRESSES = {"imu": (0x28, 0x29)}
+VALUE_NAMES = ("ratio", "present", "absent", "min", "max", "ch", "i2c", "mount", "count", "height", "value")
+# BNO055 with COM3 low or high, SSD1306 with SA0 low or high, every address I2C does not
+# reserve; Wire on the Teensy 4 when sda=/scl= are not given.
+I2C_ADDRESSES = {"imu": (0x28, 0x29), "display": (0x3C, 0x3D), "sensor": range(0x08, 0x78)}
 DEFAULT_SDA, DEFAULT_SCL = 18, 19
-FLAGS = ("invert", "start", "switch", "mux", "bno055")
+FLAGS = ("invert", "start", "switch", "mux", "bno055", "ssd1306", "on", "rgbw")
+MAX_STRIP = 300  # LEDs of a strip
 
 
 def _int(text):
@@ -109,6 +111,16 @@ def _number(text):
         return None
 
 
+def sensors_of(lines):
+    """[(line number, component)] of the lines "sensor = <component> ..." of a wiring."""
+    out = []
+    for n, raw in enumerate(lines, 1):
+        m = re.match(r"^\s*sensor\s*=\s*([^\s,=]+)(?![^\s,]*\s*=)", raw.split("#", 1)[0], re.I) if isinstance(raw, str) else None
+        if m:
+            out.append((n, m.group(1).lower()))
+    return out
+
+
 def check_wiring(lines, board_id=WIRING_BOARD, path=BOARDS_H):
     """Errors (Italian) of the wiring `lines` (the IcaroRobot field `wiring`) on board
     `board_id`; [] if it is right."""
@@ -120,6 +132,23 @@ def pin_usage(lines, board_id=WIRING_BOARD, path=BOARDS_H):
     14: "ir 3", 18: "Wire SDA"}: the pins check_wiring accepts, line by line (a wrong
     line claims no pin)."""
     return _wiring(lines, board_id, path)[1]
+
+
+def wiring_warnings(lines, board_id=WIRING_BOARD, path=BOARDS_H):
+    """Lines that are accepted but will not work as meant on the real board: an analog reading on
+    a pin without converter, a PWM on a pin that cannot do it. In Italian, for the page."""
+    b = board(board_id, path)
+    if b is None:
+        return []
+    out = []
+    for pin, use in sorted(_wiring(lines, board_id, path)[1].items()):
+        if re.match(r"(pot|line) \d+$|battery$|mux \d+ sig \(line\)$", use) and pin not in b["analog_pins"]:
+            out.append("%s è sul pin %d, che sulla %s non legge tensioni (analogRead): serve un pin A0, A1…"
+                       % (use, pin, b["title"]))
+        if re.match(r"(motor \d+ (pwm|in1|in2)|dribbler pwm)$", use) and b["pwm_pins"] and pin not in b["pwm_pins"]:
+            out.append("%s è sul pin %d, che sulla %s non fa il PWM: il motore va solo fermo o al massimo"
+                       % (use, pin, b["title"]))
+    return out
 
 
 def _wiring(lines, board_id, path):
@@ -219,8 +248,11 @@ def _wiring(lines, board_id, path):
             else:
                 error('opzione sconosciuta "%s"' % name)
                 ok = False
-        bare_pins = []
+        bare_pins, component = [], None
         for t in bare:
+            if kind == "sensor" and component is None:
+                component = t.lower()
+                continue
             if t.lower() in FLAGS:
                 flags.add(t.lower())
                 continue
@@ -309,14 +341,22 @@ def _wiring(lines, board_id, path):
             if not only("a", "b") or bare_pins or "a" not in pins or "b" not in pins:
                 error("l'encoder vuole a= e b=")
                 continue
-        elif kind == "imu":
-            if "bno055" not in flags or "i2c" not in values or bare_pins:
-                error('imu vuole "bno055 i2c=0x28" (o 0x29)')
+        elif kind in I2C_ADDRESSES:
+            named = component if kind == "sensor" else ("bno055" if kind == "imu" else "ssd1306") in flags
+            if not named or "i2c" not in values or bare_pins:
+                error({"imu": 'imu vuole "bno055 i2c=0x28" (o 0x29)',
+                       "display": 'display vuole "ssd1306 i2c=0x3c" (o 0x3d)',
+                       "sensor": "sensor vuole il nome del suo componente e i2c=, es. cmps12 i2c=0x60"}[kind])
                 continue
             if not only("sda", "scl"):
                 continue
             if values["i2c"] not in I2C_ADDRESSES[kind]:
-                error("la BNO055 risponde a i2c=0x28 o i2c=0x29")
+                error({"imu": "la BNO055 risponde a i2c=0x28 o i2c=0x29",
+                       "display": "l'SSD1306 risponde a i2c=0x3c o i2c=0x3d",
+                       "sensor": "un indirizzo I2C va da 0x08 a 0x77"}[kind])
+                continue
+            if values.get("height", 64) not in (32, 64):
+                error("height= è 64 o 32")
                 continue
             mount = values.get("mount", 1)
             if not (0 <= mount <= 7 and mount == int(mount)):
@@ -344,6 +384,13 @@ def _wiring(lines, board_id, path):
                 continue
             if kind == "battery" and not 0 < values.get("ratio", 0) <= 1:
                 error("la batteria vuole ratio= (0..1], il partitore: V_pin = ratio x V_batteria")
+                continue
+            if kind == "pot" and not 0 <= values.get("value", 0) <= 1:
+                error("value= va da 0 a 1")
+                continue
+            leds = values.get("count", 0)
+            if kind == "strip" and not (1 <= leds <= MAX_STRIP and leds == int(leds)):
+                error("strip vuole count=, quanti LED ha (da 1 a %d)" % MAX_STRIP)
                 continue
             pins = {"pin": bare_pins[0]}
         for role, p in pins.items():

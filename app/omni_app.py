@@ -456,7 +456,7 @@ class OmniMixin:
             try:
                 status = self.run_process(job, match.webots_command(webots, path, fast=True))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             try:
                 with open(out + ".json", encoding="utf-8") as f:
                     info = json.load(f)
@@ -496,7 +496,7 @@ class OmniMixin:
             try:
                 status = self.run_process(job, match.webots_command(webots, path, fast=False))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             return {"status": status, "robot": LIVE_ROBOT}
 
         snap = self.jobs.start("live", "Camera in campo (%s)" % script, work).snapshot()

@@ -17,6 +17,7 @@ import re
 
 import boards
 import components
+import files
 import parts
 from sketches import NAME, UserError
 
@@ -37,6 +38,8 @@ PLAIN_TEXT = re.compile(r"^[A-Za-z0-9_.\- ]{0,64}$")
 # One line of an MFString written into a world: nothing to escape in VRML (no '"' or '\\'),
 # and none of the separators of Robot.customData (';' between keys, '|' between lines).
 LINE_TEXT = re.compile(r'^[^"\\;|\x00-\x1f]{0,200}$')
+LONG_LINE = re.compile(r'^[^"\\;|\x00-\x1f]*$')
+GENERATED = ("i2cDevices",)  # fields only the simulator writes: their lines can be longer
 MAX_LIST = 200  # MFFloat/MFColor/MFString items (a measured mirror profile is a long list of r, z)
 TOP_FIELD = re.compile(r"^  (\w+)\b(.*)$")
 
@@ -127,9 +130,9 @@ def _num_text(v):
     return format(float(v), ".9g")
 
 
-def format_value(kind, value, choices=None):
+def format_value(kind, value, choices=None, generated=False):
     """VRML text of `value` for a field of type `kind` (and its `choices`, if any);
-    UserError if the value does not fit."""
+    UserError if the value does not fit. generated: a field of GENERATED."""
     if kind == "SFFloat":
         return _num_text(_number(value))
     if kind == "SFInt32":
@@ -163,7 +166,7 @@ def format_value(kind, value, choices=None):
         if not isinstance(value, list) or len(value) > MAX_LIST:
             raise UserError("serve una lista di righe: %r" % (value,))
         for line in value:
-            if not isinstance(line, str) or not LINE_TEXT.match(line):
+            if not isinstance(line, str) or not (LONG_LINE if generated else LINE_TEXT).match(line):
                 raise UserError('riga non valida (al massimo 200 caratteri, senza " \\ ; |): %r' % (line,))
         return "[" + " ".join('"%s"' % line for line in value) + "]"
     raise UserError("tipo di campo non gestito: %s" % kind)
@@ -210,7 +213,8 @@ def wiring_problems(lines, config, fields):
         if last >= have:
             errors.append("riga %d (%s): il robot ha %d %s (da 0 a %d)" % (n, line, have, DEVICE_NAMES[kind], have - 1)
                           if have else "riga %d (%s): il robot non ha %s" % (n, line, DEVICE_NAMES[kind]))
-    return errors
+    counts = {kind: len(values.get(field) or []) for kind, field in DEVICE_COUNTS.items()}
+    return errors + components.device_problems(boards.sensors_of(lines), counts, COMPONENTS[0])
 
 
 # A shape imported from Fusion (scripts/fusion_import.py): a mesh file under robots/, as seen
@@ -418,11 +422,17 @@ def set_fields(world, values, fields, def_name=None, node="IcaroRobot"):
     `omniScript` of IcaroRobot may be set here too."""
     if SLOTS_KEY in values or PARTS_KEY in values:
         values = expand(values)
+    sensors = [cid for _, cid in boards.sensors_of(values.get("wiring") or [])]
+    if sensors:  # the robot carries the registers of the chips its wiring names
+        try:
+            values = dict(values, i2cDevices=components.device_lines(sensors, COMPONENTS[0]))
+        except components.ComponentError as e:
+            raise UserError("wiring: %s" % e)
     by_name = {f["name"]: f for f in fields}
     for name in values:
         if name not in by_name or by_name[name]["type"] not in TYPES or name in ("name", "controller"):
             raise UserError("campo sconosciuto o non modificabile: %s" % name)
-    new_lines = ["  %s %s" % (n, format_value(by_name[n]["type"], v, by_name[n].get("choices")))
+    new_lines = ["  %s %s" % (n, format_value(by_name[n]["type"], v, by_name[n].get("choices"), n in GENERATED))
                  for n, v in values.items()]
     start = node_start(node)
     out, lines, i, found = [], world.split("\n"), 0, 0
@@ -466,15 +476,18 @@ def list_configs(folder=FOLDER):
 
 
 def configs_using_component(cid, folder=FOLDER):
-    """Names of the saved configurations whose "componenti" pick component `cid`."""
+    """Names of the saved configurations whose "componenti" pick component `cid`, or whose
+    wiring has it as a "sensor"."""
     users = []
     for name in list_configs(folder):
         try:
             with open(config_path(name, folder), encoding="utf-8") as f:
-                slots = json.load(f).get("componenti") or {}
+                config = json.load(f)
+            slots, wiring = config.get("componenti") or {}, config.get("wiring") or []
         except (OSError, ValueError, AttributeError):
             continue
-        if isinstance(slots, dict) and cid in slots.values():
+        if (isinstance(slots, dict) and cid in slots.values()) or \
+                (isinstance(wiring, list) and cid in [c for _, c in boards.sensors_of(wiring)]):
             users.append(name)
     return users
 
@@ -503,9 +516,7 @@ def save_config(name, config, fields, folder=FOLDER):
         raise UserError("nome non valido: solo lettere minuscole, cifre e _, inizia con una lettera")
     config = only_changes(check_config(config, fields), fields)
     os.makedirs(folder, exist_ok=True)
-    with open(config_path(name, folder), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(config, f, indent=2, sort_keys=True)
-        f.write("\n")
+    files.write_whole(config_path(name, folder), json.dumps(config, indent=2, sort_keys=True) + "\n")
     return config
 
 

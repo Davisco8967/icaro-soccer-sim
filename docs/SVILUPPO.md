@@ -521,11 +521,47 @@ con i valori del robot standard, con i pin di Teensy 4.1/4.0 o con un altro comp
 tipo. "Scarica JSON" salva il file per un compagno. Uno slot che ha chiesto il componente lo
 sceglie appena salvato. Gli errori di un JSON importato sono in italiano con riga e colonna.
 
-Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc4051`.
-I componenti riusano i modelli fisici del simulatore; un modello nuovo (es. un sensore I2C
-qualsiasi) è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
+Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc4051`, `cmps12`,
+`hmc5883l`, `ina219`, `mpu6050`.
+I componenti riusano i modelli fisici del simulatore; un modello nuovo è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
 Test: `tests/unit/test_components.py` (anche: ogni campo di `SLOTS` è un `SFFloat` del PROTO),
 `test_app.py` (`test_components`: import, modulo, salvataggio, eliminazione di uno usato).
+
+### Dispositivi nuovi (fase 39)
+**Un sensore I2C dal datasheet, senza scrivere C++**: componente di tipo `dispositivo_i2c`. Ogni voce di
+`registri` ha `registro` ("0x02") e una `grandezza` misurata dal simulatore oppure un `valore` fisso
+(`scrivibile: true` se lo sketch lo può cambiare), poi `formato` (`u16be` = 16 bit senza segno, prima il
+byte alto), `scala`, `zero`, `sposta` (bit a sinistra), `numero` per le grandezze che sono tante (`ir`, `linea`,
+`distanza`, `encoder`). Nel registro finisce `misura × scala + zero`, arrotondato e tenuto nel formato.
+`byte_per_registro: 2` per i chip a registri di 16 bit (INA219), `autoincremento_bit7` per quelli ST,
+`periodo` e `avvio` in secondi. Un registro che non c'è risponde 0. Si mette sul robot con la riga
+`sensor = <componente> i2c=0x..`, che "+ Dispositivo…" del Costruttore scrive da sola.
+
+Dal file al robot: `robots.set_fields` trova le righe `sensor` e scrive il campo PROTO `i2cDevices`
+(`components.device_lines`, una riga di testo per chip; mai a mano, `robots.GENERATED`), che
+`libraries/sim_models/i2c_table.h` legge. Le grandezze stanno in due elenchi uguali: `components.QUANTITIES`
+(con le etichette) e `i2cQuantities()`; il valore lo dà `WiredRobot::quantity()`. Un test li confronta.
+
+**Display e LED**: `sim_models/ssd1306.h` capisce i comandi del datasheet, quindi vanno le librerie
+vere (Adafruit_SSD1306 con GFX provata nella CI). È buio finché non si accende la pompa di carica
+(0x8D 0x14) e, senza i comandi 0xA1 0xC8, l'immagine è capovolta, come sui moduli veri. Per le strisce c'è
+`libraries/arduino_sim/Adafruit_NeoPixel.h`, scritta per ICARO con la stessa interfaccia: quella vera usa i
+registri del chip. `show()` tiene ferme le interruzioni 30 µs per LED, come sul robot. `[env:sim]` di
+PlatformIO ignora quella vera (`lib_ignore`).
+
+**Comandi**: `POST /api/campo/comando` (`{robot, kind: switch|push|pot, n, value}`) riscrive
+`logs/campo/comandi_<robot>.txt`, che il programma rilegge ogni 50 ms (`ICARO_CONTROLS`,
+`halSimControl`); in partita, senza quel file, valgono le posizioni dei collegamenti (`on`, `value=`).
+Il pannello dell'app viene dalla chiave `panel` del file dal vivo (`WiredRobot::panelJson`): anche
+gli indirizzi I2C a cui lo sketch parla e nessuno risponde.
+
+**Robot del Campo di prova**: `modello` di `POST /api/campo/start`, ricordato in `logs/campo/robot.txt`
+(vale anche per il campo aperto da un Upload). Con un robot diverso dallo standard il mondo è una copia
+temporanea di `campo_prova.wbt`, tolta quando il campo si spegne.
+
+`boards.wiring_warnings` avvisa (senza bloccare) se un potenziometro è su un pin senza ADC o il PWM di un
+motore su uno che non lo fa. Test: `test_pins.cpp` (`testI2cTable`, `testPanel`), `I2cDeviceTest` di
+`test_components.py`, `test_controls` e `test_robot_of_the_field` di `test_flash_app.py`, mondo `test_devices`.
 
 ## Robot da Fusion
 
@@ -682,6 +718,17 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   - La pallina `#nav-ball` rotola alla sezione aperta (`nav.ball()`, chiamata da `showTab`).
   - Il campo 2D è `makePitch(id dell'svg, id della nota, panchina)`: `pitch` in Partita, `home.pitch`
     in Inizio (senza la striscia "fuori gioco"). Il robot dall'alto è `robotTab.drawTopOf(svg, val)`.
+- Annulla e Ripeti del Costruttore (`robotTab.history`): ogni modifica a `robotTab.edit` deve finire in
+  `markDirty()`, che tiene lo stato di prima; quelle a meno di `UNDO_JOIN_MS` sono un passo solo. Si
+  riparte da capo quando si apre o si salva un robot. In un campo di testo Ctrl+Z resta del browser.
+- L'indice dei passi del Costruttore (`#rb-steps`) si costruisce dalle schede con un `.rb-step`: una
+  scheda nuova con il suo numero ci compare da sola.
+- "Accendi e carica": `POST /api/campo/carica` con `accendi` (le scelte di `/api/campo/start`) accende
+  il campo se è spento, nello stesso lavoro; senza `accendi` a campo spento è un errore.
+- **File del team**: si scrivono con `files.write_whole` (`scripts/files.py`), mai con `open(..., "w")`
+  sul file buono; un `OSError` che arriva alla pagina passa da `files.problem`. Chi legge un file che
+  può essere rovinato (tutti quelli che un utente o un'app uccisa possono toccare) controlla la forma e
+  lo salta o alza `UserError`: aggiungi il formato nuovo a `tests/unit/test_broken_files.py`.
 - Inizio (fase 50, oggetto `home`): la sezione che si apre per prima. Il progetto scelto, l'ultima
   partita con `poses.csv` rigiocata in continuo (ferma con "riduci movimento" del sistema e quando la
   sezione è nascosta), le cose da fare con il loro stato, il robot dall'alto con i numeri del banco

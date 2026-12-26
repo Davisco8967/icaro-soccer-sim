@@ -416,6 +416,8 @@
           <button data-v="app" class="on" title="Qui nella pagina: la finestra di Webots non si apre">3D nell'app</button>
           <button data-v="window" title="Nella finestra di Webots, come prima">Finestra di Webots</button>
         </span>
+        <label class="field inline" title="La configurazione del Costruttore che hanno i quattro robot del campo">Robot
+          <select id="field-model" aria-label="Robot del campo di prova"></select></label>
         <label class="check small" title="Senza grafica, il più veloce possibile"><input type="checkbox" id="field-fast"> Veloce</label>
         <button class="btn" id="field-ball" title="La palla ferma al centro del campo">Palla al centro</button>
         <button class="btn" id="field-all" title="La palla al centro e i robot dove sono partiti">Rimetti tutto a posto</button>
@@ -441,6 +443,7 @@
         <span class="spacer"></span>
         <span class="muted small" id="io-age"></span>
       </div>
+      <div id="io-panel" class="io-panel hidden"></div>
       <div id="io-body"></div>
     </div>
     <div class="grid two">
@@ -503,6 +506,7 @@
         <button class="btn small" id="fx-script" title="Apre la cartella dello script ICARO Sim Export da aggiungere a Fusion">Script per Fusion</button>
       </div>
     </div>
+    <nav class="rb-steps" id="rb-steps" aria-label="Passi del Costruttore"></nav>
     <div class="card rb-config" id="rb-config">
       <div class="rb-head">
         <span class="rb-step">1</span>
@@ -517,6 +521,8 @@
             <span class="badge warn hidden" id="robot-dirty">modifiche non salvate</span></div>
         </div>
         <div class="rb-actions">
+          <button class="btn" id="robot-undo" disabled title="Annulla l'ultima modifica (Ctrl+Z)" aria-label="Annulla l'ultima modifica">↶</button>
+          <button class="btn" id="robot-redo" disabled title="Ripeti la modifica annullata (Ctrl+Shift+Z)" aria-label="Ripeti la modifica annullata">↷</button>
           <button class="btn hidden" id="robot-revert" title="Torna ai valori salvati di questa configurazione">Annulla modifiche</button>
           <button class="btn" id="robot-check" title="Misura diametro, altezza e massa in Webots">Controlla regolamento</button>
           <button class="btn danger" id="robot-delete">Elimina</button>

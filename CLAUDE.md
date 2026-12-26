@@ -14,6 +14,12 @@ prima del robot"): quattro filoni per lavorare in più sessioni senza conflitti,
   Palestra): SPEC §6quater, `docs/SVILUPPO.md` "Autotuning".
 - **Fase 50 finita**: interfaccia nuova (pagina Inizio, Partita su due colonne, un solo pulsante
   arancione per sezione): prima di toccare `app/ui/` leggi "Interfaccia nuova" in `docs/SVILUPPO.md`.
+- **Fase 39 finita**: dispositivi nuovi (sensori I2C descritti da un file di `componenti/`, SSD1306,
+  strisce LED, interruttori e potenziometri mossi dal Campo di prova, che ora usa il robot del team):
+  SPEC §5, mondo `test_devices`, `docs/SVILUPPO.md` "Dispositivi nuovi".
+- **Fase 48, giro 3 finito**: file rovinati, disco pieno e lavori interrotti non bloccano più l'app
+  (`scripts/files.py`, `tests/unit/test_broken_files.py`, `test_files.py`); Annulla/Ripeti e indice nel
+  Costruttore, "Accendi e carica". Regole in `docs/SVILUPPO.md` "L'app".
 - **Fase 40 finita**: palestra di situazioni (`situazioni/*.json`, `scripts/scenarios.py`,
   `controllers/referee/drill.py`, scheda Palestra in `app/drill_app.py`): SPEC §6ter,
   `docs/SVILUPPO.md` "Palestra di situazioni". Base per le fasi 41, 42 e 47.

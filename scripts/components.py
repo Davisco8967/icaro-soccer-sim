@@ -4,7 +4,8 @@
 
 A component is componenti/<id>.json, written by the team, made in the app's editor or
 imported: a microcontroller, a solenoid, a gear motor, a motor driver board, a multiplexer,
-a ball IR sensor, a line sensor, an ultrasonic sensor, an IMU, a battery or an omni wheel,
+a ball IR sensor, a line sensor, an ultrasonic sensor, an IMU, a battery, an omni wheel or
+an I2C device described by its registers (a line "sensor" of the wiring, not a slot),
 with the numbers of its datasheet. Example (every key but "tipo" and "parametri" is optional):
 
   {"formato": 1, "tipo": "solenoide", "nome": "Solenoide 12 V del kicker",
@@ -28,6 +29,8 @@ import math
 import os
 import re
 import sys
+
+import files  # same folder
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(ROOT, "componenti")
@@ -155,6 +158,108 @@ def _costs(v, what):
 _ui(_costs, kind="costs", keys=list(COSTS))
 
 
+# ---- I2C devices described by their registers (fase 39, libraries/sim_models/i2c_table.h) --
+# Quantity -> (label, unit, one for each sensor of the robot: the kind of the wiring).
+QUANTITIES = {
+    "direzione_oraria": ("Direzione dal nord, in senso orario (0-360)", "°", None),
+    "direzione_antioraria": ("Direzione dal nord, in senso antiorario (0-360)", "°", None),
+    "beccheggio": ("Beccheggio, muso in su positivo", "°", None),
+    "rollio": ("Rollio, fianco sinistro in su positivo", "°", None),
+    "giro_x": ("Velocità di rotazione, asse x (avanti)", "°/s", None),
+    "giro_y": ("Velocità di rotazione, asse y (sinistra)", "°/s", None),
+    "giro_z": ("Velocità di rotazione, asse z (su)", "°/s", None),
+    "acc_x": ("Accelerazione, asse x (avanti)", "g", None),
+    "acc_y": ("Accelerazione, asse y (sinistra)", "g", None),
+    "acc_z": ("Accelerazione, asse z (su): 1 da fermo", "g", None),
+    "mag_x": ("Campo magnetico, asse x (avanti)", "µT", None),
+    "mag_y": ("Campo magnetico, asse y (sinistra)", "µT", None),
+    "mag_z": ("Campo magnetico, asse z (su)", "µT", None),
+    "batteria": ("Tensione della batteria", "V", None),
+    "corrente": ("Corrente dalla batteria", "A", None),
+    "palla": ("Palla in bocca (0 o 1)", "", None),
+    "tempo": ("Tempo dall'accensione", "ms", None),
+    "distanza": ("Distanza di un sensore a ultrasuoni", "cm", "ultrasonic"),
+    "ir": ("Impulso di un sensore IR", "µs", "ir"),
+    "linea": ("Lettura di un sensore di linea (0-1023)", "", "line"),
+    "encoder": ("Conteggio di un encoder", "", "encoder"),
+}
+FORMATS = {n + e: int(n[1:]) // 8 for n in ("u8", "i8", "u16", "i16", "u24", "i24", "u32", "i32")
+           for e in (("",) if n[1:] == "8" else ("le", "be"))}
+REGISTER_KEYS = {"registro", "nome", "grandezza", "numero", "valore", "formato", "scala", "zero", "sposta", "scrivibile"}
+MAX_REGISTERS = 64
+
+
+def _hex(v, lo, hi, what):
+    """An address, as a number or as text ("0x60")."""
+    if isinstance(v, str):
+        try:
+            v = int(v.strip(), 0)
+        except ValueError:
+            _err("%s: %r non è un indirizzo (es. 0x%02x)" % (what, v, lo))
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        _err("%s: serve un indirizzo da 0x%02x a 0x%02x" % (what, lo, hi))
+    return v
+
+
+def _i2c_address(v, what):
+    _hex(v, 0x08, 0x77, what)
+    return v
+
+
+_ui(_i2c_address, kind="text", example="0x60")
+
+
+def _finite(v, what):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        _err("%s: serve un numero" % what)
+    return v
+
+
+def _registers(v, what):
+    if not isinstance(v, list) or not v or len(v) > MAX_REGISTERS:
+        _err("%s: serve una lista da 1 a %d registri" % (what, MAX_REGISTERS))
+    for k, r in enumerate(v, 1):
+        if not isinstance(r, dict):
+            _err('%s: il numero %d non è un oggetto come {"registro": "0x02", "grandezza": "direzione_oraria"}' % (what, k))
+        unknown = sorted(set(r) - REGISTER_KEYS)
+        if unknown:
+            _err("%s: chiavi sconosciute nel registro %d: %s" % (what, k, ", ".join(map(str, unknown))))
+        if "registro" not in r:
+            _err("%s: nel numero %d manca «registro», il suo indirizzo" % (what, k))
+        name = "%s %s" % (what, r["registro"])
+        _hex(r["registro"], 0, 255, name)
+        if not isinstance(r.get("nome", ""), str) or len(r.get("nome", "")) > 60:
+            _err("%s: il nome è un testo di al massimo 60 caratteri" % name)
+        if ("grandezza" in r) == ("valore" in r):
+            _err("%s: serve una grandezza misurata oppure un valore fisso" % name)
+        if r.get("formato", "u8") not in tuple(FORMATS):
+            _err("%s: formato %r sconosciuto (uno tra %s)" % (name, r["formato"], ", ".join(FORMATS)))
+        for key in ("scala", "zero", "valore"):
+            if key in r:
+                _finite(r[key], "%s, %s" % (name, key))
+        if "sposta" in r:
+            _int_in(0, 8 * FORMATS[r.get("formato", "u8")] - 1)(r["sposta"], name + ", sposta")
+        if not isinstance(r.get("scrivibile", False), bool):
+            _err("%s: scrivibile è true o false" % name)
+        if "grandezza" not in r:
+            if "numero" in r or "scala" in r or "zero" in r:
+                _err("%s: scala, zero e numero valgono solo con una grandezza" % name)
+            continue
+        if r["grandezza"] not in tuple(QUANTITIES):
+            _err("%s: grandezza sconosciuta %r (una tra %s)" % (name, r["grandezza"], ", ".join(QUANTITIES)))
+        if r.get("scrivibile"):
+            _err("%s: un registro con una misura non è scrivibile" % name)
+        if QUANTITIES[r["grandezza"]][2]:
+            _int_in(0, 63)(r.get("numero", 0), name + ", numero")
+        elif "numero" in r:
+            _err("%s: %s è una sola, non vuole un numero" % (name, r["grandezza"]))
+    return v
+
+
+_ui(_registers, kind="registers", formats=list(FORMATS),
+    quantities=[{"name": n, "label": lab, "unit": unit, "many": bool(many)} for n, (lab, unit, many) in QUANTITIES.items()])
+
+
 PARAMS = {
     "microcontrollore": {
         "pin_digitali": ("Pin digitali", "", _int_in(1, MAX_PINS), True),
@@ -232,11 +337,21 @@ PARAMS = {
         "larghezza": ("Larghezza", "m", _positive, False),
         "massa": ("Massa di una ruota", "kg", _positive, False),
     },
+    # Any chip on the I2C bus, from the register map of its datasheet.
+    "dispositivo_i2c": {
+        "indirizzo": ("Indirizzo I2C (7 bit)", "", _i2c_address, True),
+        "byte_per_registro": ("Byte di ogni registro", "", _choice(1, 2), False),
+        "registri": ("Registri", "", _registers, True),
+        "autoincremento_bit7": ("Il bit 7 del registro chiede l'autoincremento (chip ST)", "", _choice("no", "si"), False),
+        "periodo": ("Tempo tra due misure", "s", _not_negative, False),
+        "avvio": ("Tempo prima di rispondere, dall'accensione", "s", _not_negative, False),
+    },
 }
 TYPE_LABELS = {"microcontrollore": "Microcontrollore", "solenoide": "Solenoide", "motore": "Motoriduttore",
                "driver_motori": "Scheda driver motori", "multiplexer": "Scheda multiplexer",
                "sensore_ir": "Sensore IR della palla", "sensore_linea": "Sensore di linea", "ultrasuoni": "Sensore a ultrasuoni",
-               "imu": "IMU (bussola e giroscopio)", "batteria": "Batteria", "ruota": "Ruota omni"}
+               "imu": "IMU (bussola e giroscopio)", "batteria": "Batteria", "ruota": "Ruota omni",
+               "dispositivo_i2c": "Dispositivo I2C"}
 
 # Slots of the robot: (label, type, {parameter: IcaroRobot field}).
 SLOTS = {
@@ -312,7 +427,7 @@ def check_component(data, cid=None):
     if data.get("formato", FORMAT) != FORMAT:
         _err("formato %r non supportato (questa versione legge il formato %d)" % (data.get("formato"), FORMAT))
     kind = data.get("tipo")
-    if kind not in PARAMS:
+    if not isinstance(kind, str) or kind not in PARAMS:
         _err("tipo sconosciuto %r: uno tra %s" % (kind, ", ".join(PARAMS)))
     for k in TEXT_KEYS:
         v = data.get(k, "")
@@ -336,8 +451,70 @@ def check_component(data, cid=None):
             _err("manca il parametro %s" % name)
     if kind == "microcontrollore":
         _check_board(params, cid)
-    return data
+    if kind == "dispositivo_i2c":
+        _check_registers(params)
+    return dict(data, parametri=params)
 
+
+def _check_registers(p):
+    """Registers of the right size, one place each."""
+    width, taken = p.get("byte_per_registro", 1), {}
+    for r in p["registri"]:
+        size = FORMATS[r.get("formato", "u8" if width == 1 else "u16be")]
+        if size % width:
+            _err("registri: %s ha un formato di %d byte, ma ogni registro è di %d" % (r["registro"], size, width))
+        start = _hex(r["registro"], 0, 255, "registri") * width
+        if start + size > 256 * width:
+            _err("registri: %s esce dall'ultimo registro (0xff)" % r["registro"])
+        for b in range(start, start + size):
+            if b in taken:
+                _err("registri: %s e %s si sovrappongono" % (taken[b], r["registro"]))
+            taken[b] = r["registro"]
+
+
+def device_line(cid, params):
+    """An I2C device as a line of the IcaroRobot field i2cDevices (sim_models/i2c_table.h)."""
+    width = params.get("byte_per_registro", 1)
+    out = [cid, "width=%d" % width, "bit7=%d" % (params.get("autoincremento_bit7") == "si"),
+           "period=%r" % float(params.get("periodo", 0)), "boot=%r" % float(params.get("avvio", 0))]
+    for r in params["registri"]:
+        if "grandezza" in r:
+            source = r["grandezza"] + (".%d" % r.get("numero", 0) if QUANTITIES[r["grandezza"]][2] else "")
+        else:
+            source = repr(float(r["valore"]))
+        out.append("0x%02x=%s:%s:%r:%r:%d%s" % (
+            _hex(r["registro"], 0, 255, "registro"), source, r.get("formato", "u8" if width == 1 else "u16be"),
+            float(r.get("scala", 1)), float(r.get("zero", 0)), r.get("sposta", 0), ":rw" if r.get("scrivibile") else ""))
+    return " ".join(out)
+
+
+def device_lines(names, folder=FOLDER):
+    """The field i2cDevices for the components `names` that the lines "sensor" of a wiring use."""
+    out = []
+    for cid in dict.fromkeys(names):
+        data = load(cid, folder)
+        if data["tipo"] != "dispositivo_i2c":
+            _err("%s è un %s, non un dispositivo I2C" % (cid, TYPE_LABELS[data["tipo"]].lower()))
+        out.append(device_line(cid, data["parametri"]))
+    return out
+
+
+def device_problems(sensors, counts, folder=FOLDER):
+    """Errors of the lines "sensor": `sensors` [(line number, component)], `counts` {kind of the
+    wiring: how many the robot has}: missing components, measures of a sensor the robot lacks."""
+    errors = []
+    for n, cid in sensors:
+        try:
+            device_lines([cid], folder)
+        except ComponentError as e:
+            errors.append("riga %d (sensor = %s): %s" % (n, cid, e))
+            continue
+        for r in load(cid, folder)["parametri"]["registri"]:
+            kind = QUANTITIES[r["grandezza"]][2] if "grandezza" in r else None
+            if kind and r.get("numero", 0) >= counts.get(kind, 0):
+                errors.append("riga %d (sensor = %s): il registro %s vuole %s %d, ma il robot ne ha %d"
+                              % (n, cid, r["registro"], kind, r.get("numero", 0), counts.get(kind, 0)))
+    return errors
 
 def _check_board(p, cid):
     if cid in RESERVED_BOARDS:
@@ -370,7 +547,7 @@ def load(cid, folder=FOLDER):
     with open(path, encoding="utf-8") as f:
         try:
             data = json.load(f)
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             _err("componenti/%s.json non è JSON valido: %s" % (cid, e))
     try:
         return check_component(data, cid)
@@ -407,9 +584,7 @@ def save(cid, data, folder=FOLDER, replace=False):
     if os.path.exists(path) and not replace:
         _err("esiste già un componente %s: scegli un altro nome o sostituiscilo" % cid)
     os.makedirs(folder, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+    files.write_whole(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return data
 
 

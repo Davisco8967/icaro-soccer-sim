@@ -41,18 +41,21 @@ jobs:
         run: |
           for lib in "Adafruit_BNO055 1.6.4 1b1af096747d74d7a7b79b751cd70eefeee5813e" \
                      "Adafruit_BusIO 1.17.4 3b8364267c3ee6e16bad91bc2101aefbd5b5915f" \
-                     "Adafruit_Sensor 1.1.15 0a9127a1e886ff1adb4c1b6f5958b24108d55aa6"; do
+                     "Adafruit_Sensor 1.1.15 0a9127a1e886ff1adb4c1b6f5958b24108d55aa6" \
+                     "Adafruit_SSD1306 2.5.18 67dee7c809a9b1442362f1ba331cf4105e222526" \
+                     "Adafruit-GFX-Library 2.0.1 2f0b8dfb1ac8f1d8efefe6eca3d9b04dd8df4cf3" \
+                     "Adafruit_INA219 1.2.3 ce59837b4a8feccd767c67d26806a0bd89d1d8eb"; do
             set -- $lib
             git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/adafruit/$1.git" "librerie/$1"
             test "$(git -C "librerie/$1" rev-parse HEAD)" = "$3" || { echo "$1 $2 is not commit $3"; exit 1; }
           done
-          cp -r tests/adafruit/esempio_bno055 sketches/
+          cp -r tests/adafruit/esempio_bno055 tests/adafruit/esempio_display sketches/
       - name: Build
-        run: make build CONTROLLERS="controllers/esempio_bno055/ controllers/prova_bno055/ controllers/test_bno055/"
-      - name: test_bno055 with the Adafruit example
+        run: make build CONTROLLERS="controllers/esempio_bno055/ controllers/prova_bno055/ controllers/test_bno055/ controllers/esempio_display/ controllers/prova_dispositivi/ controllers/test_devices/"
+      - name: test_bno055 and test_devices with the Adafruit examples
         env:
           ICARO_ADAFRUIT: "1"
-        run: python3 scripts/run_worlds.py --webots 'xvfb-run -a /usr/local/webots/webots' --flags '--batch --mode=fast --no-rendering --stdout --stderr --minimize' worlds/test_bno055.wbt
+        run: python3 scripts/run_worlds.py --webots 'xvfb-run -a /usr/local/webots/webots' --flags '--batch --mode=fast --no-rendering --stdout --stderr --minimize' worlds/test_bno055.wbt worlds/test_devices.wbt
 
   # Fase 14: VS Code + PlatformIO, the editors' way (docs/TEENSY_VIRTUALE.md §5): the app
   # links a PlatformIO project ([env:sim]), `pio run -e sim -t upload` puts the example on a

@@ -14,6 +14,15 @@ uint32_t halSimStepUs();
 const char *halSimRobotName();
 // The IcaroRobot field `wiring`: one device per line, lines separated by '|'.
 const char *halSimWiring();
+// The IcaroRobot field `i2cDevices`: the chips of the wiring lines "sensor"
+// (sim_models/i2c_table.h), one per line, lines separated by '|'.
+const char *halSimI2cDevices();
+// Current from the battery at the last step, A.
+double halSimBatteryCurrent();
+// Where the app's test field put a control of the robot (switch, push, pot; 0..1): from the
+// file the environment variable ICARO_CONTROLS names, one "<kind> <index> <value>" per line,
+// read again a few times a second. False if it says nothing about it.
+bool halSimControl(const std::string &kind, int index, double *value);
 // Folder for the robot's files (logs/ at the top of the project), with a final '/'.
 const char *halSimDataDir();
 // Buzzer frequency for the telemetry (0 = silent, 1 = on without tone()).
@@ -27,5 +36,7 @@ void halSimImu(double rot[9], double gyro[3], double accel[3]);
 // returns them as a JSON array (WiredRobot::pinsJson), called only when the HAL writes the
 // live file (ICARO_LIVE).
 void halSimLivePins(std::string (*provider)());
+// The same for the controls, displays, LED strips and I2C buses (WiredRobot::panelJson).
+void halSimLivePanel(std::string (*provider)());
 
 #endif
