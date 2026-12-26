@@ -48,6 +48,7 @@ import time
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "controllers",
                                 "referee"))
 import rcj_rules  # noqa: E402  (pure Python: the referee settings)
+import files  # noqa: E402
 import openmv_scripts  # noqa: E402
 import robots as robot_configs  # noqa: E402
 import webots_prefs  # noqa: E402
@@ -63,7 +64,8 @@ ROBOT_NAMES = {"Y1": "yellow 1", "Y2": "yellow 2", "B1": "blue 1", "B2": "blue 2
 EXTERN = "<extern>"
 # Events worth showing (the others are kick-offs, starts and stops).
 SHOWN_EVENTS = ("goal", "out_of_bounds", "pushed_out", "damaged", "multiple_defense", "pushing",
-                "lack_of_progress", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed")
+                "lack_of_progress", "ball_out", "half_time", "team_damaged", "unstuck", "paused", "resumed",
+                "try_end")
 # The human referee (the app) writes its commands here, in the match folder; the referee
 # reads them (controllers/referee/referee.py --control).
 CONTROL_FILE = "control.json"
@@ -91,24 +93,14 @@ STREAM_LINE = re.compile(r"Streaming server listening on port (\d+)")
 def write_json(path, data, attempts=20):
     """Writes a JSON file at once (temporary file, then replace), for whoever reads it while
     it changes. On Windows the replace fails while a reader has the file open: try again."""
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    for attempt in range(attempts):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(0.05)
+    files.write_whole(path, json.dumps(data, indent=1), attempts)
 
 
 def read_live(folder):
     """The last live.json of a match folder (the referee replaces it whole), or None."""
     try:
         with open(os.path.join(folder, LIVE_FILE), encoding="utf-8") as f:
-            data = json.load(f)
+            data = files.load_json(f)
     except (OSError, ValueError):
         return None  # not there yet, or (Windows) being replaced
     return data if isinstance(data, dict) else None
@@ -127,9 +119,10 @@ def referee_command(folder, do, robot=None):
     path = os.path.join(folder, CONTROL_FILE)
     try:
         with open(path, encoding="utf-8") as f:
-            commands = json.load(f).get("commands", [])
+            commands = files.load_json(f).get("commands", [])
     except (OSError, ValueError, AttributeError):
         commands = []
+    commands = commands if isinstance(commands, list) else []
     command = {"id": max([c.get("id", 0) for c in commands if isinstance(c, dict)] + [0]) + 1, "do": do}
     if do == "damaged":
         command["robot"] = robot
@@ -380,17 +373,40 @@ def stream_port(line):
     return int(m.group(1)) if m else None
 
 
+# What Webots (or the HAL's watchdog) prints when a program ends by itself.
+CONTROLLER_END = re.compile(r"'([^']+)' controller (crashed|exited with status: (-?\d+))")
+
+
+def controller_end(line):
+    """(controller, why) if `line` of the Webots output says that a program ended with an error
+    during the simulation, else None. Status 3 of a sketch: the HAL's watchdog (a sketch stuck in
+    an endless loop, hal_webots.cpp)."""
+    m = CONTROLLER_END.search(line)
+    if not m or m.group(3) == "0":
+        return None
+    if m.group(2) == "crashed":
+        return m.group(1), "il programma si è interrotto (crash): puntatori e indici fuori dagli array"
+    if m.group(3) == "3":
+        return m.group(1), "lo sketch si è bloccato in un ciclo senza fine"
+    return m.group(1), "il programma è uscito da solo (stato %s)" % m.group(3)
+
+
 def read_events(log_path):
     """Events of a referee log (JSON lines); a half-written last line is skipped."""
     events = []
     if not os.path.isfile(log_path):
         return events
-    with open(log_path, encoding="utf-8") as f:
-        for raw in f:
-            try:
-                events.append(json.loads(raw))
-            except ValueError:
-                pass
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                try:
+                    event = files.parse_json(raw)
+                except ValueError:
+                    continue
+                if isinstance(event, dict):
+                    events.append(event)
+    except OSError:  # gone or unreadable: what was read so far
+        pass
     return events
 
 
@@ -453,13 +469,14 @@ def set_seed(world, seed, fields):
 
 
 RULES_FILE = "rules.json"
+DRILL_FILE = "drill.json"
 
 
 def load_rules(path):
     """Referee settings of a rules file (JSON), checked: RuntimeError if wrong."""
     try:
         with open(path, encoding="utf-8") as f:
-            rules = json.load(f)
+            rules = files.load_json(f)
         if not isinstance(rules, dict):
             raise ValueError("deve essere un oggetto JSON")
         rcj_rules.resolve(rules)
@@ -477,13 +494,14 @@ def write_rules(path, rules):
 
 
 def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=False, robots=None, fields=None,
-                  cameras=None, hall=None, seed=None, rules=None):
+                  cameras=None, hall=None, seed=None, rules=None, drill=None):
     """Text of the match world: sketches, robot configurations ({"yellow": {field: value},
     "blue": ...}), telemetry on every robot, referee log, poses and replay in `folder`, camera
     scripts ({"yellow": "icaro_base"}), hall ({"light", "flicker", "audience"}) and noise seed
     (None: those of the world). Each team setting is one value for both robots or a pair
     (robot 1, robot 2). rules: referee settings ({"preset": ..., setting: value}, see
-    rcj_rules.resolve), written to rules.json in `folder`; --half wins over them."""
+    rcj_rules.resolve), written to rules.json in `folder`; --half wins over them. drill: a
+    situation to train on instead of a match (scripts/scenarios.py), written to drill.json."""
     referee_args = ["--half", "%g" % half, "--log", world_path(os.path.join(folder, "events.jsonl")),
                     "--poses", world_path(os.path.join(folder, "poses.csv")),
                     "--control", world_path(os.path.join(folder, CONTROL_FILE)),
@@ -495,6 +513,9 @@ def prepare_match(base, yellow, blue, half, folder, record=False, telemetry=Fals
     if rules:
         write_rules(os.path.join(folder, RULES_FILE), rules)
         referee_args += ["--rules", world_path(os.path.join(folder, RULES_FILE))]
+    if drill:
+        write_json(os.path.join(folder, DRILL_FILE), drill)
+        referee_args += ["--drill", world_path(os.path.join(folder, DRILL_FILE))]
     world = make_world(base, yellow, blue, referee_args)
     fields = fields or robot_configs.proto_fields()
     for team, configs in (robots or {}).items():
@@ -523,6 +544,33 @@ def temporary_world(text, kind, root=ROOT):
     return path
 
 
+def remove_world(path):
+    """Removes a temporary world and the file Webots leaves beside it (its window layout)."""
+    folder, name = os.path.split(path)
+    files.remove(path)
+    files.remove(os.path.join(folder, ".%s.wbproj" % os.path.splitext(name)[0]))
+
+
+# The names temporary_world() gives, and Webots' file beside each.
+TEMPORARY_WORLD = re.compile(r"^\.\.?[a-z]+_\d+_\d+\.(wbt|wbproj)$")
+TEMPORARY_WORLD_S = 24 * 3600
+
+
+def sweep_worlds(root=ROOT, older=TEMPORARY_WORLD_S):
+    """Removes the temporary worlds that a program killed in the middle left in worlds/:
+    those not touched for `older` seconds. Returns how many files."""
+    folder, removed = os.path.join(root, "worlds"), 0
+    for name in os.listdir(folder) if os.path.isdir(folder) else ():
+        path = os.path.join(folder, name)
+        try:
+            if TEMPORARY_WORLD.match(name) and time.time() - os.path.getmtime(path) > older:
+                os.remove(path)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def gather_telemetry(folder, since, root=ROOT):
     """Moves the telemetry CSVs written since `since` (time.time()) from logs/ to `folder`;
     returns their new names."""
@@ -535,37 +583,72 @@ def gather_telemetry(folder, since, root=ROOT):
 
 
 def write_info(folder, info):
-    with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
-        json.dump(info, f, indent=2)
-        f.write("\n")
+    files.write_whole(os.path.join(folder, "info.json"), json.dumps(info, indent=2) + "\n")
+
+
+def _is_info(info):
+    """Whether info.json holds a match: one broken file must not take the list of matches (and
+    the whole app with it) down."""
+    def score(s):
+        return s is None or (isinstance(s, dict) and all(isinstance(s.get(t), int) for t in ("yellow", "blue")))
+    return (isinstance(info, dict) and isinstance(info.get("stamp"), str) and score(info.get("score")) and
+            all(isinstance(info.get(t), dict) and isinstance(info[t].get("sketch"), str) for t in ("yellow", "blue")))
 
 
 def read_info(folder):
+    """info.json of a match folder, or None (not there, cut in half, not a match)."""
     try:
         with open(os.path.join(folder, "info.json"), encoding="utf-8") as f:
-            return json.load(f)
+            info = files.load_json(f)
     except (OSError, ValueError):
         return None
+    if not _is_info(info):
+        return None
+    if info.get("state") == "running" and abandoned(folder):
+        info["state"] = "stopped"
+    return info
+
+
+ABANDONED_S = 300
+
+
+def abandoned(folder, now=None):
+    """Whether what is "running" in `folder` was cut (the computer or the app went off): no file
+    of it, nor of the matches inside, has changed for ABANDONED_S."""
+    newest = 0.0
+    for base, dirs, names in os.walk(folder):
+        for name in names:
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(base, name)))
+            except OSError:
+                pass
+    return (time.time() if now is None else now) - newest > ABANDONED_S
 
 
 def list_matches(root=ROOT, limit=50):
-    """Info of the matches in logs/match_*/, newest first, with the score of each."""
-    matches = []
-    for folder in sorted(glob.glob(os.path.join(root, "logs", "match_*")), reverse=True):
+    """Info of the matches in logs/match_*/, newest first, with the score of each: at most `limit`
+    matches and `limit` runs of the Palestra ("drill"), so that many of these never hide the matches."""
+    matches, left = [], {True: limit, False: limit}
+    for folder in sorted(glob.glob(os.path.join(root, "logs", "match_*")), reverse=True)[:20 * limit]:
         info = read_info(folder) if os.path.isdir(folder) else None
         if info is None:
             continue
+        drill = bool(info.get("drill"))
+        if not left[drill]:
+            continue
+        left[drill] -= 1
         info["id"] = os.path.basename(folder)
         info["files"] = sorted(n for n in os.listdir(folder) if n != "info.json")
         matches.append(info)
-        if len(matches) >= limit:
+        if not any(left.values()):
             break
     return matches
 
 
 def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robots=None, robot_names=None,
          webots=None, on_start=None, on_line=None, root=ROOT, base_world=None, stamp=None, cameras=None, hall=None,
-         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None):
+         labels=None, seed=None, folder=None, field_only=False, view="tribuna", stream=False, rules=None, drill=None,
+         env=None):
     """Plays one match and returns its info (also in logs/match_<stamp>/info.json): teams,
     settings, final score (None if the match did not end), events, Webots exit status.
     stamp: one from reserve_stamp() (default: a new one); folder: the match folder instead of
@@ -577,12 +660,13 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     starts them when on_line gets "ipc://<port>/<robot name>"); labels: {"yellow": what the
     info calls it}; field_only: with a window, only the 3D view in full screen; view: the shot
     of the 3D view (VIEWS); stream: no Webots window, the 3D view streamed for the app (fase
-    27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match)."""
-    if rules:
-        try:
-            rcj_rules.resolve(rules)
-        except ValueError as e:
-            raise RuntimeError("regole dell'arbitro: %s" % e)
+    27a: webots_command(); on_line gets the line with the port, see stream_port()); rules: referee settings (prepare_match);
+    drill: tries of a situation instead of a match (scenarios.run; info["drill"] keeps it); env: variables
+    added to the environment of Webots and of its programs (scripts/tune.py)."""
+    try:  # a referee that refuses its settings leaves Webots open with nobody to end the match
+        rcj_rules.resolve(dict(rules or {}, half_length=half))
+    except ValueError as e:
+        raise RuntimeError("regole dell'arbitro: %s" % e)
     webots = find_webots(webots)
     if not webots:
         raise RuntimeError("Webots not found: install Webots R2027a or pass --webots")
@@ -590,6 +674,10 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     for sketch in set(sketches["yellow"] + sketches["blue"]):
         if sketch != EXTERN and not os.path.isfile(os.path.join(root, "controllers", sketch, "Makefile")):
             raise RuntimeError("no controller for sketch '%s' (controllers/%s): make build" % (sketch, sketch))
+        # Webots would play on with that robot still, and only a line in its console.
+        program = os.path.join(root, "controllers", sketch, sketch + (".exe" if os.name == "nt" else ""))
+        if sketch != EXTERN and not os.path.isfile(program):
+            raise RuntimeError("sketch '%s' is not compiled: make build" % sketch)
     cameras = {team: per_robot(scripts) for team, scripts in (cameras or {}).items() if any(per_robot(scripts))}
     for script in {s for pair in cameras.values() for s in pair if s}:
         try:
@@ -604,7 +692,7 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     os.makedirs(folder, exist_ok=True)
     with open(base_world or BASE_WORLD, encoding="utf-8") as f:
         world = prepare_match(f.read(), yellow, blue, half, folder, record, telemetry, robots,
-                              cameras=cameras, hall=hall, seed=seed, rules=rules)
+                              cameras=cameras, hall=hall, seed=seed, rules=rules, drill=drill)
     if not fast:
         world = set_view(world, view)
     names = robot_names or {}
@@ -613,6 +701,8 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
             "rules": rules or {},
             "hall": {k: v for k, v in (hall or {}).items() if v is not None and v is not False},
             "state": "running", "score": None}
+    if drill:
+        info["drill"] = {k: drill[k] for k in ("nome", "prove", "seme")}
     for team in TEAMS:
         label = (labels or {}).get(team)
         pairs = {"sketch": (label, label) if label else sketches[team],
@@ -625,17 +715,26 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
     path = temporary_world(world, "match", root)
     since, started = time.time(), time.monotonic()
     proc = None
+    problems = []
     try:
         # Own process group (macOS, Linux; ignored on Windows): run_trial.stop() ends it all.
         cmd = webots_command(webots, path, fast, field_only, stream=stream)
         if EXTERN in sketches["yellow"] + sketches["blue"]:
             cmd[-1:-1] = ["--extern-urls"]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+                                env=dict(os.environ, **env) if env else None)
         if on_start:
             on_start(proc)
         for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
             if on_line:
-                on_line(raw.decode("utf-8", "replace").rstrip())
+                on_line(line)
+            end = controller_end(line)
+            if end and list(end) not in problems:
+                problems.append(list(end))
+                if end[0] == "referee":  # nobody would end the match
+                    import run_trial  # see below
+                    run_trial.stop(proc)
         status = proc.wait()
     finally:
         if proc is not None and proc.poll() is None:
@@ -643,11 +742,11 @@ def play(yellow, blue, half=600, fast=False, record=False, telemetry=False, robo
             run_trial.stop(proc)
         if proc is not None:
             proc.stdout.close()
-        os.remove(path)
+        remove_world(path)
     events = read_events(os.path.join(folder, "events.jsonl"))
-    ends = [e for e in events if e["event"] == "match_end"]
+    ends = [e for e in events if e.get("event") == "match_end"]
     info.update(state="finished" if ends else "stopped", score=ends[-1]["score"] if ends else None,
-                status=status, wall_s=round(time.monotonic() - started, 1),
+                status=status, problems=problems, wall_s=round(time.monotonic() - started, 1),
                 sim_s=events[-1].get("t", 0.0) if events else 0.0,
                 telemetry_files=gather_telemetry(folder, since, root) if telemetry else [])
     write_info(folder, info)
@@ -719,6 +818,7 @@ def main(argv=None):
         rules = load_rules(args.rules) if args.rules else None
     except (robot_configs.UserError, RuntimeError) as e:
         sys.exit(str(e))
+    sweep_worlds()
     hall = {"light": args.light, "flicker": args.flicker, "audience": args.audience}
     print("yellow: %s   blue: %s   %g s per half" % (team_text(sketches["yellow"]), team_text(sketches["blue"]),
                                                     args.half), flush=True)
@@ -734,6 +834,8 @@ def main(argv=None):
     folder = os.path.join("logs", info["id"])
     lines, score, sim_end = summary(os.path.join(ROOT, folder, "events.jsonl"))
     print("\n".join(lines))
+    for name, why in info["problems"]:
+        print("ATTENZIONE %s: %s" % (name, why))
     if score is None:
         print("match not finished; log in %s" % folder)
         return 1

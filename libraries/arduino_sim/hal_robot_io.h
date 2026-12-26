@@ -32,6 +32,8 @@ class HalRobotIo : public RobotIo {
     halSimImu(out->rot, out->gyro, out->accel);
     return true;
   }
+  double batteryCurrent() override { return halSimBatteryCurrent(); }
+  bool control(const std::string &kind, int index, double *value) override { return halSimControl(kind, index, value); }
 };
 
 }  // namespace arduinosim

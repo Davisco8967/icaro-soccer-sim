@@ -25,6 +25,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import components  # noqa: E402
+import files  # noqa: E402
 import robots  # noqa: E402
 from sketches import NAME, UserError  # noqa: E402
 
@@ -236,7 +237,7 @@ def read_export(data, filename):
         if "robot.json" not in names:
             _err("nel file manca robot.json: esportalo con lo script ICARO Sim Export di Fusion")
         try:
-            doc = json.loads(archive.read("robot.json").decode("utf-8"))
+            doc = files.parse_json(archive.read("robot.json").decode("utf-8"))
         except ValueError as e:
             _err("robot.json non è JSON valido: %s" % e)
         if not isinstance(doc, dict) or doc.get("formato") != FORMAT:
@@ -618,8 +619,8 @@ def analyze(export, options=None, components_folder=components.FOLDER):
     # Mass and centre of mass (Fusion's physical properties).
     if export.get("massa"):
         fields["mass"] = _r(_clamp(export["massa"], 0.1, 10))
-        if export["massa"] > 1.1:
-            warnings.append("massa %.2f kg: il regolamento 2026 vuole al massimo 1,1 kg" % export["massa"])
+        if export["massa"] > robots.MAX_MASS:
+            warnings.append("massa %.0f g: il regolamento 2026 ne ammette %.0f" % (1000 * export["massa"], 1000 * robots.MAX_MASS))
     elif export["formato"] == FORMAT and export.get("massa") is not None:
         warnings.append("massa zero: assegna i materiali in Fusion")
     if export.get("baricentro"):

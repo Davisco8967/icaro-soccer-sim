@@ -1,0 +1,74 @@
+#VRML_SIM R2027a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_parts: mass, centre of mass and inertia of a parts list reach the physics (docs/ROADMAP.md fase 37)."
+  ]
+}
+Viewpoint {
+  orientation -0.5 0.5 0.7 1.9
+  position 0 -6 6
+}
+DEF FLOOR Solid {
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.13 0.47 0.2
+        roughness 1
+        metalness 0
+      }
+      geometry DEF FLOOR_PLANE Plane {
+        size 20 20
+      }
+    }
+  ]
+  name "carpet floor"
+  contactMaterial "carpet"
+  boundingObject USE FLOOR_PLANE
+}
+DEF LIGHT IcaroRobot {
+  translation 0 0.5 2
+  name "robot light"
+  controller "<none>"
+  mass 1.2
+  centerOfMassX 0.02
+  centerOfMassY -0.01
+  centerOfMassHeight 0.05
+  bodyInertia [
+    0.003 0.004 0.005 0 0 0
+  ]
+}
+DEF HEAVY IcaroRobot {
+  translation 0 -0.5 2
+  name "robot heavy"
+  controller "<none>"
+  mass 1.2
+  centerOfMassX 0.02
+  centerOfMassY -0.01
+  centerOfMassHeight 0.05
+  bodyInertia [
+    0.003 0.004 0.006 0 0 0
+  ]
+}
+DEF TALL IcaroRobot {
+  translation 1 0 0.1
+  rotation 0 1 0 0.96
+  name "robot tall"
+  controller "<none>"
+  centerOfMassHeight 0.14
+}
+DEF LOW IcaroRobot {
+  translation -1 0 0.1
+  rotation 0 1 0 0.96
+  name "robot low"
+  controller "<none>"
+  centerOfMassHeight 0.02
+}
+Robot {
+  name "test_parts"
+  controller "test_parts"
+  supervisor TRUE
+}

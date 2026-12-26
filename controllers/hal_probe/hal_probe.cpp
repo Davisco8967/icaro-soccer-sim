@@ -8,6 +8,7 @@
 //     "kick <power>"                     kick(power)
 //     "dribbler <duty>"                  setDribbler(duty)
 //     "led <i> <0|1>"                    setLed(i, on)
+//     "hang"                             never comes back (test_stuck)
 // - Emitter "telemetry emitter" (optional): after every step, every HAL reading as
 //   "t=<ms>;ir=..;line=..;heading=..;gyro=..;us=..;mouth=0|1;battery=..;ready=0|1;
 //   dribbler=<rad/s>;number=<robotNumber()>;start=<startSignal() 0|1>;enc=..;led=<state of each LED device>;cam=<w>,<h>,<mean r>,<mean g>,<mean b>
@@ -60,6 +61,10 @@ static void apply(const std::string &command) {
     in >> i >> on;
     setLed(i, on != 0);
     return;
+  } else if (verb == "hang") {
+    volatile bool forever = true;
+    while (forever) {
+    }
   } else {
     std::printf("hal_probe: unknown command \"%s\"\n", command.c_str());
     return;

@@ -11,6 +11,9 @@ ok	ultrasonic 2 = trig = 20 echo = 21 | kicker = 33 | ball = 34 active=high
 ok	imu = bno055 i2c=0x28 sda=18 scl=19 mount=p1 | imu = bno055 i2c=0x29
 ok	imu = bno055 i2c=0x29 sda=17 scl=16 mount=4 | imu = bno055 i2c=0x28 sda = 17 scl = 16
 ok	imu = bno055 i2c=0x28 sda=44 scl=45 | kicker = 18
+ok	sensor = cmps12 i2c=0x60 | sensor = cmps12 i2c=0x61 sda=17 scl=16 | display = ssd1306 i2c=0x3c height=32 | imu = bno055 i2c=0x28
+ok	switch 0 = 30 on | switch 1 = 31 active=high | push 0 = 32 | pot 0 = A3 value=0.5 | strip 0 = 5 count=16 rgbw
+ok	sensor = ina219 i2c = 0x40 # battery
 bad	wheel 0 = 3
 bad	ir 0-3 = 1 2 3
 bad	led 0 = 13 | kicker = 13
@@ -45,3 +48,22 @@ bad	imu = bno055 i2c=0x28 mount=1.5
 bad	imu = bno055 i2c=0x28 pwm=3
 bad	imu = bno055 i2c=0x28 | kicker = 18
 bad	imu = bno055 i2c=0x28 | imu = bno055 i2c=0x28 sda=18 scl=19
+bad	sensor = i2c=0x60
+bad	sensor = cmps12
+bad	sensor = cmps12 i2c=0x03
+bad	sensor = cmps12 i2c=0x78
+bad	sensor = cmps12 i2c=0x60 12
+bad	sensor = cmps12 i2c=0x60 | display = ssd1306 i2c=0x3c | sensor = ina219 i2c=0x60
+bad	sensor = cmps12 i2c=0x3c | display = ssd1306 i2c=0x3c
+bad	display = ssd1306 i2c=0x40
+bad	display = ssd1306 i2c=0x3c height=48
+bad	display = 0x3c
+bad	switch = 30
+bad	pot 0 = A3 value=2
+bad	pot 0 = value=0.5
+bad	strip 0 = 5
+bad	strip 0 = 5 count=0
+bad	strip 0 = 5 count=2.5
+bad	switch 0 = 30 | push 0 = 30
+bad	sensor = cmps12 i2c=nan
+bad	pot 0 = A3 value=nan

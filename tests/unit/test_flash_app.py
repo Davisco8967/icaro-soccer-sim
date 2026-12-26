@@ -412,6 +412,75 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.call("POST", "/api/campo/stop", {})[0], 200)
         self.assertFalse(field.running)
 
+    def test_controls(self):
+        move = lambda **b: self.client.call("POST", "/api/campo/comando", dict({"robot": "giallo1", "kind": "pot", "n": 0, "value": 0.5}, **b))  # noqa: E731
+        code, res = move()
+        self.assertEqual(code, 400)
+        self.assertIn("spento", res["error"])
+        field = self.open()
+        for wrong in ({"kind": "motor"}, {"n": -1}, {"n": True}, {"n": 1.5}, {"value": 2}, {"value": None}, {"value": float("nan")},
+                      {"robot": "rosso"}):
+            self.assertEqual(move(**wrong)[0], 400, wrong)
+        self.assertEqual(move()[0], 200)
+        self.assertEqual(move(kind="switch", n=1, value=1)[0], 200)
+        self.assertEqual(move(value=0.25)[0], 200)
+        path = field.boards["giallo1"].controls
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "pot 0 0.25\nswitch 1 1\n")
+        # The program is told where they are.
+        field.flash("giallo1", [sys.executable, "-c", "import os; print(os.environ['ICARO_CONTROLS'], flush=True)"], "p")
+        self.assertTrue(wait_for(lambda: os.path.basename(path).encode() in field.boards["giallo1"].usb.read(0)[0]))
+        self.assertFalse(os.path.exists(field.boards["blu1"].controls))
+
+    def test_load_turns_the_field_on(self):
+        """"Accendi e carica": one click with the field off; without "accendi" it is an error."""
+        exe = os.path.join(self.root, "controllers", "uno", flash_app.exe_name("uno", self.app.windows))
+        os.makedirs(os.path.dirname(exe), exist_ok=True)
+        write(exe, "x")
+        done = []
+        self.app.check_sketch = lambda name: name
+        self.app.build = lambda job, names: done.append(("build", names))
+        self.app.checked_flash = lambda robot, argv, label, *a, **k: done.append(("flash", robot, label, self.app.field.running)) or {}
+        code, res = self.client.call("POST", "/api/campo/carica", {"robot": "blu1", "sketch": "uno"})
+        self.assertEqual(code, 400)
+        self.assertIn("spento", res["error"])
+        code, res = self.client.call("POST", "/api/campo/carica", {"robot": "blu1", "sketch": "uno", "accendi": {"modello": "manca"}})
+        self.assertEqual((code, done), (400, []))
+        code, job = self.client.call("POST", "/api/campo/carica", {"robot": "blu1", "sketch": "uno", "accendi": {"fast": True}})
+        self.assertEqual(code, 200)
+        self.assertTrue(wait_for(lambda: self.app.jobs.current.state != "running"))
+        self.assertEqual((self.app.jobs.current.state, self.app.jobs.current.error), ("done", None))
+        self.assertEqual(done, [("build", ["uno", flash_app.EMPTY]), ("flash", "blu1", "uno", True)])
+        # Already on: only the program.
+        done.clear()
+        self.client.call("POST", "/api/campo/carica", {"robot": "blu2", "sketch": "uno", "accendi": {"fast": True}})
+        self.assertTrue(wait_for(lambda: self.app.jobs.current.state != "running"))
+        self.assertEqual(done, [("build", ["uno"]), ("flash", "blu2", "uno", True)])
+
+    def test_robot_of_the_field(self):
+        """The configuration of the Costruttore on the four robots, in a world that goes at the end."""
+        del self.app.new_field  # the real one, with a fake Webots
+        os.makedirs(os.path.join(self.root, "worlds"))
+        for name in (flash_app.FIELD_WORLD,):
+            shutil.copy(os.path.join(ROOT, "worlds", name), os.path.join(self.root, "worlds"))
+        os.makedirs(os.path.join(self.root, "robots"), exist_ok=True)
+        write(os.path.join(self.root, "robots", "leggero.json"), '{"mass": 0.9}')
+        self.assertEqual(self.app.field_model(), "standard")
+        self.app.field_model("leggero")
+        self.app.require_webots = lambda: "/opt/webots/webots"
+        self.app.field_programs = lambda windows=None: ([sys.executable, self.fakes.empty], [sys.executable, self.fakes.supervisor])
+        field = self.app.new_field()
+        with open(field.temporary, encoding="utf-8") as f:
+            self.assertEqual(f.read().count("  mass 0.9"), 4)
+        self.assertEqual(field.cmd[-1], field.temporary)
+        path = field.temporary
+        field.stop()
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(self.client.call("GET", "/api/campo")[1]["modello"], "leggero")
+        self.assertEqual(self.client.call("POST", "/api/campo/start", {"modello": "manca"})[0], 400)
+        os.remove(os.path.join(self.root, "robots", "leggero.json"))  # gone meanwhile: the standard one
+        self.assertEqual(self.app.field_model(), "standard")
+
     def test_live_sensors_and_pins(self):
         code, res = self.client.call("GET", "/api/campo/live?robot=giallo1")
         self.assertEqual((code, res["acceso"], res["live"]), (200, False, None))

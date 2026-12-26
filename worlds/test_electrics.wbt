@@ -1,0 +1,86 @@
+#VRML_SIM R2027a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_electrics: battery that sags and a weaker motor against the ideal robot (docs/ROADMAP.md fase 35)."
+  ]
+}
+Viewpoint {
+  orientation -0.5 0.5 0.7 1.9
+  position 0 -6 6
+}
+DEF FLOOR Solid {
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.13 0.47 0.2
+        roughness 1
+        metalness 0
+      }
+      geometry DEF FLOOR_PLANE Plane {
+        size 20 20
+      }
+    }
+  ]
+  name "carpet floor"
+  contactMaterial "carpet"
+  boundingObject USE FLOOR_PLANE
+}
+DEF IDEAL IcaroRobot {
+  translation -1 1.5 0
+  name "robot ideal"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 1
+    }
+  ]
+}
+DEF WEAK IcaroRobot {
+  translation -1 0 0
+  name "robot weak"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 2
+    }
+    Emitter {
+      name "telemetry emitter"
+      channel 12
+    }
+  ]
+  batteryResistance 0.2
+}
+DEF UNEVEN IcaroRobot {
+  translation -1 -1.5 0
+  name "robot uneven"
+  controller "hal_probe"
+  extensionSlot [
+    Receiver {
+      name "command receiver"
+      channel 3
+    }
+  ]
+  motorGains [
+    0.85 1 1 1
+  ]
+}
+Robot {
+  children [
+    Emitter {
+      name "command emitter"
+    }
+    Receiver {
+      name "telemetry receiver"
+      channel 12
+    }
+  ]
+  name "test_electrics"
+  controller "test_electrics"
+  supervisor TRUE
+}

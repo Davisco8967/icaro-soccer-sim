@@ -1,0 +1,2 @@
+# Board of the sketch (Arduino CLI format, docs/TEENSY_VIRTUALE.md 3.1).
+default_fqbn: teensy:avr:teensy41

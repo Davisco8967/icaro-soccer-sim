@@ -90,7 +90,7 @@ function fill(select, options, keep) {
 }
 
 const num = (v, digits) => (v === null || v === undefined || !isFinite(v)) ? "—"
-  : Number(v).toLocaleString("it-IT", { maximumFractionDigits: digits === undefined ? 3 : digits });
+  : Number(v).toLocaleString("it-IT", { maximumFractionDigits: digits === undefined ? 3 : digits }).replace(/^-(?=[0,]*$)/, "");  // never "-0"
 
 function stampText(stamp) {
   const m = /^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)/.exec(stamp || "");
@@ -105,6 +105,7 @@ let job = { id: null, since: 0, polling: false };
 // ---- Tabs ----------------------------------------------------------------------------------
 
 function showTab(name) {
+  if ($("tab-" + name).classList.contains("hidden")) window.scrollTo(0, 0);  // a new section starts from its top
   for (const b of document.querySelectorAll("#tabs button")) {
     b.classList.toggle("active", b.dataset.tab === name);
     // On a phone the bar scrolls sideways: the section shown stays in view.
@@ -112,8 +113,11 @@ function showTab(name) {
   }
   for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hidden", s.id !== "tab-" + name);
   store.set("tab", name);
+  nav.ball();
+  if (name === "inizio") home.show(); else home.hide();
   if (name === "campo") fieldTab.show(); else fieldTab.hide();
   if (name === "robot") robotTab.show();
+  if (name === "palestra") drillTab.show();
   if (name === "camera") cameraTab.show();
   if (name === "telemetria") telemetryTab.show();
   if (name === "taratura") trialTab.show();
@@ -124,7 +128,7 @@ function showTab(name) {
 const welcome = {
   render(st) {
     const box = $("welcome");
-    if (!st || store.get("welcome-hidden", false)) { box.classList.add("hidden"); return; }
+    if (!st || (store.get("welcome-hidden", false) && !this.open)) { box.classList.add("hidden"); return; }
     const ready = !!st.webots && st.compiler.ok && (!st.webots_version || st.webots_version === st.webots_wanted);
     const built = st.sketches.length > 0 && st.sketches.every((x) => x.state === "pronto");
     const played = st.matches.length > 0;
@@ -136,7 +140,7 @@ const welcome = {
           : !st.compiler.ok ? st.compiler.hint : "Serve Webots " + st.webots_wanted + "." },
       { done: built, title: "Compila tutto", text: built ? "Tutti gli sketch sono compilati." : "Una volta sola, qualche minuto: dopo si ricompila solo quello che cambi.",
         action: built ? null : { label: "Compila tutto", run: () => $("build-all").click(), busy: true } },
-      { done: played, title: "Gioca una partita di prova", text: played ? "Fatto: la trovi in «Partite giocate» qui sotto."
+      { done: played, title: "Gioca una partita di prova", text: played ? "Fatto: la rivedi qui sotto."
           : "Due robot di esempio per squadra, due tempi da un minuto, in 3D qui nella pagina.",
         action: played ? null : { label: "▶ Gioca 1 minuto", run: () => this.play(), busy: true } },
       { done: own, title: "Metti il tuo codice", text: own ? "C'è: provalo nel Campo di prova, poi giocaci una partita."
@@ -144,29 +148,15 @@ const welcome = {
         action: own ? { label: "Campo di prova", run: () => showTab("campo") } : { label: "Apri Codice", run: () => showTab("sketch") } },
     ];
     const next = steps.findIndex((x) => !x.done);
-    box.classList.remove("hidden");
-    // All done: one thin line instead of four cards, so the match settings come first.
-    const compact = next < 0 && !this.open;
-    box.classList.toggle("compact", compact);
+    box.classList.toggle("hidden", next < 0 && !this.open);  // all done: the page starts with the project
     const hide = el("button", { class: "btn small ghost", title: "Si riapre dalla palette dei comandi (Ctrl+K): «Primi passi»",
-      onclick: () => { store.set("welcome-hidden", true); this.render(STATUS); } }, "Nascondi");
-    if (compact) {
-      box.replaceChildren(el("div", { class: "card-head" },
-        el("span", { class: "welcome-n", "aria-hidden": "true" }, "✓"),
-        el("h2", { id: "welcome-title" }, "Primi passi"),
-        el("span", { class: "muted small" }, "tutto pronto: Webots, sketch compilati, una partita giocata e il tuo codice."),
-        el("div", { class: "card-actions" },
-          el("button", { class: "btn small ghost", onclick: () => { this.open = true; this.render(STATUS); } }, "Vedi i passi"), hide)));
-      return;
-    }
+      onclick: () => { store.set("welcome-hidden", true); this.open = false; this.render(STATUS); } }, "Nascondi");
     box.replaceChildren(
       el("div", { class: "card-head" },
         el("h2", { id: "welcome-title" }, "Primi passi"),
         el("span", { class: "muted small" }, next < 0 ? "tutto pronto: puoi nascondere questo riquadro"
           : steps.filter((x) => x.done).length + " di " + steps.length + " fatti"),
-        el("div", { class: "card-actions" },
-          next < 0 ? el("button", { class: "btn small ghost", onclick: () => { this.open = false; this.render(STATUS); } }, "Riduci") : null,
-          hide)),
+        el("div", { class: "card-actions" }, hide)),
       el("ol", { class: "welcome-steps" }, steps.map((x, i) => el("li", { class: x.done ? "done" : i === next ? "next" : "" },
         el("span", { class: "welcome-n", "aria-hidden": "true" }, x.done ? "✓" : String(i + 1)),
         el("div", { class: "welcome-txt" }, el("b", null, x.title), el("span", { class: "muted small" }, x.text)),
@@ -181,12 +171,163 @@ const welcome = {
     matchTab.play();
   },
 
-  show() { store.set("welcome-hidden", false); this.open = true; showTab("partita"); this.render(STATUS); },
+  show() { store.set("welcome-hidden", false); this.open = true; showTab("inizio"); this.render(STATUS); },
+};
+
+// ---- Inizio: the project, its last match played again on the field, its robot ----------------
+
+const home = {
+  pitch: null,     // makePitch("home-pitch")
+  match: null,     // the match on the field: {id, data (poses), score}
+  robot: null,     // name of the robot drawn
+  t: 0,
+
+  init() {
+    this.pitch = makePitch("home-pitch", null, 0);
+    $("home-play").addEventListener("click", () => { showTab("partita"); $("play").focus({ preventScroll: true }); });
+    $("home-field").addEventListener("click", () => showTab("campo"));
+    $("home-robot-open").addEventListener("click", () => this.openRobot());
+    $("home-review").addEventListener("click", () => this.match && matchTab.review(this.match.id));
+  },
+
+  async openRobot() {
+    const name = $("project-robot").value;
+    showTab("robot");
+    await robotTab.show();
+    if (robotTab.selected !== name && robotTab.confirmLeave()) robotTab.select(name);
+  },
+
+  visible() { return !$("tab-inizio").classList.contains("hidden"); },
+  show() { this.robot = null; this.render(); },
+  hide() { this.playing = false; },
+
+  render() {
+    if (!STATUS || !this.visible()) return;
+    const st = STATUS, name = $("project-select").value, sk = st.sketches.find((x) => x.name === name);
+    // A long name breaks after an underscore.
+    $("home-project").replaceChildren(...(name || "Nessuno sketch ancora").split(/(?<=_)/).flatMap((part) => [part, el("wbr")]));
+    const ready = sk && sk.state === "pronto";
+    $("home-state").replaceChildren(...(sk ? [el("span", { class: "badge " + (ready ? "ok" : "warn") }, ready ? "compilato" : sk.state),
+      " sul robot ", el("b", null, $("project-robot").value)] : ["Creane uno in Codice, o importa il progetto del robot vero."]));
+    this.ways(st);
+    this.showRobot($("project-robot").value);
+    this.showMatch(st);
+  },
+
+  // What can be done from here, each with how things are now.
+  ways(st) {
+    const row = (tab, title, text, now) => el("a", { class: "home-way", href: "#" + tab, onclick: (e) => { e.preventDefault(); showTab(tab); } },
+      el("span", null, el("b", null, title), el("small", null, text)), el("span", { class: "home-now" }, now));
+    const own = st.sketches.filter((x) => !/^(esempio|prova|misura)_/.test(x.name)).length;
+    const old = st.sketches.filter((x) => x.state !== "pronto").length;
+    const played = st.matches.filter((m) => m.score && !m.drill).length;
+    $("home-ways").replaceChildren(
+      row("sketch", "Scrivi il codice", "Lo stesso programma del Teensy, compilato per il simulatore.",
+        old ? `${old} da compilare` : own ? `${own} vostri` : `${st.sketches.length} sketch`),
+      row("campo", "Provalo sul campo", "Carica, guarda sensori e Serial, sposta la palla.", st.campo && st.campo.acceso ? "acceso" : "spento"),
+      row("palestra", "Allena una situazione", "Lo stesso caso tante volte: quante ne riesce?", this.drills === undefined ? "" : `${this.drills} situazioni`),
+      row("partita", "Gioca e confronta", "Partite 2 contro 2 con l'arbitro, e serie tra due versioni.", played ? `${played} giocate` : "nessuna ancora"),
+      row("robot", "Progetta il robot", "Motori, sensori e pezzi: scopri come va prima di costruirlo.", `${st.robots.length} robot`));
+    if (this.drills === undefined) {
+      this.drills = null;
+      api("GET", "/api/situazioni").then((r) => { this.drills = r.situazioni.length; if (STATUS) this.ways(STATUS); }).catch(() => {});
+    }
+  },
+
+  async showRobot(name) {
+    if (!name || this.robot === name) return;
+    this.robot = name;
+    $("home-robot-name").textContent = name;
+    try {
+      const { config } = await api("GET", "/api/robot?name=" + encodeURIComponent(name));
+      const [fields, given, design] = await Promise.all([
+        robotTab.fields ? { fields: robotTab.fields } : api("GET", "/api/robot/fields"),
+        api("POST", "/api/componenti/campi", { componenti: config.componenti || {}, config }),
+        api("POST", "/api/robot/progetto", { config, confronta: "" })]);
+      if (this.robot !== name) return;  // another one chosen meanwhile
+      const base = Object.fromEntries(fields.fields.map((f) => [f.name, f.default]));
+      const val = (k) => (k in config ? config[k] : k in given.fields ? given.fields[k][0] : base[k]);
+      robotTab.drawTopOf($("home-robot-top"), val);
+      const r = design.robot;
+      const figure = (id) => {
+        const row = design.righe.find((x) => x.id === id);
+        return !row || r.errori ? null : el("div", null, el("dt", null, row.nome.replace(/ da fermo$/, "")),
+          el("dd", null, r[id] === null || r[id] === undefined ? "—" : num(r[id] * row.fattore, row.decimali), el("small", null, " " + row.unita)));
+      };
+      $("home-figures").replaceChildren(...["avanti", "metro", "rotazione", "massa"].map(figure).filter(Boolean));
+      const warn = r.errori ? r.errori.map(robotProblem) : r.avvisi.filter((a) => a.livello !== "nota").map((a) => a.testo);
+      $("home-robot-note").textContent = warn.length ? warn[0] + (warn.length > 1 ? ` (e altri avvisi: ${warn.length - 1})` : "") : "Nessun avviso dal banco di progetto.";
+    } catch (e) {
+      $("home-figures").replaceChildren();
+      $("home-robot-note").textContent = "Questo robot non si legge: " + e.message;
+    }
+  },
+
+  // The last match with its poses, played again and again.
+  async showMatch(st) {
+    const m = st.matches.find((x) => x.score && !x.drill && (x.files || []).includes("poses.csv"));
+    $("home-review").classList.toggle("hidden", !m);
+    if (!m) {
+      this.match = null;
+      this.playing = false;
+      $("home-score").replaceChildren();
+      $("home-match-note").textContent = "Qui gira l'ultima partita giocata: ancora nessuna.";
+      this.pitch.draw({ ball: [0, 0], robots: [["Y1", -0.35, 0, 0], ["Y2", -0.85, 0.05, 0], ["B1", 0.4, 0.25, 180], ["B2", 0.85, 0, 180]].map(([n, x, y, a]) =>
+        ({ name: n, team: n[0] === "Y" ? "yellow" : "blue", x, y, yaw: a * Math.PI / 180 })) });
+      return;
+    }
+    if (!this.match || this.match.id !== m.id) {
+      this.match = { id: m.id, data: null };
+      const side = (team) => el("span", { class: team }, m[team].sketch);
+      $("home-score").replaceChildren(side("yellow"), el("b", null, `${m.score.yellow} – ${m.score.blue}`), side("blue"));
+      $("home-match-note").textContent = "L'ultima partita, " + stampText(m.stamp);
+      this.pitch.draw({});
+      let data = null;
+      try { data = await api("GET", "/api/match/poses?id=" + encodeURIComponent(m.id)); } catch (e) { /* the empty field stays */ }
+      if (!this.match || this.match.id !== m.id || !data || data.t.length < 2) return;
+      this.match.data = data;
+      this.t = data.t[Math.max(0, data.phase.indexOf("play"))];
+    }
+    this.play();
+  },
+
+  play() {
+    if (this.playing || !this.match || !this.match.data) return;
+    this.frame();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    this.playing = true;
+    const turn = (this.turn = (this.turn || 0) + 1);  // left and opened again at once: only the newest goes on
+    let last = performance.now();
+    const step = (now) => {
+      if (turn !== this.turn) return;
+      if (!this.playing || !this.visible() || !this.match || !this.match.data) { this.playing = false; return; }
+      this.t += Math.min(0.1, (now - last) / 1000) * 1.5;  // a little faster than real time
+      last = now;
+      this.frame();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
+
+  frame() {
+    const d = this.match.data, ts = d.t;
+    if (this.t >= ts[ts.length - 1]) this.t = ts[0];
+    let i = this.at || 0;
+    if (i >= ts.length - 1 || ts[i] > this.t) i = 0;
+    while (i < ts.length - 2 && ts[i + 1] <= this.t) i++;
+    this.at = i;
+    const f = Math.max(0, Math.min(1, (this.t - ts[i]) / Math.max(1e-6, ts[i + 1] - ts[i])));
+    // Between two samples; a jump (the referee moved it) is not a movement.
+    const mix = (xs) => (Math.abs(xs[i + 1] - xs[i]) > 0.35 ? xs[i] : xs[i] + f * (xs[i + 1] - xs[i]));
+    const turn = (a) => { const by = Math.atan2(Math.sin(a[i + 1] - a[i]), Math.cos(a[i + 1] - a[i])); return a[i] + f * by; };
+    this.pitch.draw({ ball: [mix(d.ball[0]), mix(d.ball[1])], robots: Object.entries(d.robots).map(([n, r]) =>
+      ({ name: n, team: n[0] === "Y" ? "yellow" : "blue", x: mix(r.x), y: mix(r.y), yaw: turn(r.yaw), out: !!r.out[i] })) });
+  },
 };
 
 // ---- Navigation: sidebar, project, command palette -----------------------------------------
 
-// The sections in sidebar order (Alt+1..7), read from the page.
+// The sections in sidebar order (Alt+1..9), read from the page.
 const navTabs = () => [...document.querySelectorAll("#tabs button[data-tab]")]
   .map((b) => ({ tab: b.dataset.tab, label: b.textContent.trim() }));
 
@@ -204,8 +345,8 @@ const PROJECT_SKETCH_SELECTS = ["yellow-sketch", "yellow2-sketch", "blue-sketch"
 
 const project = {
   init() {
-    $("project-select").addEventListener("change", () => this.choose($("project-select").value));
-    $("project-robot").addEventListener("change", () => this.chooseRobot($("project-robot").value));
+    $("project-select").addEventListener("change", () => { this.choose($("project-select").value); home.render(); });
+    $("project-robot").addEventListener("change", () => { this.chooseRobot($("project-robot").value); home.render(); });
   },
   render(st) {
     const sketches = st.sketches.map((s) => s.name);
@@ -235,13 +376,15 @@ const project = {
     if (!name) return;
     store.set("project-robot", name);
     $("project-robot").value = name;
+    fieldTab.useModel(name);
+    robotTab.follow(name);
     for (const s of document.querySelectorAll(".robot-select")) this.pick(s, name);
     this.crumb();
   },
   crumb() {
     const name = $("project-select").value, robot = $("project-robot").value;
-    $("crumb").replaceChildren(...(name ? [el("span", { class: "muted" }, "Progetto: "), el("b", null, name),
-      el("span", { class: "muted" }, " · Robot: "), el("b", null, robot || "—")] : []));
+    $("crumb").replaceChildren(...(name ? [el("b", null, name),
+      el("span", { class: "muted" }, " su "), el("b", null, robot || "—")] : []));
   },
 };
 
@@ -258,15 +401,23 @@ const nav = {
     // The sidebar sits under the sticky header, whose height depends on the window width.
     const header = document.querySelector("header");
     const fit = () => document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
-    if (window.ResizeObserver) new ResizeObserver(fit).observe(header);
+    if (window.ResizeObserver) {
+      new ResizeObserver(fit).observe(header);
+      new ResizeObserver(() => this.ball()).observe($("tabs"));
+    }
     fit();
+  },
+  // The orange ball beside the section shown.
+  ball() {
+    const on = document.querySelector("#tabs button.active");
+    if (on) $("nav-ball").style.transform = `translateY(${on.offsetTop + on.offsetHeight / 2 - 6}px)`;
   },
   collapse(on) {
     document.body.classList.toggle("nav-collapsed", !!on);
     store.set("nav-collapsed", !!on);
     $("nav-collapse").title = on ? "Allarga il menu" : "Riduci il menu alle sole icone";
   },
-  // Ctrl+K / Cmd+K: the palette; Alt+1..7: the sections. The replay keys ignore Ctrl, Cmd and Alt.
+  // Ctrl+K / Cmd+K: the palette; Alt+1..9: the sections. The replay keys ignore Ctrl, Cmd and Alt.
   key(e) {
     if (palette.node && !palette.node.classList.contains("hidden")) {  // the palette has its own keys
       if (e.key === "Escape") palette.close();
@@ -376,7 +527,6 @@ async function refresh() {
   if (!pitch.geo) pitch.show(false);  // the empty field, until a match or a replay
   matchTab.render(st);
   refereeRules.render(st);
-  sketchTab.render(st);
   robotTab.renderList(st);
   const robotOptions = st.robots.map((r) => ({ value: r, label: r }));
   for (const s of document.querySelectorAll(".robot-select")) fill(s, robotOptions, s.value || store.get(s.id, "standard"));
@@ -386,7 +536,9 @@ async function refresh() {
   matchTab.teamRows();
   cameraTab.render(st);
   project.render(st);
+  sketchTab.render(st);  // after the project: its sketch comes first
   welcome.render(st);
+  home.render();
   if (st.job && st.job.state === "running" && !job.polling) follow(st.job, true);
 }
 
@@ -422,9 +574,9 @@ function renderChips(st) {
 
 // ---- Jobs and console ----------------------------------------------------------------------
 
-const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", series: "Serie finita", try: "Prova finita",
+const JOB_DONE = { build: "Compilazione riuscita", match: "Partita finita", series: "Serie finita", drill: "Prove finite", try: "Prova finita",
   rules: "Controllo finito", trial: "Prove finite", preview: "Anteprima pronta", live: "Camera in campo finita",
-  campo: "Campo di prova acceso", carica: "Programma caricato" };
+  tune: "Ricerca finita", campo: "Campo di prova acceso", carica: "Programma caricato" };
 
 function setBusy(busy, title) {
   $("job").classList.toggle("hidden", !busy);
@@ -481,6 +633,8 @@ function update(s) {
   setBusy(s.state === "running", s.title);
   if (s.kind === "match" && s.live) matchTab.live(s.live, s.state === "running");
   if (s.kind === "series" && s.series) seriesTab.show(s.series, s.state === "running");
+  if (s.kind === "drill" && s.drill) drillTab.results(s.drill, s.state === "running");
+  if (s.kind === "tune" && s.tune) tuneCard.show(s.tune, s.state === "running");
 }
 
 function finished(s) {
@@ -493,6 +647,8 @@ function finished(s) {
   if (errors && errors.length) openConsole(true);
   if (s.kind === "match") matchTab.finished(s);
   if (s.kind === "series" && s.result) seriesTab.show(s.result, false);
+  if (s.kind === "drill" && s.drill) drillTab.results(s.drill, false);
+  if (s.kind === "tune") tuneCard.finished(s);
   if (s.kind === "rules") robotTab.rules(s);
   if (s.kind === "trial") trialTab.finished(s);
   if (s.kind === "preview") robotTab.preview(s);
@@ -545,11 +701,16 @@ const EVENT_KIND = { goal: "goal", half_time: "time", match_end: "time", damaged
 const DISALLOW_TEXT = { pushing: "spinta in area", out_of_bounds: "un robot di chi segna era fuori campo" };
 const HISTORY_SHOWN = 8;  // matches listed before "Mostra tutte"
 
+const DRILL_WHY = { gol: "gol", subito: "gol subito", tempo: "tempo scaduto", fuori: "robot fuori", palla_fuori: "palla fuori",
+  resistito: "resistito fino alla fine", allontanata: "palla allontanata", toccata: "palla toccata" };  // as drill.WHY
 function eventText(e) {
   switch (e.event) {
     case "goal": return "GOL dei " + (TEAM_NAMES[e.team] || e.team);
     case "half_time": return "Fine del primo tempo";
     case "match_end": return "Fine della partita";
+    case "try_start": return `Prova ${e.try}: via`;
+    case "try_end": return `Prova ${e.try}: ${e.ok ? "riuscita" : "fallita"} (${DRILL_WHY[e.why] || e.why}, ${num(e.time, 1)} s)`;
+    case "drill_start": return `Palestra: ${e.tries} prove`;
     case "out_of_bounds": return "Fuori campo: " + robotName(e.robot);
     case "pushed_out": return "Spinto fuori: " + robotName(e.robot) + (e.by ? " (da " + robotName(e.by) + ")" : "");
     case "damaged": return "Robot danneggiato: " + robotName(e.robot) + (DAMAGE_TEXT[e.reason] ? " (" + DAMAGE_TEXT[e.reason] + ")" : "");
@@ -737,8 +898,8 @@ const matchTab = {
       hall.flicker > 0 ? "sfarfallio " + num(hall.flicker, 2) : null, hall.audience ? "pubblico" : null].filter(Boolean);
     $("env-summary").textContent = room.length ? "· sala: " + room.join(", ") : "· sala normale, senza pubblico";
     $("play-summary").replaceChildren(
-      el("div", { class: "ps-teams" }, el("i", { class: "swatch yellow" }), el("b", null, "Gialli"), " " + team("yellow"),
-        el("span", { class: "ps-vs" }, "contro"), el("i", { class: "swatch blue" }), el("b", null, "Blu"), " " + team("blue")),
+      el("div", { class: "ps-teams" }, el("span", null, el("i", { class: "swatch yellow" }), " ", el("b", null, "Gialli"), " " + team("yellow")),
+        el("span", null, el("i", { class: "swatch blue" }), " ", el("b", null, "Blu"), " " + team("blue"))),
       el("div", { class: "ps-more muted" }, [`2 tempi da ${segText("half")}`, how,
         saved.length ? "salva " + saved.join(" e ") : "senza replay 3D né telemetria", ...room,
         "arbitro: " + refereeRules.text()].join(" · ")));
@@ -855,28 +1016,36 @@ const matchTab = {
     }
     $("sb-links").replaceChildren(...links);
     $("sb-links").classList.toggle("hidden", !links.length);
+    showProblems("sb-problems", info.problems);
     if (info.id) replay.open(info.id);  // the 2D replay, if the match has poses.csv
+  },
+
+  // A played match, from its id, in the Partita section.
+  async review(id) {
+    const info = await act(() => api("GET", "/api/match?id=" + encodeURIComponent(id)));
+    if (!info) return;
+    showTab("partita");
+    this.show(info, info.live.events);
+    $("scoreboard").scrollIntoView({ behavior: "smooth", block: "nearest" });
   },
 
   history(matches) {
     this.matches = matches;
-    const all = this.allMatches || matches.length <= HISTORY_SHOWN + 2;
-    const rows = (all ? matches : matches.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => act(async () => {
-      const info = await api("GET", "/api/match?id=" + encodeURIComponent(m.id));
-      this.show(info, info.live.events);
-      $("scoreboard").scrollIntoView({ behavior: "smooth", block: "start" });
-    }) },
+    // The short list has the matches; "Mostra tutte" also the tries of the Palestra.
+    const games = matches.filter((m) => !m.drill), few = games.length <= HISTORY_SHOWN + 2;
+    const all = this.allMatches || (few && games.length === matches.length);
+    const rows = (all ? matches : few ? games : games.slice(0, HISTORY_SHOWN)).map((m) => el("tr", { class: "click", onclick: () => this.review(m.id) },
     el("td", { class: "small" }, stampText(m.stamp)),
     el("td", null, m.yellow.sketch, el("div", { class: "muted small" }, m.yellow.robot + (m.yellow.camera ? " · " + m.yellow.camera : ""))),
-    el("td", { class: "result" }, el("b", null, m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
+    el("td", { class: "result" }, el("b", null, m.drill && m.drill.n ? `${m.drill.riuscite} su ${m.drill.n}` : m.score ? `${m.score.yellow} – ${m.score.blue}` : m.state === "running" ? "in corso" : "interrotta")),
     el("td", null, m.blue.sketch, el("div", { class: "muted small" }, m.blue.robot + (m.blue.camera ? " · " + m.blue.camera : ""))),
     el("td", { class: "small muted" }, (m.files || []).includes("replay.html") ? "replay " : "",
       (m.files || []).some((f) => f.startsWith("telemetry_")) ? "telemetria" : "")));
-    if (matches.length > HISTORY_SHOWN + 2) {
+    if (!few || games.length < matches.length) {
       rows.push(el("tr", null, el("td", { colspan: 5, class: "more-row" }, el("button", { class: "btn small", onclick: () => {
         this.allMatches = !all;
         this.history(this.matches);
-      } }, all ? "Mostra meno" : `Mostra tutte (${matches.length})`))));
+      } }, all ? "Mostra meno" : games.length < matches.length ? "Mostra anche le prove della Palestra" : `Mostra tutte (${matches.length})`))));
     }
     $("history").replaceChildren(...(rows.length ? rows : [el("tr", null, el("td", { colspan: 5, class: "empty" }, "Ancora nessuna partita: premi ", el("b", { style: "display:inline" }, "▶ Gioca"), " qui sopra"))]));
   },
@@ -909,7 +1078,9 @@ const prism = (R) => Array.from({ length: 12 }, (_, i) => {
 }).join(" ");
 const TRAIL_PARTS = 6;   // a trail fades in this many steps towards its tail
 
-const pitch = {
+// svgId: the <svg>; emptyId: the note shown over an empty field, if there is one.
+// bench: with the strip above the field where the robots out of play wait.
+const makePitch = (svgId, emptyId, bench = BENCH) => ({
   geo: null,
   layers: null,
 
@@ -920,51 +1091,52 @@ const pitch = {
     if (!g) return false;
     if (this.geo === g) return true;
     this.geo = g;
-    const m = 0.06, svg = $("pitch");
+    const m = 0.06, svg = $(svgId);
     // World (x, y) -> SVG (x, -y): +X to the right (blue goal), +Y up.
-    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - BENCH - m} ${2 * (g.hx + m)} ${2 * g.hy + BENCH + 2 * m}`);
+    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - bench - m} ${2 * (g.hx + m)} ${2 * g.hy + bench + 2 * m}`);
     // As wide as the field at the highest the drawing gets (max-height of .pitch): no empty bands.
-    svg.parentNode.style.maxWidth = Math.round(PITCH_MAX_H * (g.hx + m) / (g.hy + BENCH / 2 + m)) + "px";
+    svg.parentNode.style.maxWidth = Math.round(PITCH_MAX_H * (g.hx + m) / (g.hy + bench / 2 + m)) + "px";
     const goal = (side) => {
       const x0 = side < 0 ? -g.goal_back : g.goal_mouth, w = g.goal_back - g.goal_mouth, t = 0.012;
       return [svgEl("rect", { class: "goal-frame", x: x0 - t, y: -g.goal_half_w - t, width: w + 2 * t, height: 2 * (g.goal_half_w + t) }),
         svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"), x: x0, y: -g.goal_half_w, width: w, height: 2 * g.goal_half_w })];
     };
-    const bench = svgEl("text", { class: "bench-label", x: -g.hx + 0.03, y: -g.hy - BENCH + 0.075 });
-    bench.textContent = "FUORI GIOCO";
+    const label = svgEl("text", { class: "bench-label", x: -g.hx + 0.03, y: -g.hy - bench + 0.075 });
+    label.textContent = "FUORI GIOCO";
     const defs = svgEl("defs");
     defs.innerHTML = `
-      <filter id="pitch-shadow" x="-50%" y="-50%" width="200%" height="200%">
+      <filter id="${svgId}-shadow" x="-50%" y="-50%" width="200%" height="200%">
         <feDropShadow dx="0.006" dy="0.012" stdDeviation="0.01" flood-color="#000" flood-opacity="0.45"/>
       </filter>
-      <filter id="pitch-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0.022"/></filter>
-      <radialGradient id="pitch-ball" cx="35%" cy="30%" r="75%">
+      <filter id="${svgId}-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0.022"/></filter>
+      <radialGradient id="${svgId}-ball" cx="35%" cy="30%" r="75%">
         <stop offset="0" stop-color="#ffd2a0"/><stop offset="0.45" stop-color="#ff8a1f"/><stop offset="1" stop-color="#c85400"/>
       </radialGradient>
-      <radialGradient id="pitch-glow"><stop offset="0" stop-color="#ff8a1f" stop-opacity="0.7"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
-      <radialGradient id="pitch-light" cx="50%" cy="45%" r="70%">
+      <radialGradient id="${svgId}-glow"><stop offset="0" stop-color="#ff8a1f" stop-opacity="0.7"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${svgId}-light" cx="50%" cy="45%" r="70%">
         <stop offset="0" stop-color="#fff" stop-opacity="0.10"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/>
       </radialGradient>`;
-    this.layers = { heat: svgEl("g", { filter: "url(#pitch-blur)" }), trails: svgEl("g", { class: "trails" }),
-      robots: svgEl("g", { filter: "url(#pitch-shadow)" }), ball: svgEl("g") };
+    this.layers = { heat: svgEl("g", { filter: `url(#${svgId}-blur)` }), trails: svgEl("g", { class: "trails" }),
+      robots: svgEl("g", { filter: `url(#${svgId}-shadow)` }), ball: svgEl("g") };
     svg.replaceChildren(defs,
-      svgEl("rect", { class: "outside", x: -g.hx - m, y: -g.hy - BENCH - m, width: 2 * (g.hx + m), height: 2 * g.hy + BENCH + 2 * m }),
-      svgEl("rect", { class: "bench", x: -g.hx, y: -g.hy - BENCH, width: 2 * g.hx, height: BENCH - 0.03, rx: 0.03 }),
-      ...goal(-1), ...goal(1),
+      svgEl("rect", { class: "outside", x: -g.hx - m, y: -g.hy - bench - m, width: 2 * (g.hx + m), height: 2 * g.hy + bench + 2 * m }),
+      ...(bench ? [svgEl("rect", { class: "bench", x: -g.hx, y: -g.hy - bench, width: 2 * g.hx, height: bench - 0.03, rx: 0.03 })] : []),
       svgEl("rect", { class: "carpet", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
       svgEl("image", { href: "/field.png", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, preserveAspectRatio: "none" }),
-      svgEl("rect", { x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, fill: "url(#pitch-light)" }),
+      ...goal(-1), ...goal(1),  // on the carpet, or it hides them
+      svgEl("rect", { x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, fill: `url(#${svgId}-light)` }),
       svgEl("rect", { class: "walls", x: -g.hx - 0.012, y: -g.hy - 0.012, width: 2 * g.hx + 0.024, height: 2 * g.hy + 0.024, rx: 0.006 }),
-      bench, this.layers.heat, this.layers.trails, this.layers.robots, this.layers.ball);
+      ...(bench ? [label] : []), this.layers.heat, this.layers.trails, this.layers.robots, this.layers.ball);
     return true;
   },
 
   // The field is always there; without robots and ball a note says why.
   show(on, title, text) {
-    $("pitch-empty").classList.toggle("hidden", !!on);
+    const note = $(emptyId);
+    note.classList.toggle("hidden", !!on);
     if (!on) {
-      $("pitch-empty").querySelector("b").textContent = title || "Nessuna partita in corso";
-      $("pitch-empty").querySelector("span").textContent = text
+      note.querySelector("b").textContent = title || "Nessuna partita in corso";
+      note.querySelector("span").textContent = text
         || "Premi ▶ Gioca, oppure scegli una partita giocata per rivederla qui.";
       if (this.setup()) this.draw({});
     }
@@ -988,10 +1160,10 @@ const pitch = {
       }
     }
     L.trails.replaceChildren(...trails);
-    const robots = (state.robots || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const robots = (state.robots || []).filter((r) => bench || !r.out).sort((a, b) => a.name.localeCompare(b.name));
     L.robots.replaceChildren(...robots.map((r, slot) => {
       const R = r.radius || 0.1085;
-      const x = r.out ? -g.hx + (slot + 0.5) * g.hx / 2 : r.x, y = r.out ? g.hy + BENCH / 2 : r.y;
+      const x = r.out ? -g.hx + (slot + 0.5) * g.hx / 2 : r.x, y = r.out ? g.hy + bench / 2 : r.y;
       const body = svgEl("g", { transform: `rotate(${(-r.yaw * 180 / Math.PI).toFixed(1)})` });
       body.append(svgEl("polygon", { class: "body", points: prism(R) }),
         svgEl("circle", { class: "ring", r: (0.9 * R).toFixed(4) }),
@@ -1008,10 +1180,12 @@ const pitch = {
     }));
     const br = Math.max(g.ball_r, 0.025);
     L.ball.replaceChildren(...(state.ball ? [
-      svgEl("circle", { cx: state.ball[0], cy: -state.ball[1], r: 3 * br, fill: "url(#pitch-glow)" }),
-      svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1], r: br, fill: "url(#pitch-ball)" })] : []));
+      svgEl("circle", { cx: state.ball[0], cy: -state.ball[1], r: 3 * br, fill: `url(#${svgId}-glow)` }),
+      svgEl("circle", { class: "ball", cx: state.ball[0], cy: -state.ball[1], r: br, fill: `url(#${svgId}-ball)` })] : []));
   },
-};
+});
+
+const pitch = makePitch("pitch", "pitch-empty");
 
 // While a match runs: live.json of its folder, four times a second.
 const liveView = {
@@ -1430,6 +1604,7 @@ const seriesTab = {
       el("li", null, "Possesso di A ", el("b", null, pct(sum.possession_a))),
     ] : []));
     $("series-chart").replaceChildren(this.chart(s));
+    showProblems("series-problems", s.matches.flatMap((m) => m.problems || []));
     $("series-rows").replaceChildren(...s.matches.map((m) => {
       const score = m.score || {};
       return el("tr", null, el("td", null, m.number), el("td", null, m.seed),
@@ -1516,7 +1691,7 @@ const sketchTab = {
 
   render(st) {
     fill($("new-template"), st.templates.map((t) => ({ value: t, label: t === "base" ? "Modello base" : "Copia di " + t })));
-    $("sketch-list").replaceChildren(...st.sketches.map((s) => el("div", { class: "sketch" },
+    const row = (s) => el("div", { class: "sketch" },
       el("div", null,
         el("div", { class: "row" }, el("span", { class: "name" }, s.name), el("span", { class: "badge " + STATE_BADGE[s.state] }, s.state)),
         el("div", { class: "mono muted small sketch-path", style: "margin-top:4px", title: s.path }, this.shortPath(s.path)),
@@ -1525,9 +1700,17 @@ const sketchTab = {
         this.boardSelect(s, st.boards),
         el("button", { class: "btn small", "data-act": "1", disabled: job.polling, onclick: () => this.build(s.name) }, "Compila"),
         // Primary only for the project's sketch: one blue button per page, not one per row.
-        el("button", { class: "btn small" + (s.name === store.get("project", "") ? " primary" : ""), "data-act": "1", disabled: job.polling,
+        el("button", { class: "btn small" + (s.name === store.get("project", "") ? " strong" : ""), "data-act": "1", disabled: job.polling,
           title: "Compila lo sketch e lo mette sul robot giallo 1 del campo di prova", onclick: () => this.tryIt(s.name) }, "Prova in campo"),
-        el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")))));
+        el("button", { class: "btn small", onclick: () => act(() => api("POST", "/api/sketch/folder", { name: s.name })) }, "Apri cartella")));
+    // The team's sketches first; those that come with ICARO (esempio_, prova_...) in their own group.
+    const shipped = (s) => /^(esempio|prova|misura)_/.test(s.name) && s.name !== $("project-select").value;
+    const own = st.sketches.filter((s) => !shipped(s)), examples = st.sketches.filter(shipped);
+    const group = el("details", { class: "group sketch-group", open: store.get("sketch-examples", true) },
+      el("summary", null, "Esempi e prove", el("span", { class: "muted small" }, " " + examples.length)), ...examples.map(row));
+    group.addEventListener("toggle", () => store.set("sketch-examples", group.open));
+    $("sketch-list").replaceChildren(...own.map(row), ...(own.every((s) => /^(esempio|prova|misura)_/.test(s.name))
+      ? [el("p", { class: "muted small sketch-none" }, "Non c'è ancora uno sketch vostro: creane uno qui accanto, anche come copia di un esempio.")] : []), ...(examples.length ? [group] : []));
   },
 
   // sketches/<name>/... of an absolute path inside the project (the whole path in the tooltip).
@@ -1613,6 +1796,7 @@ const fieldTab = {
     $("field-stop").addEventListener("click", () => act(async () => { await api("POST", "/api/campo/stop", {}); this.poll(); }));
     $("field-ball").addEventListener("click", () => this.place({ cosa: "palla", pos: [0, 0] }));
     $("field-all").addEventListener("click", () => this.place({ cosa: "tutto" }));
+    $("field-model").addEventListener("change", () => store.set("field-model", $("field-model").value));
     const robots = Object.entries(FIELD_ROBOTS).map(([value, label]) => ({ value, label }));
     fill($("serial-robot"), robots, store.get("serial-robot", "giallo1"));
     fill($("pio-robot"), robots, store.get("pio-robot", "giallo1"));
@@ -1674,6 +1858,7 @@ const fieldTab = {
     else view3d.hide("field-3d");
     $("field-ball").disabled = $("field-all").disabled = !st.pronto;
     $("field-start").disabled = !!st.acceso;
+    this.renderModel(st);
     const robots = st.robot.length ? st.robot : Object.keys(FIELD_ROBOTS).map((robot) => ({ robot, porta: st.porte[robot] }));
     // Rebuilt only when something but the poses changed: the page polls every second, and a
     // rebuild would close an open sketch list and lose the keyboard focus.
@@ -1690,6 +1875,23 @@ const fieldTab = {
     $("field-robots").replaceChildren(...robots.map((r) => this.robotCard(r, st)));
   },
 
+  // The robot of the project, chosen for the next time the field is turned on.
+  useModel(name) {
+    store.set("field-model", name);
+    this.modelSig = null;
+    if (this.state) this.renderModel(this.state);
+  },
+
+  // The robot of the field: free to choose while it is off, what is on while it is on.
+  renderModel(st) {
+    const select = $("field-model"), names = ["standard", ...(STATUS ? STATUS.robots : [])];
+    const sig = names.join() + st.acceso + st.modello;
+    select.disabled = !!st.acceso;
+    if (sig === this.modelSig) return;
+    this.modelSig = sig;
+    fill(select, names.map((n) => ({ value: n, label: n })), st.acceso ? st.modello : store.get("field-model", st.modello));
+  },
+
   poseText(r) {
     const pose = r.posa ? `x ${num(r.posa[0], 2)} m · y ${num(r.posa[1], 2)} m · ${num(r.posa[2], 0)}°` : "";
     return pose + (r.monitor ? (pose ? " · " : "") + "monitor collegato" : "");
@@ -1704,7 +1906,7 @@ const fieldTab = {
     const select = el("select", { "aria-label": "Sketch per " + FIELD_ROBOTS[r.robot] });
     fill(select, sketches, store.get("field-sketch-" + r.robot, store.get("project", (sketches[0] || {}).value)));
     select.addEventListener("change", () => store.set("field-sketch-" + r.robot, select.value));
-    const on = !!st.pronto;
+    const on = !!st.pronto, off = !st.acceso && !st.partita;
     const kept = (st.caricati || {})[r.robot];
     const program = !st.acceso ? (kept ? "caricato: " + kept : "nessun programma") : !r.collegato ? "aspetta Webots"
       : r.programma === "teensy_vuoto" ? "nessun programma" : r.programma;
@@ -1724,9 +1926,10 @@ const fieldTab = {
         ...end.errori.map((e) => el("li", { class: "warning" }, e))) : null,
       el("div", { class: "row", style: "margin-top:10px" },
         select,
-        el("button", { class: "btn small primary", "data-act": "1", "data-off": on ? "0" : "1", disabled: !on || job.polling,
-          title: "Compila lo sketch e lo carica sul robot, che riparte da setup()",
-          onclick: () => this.load(r.robot, select.value) }, "Carica"),
+        el("button", { class: "btn small strong", "data-act": "1", "data-off": on || off ? "0" : "1", disabled: !(on || off) || job.polling,
+          title: off ? "Accende il campo di prova, compila lo sketch e lo carica sul robot"
+            : "Compila lo sketch e lo carica sul robot, che riparte da setup()",
+          onclick: () => this.load(r.robot, select.value) }, off ? "Accendi e carica" : "Carica"),
         el("button", { class: "btn small", disabled: !on, title: "Apre il Serial di questo robot qui sotto", onclick: () => {
           $("serial-robot").value = r.robot;
           store.set("serial-robot", r.robot);
@@ -1744,15 +1947,20 @@ const fieldTab = {
               onclick: (e) => { e.target.closest("details").open = false; this.place({ cosa: "robot", robot: r.robot }); } }, "Rimetti a posto")))));
   },
 
+  // How the page turns the field on.
+  choices() {
+    return { fast: $("field-fast").checked, modello: $("field-model").value || "standard",
+      view3d: $("field-view3d").querySelector("button.on").dataset.v };
+  },
+
   async start() {
-    const snap = await act(() => api("POST", "/api/campo/start", {
-      fast: $("field-fast").checked, view3d: $("field-view3d").querySelector("button.on").dataset.v }));
+    const snap = await act(() => api("POST", "/api/campo/start", this.choices()));
     if (snap) { follow(snap); toast("Webots si apre con il campo di prova"); }
   },
 
   async load(robot, sketch) {
     if (!sketch) return toast("Nessuno sketch: creane uno nella sezione Codice", "bad");
-    const snap = await act(() => api("POST", "/api/campo/carica", { robot, sketch }));
+    const snap = await act(() => api("POST", "/api/campo/carica", { robot, sketch, accendi: this.choices() }));
     if (snap) follow(snap);
   },
 
@@ -1831,6 +2039,7 @@ const fieldTab = {
     const live = res && res.live;
     $("io-age").textContent = !live ? "" : res.age > IO_STALE_S ? `fermo da ${num(res.age, 0)} s`
       : `simulazione ${num(live.t, 1)} s`;
+    this.panel.render($("io-robot").value, live && res.age <= IO_STALE_S ? live.panel : null);
     if (!live) {
       $("io-body").replaceChildren(el("p", { class: "muted small", style: "margin:8px 0 0" }, !res || !res.acceso
         ? "Accendi il campo di prova: qui compare quello che il programma del robot legge e comanda, 4 volte al secondo."
@@ -1842,6 +2051,8 @@ const fieldTab = {
     const tiles = el("div", { class: "rules" },
       tile("arbitro", live.playing ? "gioca" : "fermo", live.playing ? "" : "bad"),
       tile("batteria", `${num(live.battery, 2)} V`),
+      ...(isFinite(live.battery_current) ? [tile("corrente", `${num(live.battery_current, 1)} A`),
+        tile("consumati", `${num(live.battery_used_mah, 0)} mAh`)] : []),
       tile("bussola", `${num(live.heading, 1)}°`),
       tile("giroscopio", `${num(live.gyro, 0)} °/s`),
       tile("palla in bocca", live.mouth ? "sì" : "no", live.mouth ? "ok" : ""),
@@ -1850,14 +2061,147 @@ const fieldTab = {
       tile("buzzer", buzzer),
       ...live.leds.map((on, i) => tile("LED " + i, on ? "acceso" : "spento", on ? "ok" : "")));
     const motors = el("table", { class: "compact", style: "margin-top:12px" },
-      el("tr", null, el("th", null, "Motore"), el("th", null, "Comando"), el("th", null, "Ruota"), el("th", null, "Encoder")),
+      el("tr", null, el("th", null, "Motore"), el("th", null, "Comando"), el("th", null, "Ruota"), el("th", null, "Corrente"), el("th", null, "Encoder")),
       ...live.motors.map((m, i) => el("tr", null, el("td", null, i), el("td", null, `${num(m.duty * 100, 0)} %`),
-        el("td", null, `${num(m.speed, 1)} rad/s`), el("td", { class: "mono" }, isFinite(m.encoder) ? String(Math.round(m.encoder)) : "—"))));
+        el("td", null, `${num(m.speed, 1)} rad/s`), el("td", null, isFinite(m.current) ? `${num(m.current, 1)} A` : "—"), el("td", { class: "mono" }, isFinite(m.encoder) ? String(Math.round(m.encoder)) : "—"))));
     const left = el("div", null, tiles, motors,
       this.ioBars("ir", "Sensori IR (larghezza dell'impulso, µs)", live.ir, "µs"),
       this.ioBars("line", "Sensori di linea (lettura)", live.line, ""),
       this.ioBars("us", "Ultrasuoni (cm)", live.us, "cm"));
     $("io-body").replaceChildren(el("div", { class: "io-grid" }, left, this.ioPins(live.pins)));
+  },
+
+  // Switches, buttons, potentiometers, display and LED strips of the wiring: moved and seen here
+  // as on the robot's desk. Built again only when the devices change, not at every reading:
+  // a slider being dragged must stay under the finger.
+  panel: {
+    sig: null, parts: [], held: null,
+
+    render(robot, panel) {
+      const box = $("io-panel");
+      const some = panel && (panel.controls.length || panel.displays.length || panel.strips.length || panel.i2c.length);
+      box.classList.toggle("hidden", !some);
+      if (!some) { this.sig = null; return; }
+      const sig = JSON.stringify([robot, panel.controls.map((c) => [c.kind, c.n, c.pin]),
+        panel.displays.map((d) => [d.address, d.height]), panel.strips.map((s) => [s.n, s.colors.length]),
+        panel.i2c.map((d) => [d.name, d.address, d.sda])]);
+      if (sig !== this.sig) {
+        this.sig = sig;
+        this.parts = [];
+        this.held = null;
+        const group = (title, items, wide) => items.length ? el("div", { class: "io-dev" + (wide ? " wide" : "") }, el("div", { class: "muted small" }, title), items) : null;
+        box.replaceChildren(...[
+          group("Comandi", panel.controls.length ? [el("div", { class: "io-controls" }, panel.controls.map((c, i) => this.control(robot, c, i)))] : []),
+          group("Display", panel.displays.map((d, i) => this.display(d, i))),
+          group("Strisce LED", panel.strips.map((s, i) => this.strip(s, i))),
+          group("Bus I2C", panel.i2c.length ? [this.bus(panel)] : [], true)].filter(Boolean));
+      }
+      for (const update of this.parts) update(panel);
+    },
+
+    async move(robot, c, value) {
+      await act(() => api("POST", "/api/campo/comando", { robot, kind: c.kind, n: c.n, value }));
+    },
+
+    control(robot, c, i) {
+      const where = el("span", { class: "muted small mono" }, "pin " + c.pin);
+      if (c.kind === "pot") {
+        const out = el("output", { class: "mono small" });
+        const range = el("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "Potenziometro " + c.n });
+        const show = () => { out.textContent = range.value + " %"; };
+        // One request at a time while dragging, the last position always sent.
+        let sending = false, next = null;
+        const send = async () => {
+          next = range.value / 100;
+          if (sending) return;
+          sending = true;
+          while (next !== null) { const v = next; next = null; await this.move(robot, c, v); }
+          sending = false;
+        };
+        let until = 0;
+        range.addEventListener("input", () => { until = Date.now() + 1500; show(); send(); });
+        this.parts.push((p) => { if (Date.now() > until && !sending) { range.value = Math.round(100 * p.controls[i].value); show(); } });
+        return el("label", { class: "io-control" }, el("span", null, "Potenziometro " + c.n + " ", where), range, out);
+      }
+      if (c.kind === "switch") {
+        const box = el("input", { type: "checkbox", role: "switch", "aria-label": "Interruttore " + c.n });
+        let until = 0;
+        box.addEventListener("change", () => { until = Date.now() + 1500; this.move(robot, c, box.checked ? 1 : 0); });
+        this.parts.push((p) => { if (Date.now() > until) box.checked = p.controls[i].value > 0.5; });
+        return el("label", { class: "io-control" }, el("span", null, "Interruttore " + c.n + " ", where), box);
+      }
+      const b = el("button", { class: "btn small io-push", type: "button", title: "Tieni premuto: il pulsante resta premuto" }, "Premi");
+      let down = false, since = 0;
+      const press = () => { if (down) return; down = true; since = Date.now(); b.classList.add("on"); this.move(robot, c, 1); };
+      // A quick click too stays down long enough for the program to see it (and to debounce it).
+      const release = () => {
+        if (!down) return;
+        down = false;
+        setTimeout(() => { if (!down) { b.classList.remove("on"); this.move(robot, c, 0); } }, Math.max(0, 200 - (Date.now() - since)));
+      };
+      b.addEventListener("pointerdown", (e) => { b.setPointerCapture(e.pointerId); press(); });
+      for (const what of ["pointerup", "pointercancel", "blur"]) b.addEventListener(what, release);
+      b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); press(); } });
+      b.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") release(); });
+      return el("div", { class: "io-control" }, el("span", null, "Pulsante " + c.n + " ", where), b);
+    },
+
+    display(d, i) {
+      const canvas = el("canvas", { width: d.width, height: d.height, class: "io-oled", role: "img", "aria-label": "Display SSD1306" });
+      const note = el("div", { class: "small muted" });
+      let last = null;
+      this.parts.push((p) => {
+        const now = p.displays[i], key = now.rows + now.on + now.pump;
+        if (key === last) return;
+        last = key;
+        note.textContent = !now.on ? "Spento: lo sketch non ha ancora mandato il comando di accensione (0xAF)"
+          : !now.pump ? "Acceso ma buio: manca la pompa di carica (0x8D 0x14, in Adafruit: SSD1306_SWITCHCAPVCC)" : "";
+        note.className = "small " + (now.on && !now.pump ? "warn-text" : "muted");
+        const ctx = canvas.getContext("2d"), img = ctx.createImageData(now.width, now.height);
+        const lit = now.on && now.pump, stride = now.width / 4;
+        for (let y = 0; y < now.height; y++) {
+          for (let x = 0; x < now.width; x++) {
+            const bit = lit && parseInt(now.rows[y * stride + (x >> 2)], 16) >> (3 - (x & 3)) & 1;
+            img.data.set(bit ? [190, 232, 255, 255] : [6, 12, 18, 255], 4 * (y * now.width + x));
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      });
+      return el("div", null, canvas, note);
+    },
+
+    strip(s, i) {
+      const row = el("div", { class: "io-leds", role: "img", "aria-label": "Striscia LED " + s.n });
+      const note = el("div", { class: "small muted" });
+      let last = null;
+      this.parts.push((p) => {
+        const now = p.strips[i];
+        if (now.colors + now.sent === last) return;
+        last = now.colors + now.sent;
+        // An LED at 40 of 255 is already bright to the eye: the screen gets the same impression.
+        const seen = (c) => "rgb(" + [0, 2, 4].map((k) => Math.round(255 * (parseInt(c.slice(k, k + 2), 16) / 255) ** 0.45)).join() + ")";
+        const colors = now.colors.match(/.{6}/g) || [];
+        row.replaceChildren(...colors.map((c, k) => el("i", { style: `background:${seen(c)}` + (c === "000000" ? "" : `;box-shadow:0 0 8px ${seen(c)}`),
+          title: `LED ${k}: ` + [0, 2, 4].map((j) => parseInt(c.slice(j, j + 2), 16)).join(", ") })));
+        note.textContent = now.sent ? "" : "Lo sketch non ha ancora mandato i colori: serve show()";
+      });
+      return el("div", null, el("div", { class: "small" }, `Striscia ${s.n} `, el("span", { class: "muted mono" }, "pin " + s.pin)), row, note);
+    },
+
+    bus(panel) {
+      const cells = [];
+      const table = el("table", { class: "compact" },
+        el("tr", null, el("th", null, "Indirizzo"), el("th", null, "Chi risponde"), el("th", null, "Pin SDA/SCL"), el("th", null, "Messaggi")),
+        ...panel.i2c.map((d) => {
+          const uses = el("td", { class: "mono" });
+          cells.push(uses);
+          return el("tr", null, el("td", { class: "mono" }, "0x" + d.address.toString(16).padStart(2, "0")),
+            el("td", null, d.name || el("span", { class: "warn-text" }, "nessuno (lo sketch lo cerca, ma manca nei Collegamenti)")),
+            el("td", { class: "mono" }, `${d.sda}/${d.scl}`), uses);
+        }));
+      this.parts.push((p) => p.i2c.forEach((d, i) => { cells[i].textContent = num(d.uses, 0); }));
+      return el("div", { class: "table-wrap" }, table);
+    },
   },
 
   // Bars on a scale that only grows (the largest value seen for this robot), the value below.
@@ -1934,7 +2278,7 @@ const fieldTab = {
 // Label, unit shown, factor from the PROTO unit to the unit shown, presets.
 const LABELS = {
   bodyRadius: ["Raggio del corpo", "cm", 100], bodyHeight: ["Altezza del corpo", "cm", 100],
-  groundClearance: ["Distanza da terra", "cm", 100], mass: ["Massa totale", "kg"],
+  groundClearance: ["Distanza da terra", "cm", 100], mass: ["Massa totale", "kg"], centerOfMassX: ["Baricentro in avanti", "cm", 100], centerOfMassY: ["Baricentro a sinistra", "cm", 100], bodyInertia: ["Inerzia del corpo (vuota: cilindro pieno)", "kg m²"],
   centerOfMassHeight: ["Altezza del baricentro", "cm", 100], bodyColor: ["Colore del corpo", ""],
   wheelAngles: ["Angoli delle ruote", "°", 1, { "3 ruote": [60, 180, 300], "4 ruote": [45, 135, 225, 315] }],
   wheelRadius: ["Raggio della ruota", "cm", 100], wheelDistance: ["Distanza ruota–centro", "cm", 100],
@@ -1944,6 +2288,10 @@ const LABELS = {
   motorNominalVoltage: ["Tensione nominale motori", "V"], motorFrictionTorque: ["Attrito del riduttore", "N·m"],
   motorRotorInertia: ["Inerzia del rotore", "kg·m²"], encoderCountsPerTurn: ["Impulsi encoder per giro", ""],
   batteryVoltage: ["Tensione a inizio partita", "V"], batteryDropPerMinute: ["Calo della batteria", "V/min"],
+  batteryResistance: ["Resistenza interna (con cavi e connettori)", "mΩ", 1000], batteryCapacity: ["Capacità (0 = non si scarica)", "mAh", 1000],
+  batteryEmptyVoltage: ["Tensione da scarica (0 = come all'inizio)", "V"], electronicsCurrent: ["Consumo dell'elettronica", "A"],
+  motorStallCurrent: ["Corrente di stallo", "A"], motorGains: ["Forza misurata di ogni motore (1 = datasheet)", ""],
+  motorTolerance: ["Differenza tra i motori", "%", 100], dribblerStallCurrent: ["Corrente di stallo", "A"],
   irSensorAngles: ["Angoli dei sensori IR", "°", 1, "even:8,12,16,24"], irRingRadius: ["Raggio dell'anello IR", "cm", 100],
   irRingHeight: ["Altezza da terra", "cm", 100], irRange: ["Portata", "m"], irSoftness: ["Morbidezza dei gradini", ""],
   irNoise: ["Rumore", "µs"], irChannel: ["Canale della palla", ""], irResponseAngles: ["Risposta: angoli", "°"],
@@ -1990,10 +2338,12 @@ const LABELS = {
   omniEnvResolution: ["Risoluzione delle viste (0 = 192)", "px"], omniParallax: ["Correzione della parallasse", ""],
 };
 const GROUPS = [
-  ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "bodyColor"]],
+  ["Corpo", ["bodyRadius", "bodyHeight", "groundClearance", "mass", "centerOfMassHeight", "centerOfMassX", "centerOfMassY", "bodyInertia", "bodyColor"]],
   ["Ruote e motori", ["wheelAngles", "wheelRadius", "wheelDistance", "motorNoLoadSpeed", "motorStallTorque", "motorMaxTorque",
-    "motorNominalVoltage", "encoderCountsPerTurn", "wheelWidth", "wheelMass", "motorFrictionTorque", "motorRotorInertia"]],
-  ["Batteria", ["batteryVoltage", "batteryDropPerMinute"]],
+    "motorNominalVoltage", "encoderCountsPerTurn", "wheelWidth", "wheelMass", "motorFrictionTorque", "motorRotorInertia", "motorStallCurrent",
+    "motorTolerance", "motorGains"]],
+  ["Batteria", ["batteryVoltage", "batteryResistance", "batteryCapacity", "batteryEmptyVoltage", "electronicsCurrent",
+    "batteryDropPerMinute"]],
   ["Sensori IR (palla)", ["irSensorAngles", "irRingRadius", "irRingHeight", "irRange", "irSoftness", "irNoise", "irChannel",
     "irResponseAngles", "irResponseGains"]],
   ["Sensori di linea", ["lineSensorAngles", "lineSensorRadius", "lineSensorHeight", "lineSensorRange", "lineSensorNoise"]],
@@ -2002,7 +2352,7 @@ const GROUPS = [
   ["Kicker e bocca", ["kickerForce", "kickerRecharge", "kickerStroke", "kickerPulse", "kickerMass", "kickerReturnForce",
     "mouthDepth", "mouthHeight"]],
   ["Dribbler", ["dribblerNoLoadSpeed", "dribblerStallTorque", "dribblerMaxTorque", "dribblerRadius", "dribblerMass",
-    "dribblerRotorInertia", "dribblerSqueeze"]],
+    "dribblerRotorInertia", "dribblerStallCurrent", "dribblerSqueeze"]],
   ["Camera e LED", ["camera", "cameraWidth", "cameraHeight", "cameraFov", "cameraTilt", "ledColors"]],
   ["Collegamenti (sketch per Teensy)", ["wiring"]],
   ["Camera omnidirezionale", ["omniCamera", "omniCameraModel", "omniLensFov", "omniLensProjection", "omniLensK1", "omniLensK2",
@@ -2051,22 +2401,42 @@ function sameValue(a, b) {
   return a === b;
 }
 const toHex = (c) => "#" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
+// The programs that ended by themselves during a match: [[controller, why], ...] (match.play).
+function showProblems(id, problems) {
+  const texts = new Map((problems || []).map((p) => [p.join(), p]));
+  $(id).replaceChildren(...[...texts.values()].map(([name, why]) => el("p", null, el("b", null, name), ": " + why)));
+  $(id).classList.toggle("hidden", !texts.size);
+}
+
+// An error of robots.limit_problems ("wheelRadius: 0 è fuori dai limiti, da 0,005 a 0,06") with
+// the label and the unit of the form instead of the PROTO's.
+function robotProblem(text) {
+  const m = /^(\w+)( e \w+)?: (.*)$/.exec(text);
+  if (!m || !LABELS[m[1]]) return text;
+  const [label, unit, factor = 1] = LABELS[m[1]];
+  const out = /^(\S+) è fuori dai limiti, da (\S+) a (\S+)$/.exec(m[3]);
+  if (!out) return `${label}: ${m[3]}`;
+  const show = (s) => String(round(Number(s.replace(",", ".")) * factor, 4)).replace(".", ",");
+  return `${label}: ${show(out[1])} è fuori dai limiti, da ${show(out[2])} a ${show(out[3])}${unit ? " " + unit : ""}`;
+}
 const fromHex = (h) => [1, 3, 5].map((i) => round(parseInt(h.slice(i, i + 2), 16) / 255, 3));
 
 // Ball radius (SPEC §3), for the mouth of the top view as IcaroRobot.proto cuts it.
 const TOP_BALL_R = 0.0427 / 2;
 // Pin map: device kinds of the wiring (boards.pin_usage), in the legend's order.
 const PIN_KINDS = [["motor", "motori"], ["encoder", "encoder"], ["ir", "IR"], ["line", "linea"], ["mux", "multiplexer"],
-  ["ultrasonic", "ultrasuoni"], ["kicker", "kicker e dribbler"], ["i2c", "I2C (bussola)"], ["other", "altro"]];
+  ["ultrasonic", "ultrasuoni"], ["kicker", "kicker e dribbler"], ["i2c", "I2C"], ["panel", "comandi e LED"], ["other", "altro"]];
 function pinKind(use) {
   const k = use.split(" ")[0];
   if (k.startsWith("Wire")) return "i2c";
   if (k === "dribbler") return "kicker";
+  if (["switch", "push", "pot", "strip", "led"].includes(k)) return "panel";
   return PIN_KINDS.some(([x]) => x === k) ? k : "other";
 }
 
 // Fields edited outside the groups of the form.
 const WIRING_FIELDS = ["wiring"];
+const UNDO_STEPS = 100, UNDO_JOIN_MS = 400;
 
 const robotTab = {
   fields: null,
@@ -2083,6 +2453,7 @@ const robotTab = {
     $("robot-check").addEventListener("click", () => this.check());
     $("comp-import").addEventListener("click", () => $("comp-file").click());
     $("comp-new").addEventListener("click", () => compEditor.open({}));
+    bomCard.init();
     $("comp-file").addEventListener("change", (e) => this.importComponent(e.target));
     $("pv-run").dataset.act = "1";
     $("pv-run").addEventListener("click", () => this.runPreview());
@@ -2093,6 +2464,14 @@ const robotTab = {
     $("robot-filter").addEventListener("input", () => this.renderForm());
     $("robot-only-changed").addEventListener("change", () => this.renderForm());
     $("robot-revert").addEventListener("click", () => this.revert());
+    $("robot-undo").addEventListener("click", () => this.undo());
+    $("robot-redo").addEventListener("click", () => this.redo());
+    document.addEventListener("keydown", (e) => this.key(e));
+    // Closing the page with a robot not saved: the browser asks.
+    window.addEventListener("beforeunload", (e) => { if (this.fields && this.dirty()) { e.preventDefault(); e.returnValue = ""; } });
+    this.initSteps();
+    $("rd-other").addEventListener("change", (e) => { store.set("robot-compare", e.target.value); this.loadDesign(); });
+    $("rd-mini").addEventListener("click", () => $("rd-card").scrollIntoView({ behavior: "smooth", block: "start" }));
     $("robot-name").addEventListener("input", () => this.markDirty());
     $("robot-name").addEventListener("keydown", (e) => enterOnce(e, () => this.save()));
     $("rb-save-side").addEventListener("click", () => this.save());
@@ -2100,7 +2479,35 @@ const robotTab = {
     $("robot-close-all").addEventListener("click", () => this.openGroups(false));
   },
 
+  // The steps of the page, always at hand under the header: a click goes there, and the step on
+  // the screen is lit.
+  initSteps() {
+    const cards = [...document.querySelectorAll("#tab-robot .rb-step")].map((n) => [n, n.closest(".card")]);
+    const buttons = cards.map(([n, card]) => el("button", { onclick: () => {
+      card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    } }, el("i", null, n.textContent), card.querySelector("h2").textContent));
+    $("rb-steps").append(...buttons);
+    let lit = -1;
+    const light = () => {
+      if ($("tab-robot").classList.contains("hidden")) return;
+      const line = $("rb-steps").getBoundingClientRect().bottom + 40;
+      const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      let at = 0;
+      cards.forEach(([, card], i) => { if (card.getBoundingClientRect().top <= line) at = i; });
+      if (end) at = cards.length - 1;
+      buttons.forEach((b, i) => { if (i === at) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+      if (at !== lit) {  // on a phone the bar is wider than the screen
+        const bar = $("rb-steps"), b = buttons[at];
+        bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
+      }
+      lit = at;
+    };
+    addEventListener("scroll", light, { passive: true });
+    this.lightStep = light;
+  },
+
   async show() {
+    this.lightStep();
     if (!this.fields) {
       const res = await act(() => api("GET", "/api/robot/fields"));
       if (!res) return;
@@ -2129,6 +2536,7 @@ const robotTab = {
     store.set("robot", name);
     this.saved = res.config;
     this.edit = JSON.parse(JSON.stringify(res.config));
+    this.history = { back: [], next: [], now: JSON.stringify(this.edit), at: 0 };
     $("robot-title").textContent = name;
     $("robot-name").value = name === "standard" ? "" : name;
     this.markDirty();
@@ -2163,14 +2571,22 @@ const robotTab = {
 
   async componentsChanged() {
     $("comp-errors").replaceChildren();
-    this.compFields = {};
-    if (Object.keys(this.slots()).length) {
-      const res = await act(() => api("POST", "/api/componenti/campi", { componenti: this.slots() }));
-      if (res) this.compFields = res.fields;
-    }
+    await this.loadGiven();
+    bomCard.render();
     this.renderComponents();
     this.renderWiring();
     this.renderForm();
+  },
+
+  // The fields that the components and the parts list give, and the totals of the list.
+  async loadGiven() {
+    const parts = bomCard.parts;
+    if (!Object.keys(this.slots()).length && !parts.length) { this.compFields = {}; bomCard.total = null; return; }
+    const seq = (this.givenSeq = (this.givenSeq || 0) + 1);
+    const res = await act(() => api("POST", "/api/componenti/campi", { componenti: this.slots(), config: this.edit }));
+    if (seq !== this.givenSeq) return;
+    this.compFields = res ? res.fields : {};
+    bomCard.total = res ? res.distinta : null;
   },
 
   renderComponents() {
@@ -2182,7 +2598,7 @@ const robotTab = {
       const chosen = this.slots()[s.id] || "";
       const choices = ok.filter((c) => c.tipo === s.tipo);
       const sel = el("select", { "aria-label": s.label, onchange: (e) => this.setSlot(s.id, e.target.value) },
-        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "nessuno: i valori dei campi"),
+        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "nessuno"),
         choices.map((c) => el("option", { value: c.id, selected: c.id === chosen }, c.nome || c.id)));
       const info = ok.find((c) => c.id === chosen);
       const kind = types[s.tipo].toLowerCase();
@@ -2256,6 +2672,7 @@ const robotTab = {
 
   // Unsaved changes: the badge, "Annulla modifiche", the Save box beside the preview.
   markDirty() {
+    this.remember();
     const dirty = this.dirty();
     $("robot-dirty").classList.toggle("hidden", !dirty);
     $("robot-revert").classList.toggle("hidden", !dirty);
@@ -2263,6 +2680,42 @@ const robotTab = {
     $("rb-savebox").classList.toggle("hidden", !dirty);
     const name = $("robot-name").value.trim();
     $("rb-savebox-text").textContent = name && name !== "standard" ? " in " + name : " · scrivi un nome in «Salva come»";
+  },
+
+  // Annulla and Ripeti: every change goes through markDirty(), which keeps the robot as it was.
+  // Changes that follow within UNDO_JOIN_MS (a slider, one gesture on more fields) are one step.
+  history: { back: [], next: [], now: "{}", at: 0 },
+  remember() {
+    const h = this.history, now = JSON.stringify(this.edit);
+    if (now !== h.now) {
+      if (!h.back.length || Date.now() - h.at > UNDO_JOIN_MS) h.back.push(h.now);
+      if (h.back.length > UNDO_STEPS) h.back.shift();
+      h.next = [];
+      h.now = now;
+      h.at = Date.now();
+    }
+    $("robot-undo").disabled = !h.back.length;
+    $("robot-redo").disabled = !h.next.length;
+  },
+
+  async undo(from = "back", to = "next") {
+    const h = this.history;
+    if (!h[from].length) return;
+    h[to].push(h.now);
+    h.now = h[from].pop();
+    h.at = 0;
+    this.edit = JSON.parse(h.now);
+    this.markDirty();
+    await this.componentsChanged();
+  },
+  redo() { return this.undo("next", "back"); },
+
+  // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on a Mac); inside a text being written the browser's own.
+  key(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !["z", "y"].includes(e.key.toLowerCase())) return;
+    if ($("tab-robot").classList.contains("hidden") || document.querySelector(".fx-modal:not(.hidden)") || typing(e)) return;
+    e.preventDefault();
+    if (e.key.toLowerCase() === "y" || e.shiftKey) this.redo(); else this.undo();
   },
 
   async revert() {
@@ -2318,7 +2771,7 @@ const robotTab = {
       const changed = names.filter((n) => n in this.edit).length;
       // While filtering every group with a match is open (and the choice is not remembered).
       const d = el("details", { class: "group", open: filtering || open.includes(title) },
-        el("summary", null, title, changed ? el("span", { class: "badge warn" }, changed + " cambiati") : null),
+        el("summary", null, title, changed ? el("span", { class: "badge warn" }, changed + (changed === 1 ? " cambiato" : " cambiati")) : null),
         el("div", { class: "fields" }, names.map((n) => this.fieldInput(byName[n]))));
       d.addEventListener("toggle", () => {
         if (filtering) return;
@@ -2339,7 +2792,83 @@ const robotTab = {
     this.drawTop();
     this.renderSummary();
     clearTimeout(this.pinsTimer);
-    this.pinsTimer = setTimeout(() => this.loadPins(), 250);
+    this.pinsTimer = setTimeout(async () => {
+      this.loadPins();
+      if (bomCard.parts.length) {  // the wheels and their mass count in its totals
+        await this.loadGiven();
+        bomCard.refresh();
+        this.renderSummary();
+      }
+      this.loadDesign();
+    }, 250);
+  },
+
+  // ---- "Come andrà": POST /api/robot/progetto (scripts/design.py) with the edited robot ----
+  async loadDesign() {
+    if (!this.fields) return;
+    const names = (STATUS && STATUS.robots) || ["standard"];
+    let other = store.get("robot-compare", "standard");
+    if (other && !names.includes(other)) other = "standard";
+    $("rd-other").replaceChildren(el("option", { value: "", selected: !other }, "nessuno"),
+      ...names.map((r) => el("option", { value: r, selected: r === other }, r)));
+    const seq = (this.designSeq = (this.designSeq || 0) + 1);
+    let res;
+    try { res = await api("POST", "/api/robot/progetto", { config: this.edit, confronta: other }); }
+    catch (e) { res = { robot: { errori: [e.message] } }; }
+    if (seq === this.designSeq) this.renderDesign(res, other);
+  },
+
+  renderDesign(res, other) {
+    const r = res.robot;
+    const that = res.confronto && !res.confronto.errori ? res.confronto : null;
+    const notes = r.errori ? r.errori.map((t) => ({ livello: "errore", testo: robotProblem(t) })) : r.avvisi;
+    const kinds = { errore: "Errore", attenzione: "Attenzione", nota: "Nota" };
+    const order = Object.keys(kinds);
+    const sorted = [...notes].sort((a, b) => order.indexOf(a.livello) - order.indexOf(b.livello));
+    if (res.confronto && res.confronto.errori) sorted.push({ livello: "nota", testo: `${other} ha valori impossibili: niente confronto.` });
+    $("rd-notes").replaceChildren(...sorted.map((n) => el("li", { class: "rd-" + n.livello }, el("b", null, kinds[n.livello]), " ", n.testo)));
+    $("rd-body").classList.toggle("hidden", !!r.errori);
+    const bad = sorted.filter((n) => n.livello === "errore").length, warn = sorted.filter((n) => n.livello === "attenzione").length;
+    const count = (n, one, many) => (n === 1 ? "1 " + one : n + " " + many);
+    const state = bad ? count(bad, "errore", "errori") : warn ? count(warn, "avviso", "avvisi") : "nessun avviso";
+    $("rd-mini").className = "rd-mini" + (bad ? " bad" : warn ? " warn" : "");
+    $("rd-mini").replaceChildren(el("b", null, r.errori ? "Robot impossibile" : `${num(r.avanti, 2)} m/s · ${num(r.accelerazione, 1)} m/s²`),
+      el("span", null, state));
+    if (r.errori) return;
+    this.drawRose(r, that, other);
+    $("rd-head").replaceChildren(el("tr", null, el("th", null, ""), el("th", null, "Questo robot"), that ? el("th", null, other) : null));
+    $("rd-rows").replaceChildren(...res.righe.map((row) => {
+      const show = (v) => (v === null || v === undefined ? "—" : `${num(v * row.fattore, row.decimali)} ${row.unita}`);
+      const a = r[row.id], b = that ? that[row.id] : null;
+      const known = isFinite(a) && isFinite(b) && a !== null && b !== null && that;
+      const same = !known || Math.abs(a - b) <= 0.005 * Math.max(Math.abs(a), Math.abs(b));
+      const better = !same && (a > b) === (row.meglio > 0);
+      return el("tr", null, el("td", null, row.nome),
+        el("td", { class: same ? "" : better ? "rd-up" : "rd-down", title: same ? "" : better ? "meglio" : "peggio" },
+          show(a), same ? null : el("span", { "aria-label": better ? "meglio" : "peggio" }, a > b ? " ▲" : " ▼")),
+        that ? el("td", { class: "muted" }, show(b)) : null);
+    }));
+  },
+
+  // Top speed in every direction, forward up and left on the left as in the top view.
+  drawRose(r, that, other) {
+    const top = Math.max(0.1, ...r.rosa, ...(that ? that.rosa : []));
+    const step = top > 4 ? 2 : top > 2 ? 1 : top > 1 ? 0.5 : 0.25;
+    const E = 1.12 * top;
+    const at = (i, v) => { const a = i * 5 * Math.PI / 180; return [-v * Math.sin(a), -v * Math.cos(a)]; };
+    const line = (rose, cls) => svgEl("polygon", { class: cls, points: rose.map((v, i) => at(i, v).join(",")).join(" ") });
+    const svg = $("rd-rose");
+    svg.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
+    const parts = [...(that ? [line(that.rosa, "rd-line other")] : []), line(r.rosa, "rd-line")];
+    for (let v = step; v <= top + 1e-9; v += step) {
+      parts.push(svgEl("circle", { class: "rd-ring", cx: 0, cy: 0, r: v }));
+      const t = svgEl("text", { class: "rd-tick", x: E / 60, y: v - E / 60, "font-size": E / 11 });
+      t.textContent = num(v, 2);
+      parts.push(t);
+    }
+    svg.replaceChildren(...parts);
+    $("rd-legend").replaceChildren(...(that ? [el("span", null, el("i", { class: "sw rd-this" }), "questo robot"),
+      el("span", null, el("i", { class: "sw rd-that" }), other)] : []));
   },
 
   // The effective value of a field by name (by hand, from a component, or the default).
@@ -2372,19 +2901,26 @@ const robotTab = {
   // forward is up. Marker sizes of the sensors are only drawing sizes.
   drawTop() {
     if (!this.fields) return;
-    const n = (k, d) => { const v = Number(this.val(k)); return isFinite(v) ? v : d; };
-    const list = (k) => (Array.isArray(this.val(k)) ? this.val(k) : []);
+    this.drawTopOf($("rb-top"), (name) => this.val(name));
+    const items = [["rt-body", "corpo"], ["rt-wheel", "ruote"], ["rt-ir", "IR"], ["rt-line", "linea"],
+      ["rt-us", "ultrasuoni"], ["rt-kicker", "kicker"], ["rt-led", "LED"]].concat(this.val("omniCamera") ? [["rt-omni", "camera omni"]] : []);
+    $("rb-top-legend").replaceChildren(...items.map(([cls, text]) => el("span", null, el("i", { class: "sw " + cls }), text)));
+  },
+
+  // val(name): the value of a PROTO field of the robot to draw in `svg`.
+  drawTopOf(svg, val) {
+    const n = (k, d) => { const v = Number(val(k)); return isFinite(v) ? v : d; };
+    const list = (k) => (Array.isArray(val(k)) ? val(k) : []);
     const R = n("bodyRadius", 0.1), wd = n("wheelDistance", 0), wr = n("wheelRadius", 0), ww = n("wheelWidth", 0);
     const irR = n("irRingRadius", 0), lineR = n("lineSensorRadius", 0), mouth = n("mouthDepth", 0);
-    const E = 1.22 * Math.max(R, wd + ww / 2, irR, lineR, 0.05);
-    const svg = $("rb-top");
+    const E = Math.max(1.22 * Math.max(R, wd + ww / 2, irR, lineR, 0.05), mouth > 0 ? R - mouth + 2 * TOP_BALL_R + 0.004 : 0);
     svg.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
     const g = svgEl("g", { transform: "matrix(0 -1 -1 0 0 0)" });  // (x, y) -> (-y, -x): forward up, left left
     const rad = (a) => a * Math.PI / 180;
     const at = (a, r) => [r * Math.cos(rad(a)), r * Math.sin(rad(a))];
     const titled = (node, text) => { node.append(svgEl("title")); node.lastChild.textContent = text; return node; };
     const mk = R / 30;  // marker size
-    const color = this.val("bodyColor");
+    const color = val("bodyColor");
     g.append(titled(svgEl("polygon", { class: "rt-body", points: prism(R),
       style: Array.isArray(color) ? "fill:" + toHex(color) : "" }), `corpo: Ø ${num(200 * R, 1)} cm`));
     // Mouth: the slot of IcaroRobot.proto, 1.5 mm wider than the ball on each side, cut
@@ -2422,24 +2958,21 @@ const robotTab = {
       const [x, y] = at(a, 0.8 * R);
       g.append(titled(svgEl("circle", { class: "rt-led", cx: x, cy: y, r: 1.6 * mk, style: "fill:" + toHex(c) }), `led ${i}`));
     });
-    if (this.val("omniCamera")) {
+    if (val("omniCamera")) {
       const ox = n("omniCameraOffsetX", 0) / 1000, oy = n("omniCameraOffsetY", 0) / 1000;
       const md = n("omniMirrorDiameter", 0) / 1000;
       g.append(titled(svgEl("circle", { class: "rt-omni", cx: ox, cy: oy, r: md / 2 || 3 * mk }),
         `camera omnidirezionale: specchio Ø ${num(1000 * md, 0)} mm`));
     }
     const fs = E / 11;
-    const arrow = svgEl("path", { class: "rt-arrow", d: `M0 ${-E * 0.99} l${fs * 0.45} ${fs * 0.7} h${-fs * 0.9} z` });
-    const label = svgEl("text", { class: "rt-text", x: fs * 0.7, y: -E + fs * 0.65, "font-size": fs });
+    const arrow = svgEl("path", { class: "rt-arrow", d: `M${-E * 0.9} ${-E * 0.97} l${fs * 0.45} ${fs * 0.7} h${-fs * 0.9} z` });
+    const label = svgEl("text", { class: "rt-text", x: -E * 0.9 + fs * 0.7, y: -E * 0.97 + fs * 0.7, "font-size": fs });
     label.textContent = "avanti";
     // Scale bar: 5 cm.
     const bar = svgEl("path", { class: "rt-scale", d: `M${-E * 0.95} ${E * 0.93} h0.05 m-0.05 ${-fs / 3} v${fs / 3} m0.05 0 v${-fs / 3}` });
     const barText = svgEl("text", { class: "rt-text", x: -E * 0.95 + 0.055 + fs / 4, y: E * 0.95, "font-size": fs });
     barText.textContent = "5 cm";
     svg.replaceChildren(g, arrow, label, bar, barText);
-    const items = [["rt-body", "corpo"], ["rt-wheel", "ruote"], ["rt-ir", "IR"], ["rt-line", "linea"],
-      ["rt-us", "ultrasuoni"], ["rt-kicker", "kicker"], ["rt-led", "LED"]].concat(this.val("omniCamera") ? [["rt-omni", "camera omni"]] : []);
-    $("rb-top-legend").replaceChildren(...items.map(([cls, text]) => el("span", null, el("i", { class: "sw " + cls }), text)));
   },
 
   // "Pin della scheda": POST /api/robot/pins with the configuration being edited.
@@ -2609,9 +3142,13 @@ const robotTab = {
       input,
       presetButtons.length ? el("div", { class: "presets" }, presetButtons) : null,
       el("div", { class: "def" }, def !== "" ? "default: " + (f.type === "SFBool" ? (f.default ? "sì" : "no") : def) : "",
-        f.name in this.compFields ? el("span", { class: "muted" }, " · dal componente " + this.slots()[this.compFields[f.name][1]]) : null,
+        f.name in this.compFields ? el("span", { class: "muted" }, this.compFields[f.name][1] === "pezzi" ? " · dalla distinta dei pezzi"
+          : " · dal componente " + this.slots()[this.compFields[f.name][1]]) : null,
         f.name in this.edit ? el("button", { class: "reset", onclick: () => change(this.base(f)) }, "ripristina") : null),
     ].filter(Boolean));
+    if (f.name in this.compFields && this.compFields[f.name][1] === "pezzi") {  // computed: robots.check_config refuses it by hand
+      for (const i of box.querySelectorAll("input, button")) i.disabled = true;
+    }
     return box;
   },
 
@@ -2627,13 +3164,67 @@ const robotTab = {
     const status = el("div", { class: "small muted" });
     this.checkLines(v, rows, other, status);
     return el("div", { class: "lines" }, rows,
-      el("div", { class: "presets" }, el("button", { class: "btn small", onclick: () => change(v.concat([""])) }, "+ riga"), status),
+      el("div", { class: "presets" }, this.addDevice(v, change), el("button", { class: "btn small", onclick: () => change(v.concat([""])) }, "+ riga"), status),
       other);
+  },
+
+  // "+ Dispositivo": the line of a device ready to use, with the next number and free pins.
+  addDevice(v, change) {
+    const chips = (this.comps ? this.comps.components : []).filter((c) => !c.errore && c.tipo === "dispositivo_i2c");
+    const next = (kind) => {
+      const used = new Set();
+      for (const line of v) {
+        const m = new RegExp(`^\\s*${kind}\\s+(\\d+)(?:\\s*-\\s*(\\d+))?\\s*=`, "i").exec(line);
+        if (m) for (let k = +m[1]; k <= +(m[2] || m[1]) && k < 64; k++) used.add(k);
+      }
+      let n = 0;
+      while (used.has(n)) n++;
+      return `${kind} ${n}`;
+    };
+    const devices = {
+      switch: ["Interruttore", "any", (p) => `${next("switch")} = ${p}`],
+      push: ["Pulsante", "any", (p) => `${next("push")} = ${p}`],
+      pot: ["Potenziometro", "analog", (p) => `${next("pot")} = ${p} value=0.5`],
+      strip: ["Striscia di LED (WS2812)", "any", (p) => `${next("strip")} = ${p} count=8`],
+      display: ["Display OLED SSD1306", null, () => "display = ssd1306 i2c=0x3c"],
+    };
+    for (const c of chips) devices["chip:" + c.id] = [c.nome || c.id, null, () => `sensor = ${c.id} i2c=${c.parametri.indirizzo}`];
+    const option = ([key, [label]]) => el("option", { value: key }, label);
+    const all = Object.entries(devices), isChip = ([k]) => k.startsWith("chip:");
+    const select = el("select", { class: "add-device", "aria-label": "Aggiungi un dispositivo ai collegamenti" },
+      el("option", { value: "" }, "+ Dispositivo…"),
+      el("optgroup", { label: "Comandi, display e LED" }, all.filter((d) => !isChip(d)).map(option)),
+      chips.length ? el("optgroup", { label: "Sensori I2C (componenti)" }, all.filter(isChip).map(option)) : null,
+      el("option", { value: "new" }, "Nuovo sensore I2C dal datasheet…"));
+    select.addEventListener("change", async () => {
+      const key = select.value;
+      select.value = "";
+      if (key === "new") return compEditor.open({ tipo: "dispositivo_i2c" });
+      const [label, need, line] = devices[key];
+      let pin = null;
+      if (need) {
+        const res = await act(() => api("POST", "/api/robot/wiring", { lines: v, config: this.edit }));
+        if (!res) return;
+        const taken = new Set(res.pins), analog = res.board.analog_pins;
+        const i2c = new Set(res.board.i2c.flatMap((b) => [b.sda, b.scl]));
+        // Not the first pins of the I2C buses nor an analog one, while there are others.
+        const free = (need === "analog" ? analog : [...Array(res.board.digital_pins).keys()]).filter((p) => !taken.has(p));
+        if (!free.length) {
+          return toast(`${label}: sulla ${res.board.title} non c'è più un pin ${need === "analog" ? "analogico " : ""}libero. Togli o sposta un altro dispositivo`, "bad");
+        }
+        pin = need === "analog" ? free.find((p) => !i2c.has(p)) ?? free[0]
+          : free.find((p) => p > 1 && !i2c.has(p) && !analog.includes(p)) ?? free.find((p) => p > 1) ?? free[0];
+      }
+      change(v.concat([line(pin)]));
+      toast(`Aggiunto: ${label}` + (pin === null ? "" : ` sul pin ${pin}`) + (key.startsWith("chip:") ? ". Lo sketch lo legge con Wire" : ". Lo trovi nel Campo di prova"), "ok");
+    });
+    return select;
   },
 
   async checkLines(v, rows, other, status) {
     const res = await act(() => api("POST", "/api/robot/wiring", { lines: v, config: this.edit }));
     if (!res) return;
+    for (const w of res.warnings || []) other.append(el("li", { class: "warn" }, w));
     const byRow = new Map();
     for (const e of res.errors) {
       const m = /^riga (\d+) \((.*?)\): (.*)$/.exec(e);
@@ -2658,16 +3249,26 @@ const robotTab = {
     status.className = "small " + (res.errors.length ? "bad-text" : "muted");
   },
 
+  // The project moved to another robot: the Costruttore too, unless it has something to save.
+  follow(name) {
+    if (name === this.selected) return;
+    if (!this.fields) store.set("robot", name);
+    else if (!this.dirty()) this.select(name);
+  },
+
   async save() {
     const name = $("robot-name").value.trim();
     if (!name) { toast("Scrivi un nome per salvare (es. robot_2026)", "bad"); $("robot-name").focus(); return; }
     if (name === "standard") { toast("«standard» è il robot di default: salva con un altro nome", "bad"); $("robot-name").focus(); return; }
     const res = await act(() => api("POST", "/api/robot/save", { name, config: this.edit }));
     if (!res) return;
-    toast("Salvato " + name, "ok");
+    // The project's robot saved with a new name: the project goes on with that one.
+    const adopt = name !== this.selected && this.selected === $("project-robot").value;
     this.saved = res.config;
     await refresh();
     await this.select(name);
+    if (adopt) project.chooseRobot(name);
+    toast("Salvato " + name + (adopt ? ": ora è il robot del progetto" : ""), "ok");
   },
 
   async remove() {
@@ -2706,20 +3307,758 @@ const robotTab = {
 // ---- Componente elettronico: nuovo, modifica, duplica (scripts/components.py) -------------
 
 // How the component form calls the values of a choice parameter.
-const COMP_CHOICES = { pwm_dir: "PWM + direzione (un pin PWM e uno DIR)", in1_in2: "IN1 / IN2 (due pin PWM)",
+const COMP_CHOICES = { no: "no", si: "sì", pwm_dir: "PWM + direzione (un pin PWM e uno DIR)", in1_in2: "IN1 / IN2 (due pin PWM)",
   8: "8 canali (s0-s2)", 16: "16 canali (s0-s3)" };
 
 // "+ nuovo …" under an empty slot, with the right article.
 const NEW_COMPONENT = { microcontrollore: "nuovo microcontrollore", solenoide: "nuovo solenoide", motore: "nuovo motoriduttore",
   driver_motori: "nuova scheda driver", multiplexer: "nuova scheda multiplexer", sensore_ir: "nuovo sensore IR",
   sensore_linea: "nuovo sensore di linea", ultrasuoni: "nuovo sensore a ultrasuoni", imu: "nuova IMU",
-  batteria: "nuova batteria", ruota: "nuova ruota" };
+  batteria: "nuova batteria", ruota: "nuova ruota", dispositivo_i2c: "nuovo dispositivo I2C" };
 // The slots of components.SLOTS in the Costruttore, by group.
 const SLOT_GROUPS = {
   "Scheda ed elettronica": ["microcontrollore", "driver_motori", "multiplexer", "batteria"],
   "Movimento e tiro": ["motori", "ruote", "kicker", "dribbler"],
   "Sensori": ["sensori_ir", "sensori_linea", "ultrasuoni", "imu"],
 };
+
+// ---- Palestra (fase 40): a situation drawn on the field, tried many times (scripts/scenarios.py) --
+// Autotuning (fase 42, scripts/tune.py): which numbers of a sketch may change, the search, its winner.
+const TUNE_SIZES = { veloce: [8, 6, 30], normale: [16, 6, 40], fondo: [32, 10, 100] };  // candidates, tries, final tries
+
+const tuneCard = {
+  info: null,      // GET /api/regola of the sketch chosen
+  picked: {},      // {name: [min, max] as written} of the numbers ticked
+
+  init() {
+    $("tn-run").dataset.act = "1";
+    $("tn-run").addEventListener("click", () => this.run());
+    $("tn-sketch").addEventListener("change", () => { store.set("tn-sketch", $("tn-sketch").value); this.load(); });
+    $("tn-parallel").value = store.get("tn-parallel", "2");
+    $("tn-parallel").addEventListener("change", () => store.set("tn-parallel", $("tn-parallel").value));
+    const size = $("tn-size"), pick = (v) => { for (const b of size.querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === v); };
+    pick(store.get("tn-size", "normale") in TUNE_SIZES ? store.get("tn-size", "normale") : "normale");
+    size.addEventListener("click", (e) => {
+      const v = e.target.dataset.v;
+      if (!v) return;
+      pick(v);
+      store.set("tn-size", v);
+      this.cost();
+    });
+  },
+
+  // Palestra opened: the sketches and situations may have changed.
+  open() {
+    const names = (STATUS ? STATUS.sketches : []).map((s) => s.name);
+    const want = store.get("tn-sketch", store.get("project", ""));
+    $("tn-sketch").replaceChildren(...names.map((n) => el("option", { value: n }, n)));
+    $("tn-sketch").value = names.includes(want) ? want : names[0] || "";
+    this.exams();
+    return this.load();
+  },
+
+  exams() {
+    const list = drillTab.info ? drillTab.info.situazioni.filter((s) => !s.errore) : [];
+    const on = store.get("tn-on", [drillTab.name || (list[0] || {}).nome]);  // one alone at first: each makes the search longer
+    $("tn-exams").replaceChildren(...list.map((s) => el("label", { class: "check", title: s.descrizione },
+      el("input", { type: "checkbox", value: s.nome, checked: on.includes(s.nome), onchange: () => {
+        store.set("tn-on", this.chosen());
+        this.cost();
+      } }), el("span", null, s.nome.replace(/_/g, " ")))));
+    this.cost();
+  },
+
+  async load() {
+    const name = $("tn-sketch").value;
+    if (!name) return;
+    const res = await act(() => api("GET", "/api/regola?sketch=" + encodeURIComponent(name)));
+    if (!res || $("tn-sketch").value !== name) return;
+    if (!this.info || this.info.sketch !== name) this.picked = Object.fromEntries(res.costanti.filter((r) => r.min !== null && r.min !== undefined && !r.errore).map((r) => [r.nome, [r.da, r.a]]));
+    this.info = res;
+    const known = res.costanti.filter((r) => r.valore !== undefined && !r.doppio);
+    for (const n of Object.keys(this.picked)) if (!known.some((r) => r.nome === n)) delete this.picked[n];
+    const first = known.filter((r) => r.dichiarato), others = known.filter((r) => !r.dichiarato);
+    const wrong = res.costanti.filter((r) => r.dichiarato && r.errore);
+    $("tn-params").replaceChildren(...first.map((r) => this.param(r)),
+      ...wrong.map((r) => el("p", { class: "small muted" }, `${r.file}, riga ${r.riga}: ${r.errore}`)),
+      ...(first.length ? [] : [el("p", { class: "muted small" }, known.length ? "Scegline qualcuno qui sotto, con il minimo e il massimo da provare."
+        : "Questo sketch non ha numeri con un nome: scrivili come const float NOME = 0.5f; e tornano qui.")]));
+    $("tn-more").classList.toggle("hidden", !others.length);
+    $("tn-more").open = $("tn-more").open || !first.length;
+    $("tn-more-title").textContent = `${first.length ? "Altri numeri" : "I numeri"} dello sketch (${others.length})`;
+    $("tn-others").replaceChildren(...others.map((r) => this.param(r)));
+    this.cost();
+    this.past();
+  },
+
+  param(r) {
+    const range = this.picked[r.nome] || [r.da, r.a];
+    const text = (v) => String(v).replace(".", ",");
+    const box = (i, label) => el("input", { type: "text", inputmode: "decimal", value: text(range[i]), "aria-label": `${label} di ${r.nome}`,
+      oninput: (e) => {
+        range[i] = e.target.value;
+        if (!tick.checked) { tick.checked = true; this.picked[r.nome] = range; this.cost(); }
+      } });
+    const tick = el("input", { type: "checkbox", checked: r.nome in this.picked, onchange: () => {
+      if (tick.checked) this.picked[r.nome] = range; else delete this.picked[r.nome];
+      this.cost();
+    } });
+    return el("div", { class: "tn-param", title: `${r.file}, riga ${r.riga}` },
+      el("label", { class: "check" }, tick, el("span", null, r.nome, el("span", { class: "muted" }, " = " + text(r.valore)))),
+      box(0, "Minimo"), el("span", { class: "muted small" }, "–"), box(1, "Massimo"));
+  },
+
+  size() { return TUNE_SIZES[$("tn-size").querySelector("button.on").dataset.v]; },
+  chosen() { return [...$("tn-exams").querySelectorAll("input:checked")].map((i) => i.value); },
+
+  // How many tries the search asks for (tune.rounds()).
+  cost() {
+    const [n, tries, final] = this.size(), exams = this.chosen().length, params = Object.keys(this.picked).length;
+    let who = n, each = tries, total = 2 * final;
+    for (;;) {
+      total += (who + 1) * each;
+      if (who <= 2) break;
+      who = Math.max(2, Math.ceil(who / 3));
+      each = Math.min(2 * each, 50);
+    }
+    $("tn-cost").textContent = !params ? "Scegli almeno un numero." : !exams ? "Scegli almeno una situazione."
+      : `${n} versioni, circa ${num(total * exams, 0)} prove in tutto` + this.howLong(total * exams) + "." + (params > 3 ? " Con tanti numeri insieme conviene «A fondo»." : "");
+  },
+
+  // From the speed of the last search on this computer.
+  howLong(tries) {
+    const t = ((this.info || {}).ricerche || []).find((r) => r.fatte >= 20 && r.secondi);
+    return t ? `: su questo computer ${Math.max(1, Math.round(tries * t.secondi / t.fatte / 60))} min o giù di lì` : "";
+  },
+
+  async run() {
+    const parametri = {};
+    for (const [n, range] of Object.entries(this.picked)) {
+      const [lo, hi] = range.map((v) => (String(v).trim() === "" ? NaN : Number(String(v).replace(",", "."))));
+      if (!isFinite(lo) || !isFinite(hi)) return toast(`${n}: minimo e massimo devono essere numeri`, "bad");
+      parametri[n] = [lo, hi];
+    }
+    const [candidati, prove, finale] = this.size();
+    this.follow(await act(() => api("POST", "/api/regola/avvia", { sketch: $("tn-sketch").value, parametri, situazioni: this.chosen(),
+      candidati, prove, finale, insieme: Number($("tn-parallel").value), blu: $("dr-blue").value, robot: $("dr-robot").value })));
+  },
+
+  async resume(id) { this.follow(await act(() => api("POST", "/api/regola/avvia", { riprendi: id, insieme: Number($("tn-parallel").value) }))); },
+
+  follow(snap) {
+    if (!snap) return;
+    $("tn-results").replaceChildren(el("p", { class: "muted" }, "Preparo la copia di prova e la compilo…"));
+    follow(snap);
+  },
+
+  // A search, running or over (tune.view()).
+  show(t, running) {
+    const best = t.migliore, last = t.giri[t.giri.length - 1];
+    const lead = best ? best.valori : last ? (t.candidati[(last.ordine.find((o) => o.candidato) || {}).candidato] || null) : null;
+    const share = t.chieste ? t.fatte / t.chieste : 0, good = best && ["meglio", "veloce"].includes(best.verdetto);
+    const text = (v) => String(v).replace(".", ",");
+    const parts = [];
+    if (running) {
+      parts.push(el("h3", null, `Cerco i valori di ${t.sketch}`), el("div", { class: "tn-bar", role: "progressbar", "aria-label": "Prove fatte", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(100 * share)) }, el("i", { style: `width:${100 * share}%` })),
+        el("p", { class: "muted small" }, (t.fase ? `${t.fase} · ${t.fatte} prove su ${t.chieste}` : "Preparo la copia di prova: compilarla prende circa mezzo minuto") + (t.mancano ? ` · ${t.mancano < 90 ? "circa 1 min" : `circa ${Math.round(t.mancano / 60)} min`} alla fine` : "")));
+    } else if (t.stato === "finita") {
+      parts.push(el("p", { class: "verdict " + (good ? "a" : "more") }, t.testo + "."));
+    } else {
+      parts.push(el("p", null, `Ricerca su ${t.sketch} fermata a ${t.fatte} prove su ${t.chieste}. `), el("button", { class: "btn", "data-act": "1", disabled: job.polling && running, onclick: () => this.resume(t.id) }, "Riprendi da qui"));
+    }
+    if (lead && !t.inutile) {
+      parts.push(el("h3", null, best ? "I valori trovati" : "I migliori finora"), ...t.parametri.map((p) => {
+        const at = (v) => `left:${100 * (v - p.min) / (p.max - p.min)}%`;
+        return el("div", { class: "tn-value" }, el("span", { class: "mono" }, p.nome), el("span", null, el("span", { class: "muted" }, text(p.valore) + " → "), el("b", null, text(lead[p.nome]))),
+          el("div", { class: "tn-range", title: `da ${text(p.min)} a ${text(p.max)}` }, el("i", { style: at(p.valore) }), el("i", { class: "now", style: at(lead[p.nome]) })));
+      }));
+    }
+    if (best) {
+      parts.push(el("table", { class: "compact" }, el("thead", null, el("tr", null, el("th", null, "Prove mai viste"), el("th", null, "Prima"), el("th", null, "Con i valori nuovi"))),
+        el("tbody", null, Object.entries(best.per_situazione).map(([n, r]) => el("tr", null, el("td", null, n.replace(/_/g, " ")),
+          el("td", null, `${r.originale.riuscite} su ${r.originale.n}`), el("td", null, `${r.nuovo.riuscite} su ${r.nuovo.n}`))))));
+      const name = el("input", { type: "text", value: this.freeName(t.sketch), maxlength: "31", spellcheck: "false", "aria-label": "Nome dello sketch nuovo" });
+      const save = el("button", { class: "btn" + (good ? " strong" : ""), onclick: () => this.save(t.id, name.value.trim()) }, "Crea lo sketch");
+      name.addEventListener("keydown", (e) => enterOnce(e, () => save.click()));
+      parts.push(el("div", { class: "row dr-save" }, el("label", { class: "field" }, el("span", null, "Sketch nuovo con questi valori"), name), save));
+    }
+    $("tn-results").replaceChildren(...parts);
+  },
+
+  freeName(sketch) {
+    if (this.info && this.info.sketch === sketch) return this.info.nome;
+    return (sketch.slice(0, 22) + "_regolato");
+  },
+
+  async save(id, nome) {
+    const res = await act(() => api("POST", "/api/regola/crea", { id, nome }));
+    if (!res) return;
+    toast(`Creato ${res.sketch}: compilalo e mettilo in campo dalla sezione Codice`, "ok");
+    await refresh();
+    this.open();
+  },
+
+  finished(s) {
+    if (s.tune) this.show(s.tune, false); else $("tn-results").replaceChildren();
+    this.load();
+  },
+
+  past() {
+    const list = this.info.ricerche;
+    if (!list.length) {
+      if (!$("tn-results").childNodes.length) $("tn-results").replaceChildren(el("p", { class: "muted" }, "Qui compaiono i valori trovati, prima e dopo, e il pulsante per farne uno sketch nuovo."));
+      $("tn-past").replaceChildren();
+      return;
+    }
+    const said = (t) => (t.stato !== "finita" ? `fermata a ${t.fatte} su ${t.chieste}` : t.inutile ? "parametri senza effetto"
+      : { meglio: "migliore", veloce: "più veloce", peggio: "peggiore", incerto: "nessuna differenza sicura" }[t.migliore.verdetto]);
+    $("tn-past").replaceChildren(el("h3", null, "Ultime ricerche"), el("ul", { class: "tn-list" }, list.map((t) => el("li", null,
+      el("b", null, t.sketch), el("span", { class: "muted small" }, t.parametri.map((p) => p.nome).join(", ")), el("span", { class: "spacer" }),
+      el("span", { class: "small" }, said(t)), el("button", { class: "btn small", onclick: () => this.show(t, false) }, "Apri")))));
+  },
+};
+
+const drillTab = {
+  info: null,      // GET /api/situazioni
+  name: "",        // the saved situation shown, "" for a new one
+  s: null,         // the situation being edited
+  drag: null,
+
+  init() {
+    $("dr-run").dataset.act = "1";
+    $("dr-run").addEventListener("click", () => this.run(false));
+    $("dr-all").dataset.act = "1";
+    $("dr-all").addEventListener("click", () => this.run(true));
+    $("dr-new").addEventListener("click", () => this.open("", this.blank()));
+    $("dr-save").addEventListener("click", () => this.save());
+    $("dr-name").addEventListener("keydown", (e) => enterOnce(e, () => this.save()));
+    $("dr-delete").addEventListener("click", () => this.remove());
+    $("rp-train").addEventListener("click", () => this.fromReplay());
+    for (const id of ["dr-sketch", "dr-against", "dr-blue", "dr-robot", "dr-tries"]) $(id).addEventListener("change", () => store.set(id, $(id).value));
+    if (store.get("dr-tries", null)) $("dr-tries").value = store.get("dr-tries");
+    const field = (id, set) => $(id).addEventListener("input", () => { set($(id)); this.changed(); });
+    field("dr-goal", (n) => { this.s.obiettivo = n.value; });
+    field("dr-time", (n) => { this.s.tempo = Number(n.value); });
+    field("dr-var", (n) => { this.s.variazione.posizione = Number(n.value) / 100; });
+    field("dr-turn", (n) => { this.s.variazione.direzione = Number(n.value); });
+    field("dr-text", (n) => { this.s.descrizione = n.value; });
+    const svg = $("dr-pitch");
+    svg.addEventListener("pointerdown", (e) => {
+      const node = e.target.closest("[data-grab]");
+      if (!node) return;
+      this.drag = node.dataset.grab;
+      svg.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    svg.addEventListener("pointermove", (e) => this.drag && this.move(e));
+    for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => { this.drag = null; });
+    // From the keyboard: arrows move what has the focus by a centimetre.
+    svg.addEventListener("keydown", (e) => {
+      const step = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, 0.01], ArrowDown: [0, -0.01] }[e.key];
+      const what = e.target.dataset && e.target.dataset.grab;
+      if (!step || !what || what.includes(":")) return;
+      e.preventDefault();
+      const p = what === "palla" ? this.s.palla : this.s.robot[what];
+      this.put(what, p.x + step[0], p.y + step[1]);
+      svg.querySelector(`[data-grab="${what}"]`).focus();
+    });
+  },
+
+  blank() {
+    return { descrizione: "", obiettivo: "gol", tempo: 8, palla: { x: 0.3, y: 0, vx: 0, vy: 0 },
+      robot: { Y1: { x: -0.2, y: 0, direzione: 0, fermo: false } }, variazione: { posizione: 0.03, direzione: 10, velocita: 0.1 } };
+  },
+
+  async show() {
+    this.selects(STATUS);
+    if (!this.info) await this.load(this.name || store.get("dr-open", ""));
+    else this.draw();
+    tuneCard.open();
+  },
+
+  // The saved situations; opens `name`, or the first one if nothing is open.
+  async load(name) {
+    const res = await act(() => api("GET", "/api/situazioni"));
+    if (!res) return;
+    this.info = res;
+    $("dr-goal").replaceChildren(...Object.entries(res.obiettivi).map(([k, v]) => el("option", { value: k }, v)));
+    const good = res.situazioni.filter((s) => !s.errore);
+    const found = good.find((s) => s.nome === name) || (this.s ? null : good[0]);
+    if (found) this.open(found.nome, found); else if (!this.s) this.open("", this.blank()); else this.render();
+  },
+
+  selects(st) {
+    if (!st) return;
+    const names = st.sketches.map((s) => s.name);
+    const fill = (id, list, fallback, none) => {
+      const saved = store.get(id, fallback), all = none ? [["", none]].concat(list.map((n) => [n, n])) : list.map((n) => [n, n]);
+      $(id).replaceChildren(...all.map(([v, t]) => el("option", { value: v }, t)));
+      $(id).value = all.some(([v]) => v === saved) ? saved : all.some(([v]) => v === fallback) ? fallback : (all[0] || [""])[0];
+    };
+    fill("dr-sketch", names, store.get("sketch", "esempio_attaccante"));
+    fill("dr-against", names, "", "nessuno");
+    fill("dr-blue", names, "esempio_portiere");
+    fill("dr-robot", st.robots, "standard");
+  },
+
+  open(name, s) {
+    const { nome, ...data } = JSON.parse(JSON.stringify(s));
+    this.name = name;
+    this.s = data;
+    if (name) store.set("dr-open", name);
+    this.render();
+  },
+
+  render() {
+    const s = this.s;
+    $("dr-list").replaceChildren(...this.info.situazioni.map((x) => el("button", {
+      class: "btn small" + (x.nome === this.name ? " dr-sel" : ""), "aria-pressed": String(x.nome === this.name), title: x.errore || x.descrizione,
+      onclick: () => x.errore ? toast(x.errore, "bad") : this.open(x.nome, x) }, x.nome.replace(/_/g, " "), x.errore ? " ⚠" : "")));
+    $("dr-goal").value = s.obiettivo;
+    $("dr-time").value = s.tempo;
+    $("dr-var").value = round(100 * s.variazione.posizione, 4);
+    $("dr-turn").value = s.variazione.direzione;
+    $("dr-text").value = s.descrizione;
+    $("dr-name").value = this.name;
+    $("dr-delete").disabled = !this.name;
+    this.changed();
+  },
+
+  changed() {
+    this.robots();
+    this.draw();
+    clearTimeout(this.timer);
+    this.timer = setTimeout(async () => {
+      try {
+        const res = await api("POST", "/api/situazioni/controlla", { situazione: this.s });
+        showProblems("dr-error", res.ok ? [] : [["Così non si può provare", res.errore]]);
+      } catch (e) { /* the run says it */ }
+    }, 200);
+  },
+
+  // One line per robot: in play or not, still, its numbers.
+  robots() {
+    const spots = { Y1: [-0.2, 0], Y2: [-0.8, 0.3], B1: [0.7, 0], B2: [0.5, 0.5] };
+    const rows = Object.keys(spots).map((n) => {
+      const r = this.s.robot[n];
+      return el("div", { class: "dr-robot" },
+        el("label", { class: "check" }, el("input", { type: "checkbox", checked: !!r, onchange: (e) => {
+          if (e.target.checked) this.s.robot[n] = { x: spots[n][0], y: spots[n][1], direzione: n[0] === "Y" ? 0 : 180, fermo: false };
+          else delete this.s.robot[n];
+          this.changed();
+        } }), " " + robotName(n)),
+        r ? el("label", { class: "check muted" }, el("input", { type: "checkbox", checked: !!r.fermo, onchange: (e) => { r.fermo = e.target.checked; this.changed(); } }), " fermo (ostacolo)") : null,
+        r ? el("span", { class: "muted small dr-at" }, `${num(Math.round(100 * r.x) || 0, 0)}, ${num(Math.round(100 * r.y) || 0, 0)} cm · ${num(Math.round(r.direzione) || 0, 0)}°`) : null);
+    });
+    $("dr-robots").replaceChildren(...rows);
+  },
+
+  draw() {
+    const g = STATUS && STATUS.field, s = this.s, svg = $("dr-pitch");
+    if (!g || !s) return;
+    const m = 0.06;
+    svg.setAttribute("viewBox", `${-g.hx - m} ${-g.hy - m} ${2 * (g.hx + m)} ${2 * (g.hy + m)}`);
+    const goal = (side) => svgEl("rect", { class: "goal " + (side < 0 ? "yellow" : "blue"), x: side < 0 ? -g.goal_back : g.goal_mouth,
+      y: -g.goal_half_w, width: g.goal_back - g.goal_mouth, height: 2 * g.goal_half_w });
+    const focused = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.grab : null;
+    const nodes = [svgEl("rect", { class: "carpet", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy }),
+      svgEl("image", { href: "/field.png", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy, preserveAspectRatio: "none" }),
+      goal(-1), goal(1), svgEl("rect", { class: "walls", x: -g.hx, y: -g.hy, width: 2 * g.hx, height: 2 * g.hy })];
+    for (const [n, r] of Object.entries(s.robot)) {
+      const a = r.direzione * Math.PI / 180, R = 0.1085, far = 0.19;
+      const grp = svgEl("g", { class: `robot ${n[0] === "Y" ? "yellow" : "blue"}${r.fermo ? " out" : ""}`, transform: `translate(${r.x} ${-r.y})` });
+      const body = svgEl("g", { transform: `rotate(${-r.direzione})` });
+      body.append(svgEl("polygon", { class: "body", points: prism(R) }));
+      const label = svgEl("text", { class: "num" });
+      label.textContent = n.slice(1);
+      grp.append(body, svgEl("circle", { class: "disc", r: 0.36 * R }), label,
+        svgEl("circle", { class: "dr-hit", r: R, "data-grab": n, tabindex: 0, role: "button", "aria-label": robotName(n) + ": trascina, o frecce" }),
+        svgEl("line", { class: "dr-line", x1: 0.8 * R * Math.cos(a), y1: -0.8 * R * Math.sin(a), x2: far * Math.cos(a), y2: -far * Math.sin(a) }),
+        svgEl("circle", { class: "dr-handle", cx: far * Math.cos(a), cy: -far * Math.sin(a), r: 0.026, "data-grab": n + ":gira" }));
+      nodes.push(grp);
+    }
+    const b = s.palla, k = 0.2;  // a metre per second is drawn 20 cm long
+    const tip = Math.hypot(b.vx, b.vy) > 0.01 ? [b.x + k * b.vx, b.y + k * b.vy] : [b.x + 0.075, b.y + 0.075];
+    nodes.push(svgEl("line", { class: "dr-line ball", x1: b.x, y1: -b.y, x2: tip[0], y2: -tip[1] }),
+      svgEl("circle", { class: "dr-ball", cx: b.x, cy: -b.y, r: 0.03, "data-grab": "palla", tabindex: 0, role: "button", "aria-label": "Palla: trascina, o frecce" }),
+      svgEl("circle", { class: "dr-handle ball", cx: tip[0], cy: -tip[1], r: 0.02, "data-grab": "palla:tira" }));
+    svg.replaceChildren(...nodes);
+    if (focused) { const n = svg.querySelector(`[data-grab="${focused}"]`); if (n) n.focus(); }
+  },
+
+  put(what, x, y) {
+    const g = STATUS.field, room = (what === "palla" ? g.ball_r : 0.11) + 0.001;  // within the limits of drill.check after rounding
+    const inside = (v, top) => round(Math.max(room - top, Math.min(top - room, v)), 4);
+    Object.assign(what === "palla" ? this.s.palla : this.s.robot[what], { x: inside(x, g.hx), y: inside(y, g.hy) });
+    this.changed();
+  },
+
+  move(e) {
+    const m = $("dr-pitch").getScreenCTM();
+    if (!m) return;
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), x = at.x, y = -at.y;
+    const [what, how] = this.drag.split(":");
+    if (!how) return this.put(what, x, y);
+    if (how === "gira") {
+      const r = this.s.robot[what];
+      r.direzione = Math.round(Math.atan2(y - r.y, x - r.x) * 180 / Math.PI);
+    } else {
+      const b = this.s.palla, vx = (x - b.x) / 0.2, vy = (y - b.y) / 0.2, v = Math.hypot(vx, vy);
+      const keep = v < 0.3 ? 0 : Math.min(1, 5 / v);  // on the ball: still
+      b.vx = round(vx * keep, 3);
+      b.vy = round(vy * keep, 3);
+    }
+    this.changed();
+  },
+
+  // The moment shown by the replay (fase 19) as a new situation.
+  fromReplay() {
+    const d = replay.data;
+    if (!d) return;
+    replay.pause();
+    const i = Math.max(0, replay.index(replay.t)), s = this.blank();
+    s.robot = {};
+    for (const n of ["Y1", "Y2", "B1", "B2"]) {
+      const r = d.robots[n];
+      if (r && !r.out[i]) s.robot[n] = { x: r.x[i], y: r.y[i], direzione: Math.round(r.yaw[i] * 180 / Math.PI), fermo: false };
+    }
+    const k = Math.min(i + 1, d.t.length - 1), dt = d.t[k] - d.t[i];
+    s.palla = { x: d.ball[0][i], y: d.ball[1][i], vx: 0, vy: 0 };
+    if (dt > 0) {
+      const vx = (d.ball[0][k] - d.ball[0][i]) / dt, vy = (d.ball[1][k] - d.ball[1][i]) / dt;
+      if (Math.hypot(vx, vy) < 5) Object.assign(s.palla, { vx: round(vx, 3), vy: round(vy, 3) });  // faster: the referee moved it
+    }
+    s.descrizione = `Da ${d.id}, ${num(replay.t, 1)} s`;
+    this.name = "";
+    this.s = s;
+    showTab("palestra");
+    if (this.info) { this.render(); for (const n of Object.keys(s.robot)) this.put(n, s.robot[n].x, s.robot[n].y); this.put("palla", s.palla.x, s.palla.y); }
+  },
+
+  async save() {
+    const nome = $("dr-name").value.trim();
+    if (!nome) { toast("Scrivi un nome per la situazione", "bad"); $("dr-name").focus(); return; }
+    const there = this.info.situazioni.some((x) => x.nome === nome);
+    if (there && nome !== this.name && !confirm(`La situazione «${nome}» c'è già: la sostituisco?`)) return;
+    const res = await act(() => api("POST", "/api/situazioni/salva", { nome, situazione: this.s, replace: true }));
+    if (!res) return;
+    toast("Situazione salvata in situazioni/" + nome + ".json", "ok");
+    await this.load(nome);
+  },
+
+  async remove() {
+    if (!this.name || !confirm(`Eliminare la situazione «${this.name}»?`)) return;
+    if (!(await act(() => api("POST", "/api/situazioni/elimina", { nome: this.name })))) return;
+    this.name = "";
+    this.s = null;
+    await this.load("");
+  },
+
+  async run(tutte) {
+    const snap = await act(() => api("POST", "/api/situazioni/prova", { tutte, nome: this.name, situazione: this.s, sketch: $("dr-sketch").value,
+      contro: $("dr-against").value, blu: $("dr-blue").value, robot: $("dr-robot").value, prove: Number($("dr-tries").value) }));
+    if (snap) { $("dr-results").replaceChildren(el("p", { class: "muted" }, "Compilo e accendo Webots…")); follow(snap); }
+  },
+
+  results(all, running) {
+    $("dr-results").replaceChildren(...all.giri.map((r) => this.turn(r, running)));
+  },
+
+  // The tries of one situation, one block per version of the sketch.
+  turn(r, running) {
+    const row = (v) => {
+      const won = v.prove.filter((p) => p.ok).length, n = v.prove.length, done = v.risultato;
+      const dots = Array.from({ length: r.chieste }, (_, i) => {
+        const p = v.prove.find((x) => x.try === i + 1);
+        return el("i", { class: "dr-dot" + (p ? p.ok ? " ok" : " bad" : ""), title: `Prova ${i + 1}` + (p ? `: ${p.ok ? "riuscita" : "fallita"}, ${DRILL_WHY[p.why] || p.why}, ${num(p.time, 1)} s` : "") });
+      });
+      const why = {};
+      for (const p of v.prove) why[p.why] = (why[p.why] || 0) + 1;
+      return el("div", { class: "dr-result" },
+        el("div", { class: "dr-head" }, el("b", null, v.sketch), el("span", { class: "dr-score" }, `${won} su ${n}`),
+          v.id ? el("button", { class: "btn small", onclick: () => matchTab.review(v.id) }, "Rivedi") : null),
+        el("div", { class: "dr-dots" }, dots),
+        el("p", { class: "muted small" }, Object.entries(why).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${DRILL_WHY[k] || k} ${c}`).join(" · ")),
+        done && done.n ? el("p", { class: "small" }, `Riesce nel ${num(100 * done.quota, 0)}% dei casi (probabile tra ${num(100 * done.da, 0)}% e ${num(100 * done.a, 0)}%)`
+          + (done.tempo !== null ? `, di solito in ${num(done.tempo, 1)} s.` : ".")) : null,
+        ...(v.problemi || []).map(([who, w]) => el("p", { class: "sb-problems" }, el("b", null, who), ": " + w)));
+    };
+    const c = r.confronto;
+    return el("div", { class: "dr-turn" }, el("h3", null, r.nome.replace(/_/g, " ") + (running && !r.versioni.every((v) => v.risultato) ? " · in corso…" : "")), ...r.versioni.map(row),
+      ...(c ? [el("p", { class: "verdict " + (c.verdetto === "incerto" ? "more" : c.verdetto) }, c.testo + ".")] : []));
+  },
+};
+
+// ---- Parts list of the robot (scripts/parts.py, fase 37): this.edit.pezzi, metres and kg --------
+const bomCard = {
+  total: null,   // parts.summary() of the server, or {errore}
+  picked: -1,
+
+  get parts() { return (robotTab.edit && robotTab.edit.pezzi) || []; },
+
+  init() {
+    $("bom-add").addEventListener("click", () => this.add([{ nome: "Pezzo " + (this.parts.length + 1), massa: 0.01, z: 0.03 }]));
+    $("bom-comps").addEventListener("click", () => this.addComponents());
+    $("bom-csv").addEventListener("click", () => this.csv());
+    for (const [id, up] of [["bom-top", false], ["bom-side", true]]) {
+      const svg = $(id);
+      svg.addEventListener("pointerdown", (e) => {
+        const node = e.target.closest("[data-part]");
+        if (!node) return;
+        this.drag = { i: Number(node.dataset.part), up };
+        this.pick(this.drag.i);
+        svg.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      svg.addEventListener("pointermove", (e) => this.drag && this.move(svg, e));
+      for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => {
+        if (!this.drag) return;
+        this.drag = null;
+        this.render();
+      });
+    }
+  },
+
+  // The computed fields leave the hand-written ones (the server refuses both).
+  add(rows) {
+    const byHand = ["mass", "centerOfMassX", "centerOfMassY", "centerOfMassHeight", "bodyInertia"].filter((k) => k in robotTab.edit);
+    if (!this.parts.length && byHand.length) {
+      if (!confirm("Con la distinta, massa e baricentro si calcolano dai pezzi: i numeri scritti a mano nella scheda 4 si perdono. Continuo?")) return;
+      for (const k of byHand) delete robotTab.edit[k];
+    }
+    robotTab.edit.pezzi = this.parts.concat(rows);
+    this.picked = this.parts.length - 1;
+    robotTab.componentsChanged();
+  },
+
+  addComponents() {
+    const all = (robotTab.comps && robotTab.comps.components) || [];
+    const rows = [], missing = [];
+    for (const [slot, id] of Object.entries(robotTab.slots())) {
+      const c = all.find((x) => x.id === id);
+      if (!c || c.errore || this.parts.some((p) => p.nome === (c.nome || id))) continue;
+      if (["kicker", "ruote"].includes(slot)) continue;  // already in the robot (wheelMass, kickerMass)
+      if (!c.massa) { missing.push(c.nome || id); continue; }
+      const row = { nome: c.nome || id, massa: c.massa, z: 0.03 };
+      if (c.costo) row.costo = c.costo;
+      if (/^https?:/.test(c.datasheet || "")) row.link = c.datasheet;
+      if (slot === "motori") Object.assign(row, { ruote: true, x: round(Math.max(0, robotTab.val("wheelDistance") - 0.04), 6), z: robotTab.val("wheelRadius") });
+      rows.push(row);
+    }
+    if (missing.length) toast("Senza massa nel loro file, quindi non aggiunti: " + missing.join(", ") + ". Scrivila con ✎ nella scheda 2.", "bad");
+    else if (!rows.length) toast("Nessun componente nuovo da aggiungere: sceglili nella scheda 2.");
+    if (rows.length) this.add(rows);
+  },
+
+  changed() {
+    robotTab.markDirty();
+    robotTab.renderExtras();
+    this.draw();
+  },
+
+  remove(i) {
+    const left = this.parts.filter((_, k) => k !== i);
+    if (left.length) robotTab.edit.pezzi = left; else delete robotTab.edit.pezzi;
+    this.picked = -1;
+    robotTab.componentsChanged();
+  },
+
+  pick(i) {
+    this.picked = i;
+    [...$("bom-rows").children].forEach((tr, k) => tr.classList.toggle("sel", k === i));
+    this.draw();
+  },
+
+  // The rows are built again only when a part comes, goes or was dragged: typing keeps the focus.
+  render() {
+    const parts = this.parts;
+    $("bom-body").classList.toggle("hidden", !parts.length);
+    $("bom-csv").disabled = !parts.length;
+    const set = (i, key, v) => {
+      const p = parts[i] = { ...parts[i], [key]: v };
+      if (v === "" || v === false || v === null || (v === 0 && key !== "massa" && key !== "quantita")) delete p[key];
+      this.changed();
+    };
+    const number = (i, key, factor, more, fallback = 0) => el("input", { type: "number", step: "any", ...more,
+      value: String(round((parts[i][key] ?? fallback) * factor, 6)), oninput: (e) => set(i, key, round(Number(e.target.value) / factor, 9)) });
+    $("bom-rows").replaceChildren(...parts.map((p, i) => {
+      const named = (what) => ({ "aria-label": what + " di " + p.nome });
+      const size = p.dimensioni ? p.dimensioni.map((v) => round(v * 1000, 5)).join(" × ") : "";
+      return el("tr", { class: i === this.picked ? "sel" : "", onfocusin: () => this.picked !== i && this.pick(i) },
+        el("td", null, el("input", { type: "text", class: "bom-name", maxlength: "120", value: p.nome, "aria-label": "Nome del pezzo", oninput: (e) => set(i, "nome", e.target.value) })),
+        el("td", null, number(i, "massa", 1000, { min: "0", ...named("Massa") })),
+        el("td", null, p.ruote ? el("span", { class: "muted" }, String((robotTab.val("wheelAngles") || []).length))
+          : el("input", { type: "number", min: "0", step: "1", value: String(p.quantita ?? 1), ...named("Quantità"),
+            oninput: (e) => set(i, "quantita", Math.max(0, Math.round(Number(e.target.value)))) })),
+        el("td", null, el("input", { type: "checkbox", checked: !!p.ruote, ...named("Uno per ruota"), onchange: (e) => { set(i, "ruote", e.target.checked); this.render(); } })),
+        el("td", null, number(i, "x", 1000, named("X"))),
+        el("td", null, p.ruote ? el("span", { class: "muted" }, "—") : number(i, "y", 1000, named("Y"))),
+        el("td", null, number(i, "z", 1000, { min: "0", ...named("Z") })),
+        el("td", null, el("input", { type: "text", class: "bom-size", placeholder: "—", value: size, ...named("Misure"), onchange: (e) => {
+          const v = (e.target.value.replace(/,/g, ".").match(/[\d.]+/g) || []).map((x) => round(Number(x) / 1000, 9));
+          set(i, "dimensioni", v.length ? v : null);
+        } })),
+        el("td", null, number(i, "costo", 1, { min: "0", ...named("Costo") })),
+        el("td", null, el("input", { type: "url", class: "bom-link", placeholder: "https://…", maxlength: "400", value: p.link || "", ...named("Link"), onchange: (e) => set(i, "link", e.target.value.trim()) })),
+        el("td", null, el("button", { class: "btn small", title: "Togli il pezzo", ...named("Togli"), onclick: () => this.remove(i) }, "−")));
+    }));
+    this.refresh();
+  },
+
+  refresh() {
+    const t = this.total, bad = t && t.errore;
+    showProblems("bom-error", bad ? [["Distinta", t.errore]] : []);
+    this.draw();
+    if (!t || bad || !this.parts.length) return;
+    const c = t.campi, left = t.massimo - c.mass, mm = (v) => num(1000 * v, 0);
+    const items = [["Massa totale", num(1000 * c.mass, 0) + " g"], [left < 0 ? "Oltre il limite di" : "Margine sul limite", num(1000 * Math.abs(left), 0) + " g"],
+      ["Baricentro da terra", mm(c.centerOfMassHeight) + " mm"], ["Baricentro avanti · sinistra", `${mm(c.centerOfMassX)} · ${mm(c.centerOfMassY)} mm`],
+      ["Costo", num(t.costo, 2) + " €"]];
+    if (!("mass" in c)) return;
+    $("bom-totals").replaceChildren(...items.map(([k, v], i) => el("div", { class: "rb-stat" + (i === 1 && left < 0 ? " bad" : "") }, el("span", null, k), el("b", null, v))));
+    $("bom-auto").textContent = "Aggiunti da soli: " + t.da_soli.map((r) => `${r.nome.toLowerCase()} ${r.quantita > 1 ? r.quantita + " × " : ""}${num(1000 * r.massa, 0)} g`).join(", ") + ".";
+  },
+
+  // Metres to the drawings: from above (x up, y left) and from the side (x right, z up).
+  draw() {
+    if (!this.parts.length || !robotTab.fields) return;
+    const R = Number(robotTab.val("bodyRadius")) || 0.1, H = Number(robotTab.val("bodyHeight")) || 0.15, E = 1.15 * R;
+    const c = this.total && this.total.campi;
+    const angles = robotTab.val("wheelAngles") || [];
+    const sizeOf = (p) => (p.dimensioni && p.dimensioni.length === 3 ? p.dimensioni : [0.02, 0.02, 0.02]);
+    const top = $("bom-top"), side = $("bom-side");
+    top.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
+    side.setAttribute("viewBox", `${-E} ${-H * 1.08} ${2 * E} ${H * 1.16}`);
+    const cls = (i) => "bom-part" + (i === this.picked ? " sel" : "");
+    const titled = (node, text) => { node.append(svgEl("title")); node.lastChild.textContent = text; return node; };
+    const cross = (x, y) => svgEl("path", { class: "bom-com", d: `M${x - 0.006} ${y}h0.012M${x} ${y - 0.006}v0.012` });
+    const above = svgEl("g", { transform: "matrix(0 -1 -1 0 0 0)" });
+    above.append(svgEl("circle", { class: "bom-body", r: R }));
+    const flank = svgEl("g");
+    flank.append(svgEl("rect", { class: "bom-body", x: -R, y: -H, width: 2 * R, height: H }),
+      svgEl("path", { class: "bom-floor", d: `M${-E} 0H${E}` }));
+    // The big ones first: a plate must not cover the parts on it.
+    const volume = (p) => sizeOf(p).reduce((a, v) => a * v, 1);
+    const order = this.parts.map((p, i) => [p, i]).sort((a, b) => volume(b[0]) - volume(a[0]));
+    order.forEach(([p, i]) => {
+      const [l, w, h] = sizeOf(p), x = p.x || 0, y = p.y || 0, z = p.z || 0;
+      for (const a of p.ruote ? angles : [0]) {
+        above.append(titled(svgEl("rect", { class: cls(i), "data-part": i, x: x - l / 2, y: y * !p.ruote - w / 2, width: l, height: w, transform: `rotate(${a})` }), p.nome));
+        const t = a * Math.PI / 180, wide = Math.abs(l * Math.cos(t)) + Math.abs(w * Math.sin(t));
+        flank.append(titled(svgEl("rect", { class: cls(i), "data-part": i, x: x * Math.cos(t) - wide / 2, y: -z - h / 2, width: wide, height: h }), p.nome));
+      }
+    });
+    if (c && "mass" in c) { above.append(cross(c.centerOfMassX, c.centerOfMassY)); flank.append(cross(c.centerOfMassX, -c.centerOfMassHeight)); }
+    top.replaceChildren(above);
+    side.replaceChildren(flank);
+  },
+
+  // Dragging, to the millimetre; a part "per ruota" moves along the axles (from above) or in height.
+  move(svg, e) {
+    const m = svg.getScreenCTM();
+    if (!m) return;
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    const mm = (v, lo, hi) => Math.round(1000 * Math.min(hi, Math.max(lo, v))) / 1000;
+    const { i, up } = this.drag, p = { ...this.parts[i] };
+    if (up) { p.z = mm(-at.y, 0, 0.25); if (!p.ruote) p.x = mm(at.x, -0.15, 0.15); }
+    else if (p.ruote) p.x = mm(Math.hypot(at.x, at.y), 0, 0.15);
+    else { p.x = mm(-at.y, -0.15, 0.15); p.y = mm(-at.x, -0.15, 0.15); }
+    this.parts[i] = p;
+    this.changed();
+  },
+
+  csv() {
+    const n = (robotTab.val("wheelAngles") || []).length;
+    const text = (v) => { v = String(v); return '"' + (/^[=+@-]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"'; };  // no formulas in Excel
+    const it = (v) => String(round(v, 9)).replace(".", ",");
+    const rows = this.parts.map((p) => {
+      const q = p.ruote ? n : p.quantita ?? 1;
+      return [text(p.nome), q, it(1000 * p.massa), it(p.costo || 0), it(q * (p.costo || 0)), text(p.link || "")].join(";");
+    });
+    const file = new Blob(["\ufeff" + ["Pezzo;Quantità;Massa di uno (g);Costo di uno (€);Costo totale (€);Link", ...rows].join("\r\n") + "\r\n"], { type: "text/csv" });
+    const a = el("a", { href: URL.createObjectURL(file), download: `distinta_${robotTab.selected}.csv` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+};
+
+// The registers of an I2C device (components.py "dispositivo_i2c"): one row each, as in the
+// table of a datasheet.
+const registerTable = {
+  build(id, inp, list, changed) {
+    const rows = el("div", { class: "rt-rows" });
+    const add = (r) => { rows.append(this.row(inp, r, changed)); };
+    list.forEach(add);
+    return el("div", { id, class: "rt" }, rows,
+      el("button", { type: "button", class: "btn small", onclick: () => {
+        add({ registro: "", grandezza: inp.quantities[0].name });
+        rows.lastChild.querySelector("input").focus();
+        changed();
+      } }, "+ Registro"));
+  },
+
+  row(inp, r, changed) {
+    const field = (label, node, cls) => el("label", { class: "rt-f " + (cls || "") }, el("span", null, label), node);
+    const text = (key, v, more) => el("input", { type: "text", "data-k": key, value: v === undefined ? "" : String(v), spellcheck: "false", oninput: changed, ...more });
+    const what = el("select", { "data-k": "grandezza" }, el("option", { value: "" }, "un valore fisso"),
+      inp.quantities.map((q) => el("option", { value: q.name }, q.label + (q.unit ? ` (${q.unit})` : ""))));
+    what.value = r.grandezza || "";
+    const format = el("select", { "data-k": "formato", onchange: changed }, el("option", { value: "" }, "di base"),
+      inp.formats.map((f) => el("option", { value: f }, formatLabel(f))));
+    format.value = r.formato || "";
+    const rw = el("input", { type: "checkbox", "data-k": "scrivibile", checked: !!r.scrivibile, onchange: changed });
+    const row = el("div", { class: "rt-row" },
+      field("Registro", text("registro", r.registro, { class: "mono", placeholder: "0x02" }), "rt-reg"),
+      field("Nome (facoltativo)", text("nome", r.nome, { maxlength: 60 }), "rt-name"),
+      field("Contiene", what, "rt-what"),
+      field("Valore", text("valore", r.valore, { inputmode: "decimal", placeholder: "0" }), "rt-value"),
+      field("Numero", text("numero", r.numero, { inputmode: "numeric", placeholder: "0" }), "rt-many"),
+      field("Formato", format),
+      field("Scala", text("scala", r.scala, { inputmode: "decimal", placeholder: "1" }), "rt-measure"),
+      field("Zero", text("zero", r.zero, { inputmode: "decimal", placeholder: "0" }), "rt-measure"),
+      field("Sposta (bit)", text("sposta", r.sposta, { inputmode: "numeric", placeholder: "0" })),
+      field("Scrivibile", rw, "rt-value rt-check"),
+      el("button", { type: "button", class: "btn small ghost", title: "Togli questo registro", "aria-label": "Togli questo registro",
+        onclick: () => { row.remove(); changed(); } }, "−"));
+    const show = () => {
+      const q = inp.quantities.find((x) => x.name === what.value);
+      row.classList.toggle("fixed", !q);
+      row.classList.toggle("many", !!q && q.many);
+    };
+    what.addEventListener("change", () => { show(); changed(); });
+    show();
+    return row;
+  },
+
+  // {list} as in the file, or {error}; the server checks the rest.
+  read(box) {
+    const list = [];
+    for (const row of box.querySelectorAll(".rt-row")) {
+      const get = (k) => row.querySelector(`[data-k="${k}"]`), text = (k) => get(k).value.trim();
+      const r = { registro: text("registro") }, fixed = row.classList.contains("fixed");
+      if (!r.registro) return { error: "scrivi l'indirizzo di ogni registro, es. 0x02" };
+      if (text("nome")) r.nome = text("nome");
+      const numbers = fixed ? ["valore"] : ["scala", "zero"].concat(row.classList.contains("many") ? ["numero"] : []);
+      if (fixed) r.valore = 0; else r.grandezza = get("grandezza").value;
+      for (const k of numbers.concat("sposta")) {
+        if (!text(k)) continue;
+        const v = Number(text(k).replace(",", "."));
+        if (!isFinite(v)) return { error: `${r.registro}, ${k}: serve un numero` };
+        r[k] = v;
+      }
+      if (get("formato").value) r.formato = get("formato").value;
+      if (fixed && get("scrivibile").checked) r.scrivibile = true;
+      list.push(r);
+    }
+    return list.length ? { list } : { error: "aggiungi almeno un registro" };
+  },
+};
+
+// "i16be" -> "16 bit con segno, prima il byte alto".
+function formatLabel(f) {
+  const [, sign, bits, order] = /^([ui])(\d+)(be|le)?$/.exec(f);
+  return `${bits} bit ` + (sign === "i" ? "con segno" : "senza segno") + (order ? order === "be" ? ", prima il byte alto" : ", prima il byte basso" : "");
+}
 
 const compEditor = {
   mode: "new",   // "new" or "edit" (the id cannot change: duplicate instead)
@@ -2743,7 +4082,7 @@ const compEditor = {
       this.changed();
     });
     $("ce-id").addEventListener("input", () => { this.idTouched = true; this.changed(); });
-    for (const id of ["ce-maker", "ce-code", "ce-datasheet", "ce-note"]) $(id).addEventListener("input", () => this.changed());
+    for (const id of ["ce-maker", "ce-code", "ce-datasheet", "ce-note", "ce-mass", "ce-cost"]) $(id).addEventListener("input", () => this.changed());
   },
 
   get comps() { return robotTab.comps; },
@@ -2772,6 +4111,8 @@ const compEditor = {
     $("ce-code").value = meta.codice || "";
     $("ce-datasheet").value = meta.datasheet || "";
     $("ce-note").value = meta.note || "";
+    $("ce-mass").value = meta.massa ? round(meta.massa * 1000, 6) : "";
+    $("ce-cost").value = meta.costo || "";
     this.renderParams(source ? source.parametri : {});
     this.show(true);
     this.changed(true);
@@ -2872,6 +4213,7 @@ const compEditor = {
       return el("details", { class: "ce-costs-box", open: v ? true : null },
         el("summary", null, v ? "tempi indicati" : "non indicati: le chiamate non costano tempo"), box);
     }
+    if (inp.kind === "registers") return registerTable.build(id, inp, v || [{ registro: "0x00", grandezza: inp.quantities[0].name }], on);
     const text = inp.kind === "pins" ? (v || []).join(", ")
       : inp.kind === "names" ? (v || []).join(", ")
       : inp.kind === "i2c" ? (v || []).map((b) => `${b.wire}:${b.sda}/${b.scl}`).join(", ")
@@ -2896,6 +4238,12 @@ const compEditor = {
         if (vals.every(([, x]) => x === "")) continue;
         if (vals.some(([, x]) => x === "")) return { error: p.name + ": servono tutti i tempi, o nessuno", param: p.name };
         params[p.name] = Object.fromEntries(vals.map(([k, x]) => [k, Number(x)]));
+        continue;
+      }
+      if (inp.kind === "registers") {
+        const got = registerTable.read(box);
+        if (got.error) return { error: p.name + ": " + got.error, param: p.name };
+        params[p.name] = got.list;
         continue;
       }
       const field = box.querySelector("input, select");
@@ -2928,6 +4276,8 @@ const compEditor = {
       const v = $(id).value.trim();
       if (v) data[key] = v;
     }
+    if (Number($("ce-mass").value)) data.massa = round(Number($("ce-mass").value) / 1000, 9);
+    if (Number($("ce-cost").value)) data.costo = Number($("ce-cost").value);
     data.parametri = params;
     return { id: $("ce-id").value.trim(), data };
   },
@@ -2994,10 +4344,14 @@ const compEditor = {
       microcontrollore: "Diventa una scheda del core simulato: i collegamenti e la mappa dei pin usano i suoi pin, e lo sketch la sceglie con l'FQBN o la board di PlatformIO.",
       driver_motori: "Con un motore che dà la corrente di stallo, limita la coppia: motorMaxTorque = coppia di stallo × corrente massima / corrente di stallo. Gli ingressi decidono come si scrivono le righe «motor» dei collegamenti.",
       multiplexer: "Decide quanti pin di selezione (s0…) vogliono le righe con «mux» dei collegamenti.",
+      dispositivo_i2c: "Lo sketch lo legge con Wire o con la libreria vera del chip. Copia dal datasheet i registri che lo sketch usa: gli altri rispondono 0. Valore nel registro = (misura + zero) × scala.",
       motore: "Le ruote usano tutti i parametri; il dribbler solo coppia, velocità e inerzia.",
     };
     $("ce-effect").replaceChildren(...[
-      el("p", { class: "small", style: "margin:0 0 8px" }, "Si sceglie in: ", el("b", null, slots.join(", ") || "—")),
+      kind === "dispositivo_i2c"
+        ? el("p", { class: "small", style: "margin:0 0 8px" }, "Si aggiunge nei Collegamenti (passo 3): ", el("b", null, "+ Dispositivo"), ", cioè la riga ",
+          el("code", null, `sensor = ${$("ce-id").value.trim() || "nome"} i2c=${data.parametri.indirizzo || "0x.."}`))
+        : el("p", { class: "small", style: "margin:0 0 8px" }, "Si sceglie in: ", el("b", null, slots.join(", ") || "—")),
       rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "compact fx-table" }, el("tbody", null, rows))) : null,
       notes[kind] ? el("p", { class: "muted small", style: "margin:8px 0 0" }, notes[kind]) : null].filter(Boolean));
   },
@@ -3828,7 +5182,7 @@ const cameraTab = {
 
 // ---- Charts --------------------------------------------------------------------------------
 
-const COLORS = ["#1f6feb", "#e0a800", "#1a7f37", "#cf222e", "#8250df", "#0a9396", "#bc4c00", "#d63384", "#6e7781", "#2da44e",
+const COLORS = ["#2b7a9b", "#d98200", "#1a7f37", "#cf222e", "#8250df", "#0a9396", "#bc4c00", "#d63384", "#6e7781", "#2da44e",
   "#9a6700", "#3e8ed0"];
 
 function niceTicks(lo, hi, count) {
@@ -3947,7 +5301,7 @@ function legend(box, series) {
 // ---- Telemetria ----------------------------------------------------------------------------
 
 const COLUMN_GROUPS = [
-  ["Stato", /^(heading|gyro|battery|mouth|kicker_ready|playing)$/],
+  ["Stato", /^(heading|gyro|battery|battery_current|battery_used_mah|mouth|kicker_ready|playing)$/],
   ["Motori", /^motor\d+_/], ["Dribbler", /^dribbler_/], ["IR", /^ir\d+$/], ["Linea", /^line\d+$/],
   ["Ultrasuoni", /^us\d+$/], ["Encoder", /^enc\d+$/],
 ];
@@ -4235,11 +5589,14 @@ function init() {
   });
   theme.init();
   nav.init();
+  home.init();
   project.init();
   env.init();
   matchTab.init();
   refereeRules.init();
   seriesTab.init();
+  drillTab.init();
+  tuneCard.init();
   replay.init();
   sketchTab.init();
   fieldTab.init();
@@ -4250,7 +5607,7 @@ function init() {
   telemetryTab.init();
   trialTab.init();
   openConsole(store.get("console", false));
-  refresh().then(() => showTab(store.get("tab", "partita")));
+  refresh().then(() => showTab(store.get("tab", "inizio")));
   window.addEventListener("focus", () => { if (!job.polling) refresh(); });
 }
 

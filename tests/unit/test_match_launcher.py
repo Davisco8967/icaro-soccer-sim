@@ -18,6 +18,47 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import match  # noqa: E402
 
 
+def compiled(root, sketch, program=True):
+    """An (empty) controller of `sketch` in root, with its program unless it was never built."""
+    folder = os.path.join(root, "controllers", sketch)
+    for name in ["Makefile"] + ([sketch + (".exe" if os.name == "nt" else "")] if program else []):
+        open(os.path.join(folder, name), "w", encoding="utf-8").close()
+
+
+class BrokenProgramsTest(unittest.TestCase):
+    """fase 48: a match says when a program is missing or ended by itself, and never hangs."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        os.makedirs(os.path.join(self.root, "controllers", "a"))
+        os.makedirs(os.path.join(self.root, "worlds"))
+
+    def test_not_compiled_or_half_out_of_range(self):
+        compiled(self.root, "a", program=False)
+        with self.assertRaisesRegex(RuntimeError, "not compiled"):
+            match.play("a", "a", webots="webots", root=self.root)
+        with self.assertRaisesRegex(RuntimeError, "Durata di un tempo"):
+            match.play("a", "a", half=3, webots="webots", root=self.root)
+
+    def test_controller_end(self):
+        self.assertEqual(match.controller_end("WARNING: 'x' controller crashed.")[0], "x")
+        self.assertIn("ciclo", match.controller_end("WARNING: 'x' controller exited with status: 3.")[1])
+        self.assertIsNone(match.controller_end("INFO: 'x' controller exited with status: 0."))
+        self.assertIsNone(match.controller_end("INFO: x: Starting controller: x"))
+
+    def test_a_dead_referee_ends_the_match(self):
+        compiled(self.root, "a")
+        code = ("import time; print(\"WARNING: 'referee' controller exited with status: 1.\", flush=True); "
+                "time.sleep(60)")
+        start = time.monotonic()
+        with mock.patch.object(match, "webots_command", return_value=[sys.executable, "-c", code]):
+            info = match.play("a", "a", 60, fast=True, webots="webots", root=self.root,
+                              base_world=match.BASE_WORLD, stamp="1")
+        self.assertLess(time.monotonic() - start, 30)
+        self.assertEqual((info["state"], info["problems"][0][0]), ("stopped", "referee"))
+
+
 class MakeWorldTest(unittest.TestCase):
     def setUp(self):
         with open(match.BASE_WORLD, encoding="utf-8") as f:
@@ -171,7 +212,7 @@ class CameraAndHallTest(unittest.TestCase):
         root = tempfile.mkdtemp()
         try:
             os.makedirs(os.path.join(root, "controllers", "a"))
-            open(os.path.join(root, "controllers", "a", "Makefile"), "w", encoding="utf-8").close()
+            compiled(root, "a")
             with self.assertRaises(RuntimeError) as e:
                 match.play("a", "a", webots=os.path.join(root, "webots"), root=root, cameras={"blue": "nessuno"})
             self.assertIn("nessuno", str(e.exception))
@@ -234,7 +275,7 @@ class TwoRobotsTest(unittest.TestCase):
         try:
             for sketch in ("esempio_attaccante", "esempio_portiere"):
                 os.makedirs(os.path.join(root, "controllers", sketch))
-                open(os.path.join(root, "controllers", sketch, "Makefile"), "w", encoding="utf-8").close()
+                compiled(root, sketch)
             os.makedirs(os.path.join(root, "worlds"))
             # Python instead of Webots: it refuses the Webots options and the match stops at once.
             info = match.play(("esempio_attaccante", "esempio_portiere"), "esempio_attaccante", 60, fast=True,
@@ -524,11 +565,21 @@ class FolderTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.root)
 
+    def test_drills_do_not_hide_the_matches(self):
+        for n in range(6):
+            folder = os.path.join(self.root, "logs", "match_20260101_00000%d" % n)
+            os.makedirs(folder)
+            match.write_info(folder, dict({"stamp": str(n), "yellow": {"sketch": "a"}, "blue": {"sketch": "b"}},
+                                         **({"drill": {"nome": "x"}} if n > 0 else {})))
+        found = match.list_matches(self.root, limit=2)
+        self.assertEqual([(m["stamp"], "drill" in m) for m in found], [("5", True), ("4", True), ("0", False)])
+
     def test_list_matches_newest_first(self):
         for stamp in ("20260101_100000", "20260102_100000"):
             folder = match.match_folder(stamp, self.root)
             os.makedirs(folder)
-            match.write_info(folder, {"stamp": stamp, "score": {"yellow": 1, "blue": 0}})
+            match.write_info(folder, {"stamp": stamp, "score": {"yellow": 1, "blue": 0},
+                                      "yellow": {"sketch": "a"}, "blue": {"sketch": "b"}})
             open(os.path.join(folder, "events.jsonl"), "w", encoding="utf-8").close()
         os.makedirs(match.match_folder("20260103_100000", self.root))  # no info.json: not a match
         found = match.list_matches(self.root)

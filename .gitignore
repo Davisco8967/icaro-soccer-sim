@@ -25,3 +25,10 @@ logs/
 
 # Generated from componenti/*.json (scripts/components.py --header)
 libraries/arduino_sim/boards_custom.h
+
+# Working copies of scripts/tune.py while it searches
+sketches/icaro_regola_*/
+controllers/icaro_regola_*/
+
+# A save cut in the middle (scripts/files.py)
+*.tmp

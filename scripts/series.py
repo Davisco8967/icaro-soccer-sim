@@ -16,11 +16,11 @@ prints the summary and the verdict. Run `make build` first. Python 3 standard li
 
 import argparse
 import concurrent.futures
-import json
 import os
 import sys
 import threading
 
+import files
 import match
 import robots as robot_configs
 import stats
@@ -62,12 +62,18 @@ def write_series(folder, series):
 
 
 def read_series(folder):
-    """series.json of a series folder, or None."""
+    """series.json of a series folder, or None (not there, cut in half, not a series)."""
     try:
         with open(os.path.join(folder, "series.json"), encoding="utf-8") as f:
-            return json.load(f)
+            s = files.load_json(f)
     except (OSError, ValueError):
         return None
+    ok = (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("stamp", "a", "b")) and
+          isinstance(s.get("planned"), int) and isinstance(s.get("matches"), list) and
+          all(isinstance(m, dict) for m in s["matches"]) and isinstance(s.get("summary"), (dict, type(None))))
+    if ok and s.get("state") == "running" and match.abandoned(folder):
+        s["state"] = "stopped"
+    return s if ok else None
 
 
 def list_series(root=ROOT, limit=20):
@@ -120,7 +126,8 @@ def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_na
                           root=root, base_world=base_world, seed=seed, folder=os.path.join(folder, sub),
                           stamp="%s_%02d" % (stamp, number), rules=rules)
         row = {"number": number, "folder": sub, "seed": seed, "a_team": a_team, "state": info["state"],
-               "score": info.get("score"), "wall_s": info.get("wall_s")}
+               "score": info.get("score"), "wall_s": info.get("wall_s"),
+               "problems": info.get("problems", [])}
         if info["state"] == "finished":
             row.update(stats.as_a(stats.folder_stats(os.path.join(folder, sub)), a_team))
         return row
@@ -149,6 +156,14 @@ def run_series(a, b, n, half=60, parallel=1, first_seed=1, robots=None, robot_na
         write_series(folder, series)
     series["id"] = os.path.basename(folder)
     return series
+
+
+def problems_of(series):
+    """The programs that ended by themselves in the matches of the series, once each."""
+    found = []
+    for row in series["matches"]:
+        found += [p for p in row.get("problems") or [] if p not in found]
+    return found
 
 
 def parser():
@@ -197,6 +212,8 @@ def main(argv=None):
     except (RuntimeError, robot_configs.UserError) as e:
         sys.exit(str(e))
     print("folder: logs/%s" % series["id"])
+    for name, why in problems_of(series):
+        print("ATTENZIONE %s: %s (il confronto non è alla pari)" % (name, why))
     if series["summary"] is None:
         print("no match finished")
         return 1

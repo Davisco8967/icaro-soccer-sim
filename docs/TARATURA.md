@@ -58,7 +58,22 @@ linea che unisce le due punte davanti, massimo 15 mm; `mouthHeight`), `encoderCo
 
 ## Batteria
 
-`batteryDropPerMinute`: tensione a inizio e fine di 10 minuti di gioco, diviso 10.
+`batteryDropPerMinute`: tensione a inizio e fine di 10 minuti di gioco, diviso 10. In alternativa,
+più fedele (non usare tutti e due, il calo si conterebbe due volte):
+
+- **`batteryResistance`**: tensione a riposo V₀, poi con un carico che prende una corrente nota I
+  (pinza amperometrica o multimetro): (V₀ − V) / I. Misura dove si alimentano i driver, così
+  dentro ci sono anche cavi, connettori e interruttore.
+- **`batteryCapacity`** e **`batteryEmptyVoltage`**: capacità scritta sulla batteria (1300 mAh =
+  1,3 Ah) e tensione a cui smettete di usarla.
+- **`electronicsCurrent`**: corrente del robot acceso con i motori fermi.
+- **`motorStallCurrent`**: dalla scheda del motore.
+
+## Motori diversi tra loro
+
+**`motorGains`**: ruote sollevate, stesso duty su tutte, giri di ogni ruota dagli encoder; ogni
+numero è quella velocità divisa per la media. Senza robot: **`motorTolerance`** (per esempio
+0,05) dà a ogni ruota un errore a caso, per provare se lo sketch corregge la rotta.
 
 ## Anello IR
 

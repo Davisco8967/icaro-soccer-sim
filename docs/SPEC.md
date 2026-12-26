@@ -169,6 +169,13 @@ Implementazione (fase 3):
 - Velocità con duty 0,5 e 12 V: 1,35 m/s avanti e di lato con 4 ruote, 1,10 m/s avanti e
   0,95 m/s di lato con 3 ruote, 11,2 rad/s in rotazione. Costante di tempo circa 0,2 s.
 
+- **Massa, baricentro e inerzia dai pezzi** (fase 37): la distinta `pezzi` di `robots/<nome>.json`
+  (`scripts/parts.py`) dà `mass`, `centerOfMassX/Y/Height` e `bodyInertia` (6 numeri attorno al
+  baricentro, come `inertiaMatrix` di Webots). Ogni pezzo è un parallelepipedo omogeneo; senza
+  misure, un cubetto di 2 cm. Ruote, pistone del kicker, rullo del dribbler e camera omni sono
+  corpi a parte (`wheelMass`…) e si sommano da soli. Senza distinta il corpo resta il cilindro pieno
+  di sempre. Mondo `test_parts`: due corpi che differiscono di 0,001 kg·m² girano come devono.
+
 ### 4.2 Sensori
 
 | Sensore | Modello reale | Implementazione Webots | Uscita firmware |
@@ -215,6 +222,29 @@ Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
 - Rumore deterministico (`libraries/sim_models/noise.h`, seme `noiseSeed`): stesso seme,
   stessa partita anche tra macOS e Linux; la sequenza di rumore è la stessa anche su Windows
   (`tests/unit/test_noise.cpp` ne fissa il primo valore e gira anche nella CI Windows).
+
+#### Elettrica (fase 35)
+
+Tutti i campi nuovi valgono 0 (o vuoto) nel robot standard: senza misure il robot resta quello di
+prima, con la stessa partita byte per byte a parità di seme.
+
+- **Batteria** (`libraries/sim_models/battery.h`): tensione a vuoto = `batteryVoltage`, meno
+  `batteryDropPerMinute`, meno la parte di carica usata tra `batteryVoltage` e
+  `batteryEmptyVoltage` (retta su `batteryCapacity`, Ah). Ai morsetti si toglie `batteryResistance`
+  (Ω: celle, cavi, connettori e interruttore insieme) per la corrente. Corrente e tensione
+  dipendono l'una dall'altra: si risolvono insieme a ogni passo, per bisezione. Carica finita =
+  0 V: il robot si ferma.
+- **Correnti** (`dc_motor.h`): il motore prende I = (d · V_batt / V_nom − ω / ω₀) · I_stallo
+  (`motorStallCurrent`, 4,9 A per il motore di default; `dribblerStallCurrent` per il dribbler) entro
+  il limite del driver; con il PWM la batteria vede |d| · I. Si aggiunge `electronicsCurrent`
+  (scheda, sensori, camera). I motori che frenano non ricaricano la batteria.
+- **Motori diversi** (`motor_gains.h`): `motorGains` moltiplica la forza di ogni ruota (misurata),
+  `motorTolerance` la estrae dal seme (deviazione standard relativa).
+- Nella telemetria `motorN_current`, `battery_current` (A) e `battery_used_mah`; gli stessi nei dati
+  dal vivo. Scelta di modello: all'intervallo l'arbitro riavvia i programmi e la carica usata
+  riparte da zero, come con una batteria cambiata.
+- Mondo `test_electrics`: con 0,2 Ω la partenza scende a 9,93 V come dice la legge di Ohm e il robot
+  fa meno strada; con una ruota all'85% gira da solo di circa 24° in 2 m.
 
 ### 4.3 Attuatori della palla
 
@@ -540,6 +570,14 @@ scelte in §6.
     (COMPASS, NDOF) dal nord magnetico `bno055::northDeg` **[knob]**, con il campo della
     Terra `magHorizontalUt`, `magDownUt` **[knob]** (WMM2025 a Napoli). Fusione ideale e
     calibrazione completa appena il modo usa un sensore.
+  - sensori I2C descritti dai registri (`sensor = <componente> i2c=`, `sim_models/i2c_table.h`):
+    ogni registro è un valore fisso o una grandezza del robot (direzione dal nord, beccheggio,
+    rollio, rotazione, accelerazione, campo magnetico, batteria, corrente, palla, tempo,
+    ultrasuoni, IR, linea, encoder) con `misura × scala + zero`, tenuta nel formato come fa un chip
+    al fondo scala. Assi del robot (x avanti, y sinistra); rumore e deriva sono quelli della IMU;
+  - display SSD1306 (128×64 o 128×32), strisce WS2812/SK6812 (30 µs per LED, 40 con il bianco, 300 µs di
+    silenzio), interruttori e pulsanti (verso massa o verso l'alimentazione, senza rimbalzi), potenziometri
+    (0..1 del riferimento dell'ADC).
 - **Core.** Interrupt (`attachInterrupt` su ogni pin, `noInterrupts`), `IntervalTimer` (4),
   `elapsedMillis`/`elapsedMicros`, `EEPROM.h` (un file per robot, `logs/eeprom_<robot>.bin`,
   resta tra un avvio e l'altro), `Servo.h`, `String` completa, `Print`/`Stream`, `Serial` con
@@ -582,7 +620,8 @@ scelte in §6.
   `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
   HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);
   `sketches/esempio_teensy` (attaccante solo con pin) in `test_striker`;
-  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_bno055` con
+  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_devices` con
+  `sketches/prova_dispositivi` (chip descritti dai file, display, LED, comandi); mondo `test_bno055` con
   `sketches/prova_bno055` (la BNO055 letta dai registri: tempi, id, bus, modi, heading e
   giroscopio uguali a `headingDeg()` e `gyroZ()` del passo di ogni uscita, heading assoluto,
   reset) e, nella CI, `tests/adafruit/esempio_bno055` con le librerie Adafruit vere;
@@ -737,6 +776,47 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   se un LED è rosso o arancione: il regolamento chiede di coprire le luci che una camera
   avversaria può scambiare per la palla. L'app mostra entrambi nella scheda Robot.
 
+## 6ter. Palestra di situazioni (fase 40)
+
+Lo stesso momento di gioco provato tante volte, in un solo avvio di Webots. `referee.py --drill`
+mette `drill.Drill` (`controllers/referee/drill.py`) al posto della partita.
+
+- **File** `situazioni/<nome>.json`, metri, gradi e m/s, assi del campo (§1): `descrizione`,
+  `obiettivo`, `tempo` (0,5-60 s), `palla` `{x, y, vx, vy}` (al massimo 5 m/s per asse), `robot`
+  `{"Y1": {x, y, direzione, fermo}}`, `variazione` `{posizione, direzione, velocita}` (di serie 3 cm,
+  10°, 10%). Direzione 0° = verso la porta blu, positiva a sinistra. I robot non elencati restano
+  fuori; `fermo` = ostacolo, il suo programma vede lo stop. Si allenano i **gialli** (attaccano a +X).
+- **Una prova**: i programmi si riaccendono con i robot rivolti alla porta blu, i blu alla gialla
+  (zero della bussola, come al calcio d'inizio); dopo 0,6 s i robot vanno al loro posto, dopo altri
+  0,3 s la palla parte e arriva il via.
+- **Obiettivi**: `gol`; `difendi` (nessun gol subito fino alla fine); `allontana` (palla oltre la
+  metà campo); `tocca`; `non_uscire`. La prova finisce al primo esito: gol, gol subito, obiettivo
+  raggiunto, un giallo fuori (tocca il muro o è tutto in un'area: fallita), palla fuori (riuscita solo
+  per `difendi`, `allontana` e `non_uscire`), tempo scaduto. Niente penalità né palla al punto neutro.
+- **Variazioni**: dipendono solo da seme e numero della prova, non dallo sketch: due versioni
+  affrontano gli stessi casi. Stesso seme, stessi esiti.
+- **Riuscita**: quota con intervallo di Wilson al 95%. **Confronto**: test esatto dei segni sulle
+  prove riuscite a una sola delle due versioni; sotto il 5% la differenza non è attribuita al caso.
+- **Risultati** in `logs/match_*/`: `drill.json` (richiesta), `events.jsonl` con `drill_start`,
+  `try_start`, `try_end` `{try, ok, why, time}`, `poses.csv` (replay), `info.json` → `drill`.
+
+
+## 6quater. Autotuning (fase 42)
+
+- Candidati: lo sketch com'è e N versioni (16) sparse a caso tra minimo e massimo in modo che ogni tratto
+  dell'intervallo venga provato (ipercubo latino), dal seme: stessa ricerca, stesso risultato.
+- Giri: tutti fanno le stesse prove (6 per situazione); passa un terzo, con il doppio di prove **nuove**,
+  finché ne restano 2. Lo sketch di partenza gioca sempre. Punteggio: media sulle situazioni della quota
+  di prove riuscite; a parità, il tempo medio di quelle riuscite.
+- Verifica finale: la migliore contro quella di partenza su prove **mai usate** nella ricerca (40 per
+  situazione), test dei segni esatto sulle coppie come in §6ter (soglia 5%):
+  - **migliore** o **peggiore**: la differenza di prove riuscite non è un caso;
+  - **più veloce**: ne riesce almeno altrettante e ci mette meno (test dei segni sui tempi);
+  - **nessun miglioramento sicuro**: tutto il resto.
+- Se al primo giro ogni versione fa le stesse identiche cose la ricerca si ferma: in quelle situazioni i
+  parametri non contano.
+- Al massimo 8 parametri insieme. Il codice della squadra non viene mai scritto.
+
 ## 6bis. Strumenti (fase 8)
 
 - **Telemetria**: `IcaroRobot { telemetry TRUE }` → la HAL scrive
@@ -791,7 +871,9 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
     `line`, `us`, `leds` e `pins`: con il Teensy virtuale i pin in uso (`pin`, `use` dal
     cablaggio, `mode`; un'uscita ha `out` 0..1 e se serve `servo_us` o `tone_hz`, un ingresso
     `in` e `analog` come frazione del riferimento, oppure `free` se niente lo pilota), `null`
-    per uno sketch scritto con l'HAL. Il Campo di prova dà a ogni robot
+    per uno sketch scritto con l'HAL. Con i collegamenti c'è anche `panel`: `controls` (`kind`, `n`,
+    `pin`, `value`), `displays` (`rows`: i pixel in esadecimale, riga per riga), `strips` (`colors`
+    RRGGBB) e `i2c` (indirizzi usati, `name` vuoto se nessuno risponde). Il Campo di prova dà a ogni robot
     `logs/campo/dal_vivo/live_<robot>.json` e lo mostra nel riquadro "Sensori e pin dal vivo".
 
 ## 7. Prestazioni e test
@@ -810,6 +892,12 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   Controllato da `make test`: `test_match_short` stampa un'impronta (`DIGEST`, hash di
   tutte le posizioni di palla e robot a ogni passo, `libraries/sim_test/digest.h`) e
   `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
+- Programmi rotti (fase 48): Webots aspetta tutti i controller a ogni passo, quindi uno sketch in un
+  ciclo senza fine fermerebbe la partita per tutti. Dopo 10 s veri passati nel solo sketch l'HAL
+  chiude quel programma (`kStuckSeconds`, stato 3) e gli altri giocano; con un debugger si spegne
+  con `ICARO_WATCHDOG=0`. `match.play` mette in `info.json` i programmi finiti da soli
+  (`problems`: `[controller, perché]`), la partita e la serie li mostrano; se a morire è l'arbitro la
+  partita si chiude. Mondo `test_stuck`.
 - Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
   partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.
   Con il robot della fase 21 (meno figli con forma per i raggi dei sensori di linea, §4), sulla

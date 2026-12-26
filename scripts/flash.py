@@ -39,6 +39,7 @@ SEND_TIMEOUT_S = 2.0  # a Serial Monitor that does not read for this long is dro
 EXTERN_URL = re.compile(r"^ipc://(\d+)/(.+?)\s*$")
 DEFAULT_WEBOTS_PORT = 1234
 USB_ENV = "ICARO_USB_SERIAL"  # "stdio": Serial is the USB port on stdin and stdout (usb_link.cpp)
+CONTROLS_ENV = "ICARO_CONTROLS"  # file with the switches, buttons and potentiometers moved in the app
 LIVE_ENV = "ICARO_LIVE"  # file the HAL rewrites with sensors, actuators and pins (hal_webots.cpp)
 
 
@@ -353,14 +354,16 @@ class Board:
         self.program = None
         self.flashes = 0
         self.live = None  # file of the live state for the app (LIVE_ENV); None: not written
+        self.controls = None  # file of the controls moved in the app (CONTROLS_ENV)
 
     def flash(self, argv, label="", cwd=None, env=None):
         """Stops the program the robot runs and starts `argv` on it, from setup()."""
         self.stop()
         full = controller_env(self.home, self.webots_port, self.robot, base=env)
-        full.pop(LIVE_ENV, None)
-        if self.live:
-            full[LIVE_ENV] = self.live
+        for name, path in ((LIVE_ENV, self.live), (CONTROLS_ENV, self.controls)):
+            full.pop(name, None)
+            if path:
+                full[name] = path
         self.program = Program(argv, full, cwd or self.cwd, usb=self.usb, label=label)
         self.usb.attach(self.program)
         self.flashes += 1

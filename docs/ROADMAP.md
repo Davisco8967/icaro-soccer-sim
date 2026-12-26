@@ -57,7 +57,8 @@ lavorato prima. In ordine:
    [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md) (§6-§8: scelte, stato, insidie).
 2. **Scegli una fase libera.** Libera = nessun nome nella colonna "Chi" **e** nessuna PR
    aperta su GitHub con "Fase NN" nel titolo. Le dipendenze devono essere ✅ (o la fase è
-   "parallela"). Le fasi 12-24 sono finite: restano la 9 (misure sul robot vero) e il
+   "parallela"). **Le fasi libere adesso sono la 35-49**: scopo, ordine e chi può lavorare
+   insieme a chi in "Fasi 35-49", sotto. Restano anche la 9 (misure sul robot vero) e il
    collaudo della 13 e della 15 con il codice del team.
 3. **Prenota la fase.** Primo commit del tuo branch: il tuo nome (o "Claude di <persona>")
    nella colonna "Chi" e "in corso" in "Stato". Poi una **PR in bozza** verso `main` con
@@ -139,6 +140,22 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 32 | Arbitro personalizzabile, più preciso ed equo | 18 | tutte (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 33 | Robot e componenti da Fusion | 30 | 28b (file comuni: `app/ui/`) | ✅ | Claude di TheFireGaming88 |
 | 34 | Collaudo, componenti su misura, app pronta all'uso | 33 | — | ✅ | Claude di TheFireGaming88 |
+| 35 | Elettrica realistica: batteria, correnti, motori diversi | 30 | tutte tranne 36-39 | finita | Claude di Davisco8967 |
+| 36 | Banco di progetto: il robot in numeri prima di costruirlo | 35 | 40-49 | finita | Claude di Davisco8967 |
+| 37 | Distinta dei pezzi: masse, baricentro, inerzia, costo | 36 | 40-49 | finita | Claude di Davisco8967 |
+| 38 | Sensori uno per uno, forma del corpo libera | 35 | 40-49 | libera | |
+| 39 | Dispositivi nuovi: I2C qualsiasi, LED, pulsanti, display | 30 | 40-49 | **finita** | Claude (Davisco) |
+| 40 | Palestra di situazioni | 17, 19 | 35-39, 48, 49 | finita | Claude di Davisco8967 |
+| 41 | Prova di robustezza (guasti) | 35, 40 | 37-39, 43-49 | libera | |
+| 42 | Autotuning dei parametri dello sketch | 40 | 37-39, 43-49 | finita | Claude di Davisco8967 |
+| 43 | Analista della partita | 17, 19 | 35-42, 45, 48, 49 | libera | |
+| 44 | Moviola con i "pensieri" del robot | 19 | 35-42, 45, 48, 49 | libera | |
+| 45 | Campionato e avversari graduati | 17 | 35-44, 48, 49 | libera | |
+| 46 | Clip dei gol | 19 | 35-42, 45, 48, 49 | libera | |
+| 47 | Sfide tecniche a punteggio | 40 | 35-39, 43-46, 48, 49 | libera | |
+| 48 | Collaudo pesante | — | tutte | in corso (a giri) | Claude di Davisco8967 |
+| 49 | Un'applicazione sola: finestra sua, aggiornamenti, firma | 25, 27b | 35-48 | libera | |
+| 50 | Interfaccia nuova: aspetto, pagina Inizio, Partita su due colonne | 31, 34 | tutte | finita | Claude di Davisco8967 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -755,3 +772,217 @@ simulato, pagina), poi i componenti creati dall'app e un'app che si spiega da so
       camera senza frasi tagliate (`test_summary_whole_paragraph`), Taratura che dice da quale
       passo viene ogni file, grafico vuoto della Telemetria leggibile.
 
+## Fasi 35-49 — Il robot prima del robot (dicembre 2026)
+
+Obiettivo scelto dal team: progettare **hardware** e **software** insieme nel simulatore. Chi
+disegna il robot deve capire come si comporterà prima di comprare o montare i pezzi; poi viene
+tutto quello che aiuta a giocare meglio, in un'applicazione solida, bella e che si installa da sola.
+
+Ordine consigliato e filoni che **non si pestano i piedi** (due sessioni di Claude possono
+lavorare insieme, una per filone):
+
+| Filone | Fasi, in ordine | File suoi |
+|---|---|---|
+| **A. Hardware** | 35 → 36 → 37 → 38 → 39 | `protos/IcaroRobot.proto`, `scripts/components.py`, `scripts/robots.py`, `libraries/sim_models/`, `hal_webots.cpp`, scheda Costruttore |
+| **B. Gioco** | 40 → 42 → 47, e 41 dopo la 35 | `scripts/match.py`, nuovi script, `controllers/referee/`, scheda Partita |
+| **C. Capire le partite** | 43 → 44 → 46 → 45 | `scripts/stats.py`, replay e Telemetria nell'app |
+| **D. Applicazione** | 49, e i giri della 48 | `scripts/package.py`, `tools/`, `app/app_window.py`, workflow |
+
+`app/ui/app.js` è di tutti: ogni filone aggiunge le sue funzioni nella sua scheda e non sposta
+quelle degli altri. L'aspetto dell'app non è una fase a parte: ogni fase chiude con la sua
+schermata curata (sistema visivo della fase 31, tema chiaro e scuro, telefono).
+
+Regole valide per tutte: **i default non cambiano** (un robot senza le novità dà la stessa
+partita, byte per byte, a parità di seme: lo si controlla con `poses.csv`), i numeri vengono da
+datasheet o misure e non si inventano, ogni funzione si usa anche dall'app.
+
+## Fase 35 — Elettrica realistica
+Oggi la batteria è una retta e i motori sono tutti uguali: il robot vero cala di tensione quando
+spinge e va storto perché nessun motore è identico all'altro.
+**Dipende da**: 30. **File principali**: `libraries/sim_models/battery.h`, `dc_motor.h`,
+`hal_webots.cpp`, `IcaroRobot.proto`, `scripts/components.py`.
+- [x] Batteria: resistenza interna (la tensione cala con la corrente) e capacità (si scarica con
+  quello che i motori consumano davvero)
+- [x] Corrente di ogni motore e della batteria nella telemetria e nei dati dal vivo
+- [x] Motori diversi tra loro: un guadagno per ruota, o una tolleranza estratta dal seme
+- [x] Componenti: i parametri nuovi di batteria e motore, nell'editor dell'app
+- **Accettazione**: test unitari dei modelli; un mondo in cui la batteria debole rallenta il robot;
+  `poses.csv` identico a prima con i default
+
+## Fase 36 — Banco di progetto
+Mentre si cambia il robot nel Costruttore, una scheda dice **come andrà**, senza avviare Webots.
+**Dipende da**: 35. **File principali**: nuovo `scripts/design.py` (puro), `app/`.
+- [x] Velocità massima in ogni direzione, accelerazione (limite di coppia o di aderenza),
+  rotazione, spazio di frenata
+- [x] Corrente in uso e allo stallo, tensione sotto sforzo, autonomia
+- [x] Buchi dell'anello IR e dei sensori di linea; margine per fermarsi sulla linea
+- [x] Limiti del regolamento e avvisi in parole ("il driver taglia la corrente", "le ruote slittano")
+- [x] Confronto con un'altra configurazione salvata
+- **Accettazione**: test unitari con conti fatti a mano; la velocità calcolata entro il 10% di
+  quella misurata in Webots
+
+## Fase 37 — Distinta dei pezzi
+Il peso e il baricentro si sommano dai pezzi, invece di scriverli a occhio.
+**Dipende da**: 36. **File principali**: `scripts/robots.py`, `IcaroRobot.proto` (inerzia), Costruttore.
+- [x] Elenco dei pezzi (nome, massa, posizione x y z, quantità, costo, link); quelli dei componenti
+  scelti entrano da soli
+- [x] Massa, baricentro e momento d'inerzia dai pezzi; avviso oltre 1500 g e quanto margine resta
+- [x] Vista dall'alto e di lato con i pezzi trascinabili; baricentro disegnato
+- [x] Costo totale e lista della spesa esportabile in CSV
+- **Accettazione**: conti a mano nei test; in un mondo il robot con il baricentro alto si ribalta e
+  quello basso no
+
+## Fase 38 — Sensori uno per uno, corpo libero
+Oggi i sensori stanno tutti su un anello con un raggio solo e il corpo è un prisma.
+**Dipende da**: 35. **File principali**: `IcaroRobot.proto`, `ir_ring.h`, `hal_webots.cpp`, Costruttore.
+- [ ] Posizione x, y e direzione di ogni sensore di linea, IR e a ultrasuoni (gli anelli restano come
+  scorciatoia)
+- [ ] Guadagno e scarto di ogni sensore (nessun fototransistor è uguale a un altro)
+- [ ] Contorno del corpo da una lista di punti, usato anche dagli urti
+- [ ] Sensori trascinabili nella vista dall'alto
+- **Accettazione**: `test_line` e `test_ir` con una disposizione a croce; controllo del regolamento
+  sul contorno nuovo
+
+## Fase 39 — Dispositivi nuovi
+Quello che la fase 30 ha lasciato fuori: elettronica che il simulatore non conosce ancora.
+**Dipende da**: 30. **File principali**: `libraries/arduino_sim/wire_spi.cpp`, `pin_wiring.h`, `components.py`.
+- [x] Dispositivo I2C descritto da una tabella di registri (fissi, o presi da una grandezza simulata):
+  tipo `dispositivo_i2c` in `componenti/` (esempi `cmps12`, `hmc5883l`, `ina219`, `mpu6050`), righe
+  `sensor = …` dei collegamenti, editor dei registri e "+ Dispositivo…" nel Costruttore
+- [x] Pulsanti, interruttori e potenziometri azionabili dall'app nel Campo di prova
+- [x] Display SSD1306 mostrato nell'app; strisce LED indirizzabili; elenco di chi risponde sul bus I2C
+- [x] Il Campo di prova con il robot del team (menu "Robot"), non solo con quello standard
+- **Accettazione** (raggiunta): `test_devices`, uno sketch che legge un CMPS12 e un INA219 descritti solo
+  da un file JSON; nella CI anche con le librerie Adafruit vere di SSD1306 e INA219.
+- **Come funziona**: `docs/SVILUPPO.md` "Dispositivi nuovi", SPEC §5.
+
+## Fase 40 — Palestra di situazioni
+Provare un caso preciso in pochi secondi invece di aspettare che capiti in partita.
+**Dipende da**: 17, 19. **File principali**: `scripts/scenarios.py`, `situazioni/`, `controllers/referee/drill.py`, `app/drill_app.py`.
+- [x] `situazioni/<nome>.json`: posizione, direzione e velocità di palla e robot, tempo, obiettivo
+  (gol, palla allontanata, non uscire)
+- [x] Editor sul campo 2D: si trascinano palla e robot; "salva questo momento" dal replay
+- [x] N ripetizioni con piccole variazioni dal seme; percentuale di riuscita con intervallo di Wilson
+- [x] Confronto tra due versioni dello sketch; una raccolta di situazioni come prova di regressione
+- **Accettazione**: stesso seme → stesso esito; il selftest dell'app gioca una situazione breve
+- **Fatta**: SPEC §6ter (formato, esiti, statistica), `docs/SVILUPPO.md` "Palestra di situazioni".
+  "Prova tutte" (o `scenarios.py all`) è la prova di regressione. Lezione: una situazione va provata
+  anche col robot fermo; la prima "parata" riusciva sempre perché la palla non partiva.
+
+## Fase 41 — Prova di robustezza
+**Dipende da**: 35, 40. **File principali**: `hal_webots.cpp`, `IcaroRobot.proto`, `app/`.
+- [ ] Guasti con un inizio e una durata: sensore IR o di linea morto o bloccato, motore debole o
+  fermo, bussola che deriva, radio persa, camera spenta, riavvio della scheda
+- [ ] Pagella: riuscita di ogni situazione con ogni guasto, dal peggiore in giù
+- **Accettazione**: un test per guasto
+
+## Fase 42 — Autotuning
+**Dipende da**: 40. **File principali**: nuovo `scripts/tune.py`, `app/`.
+- [x] Parametri dichiarati nello sketch con un commento (minimo, massimo), letti senza cambiarlo
+- [x] Ricerca a caso, poi scarto progressivo dei peggiori; riprendibile se si interrompe
+- [x] Verifica finale su semi mai usati nella ricerca: se non migliora lo dice
+- [x] La versione migliore diventa uno sketch nuovo, mai scritta sopra quella del team
+- **Accettazione**: ritrova un parametro rovinato apposta
+- Fatta: riquadro "Regola da solo i numeri" della Palestra, `scripts/tune.py`, `app/tune_app.py`. Prova in
+  Webots (26 dicembre 2026): `ORBIT_DUTY` di `esempio_attaccante` portato da 0,4 a 0,22; con "palla alle
+  spalle" in 4 s la ricerca propone 0,541 e su 24 prove nuove riesce 24 volte, prima 10.
+- Attenzione: i valori trovati valgono per il robot simulato. Prima della gara servono le misure della
+  fase 9, e una prova sul campo vero.
+
+## Fase 43 — Analista della partita
+**Dipende da**: 17, 19. **File principali**: `scripts/stats.py`, `app/`.
+- [ ] Momenti della partita: gol e chi li ha persi, tiri, palle perse, robot fermo, uscite evitabili
+- [ ] Una frase in italiano per momento, con il clic che porta lì nel replay
+- [ ] Riassunto di una serie: i tre problemi più frequenti
+- **Accettazione**: pose finte con un esito noto per ogni tipo di momento
+
+## Fase 44 — Moviola con i "pensieri"
+**Dipende da**: 19. **File principali**: `icaro_hal.h`, `hal_webots.cpp`, replay dell'app.
+- [ ] Lo sketch dichiara quello che crede (`debugValue("palla", angolo)`, `debugState("attacco")`);
+  sul microcontrollore non fa niente
+- [ ] Nel replay: direzione creduta della palla e posizione creduta accanto a quelle vere, stato scritto
+  sul robot, linea del tempo degli stati
+- **Accettazione**: gli sketch compilano per il Teensy senza cambiare; valori ritrovati nel replay
+
+## Fase 45 — Campionato e avversari
+**Dipende da**: 17. **File principali**: nuovo `scripts/league.py`, `sketches/`, `app/`.
+- [ ] Tre o quattro avversari di forza crescente, misurata con le serie
+- [ ] Classifica Elo tra tutte le versioni; tutti contro tutti e tabellone a eliminazione
+- **Accettazione**: calendario ed Elo nei test; campionato interrotto e ripreso
+
+## Fase 46 — Clip dei gol
+**Dipende da**: 19. **File principali**: `app/ui/`.
+- [ ] Esporta un tratto del replay come video (`MediaRecorder` del browser: nessuna dipendenza) con
+  punteggio e scritte
+- **Accettazione**: file non vuoto da Chromium senza finestra
+
+## Fase 47 — Sfide tecniche
+Il regolamento prevede Technical Challenges che cambiano ogni anno (`docs/regolamento/rules.adoc`).
+**Dipende da**: 40.
+- [ ] Prove a punteggio sopra le situazioni: slalom, tiro di precisione, inseguimento, percorso a tempo
+- [ ] Record della squadra
+- **Accettazione**: un punteggio ripetibile per ogni prova
+
+## Fase 48 — Collaudo pesante
+Non finisce mai: ogni giro si sceglie una zona, cerca errori apposta e lascia un test per ognuno.
+**Dipende da**: —. Un giro per PR. Zone:
+- [ ] Costruttore e componenti: valori estremi, file rotti, combinazioni che il PROTO rifiuta
+- [x] API dell'app: file rotti o spariti (giro 3); due finestre insieme (giro 3, a mano)
+- [x] Partite: disco pieno, serie interrotta (giro 3)
+- [ ] Nomi utente con spazi e accenti su Windows e Mac (giro 3: provati a mano su Linux, funzionano)
+- [ ] Una notte di partite: memoria e file aperti stabili
+- **Accettazione**: ogni errore trovato ha un test che fallisce senza la correzione
+
+Giro 1 (26 dicembre 2026), finito:
+- [x] Il Costruttore accettava robot impossibili e Webots li cambiava di nascosto (`LimitsTest`)
+- [x] Uno sketch in un ciclo senza fine bloccava la partita per sempre (mondo `test_stuck`)
+- [x] Con un tempo sotto i 5 s, o se l'arbitro muore, Webots restava aperto per sempre; uno sketch
+  non compilato giocava da fermo senza dirlo; un crash si leggeva solo nella console, e una serie
+  lo contava come una sconfitta normale (`BrokenProgramsTest`)
+- [x] Richieste a caso su ogni route: due errori 500 corretti (`test_app_fuzz.py`)
+- [x] Robot a 6 ruote e sketch che va in crash: la partita arriva in fondo (provati a mano)
+- [x] Menu dei componenti uno sopra l'altro nel Costruttore
+- [x] L'import da Fusion avvisava oltre 1,1 kg: il regolamento 2026 ne ammette 1,5 (`MAX_MASS`)
+
+Giro 2 (26 dicembre 2026), finito, insieme alle fasi 42 e 50:
+- [x] "Come andrà" e distinta in errore per ogni robot con un driver a due ingressi (`test_saved_robots_open`)
+- [x] Porte gialla e blu mai visibili sul campo 2D: stavano sotto la moquette
+- [x] Dopo tante prove della Palestra le partite vere sparivano dallo storico
+  (`test_drills_do_not_hide_the_matches`)
+- [x] Cambiando sezione la pagina restava scorsa a metà
+
+Giro 3 (26 dicembre 2026), finito, insieme alla fase 39 e a un giro di usabilità:
+- [x] **Un solo file rovinato bloccava tutta l'app**: `info.json`, `series.json`, una ricerca
+  dell'autotuning, un componente o uno `sketch.yaml` non in UTF-8 mandavano in errore
+  `/api/status`. Ora quel file si salta o si spiega, il resto funziona (`test_broken_files.py`: ogni
+  file, ogni valore dentro ogni JSON, tutte le letture dell'app)
+- [x] Un salvataggio interrotto o il disco pieno lasciavano mezzo file al posto di quello buono:
+  si scrive tutto o niente (`scripts/files.py`, `test_files.py`)
+- [x] Disco pieno, file protetto o sparito: un messaggio che dice cosa fare invece di "errore interno"
+- [x] Partite e serie interrotte (computer spento, app uccisa) restavano "in corso" per sempre
+- [x] I mondi temporanei di un'app uccisa e i `.wbproj` di Webots si accumulavano in `worlds/`
+- [x] Compilazione, partita e campo di prova in una cartella con spazi, accenti e parentesi (Linux, a mano)
+- [x] Usabilità: Annulla e Ripeti nel Costruttore (Ctrl+Z), avviso se si chiude con modifiche non
+  salvate, indice dei passi sempre in vista, "Accendi e carica" a campo spento, il robot salvato
+  diventa quello del progetto, gli sketch del team prima degli esempi
+
+## Fase 49 — Un'applicazione sola
+Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Terminale.
+**Dipende da**: 25, 27b. **File principali**: `tools/windows/`, `tools/macos/`, `app/app_window.py`, `package.py`.
+- [ ] Finestra propria: WebView2 su Windows, WKWebView sul Mac; niente Terminale, icona e menu suoi
+- [ ] Avviso di una versione nuova dentro l'app, con le novità; si aggiorna senza perdere i file del team
+- [ ] Mac: compilatore senza passi a mano, o una guida dentro l'app che lo installa
+- [ ] Cartella con spazi e accenti nel percorso
+- [ ] Firma: serve un account Apple Developer e un certificato per Windows (**scelta e costo del
+  team**); il workflow firma se trova i certificati
+- **Accettazione**: il workflow Package installa, apre, aggiorna e disinstalla su Windows e Mac
+
+## Fase 50 — Interfaccia nuova
+**Dipende da**: 31, 34. **File principali**: `app/ui/`. Regole in `docs/SVILUPPO.md` "L'app".
+- [x] Aspetto nuovo nei due temi: cornice verde, un solo pulsante arancione per sezione, giallo e blu
+  solo per le squadre; contrasti controllati da un test
+- [x] Pagina "Inizio": progetto, ultima partita che si rigioca, cosa fare, robot con i suoi numeri
+- [x] Partita con impostazioni a sinistra e campo sempre in vista; Campo di prova con i comandi in alto
+- [x] Difetti trovati: porte invisibili sul campo 2D; "Come andrà" e distinta in errore con un driver a
+  due ingressi (DRV8833); lista degli sketch accavallata su schermi stretti
+- **Accettazione**: nessuna sezione che esce di lato da 360 a 1920 px, nessun errore nella console

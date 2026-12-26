@@ -133,6 +133,49 @@ Si può anche aprire `worlds/match_2v2.wbt` in Webots e premere play: lo sketch 
 il campo `controller` dei suoi due robot, la durata è `--half` nei `controllerArgs`
 dell'arbitro, il log va in `logs/match_<data>.jsonl`.
 
+## Palestra di situazioni
+
+Scheda **Palestra** dell'app: scegli o disegni una situazione (palla e robot si trascinano; la punta
+davanti al robot lo gira, quella della palla le dà velocità), scegli lo sketch e quante prove, e leggi
+quante volte riesce. Con "Confronta con" due versioni giocano le stesse prove. **Prova tutte** passa
+in rassegna le situazioni salvate: da fare prima di cambiare il codice della gara. Dal replay di una
+partita **Allena questo momento** apre la situazione di quell'istante.
+
+- Da terminale: `python3 scripts/scenarios.py run rigore --yellow nuovo --against vecchio --tries 20`,
+  `... all --yellow nuovo`, `... list`. Le situazioni sono file in `situazioni/`: vanno in git.
+- Dove sta cosa: `controllers/referee/drill.py` (formato, controlli, variazioni, esiti; senza Webots),
+  `scripts/scenarios.py` (file, lancio, statistica), `app/drill_app.py` (route `/api/situazioni…`),
+  `drillTab` in `app/ui/app.js`. Formato ed esiti: SPEC §6ter.
+- Un obiettivo nuovo va in `GOALS` e in `Drill._outcome`, un esito nuovo in `WHY` e in `DRILL_WHY` di
+  `app.js`, con un caso in `tests/unit/test_scenarios.py`.
+- Quando scrivi una situazione provala anche col robot **fermo**: se riesce lo stesso non misura niente.
+- Insidia di Webots: se la palla viene spostata e spinta nello stesso passo resta ferma, perciò
+  `place_ball` e `roll_ball` sono in passi diversi (lo controlla il test).
+
+## Autotuning
+
+Riquadro **Regola da solo i numeri** in fondo alla Palestra: scegli i numeri dello sketch che possono
+cambiare (con minimo e massimo) e le situazioni; il computer prova tante versioni e propone la migliore,
+che diventa uno sketch **nuovo**. Per proporre un numero già pronto, un commento sulla sua riga:
+
+```cpp
+const float CHASE_DUTY = 0.5f;   // going to the ball @regola 0.3 .. 0.9
+#define FRONT_DEG 12             // @regola 5 .. 25
+```
+
+- Da terminale: `python3 scripts/tune.py <sketch> --exam palla_alle_spalle` (`--list` elenca i numeri,
+  `--set NOME=MIN..MAX` ne sceglie altri, `--resume tune_...` riprende). Metodo e verdetti: SPEC §6quater.
+- Dove sta cosa: `scripts/tune.py` (lettura dello sketch, ricerca `search()` senza Webots, copie, file),
+  `app/tune_app.py` (route `/api/regola…`), `tuneCard` in `app/ui/app.js`.
+- **Una sola compilazione**: lo sketch viene copiato in `sketches/icaro_regola_<nome>/` (nascosto dagli
+  elenchi, fuori da git, cancellato alla fine) e lì i numeri scelti diventano
+  `icaro_tune_value("NOME", valore)`, che legge la variabile d'ambiente `ICARO_TUNE`. Un numero usato
+  dove il C++ vuole una costante (grandezza di un array, `case`, `#if`) non compila: l'errore lo dice.
+- Si possono regolare solo costanti scritte come numero semplice (`const`, `constexpr`, `#define`),
+  una volta sola nello sketch; quelle calcolate da loro (`const float META = VEL / 2;`) le seguono.
+- La ricerca sta in `logs/tune_<data>.json`, con ogni prova fatta: fermarla o chiudere l'app non perde
+  niente. Se lo sketch cambia nel frattempo non si riprende (`impronta`).
+
 ## Progetti PlatformIO
 
 Il robot si programma con **VS Code e PlatformIO**, in file `.cpp` e `.h`; build e upload sul
@@ -357,6 +400,50 @@ manda gli stessi byte a `POST /api/robot/fusion/importa` con il nome (come i nom
 route ricevono il file come corpo grezzo (`App.RAW_BODY`, massimo 64 MB). Test:
 `test_app.py` (`test_fusion`).
 
+**Valori impossibili**: `robots.limit_problems` legge gli intervalli dal PROTO stesso (le chiamate
+`checked(...)` e `mmOf(...)`) e rifiuta un robot che Webots cambierebbe di nascosto (50 kg, ruota di
+raggio 0). Un campo nuovo del PROTO passato da `checked` è controllato senza scrivere altro. Un
+robot sbagliato già salvato si apre lo stesso, per correggerlo.
+
+## Banco di progetto
+
+La card **Come andrà** del Costruttore (`scripts/design.py`, solo libreria standard) calcola dalla
+configurazione, senza Webots e anche prima di salvare: velocità in ogni direzione, rotazione,
+accelerazione, primo metro, frenata, corrente e tensione allo spunto, corrente media che la batteria
+regge per un tempo, spazio per fermarsi sulla linea, zone cieche dell'anello IR; più gli avvisi in
+parole e il confronto con un robot salvato. Usa gli stessi modelli dell'HAL (motore, batteria,
+attrito delle ruote): se ne cambi uno, cambia anche `design.py`.
+
+- API: `POST /api/robot/progetto` `{config, confronta}` → `{righe, robot, confronto}`. Da terminale:
+  `python3 scripts/design.py standard tre_ruote`.
+- Una riga nuova va in `ROWS`, un avviso in `_warnings`.
+- Verifica: `tests/unit/test_design.py` confronta velocità e frenata con quelle misurate in Webots
+  (`test_drive`, `test_electrics`): entro il 5%.
+- Non sa quello che dipende dal gioco: urti, palla, sketch. È un modello: vale quanto i numeri che
+  riceve, e il valore vero esce dal robot (`docs/TARATURA.md`).
+
+## Distinta dei pezzi
+
+La card **Distinta dei pezzi** del Costruttore scrive `pezzi` nel file del robot (metri e kg; x
+avanti, y a sinistra, z da terra, del centro del pezzo):
+
+```json
+{"pezzi": [
+  {"nome": "Motore", "massa": 0.082, "x": 0.05, "z": 0.025, "ruote": true, "dimensioni": [0.06, 0.028, 0.028]},
+  {"nome": "Batteria", "massa": 0.12, "z": 0.06, "quantita": 1, "costo": 15, "link": "https://..."}
+]}
+```
+
+- `ruote`: uno per ogni ruota, a distanza `x` dal centro lungo il suo asse. Solo `nome` e `massa` sono
+  obbligatori. Controlli in `parts.check`.
+- `robots.expand` trasforma la distinta in campi, come fa con i componenti: partite, banco di progetto
+  e campo di prova la usano senza sapere che c'è. I campi che calcola (`parts.FIELDS`) non si
+  possono scrivere anche a mano: sarebbero due verità.
+- Un componente può avere `massa` (kg) e `costo` (€) accanto a `nome`: "+ Componenti scelti" li copia
+  nella distinta.
+- L'app chiede i totali a `POST /api/componenti/campi` (`config` → `distinta`): i conti stanno solo in
+  Python. "Scarica CSV" è la lista della spesa (separatore `;`, si apre con Excel in italiano).
+
 ## Componenti elettronici
 
 Il costruttore del robot (scheda Robot dell'app, riquadro **Componenti elettronici**) usa
@@ -383,14 +470,14 @@ Unità SI come nel PROTO. Tipi e parametri (elenco completo in `PARAMS` di `comp
 |---|---|---|
 | `microcontrollore` | `pin_digitali` (max 64), `pin_analogici` (pin di A0, A1...), `pin_pwm`, `i2c` (`[{"wire":0,"sda":18,"scl":19}]`), `risoluzione_adc`, `risoluzione_pwm`, `media_adc`, `vref`, `seriali`, `eeprom`, `f_cpu`, `led_builtin`, `macro`, `fqbn`, `platformio`, `tempi` | una scheda del core simulato |
 | `solenoide` | `forza`, `corsa`, `massa_pistone`, `impulso`, `molla_ritorno`, `ricarica` | `kicker*` |
-| `motore` | `coppia_stallo`, `velocita_vuoto` (rad/s alla ruota: rpm × 0,1047), `tensione_nominale`, `corrente_stallo`, `attrito`, `inerzia_rotore`, `impulsi_giro` | `motor*`, `encoderCountsPerTurn` (o `dribbler*`) |
+| `motore` | `coppia_stallo`, `velocita_vuoto` (rad/s alla ruota: rpm × 0,1047), `tensione_nominale`, `corrente_stallo`, `attrito`, `inerzia_rotore`, `impulsi_giro`, `tolleranza` (relativa) | `motor*`, `encoderCountsPerTurn` (o `dribbler*`) |
 | `driver_motori` | `interfaccia` (`pwm_dir` o `in1_in2`), `corrente_max` | `motorMaxTorque` = coppia di stallo × corrente_max / corrente_stallo; controllo dei collegamenti |
 | `multiplexer` | `canali` (8 o 16) | controllo dei collegamenti (s0-s2 o s0-s3) |
 | `sensore_ir` | `portata` (m), `morbidezza` (ottave), `rumore` (µs) | `irRange`, `irSoftness`, `irNoise` |
 | `sensore_linea` | `portata` (m), `rumore` (relativo) | `lineSensorRange`, `lineSensorNoise` |
 | `ultrasuoni` | `apertura` (rad), `portata` (m), `rumore` (relativo) | `ultrasonicAperture`, `ultrasonicMaxRange`, `ultrasonicNoise` |
 | `imu` | `rumore_direzione` (°), `deriva` (°/min), `rumore_giroscopio` (°/s) | `imuHeadingNoise`, `imuDrift`, `gyroNoise` |
-| `batteria` | `tensione` (V), `calo` (V/min) | `batteryVoltage`, `batteryDropPerMinute` |
+| `batteria` | `tensione` (V), `calo` (V/min), `resistenza` (Ω), `capacita` (Ah), `tensione_scarica` (V) | `batteryVoltage`, `batteryDropPerMinute`, `batteryResistance`, `batteryCapacity`, `batteryEmptyVoltage` |
 | `ruota` | `raggio`, `larghezza` (m), `massa` (kg) | `wheelRadius`, `wheelWidth`, `wheelMass` |
 
 Gli ultimi sei usano le unità dei campi del PROTO (per l'IMU gradi, non radianti).
@@ -434,11 +521,47 @@ con i valori del robot standard, con i pin di Teensy 4.1/4.0 o con un altro comp
 tipo. "Scarica JSON" salva il file per un compagno. Uno slot che ha chiesto il componente lo
 sceglie appena salvato. Gli errori di un JSON importato sono in italiano con riga e colonna.
 
-Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc4051`.
-I componenti riusano i modelli fisici del simulatore; un modello nuovo (es. un sensore I2C
-qualsiasi) è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
+Esempi in `componenti/`: `nano` (Arduino Nano), `drv8833`, `cd74hc4067`, `cd74hc4051`, `cmps12`,
+`hmc5883l`, `ina219`, `mpu6050`.
+I componenti riusano i modelli fisici del simulatore; un modello nuovo è un tipo nuovo in `PARAMS` e `SLOTS` più il suo modello in `libraries/sim_models`.
 Test: `tests/unit/test_components.py` (anche: ogni campo di `SLOTS` è un `SFFloat` del PROTO),
 `test_app.py` (`test_components`: import, modulo, salvataggio, eliminazione di uno usato).
+
+### Dispositivi nuovi (fase 39)
+**Un sensore I2C dal datasheet, senza scrivere C++**: componente di tipo `dispositivo_i2c`. Ogni voce di
+`registri` ha `registro` ("0x02") e una `grandezza` misurata dal simulatore oppure un `valore` fisso
+(`scrivibile: true` se lo sketch lo può cambiare), poi `formato` (`u16be` = 16 bit senza segno, prima il
+byte alto), `scala`, `zero`, `sposta` (bit a sinistra), `numero` per le grandezze che sono tante (`ir`, `linea`,
+`distanza`, `encoder`). Nel registro finisce `misura × scala + zero`, arrotondato e tenuto nel formato.
+`byte_per_registro: 2` per i chip a registri di 16 bit (INA219), `autoincremento_bit7` per quelli ST,
+`periodo` e `avvio` in secondi. Un registro che non c'è risponde 0. Si mette sul robot con la riga
+`sensor = <componente> i2c=0x..`, che "+ Dispositivo…" del Costruttore scrive da sola.
+
+Dal file al robot: `robots.set_fields` trova le righe `sensor` e scrive il campo PROTO `i2cDevices`
+(`components.device_lines`, una riga di testo per chip; mai a mano, `robots.GENERATED`), che
+`libraries/sim_models/i2c_table.h` legge. Le grandezze stanno in due elenchi uguali: `components.QUANTITIES`
+(con le etichette) e `i2cQuantities()`; il valore lo dà `WiredRobot::quantity()`. Un test li confronta.
+
+**Display e LED**: `sim_models/ssd1306.h` capisce i comandi del datasheet, quindi vanno le librerie
+vere (Adafruit_SSD1306 con GFX provata nella CI). È buio finché non si accende la pompa di carica
+(0x8D 0x14) e, senza i comandi 0xA1 0xC8, l'immagine è capovolta, come sui moduli veri. Per le strisce c'è
+`libraries/arduino_sim/Adafruit_NeoPixel.h`, scritta per ICARO con la stessa interfaccia: quella vera usa i
+registri del chip. `show()` tiene ferme le interruzioni 30 µs per LED, come sul robot. `[env:sim]` di
+PlatformIO ignora quella vera (`lib_ignore`).
+
+**Comandi**: `POST /api/campo/comando` (`{robot, kind: switch|push|pot, n, value}`) riscrive
+`logs/campo/comandi_<robot>.txt`, che il programma rilegge ogni 50 ms (`ICARO_CONTROLS`,
+`halSimControl`); in partita, senza quel file, valgono le posizioni dei collegamenti (`on`, `value=`).
+Il pannello dell'app viene dalla chiave `panel` del file dal vivo (`WiredRobot::panelJson`): anche
+gli indirizzi I2C a cui lo sketch parla e nessuno risponde.
+
+**Robot del Campo di prova**: `modello` di `POST /api/campo/start`, ricordato in `logs/campo/robot.txt`
+(vale anche per il campo aperto da un Upload). Con un robot diverso dallo standard il mondo è una copia
+temporanea di `campo_prova.wbt`, tolta quando il campo si spegne.
+
+`boards.wiring_warnings` avvisa (senza bloccare) se un potenziometro è su un pin senza ADC o il PWM di un
+motore su uno che non lo fa. Test: `test_pins.cpp` (`testI2cTable`, `testPanel`), `I2cDeviceTest` di
+`test_components.py`, `test_controls` e `test_robot_of_the_field` di `test_flash_app.py`, mondo `test_devices`.
 
 ## Robot da Fusion
 
@@ -553,6 +676,8 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   vista 3D, che passa da una scheda all'altra.
 - Un lavoro alla volta (compilazione, partita, prova) in un thread; la pagina chiede lo stato
   ogni mezzo secondo. Il pulsante Ferma chiude Webots.
+- `tests/unit/test_app_fuzz.py` manda richieste sbagliate a ogni route: la risposta deve essere un
+  messaggio (`UserError`, `ValueError`), mai un errore interno. Le route nuove ci entrano da sole.
 - Una route nuova va in `App.ROUTES`; `tests/unit/test_app.py` controlla che ogni chiamata di
   `app.js` esista nel server e che ogni `$("id")` di `app.js` esista in `index.html`.
 - Aspetto (fase 21): i colori sono variabili CSS in cima a `style.css`, per il tema chiaro e
@@ -571,7 +696,7 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   un'altezza (si allungherebbe all'infinito); per quello c'è `--bar-h`.
 - Navigazione per progetto (fase 28b): le sezioni stanno in una barra a sinistra (`nav#tabs`,
   gli stessi pulsanti `data-tab` di prima, quindi `showTab()` non cambia), divise in
-  Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita) e Analisi
+  Inizio, Sviluppo (Codice, Campo di prova), Robot (Costruttore, Camera), Gara (Partita, Palestra) e Analisi
   (Telemetria, Taratura). Il pulsante in fondo la riduce alle sole icone (chiave
   `nav-collapsed`); sotto 600 px diventa una barra orizzontale in alto. In cima alla barra il
   blocco Progetto: uno sketch (`#project-select`, chiave `project`) e una configurazione del
@@ -579,16 +704,43 @@ Procedura completa in [`TARATURA.md`](TARATURA.md), elenco dei parametri in [`KN
   degli sketch (Partita, Camera) e dei robot (`.robot-select`), che poi restano libere. Il
   progetto scelto si legge in alto, accanto al nome dell'app. Scorciatoie (oggetti `nav`,
   `project` e `palette` in `app.js`): Ctrl+K (⌘K sul Mac) apre la palette dei comandi
-  (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…7 (fuori dai campi di
+  (sezioni, Compila tutto, tema, progetti e robot; frecce, Invio, Esc), Alt+1…9 (fuori dai campi di
   testo) porta alle sezioni nell'ordine della barra. Non toccano i tasti del replay, che
   ignorano Ctrl, ⌘ e Alt.
-- Primi passi (fase 34, oggetto `welcome` di `app.js`): in cima a Partita quattro passi con il
+- Interfaccia nuova (fase 50). Regole da tenere quando si aggiunge qualcosa:
+  - **Colori**: la cornice (`header`, `.sidebar`) è verde campo nei due temi e ridefinisce lì i token;
+    il giallo e il blu dicono solo le squadre; `--accent` (verde) è per link, fuoco e cose scelte;
+    `--select` per i segmenti e le spunte; `--part` per i disegni meccanici. I colori scuri sono
+    scritti due volte (sistema scuro, tema fissato) e devono restare uguali.
+  - **Un solo pulsante arancione per sezione** (`.btn.primary`): la cosa da fare lì. Gli altri
+    pulsanti importanti sono `.btn.strong`. Lo controlla `PageTest.test_sections`; i contrasti li
+    controlla `PageTest.test_text_can_be_read` (almeno 4,5 a 1).
+  - La pallina `#nav-ball` rotola alla sezione aperta (`nav.ball()`, chiamata da `showTab`).
+  - Il campo 2D è `makePitch(id dell'svg, id della nota, panchina)`: `pitch` in Partita, `home.pitch`
+    in Inizio (senza la striscia "fuori gioco"). Il robot dall'alto è `robotTab.drawTopOf(svg, val)`.
+- Annulla e Ripeti del Costruttore (`robotTab.history`): ogni modifica a `robotTab.edit` deve finire in
+  `markDirty()`, che tiene lo stato di prima; quelle a meno di `UNDO_JOIN_MS` sono un passo solo. Si
+  riparte da capo quando si apre o si salva un robot. In un campo di testo Ctrl+Z resta del browser.
+- L'indice dei passi del Costruttore (`#rb-steps`) si costruisce dalle schede con un `.rb-step`: una
+  scheda nuova con il suo numero ci compare da sola.
+- "Accendi e carica": `POST /api/campo/carica` con `accendi` (le scelte di `/api/campo/start`) accende
+  il campo se è spento, nello stesso lavoro; senza `accendi` a campo spento è un errore.
+- **File del team**: si scrivono con `files.write_whole` (`scripts/files.py`), mai con `open(..., "w")`
+  sul file buono; un `OSError` che arriva alla pagina passa da `files.problem`. Chi legge un file che
+  può essere rovinato (tutti quelli che un utente o un'app uccisa possono toccare) controlla la forma e
+  lo salta o alza `UserError`: aggiungi il formato nuovo a `tests/unit/test_broken_files.py`.
+- Inizio (fase 50, oggetto `home`): la sezione che si apre per prima. Il progetto scelto, l'ultima
+  partita con `poses.csv` rigiocata in continuo (ferma con "riduci movimento" del sistema e quando la
+  sezione è nascosta), le cose da fare con il loro stato, il robot dall'alto con i numeri del banco
+  di progetto (`POST /api/robot/progetto`).
+- Partita (fase 50): da 1240 px in su `.match-stage` mette squadre e impostazioni a sinistra, con
+  Gioca sempre visibile in fondo, e tabellone e campo a destra; sotto, tutto in colonna.
+- Primi passi (fase 34, oggetto `welcome` di `app.js`): in cima a Inizio quattro passi con il
   loro stato letto da `GET /api/status` (Webots e compilatore, tutti gli sketch "pronto", almeno
   una partita giocata, uno sketch che non è un esempio `esempio_*`/`prova_*`) e il pulsante del
   passo dopo ("Gioca 1 minuto" sceglie 1 min e preme Gioca). "Nascondi" lo toglie (chiave
-  `welcome-hidden`); la palette (Ctrl+K) ha "Primi passi" per rivederlo. Con i quattro passi
-  fatti diventa una riga sola ("Vedi i passi" la riapre, `welcome.open`), così le impostazioni
-  della partita restano in alto.
+  `welcome-hidden`) e con i quattro passi fatti sparisce da solo; la palette (Ctrl+K) ha "Primi
+  passi" per rivederlo (`welcome.open`).
 - Secondo avvio: se l'app è già aperta sullo stesso progetto (file di contatto
   `~/.icaro-sim/app.json` con la stessa cartella e il server che risponde), il lanciatore riapre la
   sua finestra invece di avviare un secondo server su un'altra porta (`running_app`). `--new`

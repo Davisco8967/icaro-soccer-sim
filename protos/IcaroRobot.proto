@@ -30,6 +30,7 @@ PROTO IcaroRobot [
   field SFFloat    centerOfMassHeight   0.035              # [knob] SPEC §4: low centre of mass.
   field SFFloat    centerOfMassX        0                  # [knob] m forward of the centre (robots from Fusion, docs/FUSION.md).
   field SFFloat    centerOfMassY        0                  # [knob] m left of the centre.
+  field MFFloat    bodyInertia          []                 # [knob] kg m^2 about the centre of mass: ixx iyy izz ixy ixz iyz (SPEC §4.1); empty: a full cylinder.
   # Shape of a robot imported from Fusion (docs/FUSION.md): OBJ files relative to worlds/
   # (e.g. "../robots/mio/mesh_0.obj"), drawn instead of the prism, one colour each. The
   # bounding object stays the prism of bodyRadius and bodyHeight, sized on the shape.
@@ -46,9 +47,16 @@ PROTO IcaroRobot [
   field SFFloat    motorMaxTorque       0.4                # [knob] SPEC §4.1: driver current limit, N m.
   field SFFloat    motorFrictionTorque  0                  # [knob] SPEC §4.1: gearbox Coulomb friction, N m.
   field SFFloat    motorRotorInertia    5e-5               # [knob] Rotor inertia seen at the wheel (x ratio^2), kg m^2.
+  field SFFloat    motorStallCurrent    4.9                # [knob] SPEC §4.1: A at stall, nominal voltage (current and battery sag).
+  field MFFloat    motorGains           []                 # [knob] Measured strength of each wheel motor, 1 = datasheet; empty: all 1.
+  field SFFloat    motorTolerance       0                  # [knob] Relative standard deviation between motors, drawn from noiseSeed.
   field SFFloat    encoderCountsPerTurn 460                # [knob] SPEC §4.1: counts per wheel turn.
   field SFFloat    batteryVoltage       12                 # [knob] SPEC §4.2: at the start of the match.
   field SFFloat    batteryDropPerMinute 0                  # [knob] SPEC §4.2: linear discharge, V per minute.
+  field SFFloat    batteryResistance    0                  # [knob] SPEC §4.2: ohm, cells + wires + connectors: the voltage sags under load.
+  field SFFloat    batteryCapacity      0                  # [knob] SPEC §4.2: Ah, 0 = never runs down.
+  field SFFloat    batteryEmptyVoltage  0                  # [knob] SPEC §4.2: V with the capacity used up, 0 = as at the start.
+  field SFFloat    electronicsCurrent   0                  # [knob] A always drawn by boards, sensors and camera.
   # IR ring (SPEC §3, §4.2): TSSP58038 receivers, one Webots infra-red Receiver at the centre.
   field MFFloat    irSensorAngles       [0 22.5 45 67.5 90 112.5 135 157.5 180 202.5 225 247.5 270 292.5 315 337.5]  # [knob] degrees CCW from forward.
   field SFFloat    irRingRadius         0.09               # [knob] SPEC §4.2.
@@ -91,6 +99,7 @@ PROTO IcaroRobot [
   field SFFloat    dribblerNoLoadSpeed  150                # [knob] rad/s at nominal voltage.
   field SFFloat    dribblerMaxTorque    0.04               # [knob] N m, driver limit.
   field SFFloat    dribblerRotorInertia 5e-6               # [knob] kg m^2 seen at the roller.
+  field SFFloat    dribblerStallCurrent 0                  # [knob] A at stall, nominal voltage; 0 = its current is not counted.
   field SFFloat    dribblerSqueeze      0.0015             # [knob] m the roller presses into a ball against the plate.
   field SFInt32    noiseSeed            1                  # SPEC §7: same seed, same noise.
   # Match (SPEC §6): referee start/stop and radio between the two robots of a team.
@@ -101,6 +110,7 @@ PROTO IcaroRobot [
   field MFColor    ledColors            [1 0.1 0.1, 0.1 1 0.1]  # LEDs "led 0", "led 1"... at the back of the top plate (HAL setLed), one colour each.
   # Virtual Teensy (docs/TEENSY_VIRTUALE.md §3.2): which device is on which pin of the board, one per line.
   field MFString   wiring               ["ir 0-15 = 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39" "line 0-15 = mux s0=20 s1=21 s2=22 s3=23 sig=A0" "motor 0 = pwm=2 dir=6" "motor 1 = pwm=3 dir=7" "motor 2 = pwm=4 dir=8" "motor 3 = pwm=5 dir=9" "encoder 0 = a=45 b=46" "encoder 1 = a=47 b=48" "encoder 2 = a=49 b=50" "encoder 3 = a=51 b=52" "ultrasonic 0 = 10" "ultrasonic 1 = 11" "ultrasonic 2 = 40" "ultrasonic 3 = 41" "kicker = 17" "dribbler = pwm=12" "ball = A2" "battery = A1 ratio=0.2" "led 0 = 13" "led 1 = 42" "buzzer = 43" "button = 44 switch" "imu = bno055 i2c=0x28"]  # Pins seen by sketches built for a board (Teensy 4.1).
+  field MFString   i2cDevices           []                 # The chips of the wiring lines "sensor", one per line (libraries/sim_models/i2c_table.h): written from componenti/ by scripts/robots.py.
   # Tools (ROADMAP fase 8).
   field SFBool     telemetry            FALSE              # CSV of every HAL reading and command each step: logs/telemetry_<name>.csv
   field SFBool     camera               FALSE              # Optional front camera "camera" (HAL cameraPixel).
@@ -203,6 +213,18 @@ PROTO IcaroRobot [
     const counts = checked(fields.encoderCountsPerTurn, 'encoderCountsPerTurn', 0, 1e6);
     const battery = checked(fields.batteryVoltage, 'batteryVoltage', 1, 60);
     const batteryDrop = checked(fields.batteryDropPerMinute, 'batteryDropPerMinute', 0, 10);
+    const batteryR = checked(fields.batteryResistance, 'batteryResistance', 0, 5);
+    const batteryAh = checked(fields.batteryCapacity, 'batteryCapacity', 0, 100);
+    let batteryEmpty = checked(fields.batteryEmptyVoltage, 'batteryEmptyVoltage', 0, 60);
+    if (batteryEmpty > battery) {
+      console.error('batteryEmptyVoltage must not be above batteryVoltage. Using batteryVoltage.');
+      batteryEmpty = battery;
+    }
+    const motorGains = fields.motorGains.value.map((g) => {
+      if (g >= 0 && g <= 2) return g;
+      console.error('motorGains must be between 0 and 2. Using 1.');
+      return 1;
+    });
     const angleList = (field, name) => {
       const v = field.value.filter((a) => a >= -360 && a <= 360);
       if (v.length !== field.value.length) console.error(name + ': angles must be between -360 and 360 degrees.');
@@ -468,6 +490,14 @@ PROTO IcaroRobot [
       'encoder_counts_per_turn=' + f(counts),
       'battery_voltage=' + f(battery),
       'battery_drop_per_minute=' + f(batteryDrop),
+      'battery_resistance=' + f(batteryR),
+      'battery_capacity=' + f(batteryAh),
+      'battery_empty_voltage=' + f(batteryEmpty),
+      'electronics_current=' + f(checked(fields.electronicsCurrent, 'electronicsCurrent', 0, 20)),
+      'motor_stall_current=' + f(checked(fields.motorStallCurrent, 'motorStallCurrent', 0, 200)),
+      'motor_gains=' + motorGains.map(f).join(','),
+      'motor_tolerance=' + f(checked(fields.motorTolerance, 'motorTolerance', 0, 0.3)),
+      'dribbler_stall_current=' + f(checked(fields.dribblerStallCurrent, 'dribblerStallCurrent', 0, 100)),
       'ir_angles=' + irAngles.map(f).join(','),
       'ir_radius=' + f(irRadius),
       'ir_response_angles=' + irRespAngles.map(f).join(','),
@@ -494,6 +524,10 @@ PROTO IcaroRobot [
       // Lines of the wiring joined by '|' (sim_models/pin_wiring.h); no ';' '|' '"' inside a line.
       'wiring=' + fields.wiring.value.filter(line => {
         if (/[;|"]/.test(line)) console.error('wiring: ' + line + ': the characters ; | " are not allowed.');
+        return !/[;|"]/.test(line);
+      }).join('|'),
+      'i2c_devices=' + fields.i2cDevices.value.filter(line => {
+        if (/[;|"]/.test(line)) console.error('i2cDevices: ' + line + ': the characters ; | " are not allowed.');
         return !/[;|"]/.test(line);
       }).join('|'),
       'telemetry=' + (fields.telemetry.value ? 1 : 0)
@@ -524,6 +558,15 @@ PROTO IcaroRobot [
     // Inertia: uniform cylinder.
     const izz = 0.5 * bodyMass * R * R;
     const ixx = bodyMass * (3 * R * R + bodyH * bodyH) / 12;
+    let inertia = [ixx, ixx, izz, 0, 0, 0];
+    if (fields.bodyInertia.value.length > 0) {
+      const I = fields.bodyInertia.value;
+      // Positive definite, or the physics engine refuses the body.
+      const det2 = I[0] * I[1] - I[3] * I[3];
+      const det3 = I[0] * (I[1] * I[2] - I[5] * I[5]) - I[3] * (I[3] * I[2] - I[5] * I[4]) + I[4] * (I[3] * I[5] - I[1] * I[4]);
+      if (I.length === 6 && I[0] > 0 && det2 > 0 && det3 > 0) inertia = I;
+      else console.error('bodyInertia needs 6 numbers of a positive definite matrix. Using a full cylinder.');
+    }
     // Wheel: disc about the axle plus the motor rotor seen through the gearbox.
     const wheelAxle = 0.5 * wm * wr * wr + rotor;
     const wheelOther = wm * (3 * wr * wr + ww * ww) / 12;
@@ -1239,8 +1282,8 @@ PROTO IcaroRobot [
         %<= f(Math.max(-R, Math.min(R, fields.centerOfMassX.value))) >% %<= f(Math.max(-R, Math.min(R, fields.centerOfMassY.value))) >% %<= f(comH) >%
       ]
       inertiaMatrix [
-        %<= f(ixx) >% %<= f(ixx) >% %<= f(izz) >%
-        0 0 0
+        %<= inertia.slice(0, 3).map(f).join(' ') >%
+        %<= inertia.slice(3).map(f).join(' ') >%
       ]
     }
   }

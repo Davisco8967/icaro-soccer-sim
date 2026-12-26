@@ -21,6 +21,8 @@ controllerArgs (all optional):
                                 <name>_y, <name>_yaw and <name>_state (in: on the field, out:
                                 out of play)
   --seed N                      coin toss of the first kick-off (default: yellow kicks off)
+  --drill PATH.json             a situation to train on instead of a match (fase 40, drill.py):
+                                {"situazione": {...}, "prove": 20, "seme": 1}
   --live PATH.json              the state of the match for the app's 2D view (fase 19): ball,
                                 robots, score, clock, phase; rewritten at most every
                                 LIVE_PERIOD s of real time, whatever the speed of the simulation
@@ -43,6 +45,7 @@ import time
 
 from controller import Supervisor
 
+import drill
 import rcj_rules as rules
 
 PARK_Y = rules.HY + 0.4  # robots out of play wait beside the field
@@ -69,6 +72,7 @@ def parse_args(argv):
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--control", default=None)
     p.add_argument("--live", default=None)
+    p.add_argument("--drill", default=None)
     return p.parse_args(argv)
 
 
@@ -124,7 +128,16 @@ class Referee:
                 self.names[name] = field.getSFString() if field is not None else name
                 robots.append(rules.Robot(name, team, radius=self._number(node, "bodyRadius", 0.1085)))
                 self.channels.add(int(self._number(node, "refereeChannel", 99)))
-        self.match = rules.Match(robots, seed=args.seed, **settings(args))
+        if args.drill:
+            try:
+                with open(args.drill, encoding="utf-8") as f:
+                    asked = json.load(f)
+                self.match = drill.Drill(robots, asked["situazione"], asked["prove"], asked["seme"])
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                sys.exit("referee: drill file %s: %s" % (args.drill, e))
+        else:
+            self.match = rules.Match(robots, seed=args.seed, **settings(args))
+        self.frozen = getattr(self.match, "frozen", [])  # on the field, but they see "stop"
         # Webots sends these poses with every step: without tracking, each getPose is a request
         # and an answer, and the robots wait for the referee (a quarter of a fast match).
         for node in list(self.nodes.values()) + [self.ball]:
@@ -225,6 +238,9 @@ class Referee:
                 vx, vy, vz = self.view.getSFVec3f()
                 self.view.setSFVec3f([vx + action["x"] - bx, vy + action["y"] - by, vz])
             self._place(self.ball, action["x"], action["y"], rules.BALL_R, 0)
+        elif do == "roll_ball":  # never in the step of a place_ball: Webots would stop the ball again
+            vx, vy, r = action["vx"], action["vy"], rules.BALL_R
+            self.ball.setVelocity([vx, vy, 0, -vy / r, vx / r, 0])
         elif do == "place_robot":
             self.parked.pop(action["robot"], None)
             self._place(self.nodes[action["robot"]], action["x"], action["y"], 0, action["yaw"])
@@ -277,7 +293,7 @@ class Referee:
         write_json_atomic(self.live, state)
 
     def send_signal(self):
-        message = "\n".join([self.signal] + [self.names[name] for name in sorted(self.parked)])
+        message = "\n".join([self.signal] + [self.names[name] for name in sorted(set(self.parked) | set(self.frozen))])
         for channel in sorted(self.channels):
             self.emitter.setChannel(channel)
             self.emitter.send(message.encode())
@@ -319,6 +335,11 @@ class Referee:
     def show(self, t):
         m = self.match
         half_time = m.clock(t)
+        if self.args.drill:
+            self._label(0, m.title(), 0.02, 0.09, 0xFFFFFF, "Arial Black")
+            self._label(1, "%.0f s" % half_time, 0.08, 0.07, 0xFFFFFF)
+            self._label(2, self.banner if t < self.banner_until else "", 0.14, 0.08, 0xFFDD33)
+            return
         self._label(0, "GIALLI %d - %d BLU" % (m.score["yellow"], m.score["blue"]), 0.02, 0.09, 0xFFFFFF,
                     "Arial Black")
         state = {"paused": "PAUSA", "waiting": "ATTESA"}.get(m.phase, "" if self.signal == "start" else "STOP")

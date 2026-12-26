@@ -41,10 +41,12 @@ for _path in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "tools", "platfo
         sys.path.insert(0, _path)
 
 import boards  # noqa: E402
+import files  # noqa: E402
 import flash  # noqa: E402
 import icaro_arduino  # noqa: E402  (tools/arduino: the platform icaro:sim of the Arduino IDE)
 import icaro_sim  # noqa: E402  (tools/platformio: the [env:sim] of PlatformIO)
 import match  # noqa: E402
+import robots as robot_configs  # noqa: E402
 import run_trial  # noqa: E402
 from sketches import UserError  # noqa: E402
 
@@ -52,8 +54,10 @@ FIELD_WORLD = "campo_prova.wbt"
 FIELD_ROBOT = "campo"              # the supervisor robot of the world
 EMPTY = "teensy_vuoto"             # controllers/teensy_vuoto: the board with no program
 FROM_FIELD = "@campo"              # the "sketch" of a team that plays with the programs loaded on its robots
+CONTROLS = {"switch": (0, 1), "push": (0, 1), "pot": (0, 1)}  # moved from the page (hal_sim.h halSimControl): range
 PROGRAMS = os.path.join("campo", "programmi")  # in logs/: copies of the programs loaded
 LIVE_DIR = os.path.join("campo", "dal_vivo")  # in logs/: live_<robot>.json, what each program reads and drives
+MODEL_FILE = "robot.txt"           # in logs/campo/: the robot configuration of the test field
 LOADED_FILE = "caricati.json"      # in PROGRAMS: the program each robot has, across app restarts
 KEEP_PROGRAMS = 4                  # copies kept per robot (the loaded one among them)
 WEBOTS_LINES = 300                 # lines of Webots output kept for the page
@@ -96,7 +100,7 @@ def remove_contact(path=None):
     path = path or contact_path()
     try:
         with open(path, encoding="utf-8") as f:
-            mine = json.load(f).get("pid") == os.getpid()
+            mine = files.load_json(f).get("pid") == os.getpid()
     except (OSError, ValueError, AttributeError):
         return
     if mine:
@@ -272,12 +276,15 @@ class Robots:
 class Field(Robots):
     """One Webots with the test field: its robots (flash.ROBOTS), the supervisor and what they
     say. `cmd`: Webots; `empty`: argv of the empty Teensy; `supervisor`: argv of
-    controllers/campo_prova; `ports`: {robot: UsbPort} (open_usb_ports())."""
+    controllers/campo_prova; `ports`: {robot: UsbPort} (open_usb_ports()). `model`: the robot
+    configuration on the field; `temporary`: a world file to remove at the end."""
 
     off = "il campo di prova è spento"
 
-    def __init__(self, cmd, home, root, empty, supervisor, ports):
+    def __init__(self, cmd, home, root, empty, supervisor, ports, model=robot_configs.STANDARD, temporary=None):
         super().__init__(ports, home, empty)
+        self.model, self.temporary = model, temporary
+        self.positions = {name: {} for name in ports}  # robot -> {"switch 0": value} moved from the page
         self.cmd, self.root = list(cmd), root
         self.supervisor_argv = list(supervisor)
         self.lines = collections.deque(maxlen=WEBOTS_LINES)
@@ -293,13 +300,14 @@ class Field(Robots):
         self.live_dir = os.path.join(root, "logs", LIVE_DIR)
         for name, board in self.boards.items():
             board.live = os.path.join(self.live_dir, "live_%s.json" % name)
+            board.controls = os.path.join(self.live_dir, "comandi_%s.txt" % name)
 
     # -- life
     def start(self):
         self.started = time.time()
         os.makedirs(self.live_dir, exist_ok=True)
         for board in self.boards.values():  # nothing from a field of before
-            for path in (board.live, board.live + ".tmp"):
+            for path in (board.live, board.live + ".tmp", board.controls):
                 try:
                     os.remove(path)
                 except OSError:
@@ -309,6 +317,7 @@ class Field(Robots):
                                          stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as e:
             self.stopped, self.end = True, "Webots non parte: %s" % e
+            self._forget_world()
             raise UserError(self.end)
         threading.Thread(target=self._read_webots, daemon=True).start()
         threading.Thread(target=self._guard, daemon=True).start()
@@ -346,6 +355,21 @@ class Field(Robots):
             self.supervisor.stop()
         if self.proc is not None:
             run_trial.stop(self.proc)
+        self._forget_world()
+
+    def _forget_world(self):
+        path, self.temporary = self.temporary, None
+        if path:
+            match.remove_world(path)
+
+    def move_control(self, robot, kind, index, value):
+        """A switch, a button or a potentiometer of `robot` in another position: the program
+        reads the file again within 50 ms; a program loaded later finds it as it was left."""
+        with self.lock:
+            moved = self.positions[robot]
+            moved["%s %d" % (kind, index)] = value
+            text = "".join("%s %g\n" % kv for kv in sorted(moved.items()))
+            files.write_whole(self.board(robot).controls, text)
 
     def place(self, command):
         """A command for the supervisor ({"palla": [x, y]}, {"robot": name}, {"tutto": true})."""
@@ -362,7 +386,7 @@ class Field(Robots):
             return {"acceso": self.running, "pronto": self.ready and self.running, "fine": self.end,
                     "da": round(time.time() - self.started, 1) if self.started else None,
                     "t": self.world.get("t"), "palla": self.world.get("palla"), "robot": robots,
-                    "stream": self.stream if self.running else None,
+                    "stream": self.stream if self.running else None, "modello": self.model,
                     "supervisore": list(self.supervisor_errors)[-10:], "webots": list(self.lines)[-40:]}
 
     def next_program(self, robot, ended):
@@ -520,7 +544,7 @@ class FieldMixin:
                 self._loaded = {}
                 try:
                     with open(os.path.join(self.logs(), PROGRAMS, LOADED_FILE), encoding="utf-8") as f:
-                        saved = json.load(f)
+                        saved = files.load_json(f)
                     self._loaded = {r: (list(v["argv"]), v["label"], v.get("cwd")) for r, v in saved.items()
                                     if r in flash.ROBOTS and all(os.path.isfile(a) for a in v["argv"][:1])}
                 except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -538,8 +562,7 @@ class FieldMixin:
             folder = os.path.join(self.logs(), PROGRAMS)
             os.makedirs(folder, exist_ok=True)
             data = {r: {"argv": a, "label": label, "cwd": cwd} for r, (a, label, cwd) in loaded.items()}
-            with open(os.path.join(folder, LOADED_FILE), "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=1)
+            files.write_whole(os.path.join(folder, LOADED_FILE), json.dumps(data, indent=1))
 
     def field_programs(self, windows=None):
         """argv of the empty Teensy and of the supervisor (UserError if not built)."""
@@ -550,13 +573,36 @@ class FieldMixin:
             raise UserError("manca il Teensy vuoto (controllers/%s): premi Compila tutto e riprova" % EMPTY)
         return [empty], [sys.executable, supervisor]
 
+    def field_model(self, name=None):
+        """The robot configuration on the test field: `name` becomes the one, None: the last
+        chosen (kept across app restarts: an editor's Upload opens the field by itself)."""
+        path = os.path.join(self.logs(), "campo", MODEL_FILE)
+        if name is None:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    name = f.read().strip()
+            except (OSError, UnicodeDecodeError):
+                name = ""
+            return name if name in robot_configs.list_configs(self.robots_folder) else robot_configs.STANDARD
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        files.write_whole(path, name + "\n")
+        return name
+
     def new_field(self, fast=False, stream=False):
-        """stream (fase 27a): no Webots window, the 3D view inside the app."""
+        """stream (fase 27a): no Webots window, the 3D view inside the app. The four robots
+        have the configuration field_model()."""
         webots = self.require_webots()
         empty, supervisor = self.field_programs()
-        cmd = match.webots_command(webots, os.path.join(self.root, "worlds", FIELD_WORLD), fast, stream=stream)
+        ports = self.usb_ports()
+        path, temporary, model = os.path.join(self.root, "worlds", FIELD_WORLD), None, self.field_model()
+        config = robot_configs.load_config(model, self.fields, self.robots_folder)
+        if config:
+            with open(path, encoding="utf-8") as f:
+                world = robot_configs.set_fields(f.read(), config, self.fields)
+            path = temporary = match.temporary_world(world, "campo", self.root)
+        cmd = match.webots_command(webots, path, fast, stream=stream)
         cmd[-1:-1] = ["--extern-urls"]  # the robots waiting for a program, on stdout
-        return Field(cmd, flash.webots_home(webots), self.root, empty, supervisor, self.usb_ports())
+        return Field(cmd, flash.webots_home(webots), self.root, empty, supervisor, ports, model, temporary)
 
     def field_on(self):
         field = self.field
@@ -644,20 +690,36 @@ class FieldMixin:
         state = self.field.state() if self.field is not None else {
             "acceso": False, "fine": None, "robot": [], "porte": {r: flash.usb_port(r) for r in flash.ROBOTS}}
         robots = self.match_robots
+        state.setdefault("modello", self.field_model())
         state["partita"] = robots.state() if robots is not None and robots.running else None
         state["caricati"] = {r: what[1] for r, what in self.loaded_programs().items()}
         return state
 
     def field_start(self, query, body):
+        turn_on = self.field_opener(body)
+
+        def work(job):
+            self.build(job, [EMPTY])
+            return turn_on(job).state()
+
+        return self.jobs.start("campo", "Campo di prova", work)
+
+    def field_opener(self, body):
+        """The part of a job that turns the test field on with the choices of the page ("fast",
+        "view3d", "modello"), checked now: a function of the job, which returns the Field."""
         fast = bool(body.get("fast"))
         view3d = body.get("view3d") or "app"
         if view3d not in ("app", "window"):
             raise UserError("vista 3D sconosciuta: %s" % view3d)
         stream = view3d == "app" and not fast
+        model = body.get("modello")
+        if model is not None:
+            robot_configs.load_config(model, self.fields, self.robots_folder)  # refused now, not in the job
+            if self.field is None or not self.field.running:
+                self.field_model(model)
 
-        def work(job):
-            self.build(job, [EMPTY])
-            job.log("== campo di prova: Webots apre %s" % FIELD_WORLD)
+        def turn_on(job):
+            job.log("== campo di prova: Webots apre %s (robot %s)" % (FIELD_WORLD, self.field_model()))
             field = self.open_field(fast, stream)
             job.attach(field.proc)
             if not field.wait_ready(START_TIMEOUT_S, on_line=job.log):
@@ -667,9 +729,9 @@ class FieldMixin:
             for board in field.boards.values():
                 job.log("%s: %s, porta USB %d" % (board.robot, board.program.label if board.program else "-",
                                                   board.usb.number))
-            return field.state()
+            return field
 
-        return self.jobs.start("campo", "Campo di prova", work)
+        return turn_on
 
     def field_stop(self, query, body):
         self.field_on().stop()
@@ -726,13 +788,22 @@ class FieldMixin:
                 "partita": robots is not self.field}
 
     def field_load(self, query, body):
-        """A sketch of the project on a robot (job: build, then flash)."""
+        """A sketch of the project on a robot (job: build, then flash). "accendi" (the choices of
+        field_start): a field that is off is turned on in between."""
         robot = self.field_robot(body)
         name = self.check_sketch(body.get("sketch"))
-        self.target(robot)  # the field is on, or a match plays with this robot
+        turn_on, choices = None, body.get("accendi")
+        try:
+            self.target(robot)  # the field is on, or a match plays with this robot
+        except UserError:
+            if not isinstance(choices, dict) or self.match_robots is not None or (self.field is not None and self.field.running):
+                raise
+            turn_on = self.field_opener(choices)
 
         def work(job):
-            self.build(job, [name])
+            self.build(job, [name] + ([EMPTY] if turn_on else []))
+            if turn_on:
+                turn_on(job)
             exe = os.path.join(self.root, "controllers", name, exe_name(name, self.windows))
             copy = self.keep_program(robot, source=exe)
             job.log("== %s su %s" % (name, robot))
@@ -805,11 +876,24 @@ class FieldMixin:
             return {"robot": robot, "acceso": False, "live": None, "age": None}
         try:
             with open(board.live, encoding="utf-8") as f:
-                live = json.load(f)
+                live = files.load_json(f)
             age = round(max(0.0, time.time() - os.path.getmtime(board.live)), 1)
         except (OSError, ValueError):
             live, age = None, None
         return {"robot": robot, "acceso": True, "live": live, "age": age}
+
+    def field_control(self, query, body):
+        """A control of a robot moved from the page: {robot, kind: switch|push|pot, n, value}."""
+        robot, kind, n, value = self.field_robot(body), body.get("kind"), body.get("n"), body.get("value")
+        if kind not in CONTROLS:
+            raise UserError("comando sconosciuto: %r (sono %s)" % (kind, ", ".join(CONTROLS)))
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < boards.components.MAX_PINS:
+            raise UserError("numero del comando non valido")
+        lo, hi = CONTROLS[kind]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+            raise UserError("il valore va da %d a %d" % (lo, hi))
+        self.field_on().move_control(robot, kind, n, value)
+        return {"robot": robot, "kind": kind, "n": n, "value": value}
 
     def field_type(self, query, body):
         robot = self.field_robot(body)
@@ -910,6 +994,7 @@ ROUTES = {
     ("GET", "/api/campo/serial"): "field_serial",
     ("GET", "/api/campo/live"): "field_live",
     ("POST", "/api/campo/serial"): "field_type",
+    ("POST", "/api/campo/comando"): "field_control",
     ("POST", "/api/campo/monitor"): "field_monitor",
     ("POST", "/api/campo/platformio"): "field_platformio",
     ("GET", "/api/campo/arduino"): "field_arduino_state",
