@@ -927,7 +927,7 @@ Il regolamento prevede Technical Challenges che cambiano ogni anno (`docs/regola
 Non finisce mai: ogni giro si sceglie una zona, cerca errori apposta e lascia un test per ognuno.
 **Dipende da**: —. Un giro per PR. Zone:
 - [ ] Costruttore e componenti: valori estremi, file rotti, combinazioni che il PROTO rifiuta
-- [x] API dell'app: file rotti o spariti (giro 3); da provare: due finestre aperte insieme
+- [x] API dell'app: file rotti o spariti (giro 3); due finestre insieme (giro 3, a mano)
 - [x] Partite: disco pieno, serie interrotta (giro 3)
 - [ ] Nomi utente con spazi e accenti su Windows e Mac (giro 3: provati a mano su Linux, funzionano)
 - [ ] Una notte di partite: memoria e file aperti stabili
