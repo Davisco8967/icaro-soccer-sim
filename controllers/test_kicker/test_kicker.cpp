@@ -3,12 +3,9 @@
 // - more power, faster ball;
 // - after a kick kickerReady() is false and a new kick does nothing until the
 //   recharge time has passed;
-// - kicker power test of the 2026 rules (appendix): robot at its own goal, kick into
-//   the opposite goal; passed if, after bouncing off the opposite goal, the ball does
-//   not come back to the back wall of the kicker's goal. It must pass at low power and
-//   fail at full power. The goal is 10 cm high and the robot taller, so the robot
-//   stands against the front of the goal (as deep as it fits); it is taken away once
-//   the ball has left, as a referee would.
+// - kicker power test of the 2027 rules (appendix): the robot on its back with the kicker
+//   facing up, the ball in the capture zone, a vertical kick; passed if the ball does not
+//   go above 100 cm. It must pass at low power and fail at full power.
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -26,7 +23,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kBallR = 0.0427 / 2;
-constexpr double kGoalMouth = 1.075, kGoalBack = 1.075 + 0.074, kGoalHalfW = 0.30;  // SPEC §2
+constexpr double kMaxHeight = 1.0;  // rules 2027, appendix: height of the ball in the kicker test
 constexpr double kLowPower = 0.3;
 
 Supervisor *sup;
@@ -60,31 +57,33 @@ double kickSpeed(double power) {
   return best;
 }
 
-// 2026 kicker power test; returns true if passed. *reached: ball touched the far goal.
-bool powerTest(double power, bool *reached) {
+// 2027 kicker power test: height reached by the ball (its centre above the floor, m).
+double kickHeight(double power) {
+  probe->send("dribbler 0");
   const double hull = fieldOf(robot, "bodyRadius")->getSFFloat() * std::cos(kPi / 12);
-  setUp(-kGoalMouth + hull + 0.003, 0.0, 2.1);
+  simtest::place(ball, 0, 1.7, kBallR);
+  probe->run(2.1);  // recharge
+  // On its back: the robot's +X (the kicker) up, its floor side towards the world's +X.
+  const double up[4] = {0, 1, 0, -kPi / 2}, centre[3] = {0, 0, hull + 0.001};
+  fieldOf(robot, "translation")->setSFVec3f(centre);
+  fieldOf(robot, "rotation")->setSFRotation(up);
+  robot->resetPhysics();
+  probe->run(0.3);
+  // The ball on the plate, held there until the kick.
+  const double *p = robot->getPosition();
+  simtest::place(ball, p[0] - kBallR, p[1], p[2] + plateX + kBallR + 0.0005);
   char cmd[32];
   std::snprintf(cmd, sizeof cmd, "kick %g", power);
   probe->send(cmd);
-  probe->run(0.4);
-  simtest::place(robot, 0, 1.6, 0, 0);  // the referee takes the robot away (outside the walls)
-  *reached = false;
-  bool back = false;
-  double still = 0;
-  const double end = sup->getTime() + 25;
-  while (sup->getTime() < end && still < 0.5) {
+  double best = 0;
+  const double end = sup->getTime() + 1.0;  // 100 cm: 0.45 s to go up
+  while (sup->getTime() < end) {
     probe->run(sup->getBasicTimeStep() / 1000);
-    // A fast ball moves up to 2.5 cm per step and bounces within the step: allow it.
-    const double *p = ball->getPosition();
-    if (std::fabs(p[1]) < kGoalHalfW && p[0] >= kGoalBack - kBallR - 0.025) *reached = true;
-    if (*reached && std::fabs(p[1]) < kGoalHalfW && p[0] <= -(kGoalBack - kBallR - 0.01)) back = true;
-    const double *v = ball->getVelocity();
-    still = std::hypot(v[0], v[1]) < 0.002 ? still + sup->getBasicTimeStep() / 1000 : 0;
+    best = std::fmax(best, ball->getPosition()[2]);
   }
-  info("kicker test at power %.2f: %s the far goal, %s to the kicker's goal back wall (ball stopped at x=%.2f)",
-       power, *reached ? "reached" : "did not reach", back ? "came back" : "did not come back", ball->getPosition()[0]);
-  return *reached && !back;
+  info("kicker test at power %.2f: the ball goes up to %.0f cm (rules: at most %.0f)", power, 100 * best,
+       100 * kMaxHeight);
+  return best;
 }
 
 }  // namespace
@@ -125,11 +124,10 @@ int main() {
   probe->run(recharge);
   check(probe->value("ready", -1) == 1, "kickerReady() still false after %.1f s", recharge);
 
-  // 2026 kicker power test.
-  bool reached = false;
-  check(powerTest(kLowPower, &reached), "kicker test at power %.1f should pass", kLowPower);
-  check(reached, "at power %.1f the ball does not even reach the far goal", kLowPower);
-  check(!powerTest(1.0, &reached), "kicker test at full power should fail");
-  check(reached, "at full power the ball does not reach the far goal");
+  // 2027 kicker power test.
+  const double low = kickHeight(kLowPower);
+  check(low <= kMaxHeight, "kicker test at power %.1f should pass", kLowPower);
+  check(low > 0.3, "at power %.1f the ball goes up only %.2f m: no kick?", kLowPower, low);
+  check(kickHeight(1.0) > kMaxHeight, "kicker test at full power should fail");
   return simtest::finish(*sup, "test_kicker");
 }

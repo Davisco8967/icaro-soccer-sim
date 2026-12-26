@@ -1,0 +1,15 @@
+{
+  "descrizione": "Palla ferma davanti al robot, porta vuota: deve solo tirare dritto.",
+  "obiettivo": "gol",
+  "tempo": 8,
+  "palla": {
+    "x": 0.45,
+    "y": 0
+  },
+  "robot": {
+    "Y1": {
+      "x": 0.1,
+      "y": 0
+    }
+  }
+}

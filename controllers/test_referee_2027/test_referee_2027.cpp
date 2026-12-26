@@ -1,4 +1,4 @@
-// test_referee_2026: the referee with the 2026 rules (worlds/test_referee_2026.wbt,
+// test_referee_2027: the referee with the 2027 rules (worlds/test_referee_2027.wbt,
 // docs/ROADMAP.md fase 18). Four IcaroRobot run hal_probe: this supervisor makes each of them
 // spin in place while its startSignal() is true and stand still otherwise, like a sketch
 // that obeys the referee. Then, in order:
@@ -9,7 +9,10 @@
 // - a ball on the roof of the blue goal is no goal; inside the goal it is;
 // - at the kick-off after the goal blue 2 goes on spinning: damaged ("early_start");
 // - the human referee (control.json, as the app writes it) pauses the game: everybody sees
-//   stop; then resumes it.
+//   stop; then resumes it;
+// - yellow 1 touches a wall: out, and still out after its penalty while nothing interrupts the
+//   game; blue 1 against yellow 2 on its pushing line, without the ball: pushing, the ball
+//   moves, and yellow 1 comes back in a corner of its own half, facing its goal.
 #include <webots/Node.hpp>
 #include <webots/Supervisor.hpp>
 
@@ -29,11 +32,11 @@ using simtest::jsonField;
 
 namespace {
 
-const char *kLog = "../../build/test_referee_2026.jsonl";  // referee controllerArgs
-const char *kControl = "../../build/test_referee_2026_control.json";
+const char *kLog = "../../build/test_referee_2027.jsonl";  // referee controllerArgs
+const char *kControl = "../../build/test_referee_2027_control.json";
 const char *kNames[] = {"Y1", "Y2", "B1", "B2"};
 constexpr int kRobots = 4;
-constexpr int kY2 = 1, kB2 = 3;
+constexpr int kY1 = 0, kY2 = 1, kB1 = 2, kB2 = 3;
 constexpr double kBallR = 0.04267 / 2;
 constexpr double kRoofTop = 0.11;  // goal: 10 cm inside, 1 cm panels (protos/RCJInfraredField.proto)
 constexpr double kGoalMouth = 1.075;
@@ -130,7 +133,7 @@ int main() {
   webots::Supervisor sup;
   Test test(sup);
   if (!check(test.ready(), "the world needs BALL, Y1, Y2, B1 and B2"))
-    return simtest::finish(sup, "test_referee_2026");
+    return simtest::finish(sup, "test_referee_2027");
 
   // Kick-off: stop for everybody, then start; robots that obey are not early.
   if (!test.runUntil(0.5)) return 0;
@@ -217,5 +220,28 @@ int main() {
   if (!test.runUntil(pauseAt + 2.0)) return 0;
   check(events("paused").size() == 1 && events("resumed").size() == 1, "control.json resume: no resumed event");
   check(test.starts() == "1110", "resumed: robots see %s, 1110 expected", test.starts().c_str());
-  return simtest::finish(sup, "test_referee_2026");
+
+  // Out of bounds, back only at an interruption (rules 2027).
+  simtest::place(test.node(kY1), -0.3, 0.91 - 0.103, 0);
+  const double wallAt = sup.getTime();
+  if (!test.runUntil(wallAt + 7.5)) return 0;
+  const Event out = eventFor("out_of_bounds", "Y1");
+  check(out.t >= wallAt && out.t < wallAt + 0.1, "Y1 against the wall: out of bounds expected");
+  check(eventFor("robot_return", "Y1").t < 0 && test.starts() == "0111",
+        "Y1 after its 6 s, nothing interrupted: still out expected, robots see %s", test.starts().c_str());
+  simtest::place(test.node(kY2), -0.86, 0, 0);
+  simtest::place(test.node(kB1), -0.86 + 2 * 0.1085 + 0.004, 0, 0);
+  const double pushAt = sup.getTime();
+  if (!test.runUntil(pushAt + 0.5)) return 0;
+  const std::vector<Event> pushes = events("pushing");
+  check(pushes.size() == 1 && pushes[0].t < pushAt + 0.1, "defender on its pushing line: one pushing expected, %zu found",
+        pushes.size());
+  const Event corner = eventFor("robot_return", "Y1");
+  const double *c = test.node(kY1)->getPosition();
+  info("pushing at %.3f s, Y1 back at %.3f s at (%.3f, %.3f)", pushes.empty() ? -1.0 : pushes[0].t, corner.t, c[0], c[1]);
+  check(!pushes.empty() && std::fabs(corner.t - pushes[0].t) < 1e-6, "Y1 back at the pushing expected");
+  check(c[0] < -0.85 && c[0] > -0.97 && std::fabs(c[1]) > 0.55 && std::fabs(c[1]) < 0.67,
+        "Y1 back in a corner of its own half, off the white lines expected");
+  check(test.starts() == "1111", "after the pushing the robots see %s, all start expected", test.starts().c_str());
+  return simtest::finish(sup, "test_referee_2027");
 }

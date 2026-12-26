@@ -8,13 +8,16 @@
 
 #include <stdint.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "arduino_sim/pin_bus.h"
 #include "sim_models/bno055.h"
+#include "sim_models/i2c_table.h"
 #include "sim_models/pin_wiring.h"
+#include "sim_models/ssd1306.h"
 
 namespace arduinosim {
 
@@ -50,13 +53,23 @@ class RobotIo {
     (void)out;
     return false;
   }
+  virtual double batteryCurrent() { return 0; }  // A
+  // Where someone put a control of the robot (the app's test field): kind switch, push or pot,
+  // value 0..1. False: nobody touched it, it stays as the wiring says.
+  virtual bool control(const std::string &kind, int index, double *value) {
+    (void)kind;
+    (void)index;
+    (void)value;
+    return false;
+  }
 };
 
 class WiredRobot : public PinBus {
  public:
   // `wiring`: lines separated by '\n' or '|'; `t`: simulated time now; `stepNs`: the
-  // simulation step.
-  WiredRobot(RobotIo &io, const std::string &wiring, uint64_t t, uint64_t stepNs);
+  // simulation step; `i2cDevices`: the chips the lines "sensor" name, one per line as in
+  // sim_models/i2c_table.h.
+  WiredRobot(RobotIo &io, const std::string &wiring, uint64_t t, uint64_t stepNs, const std::string &i2cDevices = "");
 
   // Wiring errors and devices the robot does not have, one message each.
   const std::vector<std::string> &problems() const { return problems_; }
@@ -65,26 +78,56 @@ class WiredRobot : public PinBus {
   // fase 19): pin, what the wiring puts there, mode, what the sketch drives and what an
   // input reads.
   std::string pinsJson(uint64_t t);
+  // The controls, the displays, the LED strips and who answers on the I2C buses, as a JSON
+  // object for the same page (fase 39).
+  std::string panelJson() const;
 
   int level(int pin, uint64_t t) override;
   double analog(int pin, uint64_t t) override;
   uint64_t nextChange(int pin, uint64_t t) override;
   void output(int pin, const PinOutput &out, uint64_t t) override;
   void step(uint64_t t) override;
+  void strip(int pin, const uint8_t *data, size_t n) override;
   I2cDevice *i2c(int sda, int scl, uint8_t address) override;
 
  private:
-  enum class Source : uint8_t { None, Ir, Line, Echo, EncoderA, EncoderB, Ball, Button, Battery, Mux };
-  // A BNO055 of the wiring on its I2C pins.
+  enum class Source : uint8_t { None, Ir, Line, Echo, EncoderA, EncoderB, Ball, Button, Battery, Mux, Switch, Pot };
   struct Bno055Device : I2cDevice {
-    Bno055Device(int sda_, int scl_, uint8_t address_, int placement, uint64_t t)
-        : sda(sda_), scl(scl_), address(address_), chip(placement, t) {}
+    Bno055Device(int placement, uint64_t t) : chip(placement, t) {}
     bool ack(uint64_t t) override { return chip.ack(t); }
     size_t write(const uint8_t *data, size_t n, uint64_t t) override { return chip.write(data, n, t); }
     void read(uint8_t *out, size_t n, uint64_t t) override { chip.read(out, n, t); }
-    int sda, scl;
-    uint8_t address;
     simmodels::Bno055 chip;
+  };
+  struct TableDevice : I2cDevice {
+    TableDevice(const simmodels::I2cTable &table, uint64_t t) : chip(table, t) {}
+    bool ack(uint64_t t) override { return chip.ack(t); }
+    size_t write(const uint8_t *data, size_t n, uint64_t) override { return chip.write(data, n); }
+    void read(uint8_t *out, size_t n, uint64_t) override { chip.read(out, n); }
+    simmodels::I2cTableChip chip;
+  };
+  struct DisplayDevice : I2cDevice {
+    explicit DisplayDevice(int height) : chip(height) {}
+    bool ack(uint64_t) override { return true; }
+    size_t write(const uint8_t *data, size_t n, uint64_t) override { return chip.write(data, n); }
+    void read(uint8_t *out, size_t n, uint64_t) override { chip.read(out, n); }
+    simmodels::Ssd1306 chip;
+  };
+  // A device of the wiring on its I2C pins; one of the three pointers is `device`.
+  struct I2cSlot {
+    int sda = -1, scl = -1;
+    uint8_t address = 0;
+    std::string name;
+    std::unique_ptr<I2cDevice> device;
+    Bno055Device *bno = nullptr;
+    TableDevice *table = nullptr;
+    DisplayDevice *display = nullptr;
+    uint64_t uses = 0;  // times the sketch called its address
+  };
+  struct Strip {
+    int item = 0;
+    std::vector<uint8_t> data;  // as sent, green first
+    bool sent = false;
   };
   struct Input {
     Source source = Source::None;
@@ -108,6 +151,8 @@ class WiredRobot : public PinBus {
   int driven(int pin) const;
   void updateActuators(int pin, uint64_t t);
   void readSensors(uint64_t t);
+  double controlValue(const simmodels::WiringItem &item) const;
+  double quantity(const std::string &name, int index, const simmodels::Bno055Motion &m, uint64_t t);
 
   RobotIo &io_;
   simmodels::Wiring wiring_;
@@ -127,7 +172,10 @@ class WiredRobot : public PinBus {
   uint64_t pressEnd_ = 0;
   bool kickerHigh_ = false;
   double buzzerHz_ = -1;
-  std::vector<std::unique_ptr<Bno055Device>> i2cDevices_;
+  std::vector<I2cSlot> i2cDevices_;
+  std::map<int, uint64_t> i2cMisses_;  // sda << 16 | scl << 8 | address with no device: times called
+  std::vector<double> controls_;       // of wiring_.items: switch and push 0/1, pot 0..1
+  std::map<int, Strip> strips_;        // by pin
 };
 
 }  // namespace arduinosim

@@ -56,6 +56,12 @@ class PinBus {
     (void)address;
     return nullptr;
   }
+  // The sketch sent `n` bytes to the addressable LEDs on `pin` (Adafruit_NeoPixel.h).
+  virtual void strip(int pin, const uint8_t *data, size_t n) {
+    (void)pin;
+    (void)data;
+    (void)n;
+  }
   // Level (0/1) something outside drives on the pin at time t; -1 if nothing does (the
   // pin then reads its pull-up or pull-down, LOW without one).
   virtual int level(int pin, uint64_t t) = 0;

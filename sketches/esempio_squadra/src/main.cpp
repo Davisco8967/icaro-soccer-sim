@@ -32,7 +32,7 @@ const float TURN_MAX = 0.35f;
 const float FRONT_DEG = 12.0f;       // ball this close to straight ahead = in front
 const float NEAR_PULSE = 300.0f;     // IR pulse (us) where circling starts to widen
 const float CLOSE_PULSE = 470.0f;    // IR pulse (us) of a ball touching the front
-const float KICK_POWER = 0.3f;       // legal power: passes the 2026 kicker test
+const float KICK_POWER = 0.3f;       // legal power: passes the 2027 kicker test
 const float KICK_MAX_X = -0.4f;      // m: the striker kicks only from beyond this line
 const float KICK_AIM_DEG = 8.0f;     // largest heading error for a shot
 const float CLEAR_AIM_DEG = 20.0f;   // largest heading error for a clearing kick

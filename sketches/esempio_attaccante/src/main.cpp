@@ -8,7 +8,7 @@
 //   face the opponent goal (heading 0 = direction at start = towards that goal);
 // - find the ball with the IR ring, circle round it to get behind it, push it:
 //   facing the goal, "ball in front" means ball and goal in line;
-// - 2026 rules: never touch a wall, never be completely inside a penalty area. The
+// - 2027 rules: never touch a wall, never be completely inside a penalty area. The
 //   position keeps the robot away from both (the white line can be crossed): other
 //   robots and the goals shorten the sonar readings, so the limits use the interval
 //   the position is surely in, not the guess. The line sensors are the safety net
@@ -18,7 +18,7 @@
 //   area, following the ball sideways. Alone (no team mate heard), it always attacks;
 // - referee stop signal: everything stops;
 // - dribbler on when the ball is close in front; with the ball in the mouth, facing the
-//   goal and not too far, kick (KICK_POWER passes the 2026 kicker test with the
+//   goal and not too far, kick (KICK_POWER passes the 2027 kicker test with the
 //   default robot, see test_kicker). Pushing the ball at the opponent's area also
 //   works: the robot stops at the area and the ball rolls on.
 #include <Arduino.h>
@@ -26,18 +26,19 @@
 #include <icaro_hal.h>
 
 // ---- Tuning ------------------------------------------------------------------
+// "@regola min .. max": numbers the Palestra can tune on its own (docs/ROADMAP.md fase 42).
 const uint16_t LINE_WHITE = 512;     // lineRead() above this = white line
-const float CHASE_DUTY = 0.5f;       // going to the ball
-const float ORBIT_DUTY = 0.4f;       // circling round the ball
-const float PUSH_DUTY = 0.45f;       // pushing the ball
+const float CHASE_DUTY = 0.5f;       // going to the ball @regola 0.3 .. 0.9
+const float ORBIT_DUTY = 0.4f;       // circling round the ball @regola 0.25 .. 0.7
+const float PUSH_DUTY = 0.45f;       // pushing the ball @regola 0.3 .. 0.9
 const float ESCAPE_DUTY = 0.6f;      // away from a line
 const unsigned long ESCAPE_MS = 220;
 const float TURN_GAIN = 0.012f;      // per degree of heading error
 const float TURN_MAX = 0.35f;
-const float FRONT_DEG = 12.0f;       // ball this close to straight ahead = in front
+const float FRONT_DEG = 12.0f;       // ball this close to straight ahead = in front @regola 5 .. 25
 const float NEAR_PULSE = 300.0f;     // IR pulse (us) where circling starts to widen
 const float CLOSE_PULSE = 470.0f;    // IR pulse (us) of a ball touching the front
-const float KICK_POWER = 0.3f;       // legal power: passes the 2026 kicker test
+const float KICK_POWER = 0.3f;       // legal power: passes the 2027 kicker test
 const float KICK_MAX_X = -0.4f;      // m: kick only from beyond this line (own half too far)
 const float KICK_AIM_DEG = 8.0f;     // largest heading error for a shot
 const float DRIBBLE_CLOSENESS = 0.7f;

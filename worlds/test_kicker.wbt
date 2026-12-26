@@ -7,7 +7,7 @@ EXTERNPROTO "../protos/IcaroRobot.proto"
 
 RCJWorldInfo {
   info [
-    "test_kicker: kicker power, recharge and the 2026 kicker power test (docs/SPEC.md 4.3)."
+    "test_kicker: kicker power, recharge and the 2027 kicker power test (docs/SPEC.md 4.3)."
   ]
 }
 Viewpoint {

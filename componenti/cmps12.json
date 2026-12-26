@@ -1,0 +1,44 @@
+{
+  "formato": 1,
+  "tipo": "dispositivo_i2c",
+  "nome": "CMPS12, bussola compensata",
+  "produttore": "Devantech",
+  "codice": "CMPS12",
+  "note": "Direzione in 0x01 (0-255 per un giro) e 0x02-0x03 (decimi di grado), in senso orario dal nord. Calibrazione sempre completa.",
+  "parametri": {
+    "indirizzo": "0x60",
+    "registri": [
+      {
+        "registro": "0x01",
+        "nome": "direzione, 0-255",
+        "grandezza": "direzione_oraria",
+        "formato": "u8",
+        "scala": 0.7083333
+      },
+      {
+        "registro": "0x02",
+        "nome": "direzione, 0-3599",
+        "grandezza": "direzione_oraria",
+        "formato": "u16be",
+        "scala": 10
+      },
+      {
+        "registro": "0x04",
+        "nome": "beccheggio",
+        "grandezza": "beccheggio",
+        "formato": "i8"
+      },
+      {
+        "registro": "0x05",
+        "nome": "rollio",
+        "grandezza": "rollio",
+        "formato": "i8"
+      },
+      {
+        "registro": "0x1e",
+        "nome": "calibrazione completa",
+        "valore": 255
+      }
+    ]
+  }
+}

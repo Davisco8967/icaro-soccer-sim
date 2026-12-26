@@ -6,5 +6,6 @@ per libreria, come nella cartella `libraries` dell'Arduino IDE: copiala da lì, 
 libreria e i suoi file (`scripts/sketches.py`).
 
 Funzionano le librerie che usano le funzioni di Arduino (`Wire`, `SPI`, `Serial`...); quelle
-che scrivono nei registri del chip non compilano. Sul bus I2C risponde solo la BNO055 dei
-collegamenti del robot. Dettagli in `docs/SVILUPPO.md` ("Librerie Arduino").
+che scrivono nei registri del chip non compilano (per le strisce LED il simulatore ha già la sua
+`Adafruit_NeoPixel`). Sul bus I2C rispondono i dispositivi dei collegamenti del robot: la BNO055, un
+display SSD1306 e i sensori descritti da un file di `componenti/`. Dettagli in `docs/SVILUPPO.md` ("Librerie Arduino").

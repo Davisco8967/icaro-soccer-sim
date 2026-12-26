@@ -7,7 +7,7 @@
 // comes out for), 3 s later put there again and rolled at the goal; the shot scores if it
 // reaches the back of the goal within 3 s (at the empty goal it takes less than 2 s), then play
 // goes on for 7 s (on the empty field a cleared ball comes back from the far wall: no shot of
-// the test). Accepted: at least 2 saves out of 3, and no foul in the 30 s (2026 rules: never
+// the test). Accepted: at least 2 saves out of 3, and no foul in the 30 s (2027 rules: never
 // touch a wall, never completely inside a penalty area).
 // GOALIE_TRACE=1 prints robot and ball every 0.25 s. To try other shots:
 // GOALIE_SHOTS="bx,by,tx,ty,speed;..." (start, aim in the goal mouth, m/s), at least 2 saves

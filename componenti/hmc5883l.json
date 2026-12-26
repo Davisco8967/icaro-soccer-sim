@@ -1,0 +1,72 @@
+{
+  "formato": 1,
+  "tipo": "dispositivo_i2c",
+  "nome": "HMC5883L, magnetometro",
+  "produttore": "Honeywell",
+  "codice": "HMC5883L",
+  "note": "Guadagno di fabbrica: 1090 unità per gauss (10,9 per µT). L'ordine dei registri è X, Z, Y. Chip con X in avanti e Y a sinistra.",
+  "parametri": {
+    "indirizzo": "0x1e",
+    "registri": [
+      {
+        "registro": "0x00",
+        "nome": "configurazione A",
+        "valore": 16,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x01",
+        "nome": "configurazione B",
+        "valore": 32,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x02",
+        "nome": "modo",
+        "valore": 1,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x03",
+        "nome": "X",
+        "grandezza": "mag_x",
+        "formato": "i16be",
+        "scala": 10.9
+      },
+      {
+        "registro": "0x05",
+        "nome": "Z",
+        "grandezza": "mag_z",
+        "formato": "i16be",
+        "scala": 10.9
+      },
+      {
+        "registro": "0x07",
+        "nome": "Y",
+        "grandezza": "mag_y",
+        "formato": "i16be",
+        "scala": 10.9
+      },
+      {
+        "registro": "0x09",
+        "nome": "stato: dati pronti",
+        "valore": 1
+      },
+      {
+        "registro": "0x0a",
+        "nome": "identificativo H",
+        "valore": 72
+      },
+      {
+        "registro": "0x0b",
+        "nome": "identificativo 4",
+        "valore": 52
+      },
+      {
+        "registro": "0x0c",
+        "nome": "identificativo 3",
+        "valore": 51
+      }
+    ]
+  }
+}

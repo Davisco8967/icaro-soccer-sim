@@ -252,14 +252,15 @@ class RunSeriesTest(unittest.TestCase):
                 raise PermissionError(13, "in use", dst)
             real_replace(src, dst)
 
+        data = {"stamp": "x", "a": "a", "b": "b", "planned": 1, "matches": [], "state": "running"}
         os.replace = replace
         try:
-            series.write_series(self.root, {"state": "running"})
+            series.write_series(self.root, data)
         finally:
             os.replace = real_replace
         self.assertEqual(len(failures), 2)
-        self.assertEqual(series.read_series(self.root), {"state": "running"})
-        self.assertFalse(os.path.exists(os.path.join(self.root, "series.json.tmp")))
+        self.assertEqual(series.read_series(self.root), data)
+        self.assertEqual([n for n in os.listdir(self.root) if n.endswith(".tmp")], [])
 
 
 if __name__ == "__main__":

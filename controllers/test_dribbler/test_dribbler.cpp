@@ -22,7 +22,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kBallR = 0.0427 / 2;
-constexpr double kCaptureZone = 0.015;  // rules 2026
+constexpr double kCaptureZone = 0.015;  // rules 2027
 constexpr double kLostAhead = 0.01;     // ball more than 1 cm in front of the hull = lost
 constexpr double kTurnDuty = 0.05;      // about 1 rad/s
 constexpr double kRamp = 0.8;           // s to reach it

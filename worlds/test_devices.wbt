@@ -1,0 +1,54 @@
+#VRML_SIM R2027a utf8
+
+EXTERNPROTO "../protos/RCJWorldInfo.proto"
+EXTERNPROTO "../protos/RCJInfraredField.proto"
+EXTERNPROTO "../protos/IcaroRobot.proto"
+
+RCJWorldInfo {
+  info [
+    "test_devices: sketches/prova_dispositivi on the virtual Teensy 4.1 reads chips described only"
+    "by a file of componenti/ (CMPS12, INA219: field i2cDevices, checked against the files by"
+    "tests/unit/test_components.py), an SSD1306, a switch, a button, a potentiometer and a strip"
+    "of LEDs (docs/ROADMAP.md fase 39)."
+  ]
+}
+Viewpoint {
+  orientation -0.4247 0.4247 0.7996 1.7918
+  position 0 -1.0 1.25
+}
+RCJInfraredField {
+}
+DEF ROBOT IcaroRobot {
+  translation 0 0 0
+  rotation 0 0 1 0.6
+  name "devices"
+  controller "prova_dispositivi"
+  wiring [
+    "motor 0 = pwm=2 dir=6"
+    "motor 1 = pwm=3 dir=7"
+    "motor 2 = pwm=4 dir=8"
+    "motor 3 = pwm=5 dir=9"
+    "sensor = cmps12 i2c=0x60"
+    "sensor = ina219 i2c=0x40"
+    "display = ssd1306 i2c=0x3c"
+    "switch 0 = 30 on"
+    "push 0 = 31"
+    "pot 0 = A3 value=0.25"
+    "strip 0 = 32 count=8"
+  ]
+  i2cDevices [
+    "cmps12 width=1 bit7=0 period=0.0 boot=0.0 0x01=direzione_oraria:u8:0.7083333:0.0:0 0x02=direzione_oraria:u16be:10.0:0.0:0 0x04=beccheggio:i8:1.0:0.0:0 0x05=rollio:i8:1.0:0.0:0 0x1e=255.0:u8:1.0:0.0:0"
+    "ina219 width=2 bit7=0 period=0.0 boot=0.0 0x00=14751.0:u16be:1.0:0.0:0:rw 0x01=corrente:i16be:10000.0:0.0:0 0x02=batteria:u16be:250.0:0.0:3 0x04=corrente:i16be:10000.0:0.0:0 0x05=0.0:u16be:1.0:0.0:0:rw"
+  ]
+}
+Robot {
+  name "test_devices"
+  controller "test_devices"
+  supervisor TRUE
+  children [
+    Receiver {
+      name "team listener"
+      channel 1
+    }
+  ]
+}

@@ -7,6 +7,7 @@ platformio.ini, see platformio_env() below:
   [env:sim]
   platform = native@1.2.1
   lib_compat_mode = off
+  lib_ignore = Adafruit NeoPixel
   extra_scripts = pre:<simulator>/tools/platformio/icaro_sim.py
   custom_icaro_sim = <simulator>          the simulator folder
   custom_icaro_webots = <Webots folder>   WEBOTS_HOME of this computer
@@ -106,6 +107,7 @@ def platformio_env(root, webots_home, robot, usb_port, board=DEFAULT_BOARD):
         "; Scritto dall'app (scheda Campo di prova, Collega PlatformIO): si può riscrivere da lì.",
         "platform = %s" % NATIVE,
         "lib_compat_mode = off",
+        "lib_ignore = Adafruit NeoPixel",  # writes on the chip's registers: the simulated core has its own
         "extra_scripts = pre:%s" % slash(os.path.join(root, "tools", "platformio", "icaro_sim.py")),
         "custom_icaro_sim = %s" % slash(root),
         "custom_icaro_webots = %s" % slash(webots_home),

@@ -48,12 +48,17 @@ import app_window  # noqa: E402  (app/: the window of the app, fase 27b)
 import boards  # noqa: E402
 import compare_runs  # noqa: E402
 import components  # noqa: E402
+import design  # noqa: E402
+import drill_app  # noqa: E402  (app/: the Palestra, fase 40)
+import tune_app  # noqa: E402  (app/: the autotuning, fase 42)
 import flash  # noqa: E402
+import files  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import fusion_import  # noqa: E402
 import match  # noqa: E402
 import omni_app  # noqa: E402  (app/: the omni camera routes)
 import rcj_rules  # noqa: E402  (the field the 2D view draws, as the referee sees it)
+import parts  # noqa: E402
 import robots  # noqa: E402
 import run_trial  # noqa: E402
 import series  # noqa: E402
@@ -356,7 +361,7 @@ def package_info(root=ROOT):
     """pacchetto.json of the single package (scripts/package.py), or None in a repository."""
     try:
         with open(os.path.join(root, "pacchetto.json"), encoding="utf-8") as f:
-            info = json.load(f)
+            info = files.load_json(f)
     except (OSError, ValueError):
         return None
     return info if isinstance(info, dict) else None
@@ -374,8 +379,11 @@ def open_folder(path, platform=sys.platform, popen=subprocess.Popen):
     if platform.startswith("win"):
         os.startfile(path)  # noqa: only on Windows
     else:
-        popen(["open" if platform == "darwin" else "xdg-open", path],
-              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            popen(["open" if platform == "darwin" else "xdg-open", path],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            raise UserError("non riesco ad aprire la cartella da qui: è %s" % path)
 
 
 def view3d_of(body):
@@ -531,6 +539,8 @@ class Job:
         self.proc, self.procs, self.stopping = None, [], False  # procs: all (a series plays several at once)
         self.events_path = None  # referee log of the match, for the live score
         self.series_folder = None  # folder of a series, for its progress
+        self.drill = None  # tries of a situation so far (drill_app.py)
+        self.tune = None  # a search so far (tune_app.py)
         self.stream = None  # port of the 3D view streamed by Webots (fase 27a)
         self.started = time.time()
         self.lock = threading.Lock()
@@ -578,6 +588,10 @@ class Job:
             snap["live"] = live_state(match.read_events(self.events_path))
         if self.series_folder:
             snap["series"] = series_view(self.series_folder)
+        if self.drill:
+            snap["drill"] = self.drill
+        if self.tune:
+            snap["tune"] = self.tune
         if self.stream:
             snap["stream"] = self.stream
         return snap
@@ -604,7 +618,8 @@ class Jobs:
                 job.state = "stopped" if job.stopping else "failed"
             except Exception as e:  # shown on the page: the app must keep running
                 job.log(traceback.format_exc())
-                job.error, job.state = "errore interno: %s" % e, "failed"
+                text = files.problem(e) if isinstance(e, OSError) else None
+                job.error, job.state = text or "errore interno: %s" % e, "failed"
 
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
@@ -615,7 +630,7 @@ class Jobs:
 
 # ---- The app ------------------------------------------------------------------------------
 
-class App(omni_app.OmniMixin, flash_app.FieldMixin):
+class App(omni_app.OmniMixin, flash_app.FieldMixin, drill_app.DrillMixin, tune_app.TuneMixin):
     def __init__(self, root=ROOT, robots_folder=None, webots=None, windows=os.name == "nt"):
         self.root, self.windows = root, windows
         self.robots_folder = robots_folder or os.path.join(root, "robots")
@@ -769,6 +784,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
     def build_job(self, query, body):
         names = body.get("sketches")
         if names is not None:
+            if not isinstance(names, list):
+                raise UserError("sketches: serve una lista di nomi")
             names = [self.check_sketch(n) for n in names]
         title = "Compila " + (", ".join(names) if names else "tutto")
         return self.jobs.start("build", title, lambda job: (self.build(job, names), {"built": names or "tutto"})[1])
@@ -1081,7 +1098,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             try:
                 status = self.run_process(job, match.webots_command(webots, path, fast=False))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             return {"status": status}
 
         return self.jobs.start("try", "Prova %s" % name, work)
@@ -1091,12 +1108,20 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
 
     def robot_get(self, query, body):
         name = (query.get("name") or [robots.STANDARD])[0]
-        return {"name": name, "config": robots.load_config(name, self.fields, self.robots_folder)}
+        return {"name": name, "config": robots.load_config(name, self.fields, self.robots_folder, limits=False)}
 
     def robot_save(self, query, body):
         name = body.get("name")
         saved = robots.save_config(name, body.get("config", {}), self.fields, self.robots_folder)
         return {"name": name, "config": saved}
+
+    def _check_but_wiring(self, config):
+        """The configuration being edited without its wiring lines, which have their own check. The
+        components apart: the default wiring need not fit them (a DRV8833 has two inputs per motor)."""
+        robots.check_config({k: v for k, v in config.items() if k not in ("wiring", robots.SLOTS_KEY)},
+                            self.fields, limits=False)
+        if config.get(robots.SLOTS_KEY):
+            robots.expand({robots.SLOTS_KEY: config[robots.SLOTS_KEY]})
 
     def robot_wiring(self, query, body):
         """Errors of the wiring lines of a configuration being edited (scheda Robot,
@@ -1106,13 +1131,13 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             raise UserError("servono lines (lista di righe) e config")
         robots.format_value("MFString", lines)
         known = robots.configurable(self.fields)
-        config = {k: v for k, v in config.items() if (k in known or k == robots.SLOTS_KEY) and k != "wiring"}
-        slots = {robots.SLOTS_KEY: config[robots.SLOTS_KEY]} if config.get(robots.SLOTS_KEY) else {}
-        # The other fields alone: the default wiring need not fit the components here.
-        robots.check_config({k: v for k, v in config.items() if k != robots.SLOTS_KEY}, self.fields)
-        robots.expand(slots)
+        config = {k: v for k, v in config.items() if (k in known or k in robots.SPECIAL_KEYS) and k != "wiring"}
+        self._check_but_wiring(config)
+        board_id = robots.wiring_board(config)
         return {"errors": robots.wiring_problems(lines, config, self.fields),
-                "board": boards.board(robots.wiring_board(config))}
+                "warnings": boards.wiring_warnings(lines, board_id),
+                "pins": sorted(boards.pin_usage(lines, board_id)),
+                "board": boards.board(board_id)}
 
     def robot_pins(self, query, body):
         """The pin map of a configuration being edited (scheda Robot, "Pin della scheda"):
@@ -1123,7 +1148,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         if not isinstance(config, dict):
             raise UserError("serve config (un oggetto)")
         known = robots.configurable(self.fields)
-        config = {k: v for k, v in config.items() if k in known or k == robots.SLOTS_KEY}
+        config = {k: v for k, v in config.items() if k in known or k in robots.SPECIAL_KEYS}
         lines = config.get("wiring")
         if lines is None:
             lines = {f["name"]: f["default"] for f in self.fields}.get("wiring") or []
@@ -1136,6 +1161,20 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         return {"board": boards.board(board_id),
                 "pins": {str(p): use for p, use in sorted(boards.pin_usage(lines, board_id).items())},
                 "errors": robots.wiring_problems(lines, config, self.fields)}
+
+    def robot_design(self, query, body):
+        """How the configuration being edited will behave (scheda Robot, "Come andrà"), and the
+        saved robot "confronta" beside it: scripts/design.py, no Webots."""
+        config, other = body.get("config"), body.get("confronta")
+        if not isinstance(config, dict):
+            raise UserError("serve config (un oggetto)")
+        self._check_but_wiring(config)
+        res = {"righe": [dict(zip(("id", "nome", "unita", "decimali", "fattore", "meglio"), row)) for row in design.ROWS],
+               "robot": design.report(config, self.fields)}
+        if other:
+            res["confronto"] = design.report(robots.load_config(other, self.fields, self.robots_folder, limits=False),
+                                             self.fields)
+        return res
 
     # ---- Electronic components (scripts/components.py, scheda Robot "Componenti") ------
     def components_list(self, query, body):
@@ -1206,7 +1245,9 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         return {"id": cid, "component": saved}
 
     def components_fields(self, query, body):
-        """{field: [value, slot]} that the components {slot: id} of a robot give."""
+        """{field: [value, slot]} that the components {slot: id} of a robot give, and its parts
+        list with slot "pezzi". "distinta": the totals of the list (parts.summary) of "config", the
+        robot being edited, or {"errore"} of a wrong part."""
         slots = body.get("componenti") or {}
         out = {}
         try:
@@ -1217,7 +1258,20 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                 out.setdefault(field, [value, "driver_motori"])  # what two slots give together
         except components.ComponentError as e:
             raise UserError(str(e))
-        return {"fields": out}
+        config = body.get("config") or {}
+        if not isinstance(config, dict):
+            raise UserError("config deve essere un oggetto")
+        config = {k: v for k, v in config.items() if k not in robots.PARTS_FIELDS}
+        listed = config.pop(robots.PARTS_KEY, None) or []
+        self._check_but_wiring(config)
+        values = {f["name"]: f["default"] for f in self.fields}
+        values.update(robots.expand(config))
+        try:
+            total = parts.summary(listed, values)
+            out.update((field, [value, robots.PARTS_KEY]) for field, value in total["campi"].items())
+        except parts.PartsError as e:
+            total = {"errore": str(e)}
+        return {"fields": out, "distinta": dict(total, massimo=robots.MAX_MASS)}
 
     def components_delete(self, query, body):
         cid = body.get("id")
@@ -1242,7 +1296,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             raise UserError("file vuoto: scegli l'export di Fusion (.icaro.zip, .obj o .stl)")
         text = (query.get("opzioni") or [""])[0]
         try:
-            options = json.loads(text) if text else {}
+            options = files.parse_json(text) if text else {}
         except ValueError:
             raise UserError("opzioni non valide")
         if not isinstance(options, dict):
@@ -1312,7 +1366,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             try:
                 self.run_process(job, match.webots_command(webots, path, fast=True))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             return rules_result(job.all_lines()[first:])
 
         return self.jobs.start("rules", "Controllo regolamento", work)
@@ -1382,7 +1436,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
             except RuntimeError as e:
                 raise UserError(str(e))
             finally:
-                os.remove(path)
+                match.remove_world(path)
             job.log("%d righe -> logs/%s" % (rows, os.path.basename(out)))
             return {"file": rel_log(out, os.path.join(self.root, "logs")), "rows": rows}
 
@@ -1452,6 +1506,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/robot/check"): "robot_check",
         ("POST", "/api/robot/wiring"): "robot_wiring",
         ("POST", "/api/robot/pins"): "robot_pins",
+        ("POST", "/api/robot/progetto"): "robot_design",
         ("POST", "/api/robot/fusion/analizza"): "fusion_analyze",
         ("POST", "/api/robot/fusion/importa"): "fusion_import_robot",
         ("POST", "/api/robot/fusion/cartella"): "open_fusion_folder",
@@ -1469,6 +1524,8 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/trial/compare"): "trial_compare",
         ("POST", "/api/quit"): "quit",
         **omni_app.ROUTES,
+        **drill_app.ROUTES,
+        **tune_app.ROUTES,
         **flash_app.ROUTES,
     }
     RAW_BODY = ("/api/upload", "/api/robot/fusion/analizza", "/api/robot/fusion/importa") + flash_app.RAW_BODY
@@ -1598,7 +1655,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.read_body(MAX_UPLOAD)
             else:
                 raw = self.read_body(MAX_JSON)
-                body = json.loads(raw.decode("utf-8")) if raw else {}
+                body = files.parse_json(raw.decode("utf-8")) if raw else {}
                 if not isinstance(body, dict):
                     raise UserError("richiesta non valida")
             result = getattr(self.app, handler)(query, body)
@@ -1609,6 +1666,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(e)})
         except ValueError as e:
             self.send_json(400, {"error": "richiesta non valida: %s" % e})
+        except OSError as e:
+            text = files.problem(e)
+            if text is None:
+                traceback.print_exc()
+            self.send_json(500 if text is None else 400, {"error": text or "errore interno: %s" % e})
         except Exception as e:  # the app keeps running; the terminal shows what went wrong
             traceback.print_exc()
             self.send_json(500, {"error": "errore interno: %s" % e})
@@ -1690,6 +1752,46 @@ def selftest_live(client, expect, timeout=600):
 
 SELFTEST_POSE = (-0.35, 0.2, 30.0)  # robot x, y (m) and heading (deg) of the camera selftest
 SELFTEST_BALL = (0.2, 0.45)         # the ball 60 cm away, 5.6 deg to the right of the robot
+
+
+def selftest_drill(client, expect):
+    """The Palestra (fase 40): a shot at the yellow goal with the goalkeeper in the middle and
+    with it still in a corner, the same tries. The ball must really roll (without a goalkeeper
+    it goes in) and the example goalkeeper must stop more than an obstacle does."""
+    status, found = client.call("GET", "/api/situazioni")
+    shot = next((s for s in found.get("situazioni", []) if s["nome"] == "parata"), None)
+    expect(status == 200 and shot is not None and "errore" not in shot, "situations listed")
+    if shot is None:
+        return
+    shot.pop("nome")
+    won = {}
+    for label, y1 in (("goalkeeper", shot["robot"]["Y1"]), ("nobody", {"x": -0.7, "y": 0.6, "fermo": True})):
+        client.call("POST", "/api/situazioni/prova", {"nome": "parata", "situazione": dict(shot, robot={"Y1": y1}),
+                                                     "sketch": "esempio_portiere", "contro": "esempio_portiere", "prove": 4})
+        job = client.wait()
+        rows = [r["risultato"] or {} for g in (job["result"] or {}).get("giri", []) for r in g["versioni"]]
+        expect(job["state"] == "done" and len(rows) == 2 and rows[0]["prove"] == rows[1]["prove"] and rows[0]["n"] == 4,
+               "situation played, same tries same outcome (%s): %s %s" % (label, [r.get("perche") for r in rows], job.get("error") or ""))
+        won[label] = rows[0].get("riuscite") if rows else None
+    expect(won["nobody"] == 0 and (won["goalkeeper"] or 0) >= 3, "saves out of 4: %s" % won)
+
+
+def selftest_tune(client, expect):
+    """The autotuning (fase 42): a small search on the example striker, circling round the ball at
+    a third of its speed or more. The values must reach the program, nothing must be left behind."""
+    status, res = client.call("POST", "/api/regola/avvia", {
+        "sketch": "esempio_attaccante", "parametri": {"ORBIT_DUTY": [0.15, 0.7]}, "situazioni": ["palla_alle_spalle"],
+        "candidati": 2, "prove": 2, "finale": 10, "insieme": 2})
+    expect(status == 200, "search started: %s" % (res.get("error") or ""))
+    if status != 200:
+        return
+    job = client.wait()
+    found = job["result"] or {}
+    expect(job["state"] == "done" and found.get("stato") == "finita" and found["fatte"] == found["chieste"],
+           "search finished: %s %s" % (job.get("error") or "", found.get("testo")))
+    expect(not found.get("inutile") and bool(found.get("migliore")), "the values change what the robot does")
+    left = [n for n in os.listdir(os.path.join(ROOT, "sketches")) if n.startswith(tune_app.tune.COPY_PREFIX)]
+    expect(not left, "no working copy left: %s" % left)
 
 
 def selftest_camera(client, app, status, expect):
@@ -1912,6 +2014,8 @@ def selftest():
         expect(all(m.get("possession_a") is not None for m in played), "possession from the poses of each match")
         expect(bool(res.get("summary")) and res["summary"].get("matches") == 2,
                "series summary: %s" % (res.get("summary") or {}).get("verdict_text"))
+        selftest_drill(client, expect)
+        selftest_tune(client, expect)
         status, job = client.call("POST", "/api/robot/check", {"name": "tre_ruote"})
         job = client.wait()
         res = job["result"] or {}
@@ -1965,7 +2069,7 @@ def running_app(root, path=None, timeout=2.0):
     another server on the next port (two apps would build and write the same files)."""
     try:
         with open(path or flash_app.contact_path(), encoding="utf-8") as f:
-            info = json.load(f)
+            info = files.load_json(f)
     except (OSError, ValueError):
         return None
     if not isinstance(info, dict):
@@ -2003,6 +2107,7 @@ def main(argv=None):
             print("ICARO Sim è già aperto: riapro la sua finestra (%s). Per un'altra app: --new." % url.split("/?")[0])
             show_page(url, args.browser)
             return 0
+    match.sweep_worlds()  # of an app that was killed
     app = App()
     server = serve(app, PORT if args.port is None else args.port)
     url = url_of(server, app)

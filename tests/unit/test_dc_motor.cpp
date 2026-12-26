@@ -1,5 +1,6 @@
 // Unit test for libraries/sim_models/dc_motor.h (SPEC §4.1). Built by `make unit`.
 #include "sim_models/dc_motor.h"
+#include "sim_models/motor_gains.h"
 
 #include <cassert>
 #include <cmath>
@@ -49,7 +50,35 @@ static void testFriction() {
   assert(near(dcMotorFreeSpeed(DcMotorParams(), -0.5, 12), -38.2));
 }
 
+static void testCurrent() {
+  DcMotorParams p;
+  assert(simmodels::dcMotorCurrent(p, 1, 0, 12) == 0);  // no stall current: not modelled
+  p.stallCurrent = 4.9;
+  assert(near(simmodels::dcMotorCurrent(p, 1, 0, 12), 4.9));
+  assert(near(simmodels::dcMotorCurrent(p, 1, 76.4, 12), 0));
+  // Half duty at rest: half the current in the motor, a quarter from the battery.
+  assert(near(simmodels::dcMotorCurrent(p, -0.5, 0, 12), -2.45));
+  assert(near(simmodels::dcMotorBatteryCurrent(p, -0.5, 0, 12), 1.225));
+  DcMotorParams limited = p;
+  limited.maxTorque = 0.098;
+  assert(near(simmodels::dcMotorCurrent(limited, 1, 0, 12), 2.45));
+}
+
+static void testGains() {
+  const DcMotorParams weak = simmodels::dcMotorWithGain(DcMotorParams(), 0.9);
+  assert(near(dcMotorTorque(weak, 1, 0, 12), 0.9 * 0.196));
+  assert(near(dcMotorFreeSpeed(weak, 1, 12), 0.9 * 76.4));
+  using simmodels::motorGains;
+  assert(motorGains(4, {}, 0, 1) == std::vector<double>(4, 1.0));
+  assert((motorGains(3, {0.9, 1.1}, 0, 1) == std::vector<double>{0.9, 1.1, 1.0}));
+  const std::vector<double> a = motorGains(4, {}, 0.05, 7);
+  assert(a == motorGains(4, {}, 0.05, 7) && a != motorGains(4, {}, 0.05, 8));
+  for (double g : a) assert(g != 1 && std::fabs(g - 1) <= 0.15);
+}
+
 int main() {
+  testCurrent();
+  testGains();
   testStallAndNoLoad();
   testBatteryAndClamp();
   testFriction();

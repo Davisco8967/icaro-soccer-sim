@@ -19,10 +19,11 @@ the whole interval is above 0, "B è meglio" if below, "pari" if the interval li
 """
 
 import csv
-import json
 import math
 import os
 import sys
+
+import files  # same folder
 
 POSSESSION_RADIUS = 0.25   # m: the ball is a team's when its nearest robot is this close [knob]
 EQUIVALENT_GOALS = 0.5     # goals per match: a smaller difference is "pari" [knob]
@@ -62,7 +63,7 @@ def read_events(path):
     with open(path, encoding="utf-8") as f:
         for line in f:
             try:
-                events.append(json.loads(line))
+                events.append(files.parse_json(line))
             except ValueError:
                 pass
     return events
@@ -228,7 +229,7 @@ def main(argv=None):
     series_file = os.path.join(folder, "series.json")
     if os.path.isfile(series_file):
         with open(series_file, encoding="utf-8") as f:
-            series = json.load(f)
+            series = files.load_json(f)
         played = [as_a(folder_stats(os.path.join(folder, m["folder"])), m["a_team"]) for m in series["matches"]
                   if os.path.isdir(os.path.join(folder, m["folder"]))
                   and m.get("state", "finished") == "finished"]  # as series.run_series counts them

@@ -1,0 +1,19 @@
+{
+  "descrizione": "La palla è dietro al robot: girarle intorno e portarla via dalla nostra metà.",
+  "obiettivo": "allontana",
+  "tempo": 12,
+  "palla": {
+    "x": -0.6,
+    "y": 0.1
+  },
+  "robot": {
+    "Y1": {
+      "x": -0.25,
+      "y": 0
+    }
+  },
+  "variazione": {
+    "posizione": 0.06,
+    "direzione": 20
+  }
+}

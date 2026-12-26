@@ -15,6 +15,13 @@
 //   battery = A1 ratio=0.2
 //   imu = bno055 i2c=0x28 [sda=18 scl=19] [mount=p1] on the pins of an I2C bus (default
 //                                                   Wire); mount: placement P0..P7 (sim_models/bno055.h)
+//   sensor = cmps12 i2c=0x60 [sda= scl=]            a chip described by its registers: a component
+//                                                   of componenti/ (sim_models/i2c_table.h)
+//   display = ssd1306 i2c=0x3c [height=64] [sda= scl=]   OLED of 128x64 or 128x32
+//   switch 0 = 30 [on] [active=low]                 a switch to GND, "on" at the start;
+//   push 0 = 31 [active=low]                        a push button to GND;
+//   pot 0 = A3 [value=0.5]                          a potentiometer, 0..1: moved from the app
+//   strip 0 = 5 count=16 [rgbw]                     addressable LEDs (WS2812, SK6812 with rgbw)
 //
 // A pin is a number or A<n>; '#' starts a comment. scripts/robots.py checks the same
 // syntax for the app (check_wiring). Pure C++.
@@ -40,7 +47,8 @@ struct WiringItem {
   int channel = -1;                      // mux channel
   std::map<std::string, int> pins;       // named pins: pwm, dir, in1, in2, trig, echo, a, b, servo, sda, scl
   std::map<std::string, double> values;  // ratio, present, absent, min, max, i2c, mount
-  std::set<std::string> flags;           // invert, start, switch, active_low, active_high, bno055
+  std::set<std::string> flags;           // invert, start, switch, active_low, active_high, bno055, on, rgbw
+  std::string name;                      // sensor: the component
   int line = 0;                          // line of the wiring text, for messages
 
   bool has(const std::string &name) const { return pins.count(name) > 0; }
@@ -94,18 +102,23 @@ inline bool number(const std::string &s, double *out) {
 
 // Kinds of device, and whether they have an index ("ir 3") or are single ("kicker").
 inline const std::set<std::string> &wiringIndexedKinds() {
-  static const std::set<std::string> k = {"ir", "line", "ultrasonic", "motor", "encoder", "led"};
+  static const std::set<std::string> k = {"ir",  "line",   "ultrasonic", "motor", "encoder",
+                                          "led", "switch", "push",       "pot",   "strip"};
   return k;
 }
 inline const std::set<std::string> &wiringSingleKinds() {
-  static const std::set<std::string> k = {"kicker", "dribbler", "ball", "button", "buzzer", "battery", "imu"};
+  static const std::set<std::string> k = {"kicker",  "dribbler", "ball", "button", "buzzer",
+                                          "battery", "imu",      "sensor", "display"};
   return k;
 }
 
 // I2C devices and their addresses (7 bits).
 inline bool wiringI2cAddressOk(const std::string &kind, long address) {
-  return kind == "imu" && (address == 0x28 || address == 0x29);  // BNO055: COM3 low or high
+  if (kind == "sensor") return address >= 0x08 && address <= 0x77;  // the others are reserved by I2C
+  if (kind == "display") return address == 0x3C || address == 0x3D;  // SSD1306: SA0 low or high
+  return kind == "imu" && (address == 0x28 || address == 0x29);      // BNO055: COM3 low or high
 }
+constexpr int kWiringMaxStrip = 300;  // LEDs of a strip
 constexpr int kWiringDefaultSda = 18, kWiringDefaultScl = 19;  // Wire on the Teensy 4
 
 // Parses the wiring. `analogPin(n)` is the pin of A<n> on the board (-1 if none) and
@@ -251,7 +264,8 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
     std::map<std::string, int> namedPins;
     const std::set<std::string> pinNames = {"pwm", "dir", "in1", "in2", "trig", "echo", "a",  "b",
                                             "servo", "sig", "s0", "s1", "s2", "s3", "pin", "sda", "scl"};
-    const std::set<std::string> valueNames = {"ratio", "present", "absent", "min", "max", "ch", "i2c", "mount"};
+    const std::set<std::string> valueNames = {"ratio", "present", "absent", "min", "max",
+                                              "ch",    "i2c",     "mount",  "count", "height", "value"};
     for (const auto &kv : named) {
       if (pinNames.count(kv.first)) {
         int p = -1;
@@ -289,9 +303,13 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
       }
     }
     // Bare words: pins, or flags.
-    const std::set<std::string> flagNames = {"invert", "start", "switch", "mux", "bno055"};
+    const std::set<std::string> flagNames = {"invert", "start", "switch", "mux", "bno055", "ssd1306", "on", "rgbw"};
     std::vector<int> barePins;
     for (const std::string &t : bare) {
+      if (kind == "sensor" && base.name.empty()) {
+        base.name = lower(t);
+        continue;
+      }
       if (flagNames.count(lower(t))) {
         base.flags.insert(lower(t));
         continue;
@@ -409,15 +427,25 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
         if (ok) error("encoder needs a= and b=");
         continue;
       }
-    } else if (kind == "imu") {
-      if (!base.flags.count("bno055") || !base.values.count("i2c") || !barePins.empty()) {
-        error("imu needs \"bno055 i2c=0x28\" (or 0x29)");
+    } else if (kind == "imu" || kind == "sensor" || kind == "display") {
+      const bool named = kind == "sensor" ? !base.name.empty() : base.flags.count(kind == "imu" ? "bno055" : "ssd1306") > 0;
+      if (!named || !base.values.count("i2c") || !barePins.empty()) {
+        error(kind == "imu" ? "imu needs \"bno055 i2c=0x28\" (or 0x29)"
+                            : (kind == "display" ? "display needs \"ssd1306 i2c=0x3c\" (or 0x3d)"
+                                                 : "sensor needs the name of its component and i2c=, e.g. cmps12 i2c=0x60"));
         continue;
       }
       if (!onlyPins({"sda", "scl"})) continue;
       const double address = it.value("i2c", -1);
       if (!wiringI2cAddressOk(kind, static_cast<long>(address)) || address != static_cast<long>(address)) {
-        error("the BNO055 answers at i2c=0x28 or i2c=0x29");
+        error(kind == "imu" ? "the BNO055 answers at i2c=0x28 or i2c=0x29"
+                            : (kind == "display" ? "the SSD1306 answers at i2c=0x3c or i2c=0x3d"
+                                                 : "an I2C address goes from 0x08 to 0x77"));
+        continue;
+      }
+      const double height = it.value("height", 64);
+      if (height != 64 && height != 32) {
+        error("height= is 64 or 32");
         continue;
       }
       const double mount = it.value("mount", 1);
@@ -456,7 +484,7 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
       w.items.push_back(it);
       continue;
     } else {
-      // One pin: kicker, ball, button, buzzer, battery, led.
+      // One pin: kicker, ball, button, buzzer, battery, led, switch, push, pot, strip.
       if (!namedPins.empty() || barePins.size() != 1) {
         error(kind + " needs one pin");
         continue;
@@ -464,6 +492,15 @@ inline Wiring parseWiring(const std::string &text, const std::function<int(int)>
       it.pin = barePins[0];
       if (kind == "battery" && !(it.value("ratio", 0) > 0 && it.value("ratio", 0) <= 1)) {
         error("battery needs ratio= (0..1], the voltage divider: V_pin = ratio x V_battery");
+        continue;
+      }
+      const double value = it.value("value", 0), leds = it.value("count", 0);
+      if (kind == "pot" && !(value >= 0 && value <= 1)) {
+        error("value= goes from 0 to 1");
+        continue;
+      }
+      if (kind == "strip" && !(leds >= 1 && leds <= kWiringMaxStrip && leds == static_cast<int>(leds))) {
+        error("strip needs count=, its LEDs (1 to " + std::to_string(kWiringMaxStrip) + ")");
         continue;
       }
     }

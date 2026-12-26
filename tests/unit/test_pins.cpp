@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 
+#include "Adafruit_NeoPixel.h"
 #include "EEPROM.h"
 #include "Servo.h"
 #include "Wire.h"
@@ -57,6 +58,15 @@ struct FakeIo : arduinosim::RobotIo {
   int ledCount() override { return 2; }
   void setLed(int i, bool on) override { led[i] = on; }
   void tone(double f) override { hz = f; }
+  std::map<std::string, double> moved;  // "pot 0" -> position chosen in the app
+  double amps = 1.5;
+  double batteryCurrent() override { return amps; }
+  bool control(const std::string &kind, int index, double *value) override {
+    const auto it = moved.find(kind + " " + std::to_string(index));
+    if (it == moved.end()) return false;
+    *value = it->second;
+    return true;
+  }
   double yaw = 0;  // rad, counter-clockwise
   bool imuMotion(simmodels::Bno055Motion *m) override {
     const double c = std::cos(yaw), s = std::sin(yaw);
@@ -461,6 +471,127 @@ static void testI2cImu() {
   arduinosim::setPinBus(robot);
 }
 
+// Chips described by a table (sim_models/i2c_table.h), as components.device_line() writes them.
+static bool readFrom(uint8_t address, uint8_t reg, int n, uint8_t *out) {
+  Wire.beginTransmission(address);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(address, static_cast<uint8_t>(n)) != n) return false;
+  for (int k = 0; k < n; k++) out[k] = static_cast<uint8_t>(Wire.read());
+  return true;
+}
+
+static void testI2cTable() {
+  arduinosim::WiredRobot r(io, "sensor = compass i2c=0x60\nsensor = meter i2c=0x40", arduinosim::nowNs(), 4000000,
+                           "compass width=1 bit7=1 period=0 boot=0.1 0x01=direzione_oraria:u8:0.7083333:0:0 "
+                           "0x02=direzione_oraria:u16be:10:0:0 0x04=distanza.2:i16le:-100:5:0 0x1e=255:u8:1:0:0 "
+                           "0x20=7:u8:1:0:0:rw|meter width=2 bit7=0 period=0 boot=0 0x01=corrente:i16be:10000:0:0 "
+                           "0x02=batteria:u16be:250:0:3 0x05=0:u16be:1:0:0:rw");
+  for (const std::string &p : r.problems()) std::fprintf(stderr, "%s\n", p.c_str());
+  assert(r.problems().empty());
+  arduinosim::setPinBus(&r);
+  io.yaw = 0;
+  io.sonar[2] = 12.5;
+  Wire.begin();
+  uint8_t v[4] = {};
+  assert(!readFrom(0x60, 1, 1, v));  // still starting up
+  delay(120);
+  assert(readFrom(0x60, 1, 3, v));   // east: 90 deg clockwise from north; the pointer moves on
+  assert(v[0] == 64 && (v[1] << 8 | v[2]) == 900);
+  assert(readFrom(0x60, 0x84, 2, v));  // bit 7 is not part of the address
+  assert(static_cast<int16_t>(v[0] | v[1] << 8) == -1245);
+  auto write = [](uint8_t reg, uint8_t value) {
+    Wire.beginTransmission(0x60);
+    Wire.write(reg);
+    Wire.write(value);
+    return Wire.endTransmission();
+  };
+  assert(write(0x20, 99) == 0 && write(0x1E, 3) == 0);
+  assert(readFrom(0x60, 0x20, 1, v) && v[0] == 99);
+  assert(readFrom(0x60, 0x1E, 1, v) && v[0] == 255);  // read only
+  assert(readFrom(0x60, 0x50, 1, v) && v[0] == 0);    // not in the table
+  // 16-bit registers, the voltage from bit 3; the reading saturates as the chip's.
+  assert(readFrom(0x40, 0x01, 2, v) && (v[0] << 8 | v[1]) == 15000);
+  assert(readFrom(0x40, 0x02, 2, v) && (v[0] << 8 | v[1]) >> 3 == 3000);
+  io.amps = 9;
+  delay(8);
+  assert(readFrom(0x40, 0x01, 2, v) && (v[0] << 8 | v[1]) == 32767);
+  io.amps = 1.5;
+  // An address nobody has: in the panel, so the page can say so.
+  assert(!readFrom(0x33, 0, 1, v));
+  const std::string panel = r.panelJson();
+  assert(panel.find("\"name\":\"compass\",\"address\":96") != std::string::npos);
+  assert(panel.find("\"name\":\"\",\"address\":51") != std::string::npos);
+  // Tables that are wrong or missing: a problem in words, no crash.
+  for (const char *table : {"", "compass", "compass width=1 0x01=nord:u8:1:0:0", "compass width=1 0x01=palla:u9:1:0:0",
+                            "compass width=1 0x01=palla:u8:x:0:0", "compass width=3 0x01=palla:u8:1:0:0",
+                            "compass width=1 0x100=palla:u8:1:0:0", "compass width=1 0x01=palla", "|||"}) {
+    arduinosim::WiredRobot wrong(io, "sensor = compass i2c=0x60", arduinosim::nowNs(), 4000000, table);
+    if (wrong.problems().empty()) std::fprintf(stderr, "accepted: \"%s\"\n", table);
+    assert(!wrong.problems().empty());
+  }
+  arduinosim::setPinBus(robot);
+}
+
+// Switches, buttons, potentiometers, an SSD1306 and a strip of LEDs.
+static void testPanel() {
+  arduinosim::WiredRobot r(io, "switch 0 = 30 on\nswitch 1 = 31 active=high\npush 0 = 32\npot 0 = A3 value=0.25\n"
+                               "display = ssd1306 i2c=0x3c height=32\nstrip 0 = 33 count=3\nstrip 1 = 34 count=2 rgbw",
+                           arduinosim::nowNs(), 4000000);
+  assert(r.problems().empty());
+  arduinosim::setPinBus(&r);
+  for (int pin : {30, 32}) pinMode(pin, INPUT_PULLUP);
+  pinMode(31, INPUT_PULLDOWN);
+  pinMode(A3, INPUT);  // an earlier test had the kicker there
+  assert(digitalRead(30) == LOW && digitalRead(31) == LOW && digitalRead(32) == HIGH);
+  assert(std::abs(analogRead(A3) - 256) <= 4);
+  io.moved = {{"switch 0", 0}, {"switch 1", 1}, {"push 0", 1}, {"pot 0", 1}};
+  delay(8);
+  assert(digitalRead(30) == HIGH && digitalRead(31) == HIGH && digitalRead(32) == LOW && analogRead(A3) >= 1019);
+  io.moved.clear();
+
+  auto has = [&r](const char *what) { return r.panelJson().find(what) != std::string::npos; };
+  Wire.begin();
+  auto command = [](std::initializer_list<int> bytes) {
+    Wire.beginTransmission(0x3C);
+    Wire.write(0x00);
+    for (int b : bytes) Wire.write(static_cast<uint8_t>(b));
+    assert(Wire.endTransmission() == 0);
+  };
+  assert(has("\"on\":false"));
+  command({0xAF, 0x20, 0x00, 0xA1, 0xC8});
+  assert(has("\"on\":true,\"pump\":false"));  // dark until the charge pump is on
+  command({0x8D});
+  command({0x14});  // an argument in the next transmission
+  Wire.beginTransmission(0x3C);
+  Wire.write(0x40);
+  Wire.write(0x01);
+  assert(Wire.endTransmission() == 0);
+  // A1 and C8 as every library sends them: the first bit is the top left corner.
+  assert(has("\"pump\":true") && has("\"rows\":\"80000000"));
+
+  Adafruit_NeoPixel strip(3, 33, NEO_GRB + NEO_KHZ800), white(2, 34, NEO_GRBW + NEO_KHZ800);
+  strip.begin();
+  white.begin();
+  assert(has("\"sent\":false"));
+  strip.setPixelColor(1, strip.Color(255, 16, 1));
+  strip.setPixelColor(3, 255, 0, 0);  // past the end: ignored
+  const uint64_t t0 = arduinosim::nowNs();
+  strip.show();
+  assert(arduinosim::nowNs() - t0 >= 90000);
+  assert(has("\"colors\":\"000000ff1001000000\""));
+  strip.show();  // waits for the 300 us of silence
+  assert(arduinosim::nowNs() - t0 >= 480000);
+  white.setPixelColor(0, 0, 0, 0, 32);
+  white.show();
+  assert(has("\"colors\":\"202020000000\""));
+  strip.setBrightness(128);
+  strip.fill(strip.Color(200, 0, 0));
+  strip.show();
+  assert(has("\"colors\":\"640000640000640000\""));
+  arduinosim::setPinBus(robot);
+}
+
 static void testEeprom() {
   const char *path = "build/unit/eeprom_test.bin";
   std::remove(path);
@@ -660,6 +791,8 @@ int main() {
   testKickerDribblerLed();
   testButton();
   testI2cImu();
+  testI2cTable();
+  testPanel();
   testEeprom();
   testString();
   testPrintAndSerialInput();

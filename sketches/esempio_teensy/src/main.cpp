@@ -18,7 +18,7 @@
 //
 // Strategy: the one of esempio_attaccante, with the same tuning, without the team radio:
 // position from the ultrasonics, face the opponent goal, circle round the ball to get
-// behind it and push it; never touch a wall nor be completely inside a penalty area (2026
+// behind it and push it; never touch a wall nor be completely inside a penalty area (2027
 // rules), the line sensors as safety net; kick with the ball in the mouth, facing the goal.
 #include <Arduino.h>
 #include <icaro_common.h>
@@ -74,7 +74,7 @@ const float KICK_MAX_X = -0.4f;      // m: kick only from beyond this line (own 
 const float KICK_AIM_DEG = 8.0f;     // largest heading error for a shot
 const float DRIBBLE_CLOSENESS = 0.7f;
 const float MAX_AIM_DEG = 35.0f;     // largest turn towards the goal (sonar echoes up to ~37)
-// Field (rules 2026) and robot geometry.
+// Field (rules 2027) and robot geometry.
 const float HALF_LENGTH = 1.215f;    // m, centre to the inside of the short walls
 const float HALF_WIDTH = 0.91f;      // m, centre to the inside of the long walls
 const float GOAL_X = 1.10f;          // m, middle of the opponent goal

@@ -21,9 +21,10 @@ int main() {
   arduinosim::setStepUs(halSimStepUs());
   static arduinosim::HalRobotIo io;
   static arduinosim::WiredRobot robot(io, halSimWiring(), arduinosim::nowNs(),
-                                      static_cast<uint64_t>(halSimStepUs()) * 1000);
+                                      static_cast<uint64_t>(halSimStepUs()) * 1000, halSimI2cDevices());
   arduinosim::setPinBus(&robot);
   halSimLivePins([] { return robot.pinsJson(arduinosim::nowNs()); });
+  halSimLivePanel([] { return robot.panelJson(); });
   arduinosim::setEepromFile(std::string(halSimDataDir()) + "eeprom_" + halSimRobotName() + ".bin");
   if (arduinosim::board().real)
     for (const std::string &p : robot.problems()) std::fprintf(stderr, "%s\n", p.c_str());

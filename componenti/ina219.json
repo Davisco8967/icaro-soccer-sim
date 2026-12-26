@@ -1,0 +1,48 @@
+{
+  "formato": 1,
+  "tipo": "dispositivo_i2c",
+  "nome": "INA219, tensione e corrente della batteria",
+  "produttore": "Texas Instruments",
+  "codice": "INA219",
+  "note": "Shunt da 0,1 ohm. Il registro della corrente vale con la calibrazione 4096 (0,1 mA per unità). Oltre 3,27 A la misura è al massimo, come sul chip.",
+  "parametri": {
+    "indirizzo": "0x40",
+    "byte_per_registro": 2,
+    "registri": [
+      {
+        "registro": "0x00",
+        "nome": "configurazione",
+        "valore": 14751,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x01",
+        "nome": "shunt, 10 µV per unità",
+        "grandezza": "corrente",
+        "formato": "i16be",
+        "scala": 10000
+      },
+      {
+        "registro": "0x02",
+        "nome": "tensione, 4 mV per unità dal bit 3",
+        "grandezza": "batteria",
+        "formato": "u16be",
+        "scala": 250,
+        "sposta": 3
+      },
+      {
+        "registro": "0x04",
+        "nome": "corrente, 0,1 mA per unità",
+        "grandezza": "corrente",
+        "formato": "i16be",
+        "scala": 10000
+      },
+      {
+        "registro": "0x05",
+        "nome": "calibrazione",
+        "valore": 0,
+        "scrivibile": true
+      }
+    ]
+  }
+}

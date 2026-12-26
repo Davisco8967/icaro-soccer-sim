@@ -1,0 +1,89 @@
+{
+  "formato": 1,
+  "tipo": "dispositivo_i2c",
+  "nome": "MPU-6050, giroscopio e accelerometro",
+  "produttore": "TDK InvenSense",
+  "codice": "MPU-6050",
+  "note": "Scale di fabbrica: ±2 g e ±250 °/s, non cambiano se lo sketch ne sceglie altre. Chip con X in avanti e Y a sinistra.",
+  "parametri": {
+    "indirizzo": "0x68",
+    "registri": [
+      {
+        "registro": "0x19",
+        "nome": "divisore del campionamento",
+        "valore": 0,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x1a",
+        "nome": "filtro",
+        "valore": 0,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x1b",
+        "nome": "scala del giroscopio",
+        "valore": 0,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x1c",
+        "nome": "scala dell'accelerometro",
+        "valore": 0,
+        "scrivibile": true
+      },
+      {
+        "registro": "0x3b",
+        "nome": "accelerazione x",
+        "grandezza": "acc_x",
+        "formato": "i16be",
+        "scala": 16384
+      },
+      {
+        "registro": "0x3d",
+        "nome": "accelerazione y",
+        "grandezza": "acc_y",
+        "formato": "i16be",
+        "scala": 16384
+      },
+      {
+        "registro": "0x3f",
+        "nome": "accelerazione z",
+        "grandezza": "acc_z",
+        "formato": "i16be",
+        "scala": 16384
+      },
+      {
+        "registro": "0x43",
+        "nome": "rotazione x",
+        "grandezza": "giro_x",
+        "formato": "i16be",
+        "scala": 131
+      },
+      {
+        "registro": "0x45",
+        "nome": "rotazione y",
+        "grandezza": "giro_y",
+        "formato": "i16be",
+        "scala": 131
+      },
+      {
+        "registro": "0x47",
+        "nome": "rotazione z",
+        "grandezza": "giro_z",
+        "formato": "i16be",
+        "scala": 131
+      },
+      {
+        "registro": "0x6b",
+        "nome": "alimentazione",
+        "valore": 0
+      },
+      {
+        "registro": "0x75",
+        "nome": "identificativo",
+        "valore": 104
+      }
+    ]
+  }
+}

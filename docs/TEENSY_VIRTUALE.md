@@ -110,6 +110,12 @@ buzzer = 14
 battery = A9 ratio=0.25                              partitore: V_pin = ratio × V_batt
 imu = bno055 i2c=0x28                                BNO055 su Wire (pin 18 e 19)
 imu = bno055 i2c=0x29 sda=17 scl=16 mount=p4         su Wire1, chip montato capovolto
+sensor = cmps12 i2c=0x60                             chip descritto da componenti/cmps12.json
+display = ssd1306 i2c=0x3c                           OLED 128x64 (height=32: 128x32)
+switch 0 = 30 on                                     interruttore verso massa, chiuso alla partenza
+push 0 = 31   (active=high: verso l'alimentazione)   pulsante
+pot 0 = A3 value=0.5                                 potenziometro, posizione alla partenza (0-1)
+strip 0 = 32 count=16                                WS2812 (rgbw: SK6812 con il bianco)
 ```
 
 ### 3.3 Segnali (dai modelli che esistono già)
@@ -330,7 +336,7 @@ discussione senza un motivo scritto qui.
 - **Collegamenti predefiniti.** Quelli del campo `wiring` sono d'esempio: restano finché non
   arriva il repository del robot vero, poi diventano i suoi.
 - **Pulsante.** Predefinito `switch`: il pin è LOW finché l'arbitro dice di giocare, come il
-  Communication Module del regolamento 2026 (un pin GPIO per partire e fermarsi). Così uno
+  Communication Module del regolamento 2027 (un pin GPIO per partire e fermarsi). Così uno
   sketch solo con pin si ferma quando l'arbitro rimette i robot a posto dopo un gol. Con
   `start` il pin è premuto 0,2 s a ogni via (`kButtonPressS`, **[knob]**), come un pulsante
   vero: lo stop non si vede.

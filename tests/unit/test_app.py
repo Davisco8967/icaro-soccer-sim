@@ -175,7 +175,8 @@ class SeriesViewTest(unittest.TestCase):
         """Fase 24: a running series shows the time left, counting down from its last match."""
         folder = tempfile.mkdtemp()
         try:
-            data = {"state": "running", "planned": 4, "parallel": 1, "matches": [{"wall_s": 100.0}]}
+            data = {"stamp": "x", "a": "a", "b": "b", "state": "running", "planned": 4, "parallel": 1,
+                    "matches": [{"wall_s": 100.0}]}
             series.write_series(folder, data)
             mtime = os.path.getmtime(os.path.join(folder, "series.json"))
             self.assertAlmostEqual(app.series_view(folder, now=mtime + 30)["eta_s"], 270.0)
@@ -698,6 +699,116 @@ class ApiTest(unittest.TestCase):
         for body in ({"config": []}, {"config": {"wiring": "kicker = 3"}}, {"config": {"wiring": ['a"b']}}):
             self.assertEqual(self.client.call("POST", "/api/robot/pins", body)[0], 400, body)
 
+    def test_drills(self):
+        status, found = self.client.call("GET", "/api/situazioni")
+        self.assertEqual((status, found["situazioni"]), (200, []))
+        good = {"robot": {"Y1": {"x": -0.2}}, "palla": {"x": 0.3}}
+        self.assertEqual(self.client.call("POST", "/api/situazioni/controlla", {"situazione": good})[1], {"ok": True})
+        status, res = self.client.call("POST", "/api/situazioni/controlla", {"situazione": {"robot": {}}})
+        self.assertEqual((status, res["ok"]), (200, False))
+        self.assertIn("robot giallo", res["errore"])
+        self.assertEqual(self.client.call("POST", "/api/situazioni/salva", {"nome": "prova", "situazione": good})[0], 200)
+        self.assertEqual(self.client.call("POST", "/api/situazioni/salva", {"nome": "prova", "situazione": good})[0], 400)
+        for body in ({}, {"nome": "../x", "situazione": good}, {"nome": "a", "situazione": 3}):
+            self.assertEqual(self.client.call("POST", "/api/situazioni/salva", body)[0], 400, body)
+        run = {"nome": "prova", "situazione": good, "sketch": "esempio_attaccante"}
+        for wrong in ({"sketch": "nessuno"}, {"prove": 0}, {"prove": 10 ** 6}, {"seme": "1"}, {"contro": "nessuno"}, {"robot": "nessuno"}):
+            self.assertEqual(self.client.call("POST", "/api/situazioni/prova", dict(run, **wrong))[0], 400, wrong)
+        self.assertEqual([s["nome"] for s in self.client.call("GET", "/api/situazioni")[1]["situazioni"]], ["prova"])
+        self.assertEqual(self.client.call("POST", "/api/situazioni/elimina", {"nome": "prova"})[0], 200)
+        self.assertEqual(self.client.call("POST", "/api/situazioni/elimina", {"nome": "prova"})[0], 400)
+        import drill_app
+        self.assertEqual(drill_app.try_line('referee: {"t": 1, "event": "try_end", "try": 2, "ok": true, "why": "gol", "time": 1.5}'),
+                         {"try": 2, "ok": True, "why": "gol", "time": 1.5})
+        self.assertIsNone(drill_app.try_line('Y1: "try_end"'))
+        self.assertIsNone(drill_app.try_line('referee: {"event": "try_end"'))
+
+    def test_tuning(self):
+        # Palestra, "Regola da solo i numeri": the numbers of a sketch, a search, the new sketch.
+        path = os.path.join(self.root, "sketches", "esempio", "src", "main.cpp")
+        if not os.path.isfile(path):
+            path = os.path.join(self.root, "sketches", "esempio", "esempio.ino")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\nconst float DUTY = 0.2f;  // @regola 0.1 .. 0.9\nconst int STEPS = 4;\n")
+        good = {"robot": {"Y1": {"x": -0.2}}, "palla": {"x": 0.3}}
+        self.client.call("POST", "/api/situazioni/salva", {"nome": "prova", "situazione": good})
+        status, res = self.client.call("GET", "/api/regola?sketch=esempio")
+        self.assertEqual((status, res["nome"], res["ricerche"]), (200, "esempio_regolato", []))
+        found = {r["nome"]: (r["dichiarato"], r["da"], r["a"]) for r in res["costanti"]}
+        self.assertEqual(found, {"DUTY": (True, 0.1, 0.9), "STEPS": (False, 2, 6)})
+        ask = {"sketch": "esempio", "parametri": {"DUTY": [0.1, 0.9]}, "situazioni": ["prova"], "blu": "esempio", "candidati": 6,
+               "prove": 4, "finale": 40}
+        for wrong in ({"sketch": "x"}, {"parametri": {}}, {"parametri": []}, {"parametri": {"DUTY": [1, 2]}}, {"parametri": {"NO": [1, 2]}},
+                      {"situazioni": []}, {"situazioni": ["boh"]}, {"situazioni": [3]}, {"insieme": 99}, {"candidati": 10 ** 6},
+                      {"blu": "x"}, {"robot": "x"}, {"robot": 3}, {"riprendi": "tune_1"}, {"riprendi": "../x"}):
+            status, res = self.client.call("POST", "/api/regola/avvia", dict(ask, **wrong))
+            self.assertEqual(status, 400, (wrong, res))
+
+        def played(name, yellow, blue, tries, seed, situation, root, env=None, folder=None, **kw):
+            duty = float(env["ICARO_TUNE"].split("=")[1])
+            os.makedirs(folder)
+            return {"id": "x", "problems": [], "drill": {"n": tries, "prove": [
+                {"try": i, "ok": duty > 0.4, "why": "gol", "time": 5 - duty} for i in range(tries)]}}
+
+        with mock.patch.object(self.app, "require_webots", return_value="webots"), mock.patch.object(self.app, "build"), \
+                mock.patch.object(app.tune_app.tune.scenarios, "run", played):
+            status, res = self.client.call("POST", "/api/regola/avvia", ask)
+            self.assertEqual(status, 200, res)
+            job = self.client.wait()
+        self.assertEqual((job["state"], job["result"]["migliore"]["verdetto"]), ("done", "meglio"), job.get("error"))
+        self.assertGreater(job["result"]["migliore"]["valori"]["DUTY"], 0.4)
+        self.assertNotIn("giocate", job["result"])
+        found = self.client.call("GET", "/api/regola?sketch=esempio")[1]["ricerche"]
+        self.assertEqual([t["id"] for t in found], [job["result"]["id"]])
+        self.assertEqual(self.client.call("POST", "/api/regola/avvia", {"riprendi": found[0]["id"]})[0], 400)  # over
+        for name in ("esempio", "../x", None):
+            self.assertEqual(self.client.call("POST", "/api/regola/crea", {"id": found[0]["id"], "nome": name})[0], 400, name)
+        self.assertEqual(self.client.call("POST", "/api/regola/crea", {"id": found[0]["id"], "nome": "esempio_nuovo"})[0], 200)
+        self.assertIn("esempio_nuovo", [s["name"] for s in self.client.call("GET", "/api/status")[1]["sketches"]])
+
+    def test_parts_list(self):
+        config = {"wheelAngles": [60, 180, 300], "pezzi": [{"nome": "motore", "massa": 0.1, "x": 0.05, "ruote": True, "costo": 20}]}
+        status, res = self.client.call("POST", "/api/componenti/campi", {"config": config})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["fields"]["mass"][1], "pezzi")
+        self.assertAlmostEqual(res["distinta"]["corpo"], 0.3)
+        self.assertEqual((res["distinta"]["costo"], res["distinta"]["massimo"]), (60, 1.5))
+        config["pezzi"][0]["nome"] = ""  # while typing: a reason, not a 400
+        status, res = self.client.call("POST", "/api/componenti/campi", {"config": config})
+        self.assertEqual((status, res["fields"]), (200, {}))
+        self.assertIn("manca il nome", res["distinta"]["errore"])
+
+    def test_robot_design(self):
+        # Scheda Robot, "Come andrà": numbers of the edited robot, beside a saved one.
+        call = lambda body: self.client.call("POST", "/api/robot/progetto", body)  # noqa: E731
+        status, res = call({"config": {"mass": 1.2}, "confronta": "standard"})
+        self.assertEqual(status, 200)
+        self.assertEqual((res["robot"]["massa"], res["confronto"]["massa"]), (1.2, 1.45))
+        for row in res["righe"]:
+            self.assertIn(row["id"], res["robot"])
+        self.assertNotIn("confronto", call({"config": {}})[1])
+        # A robot that cannot exist: said in words, and never saved.
+        status, res = call({"config": {"mass": 50}})
+        self.assertEqual(status, 200)
+        self.assertIn("mass", res["robot"]["errori"][0])
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "pesante", "config": {"mass": 50}})
+        self.assertEqual(status, 400)
+        self.assertIn("fuori dai limiti", res["error"])
+        for body in ({}, {"config": []}, {"config": {"mass": "tanta"}}, {"config": {}, "confronta": "nessuno"}):
+            self.assertEqual(call(body)[0], 400, body)
+
+    def test_saved_robots_open(self):
+        # Every robot of robots/ opens in the pages that read it: figures, parts list, components.
+        # esempio_fusion has a DRV8833, whose wiring is not the default one.
+        for name in app.robots.list_configs():
+            config = app.robots.load_config(name, self.app.fields, limits=False)
+            status, res = self.client.call("POST", "/api/robot/progetto", {"config": config, "confronta": ""})
+            self.assertEqual((status, res.get("error")), (200, None), name)
+            self.assertNotIn("errori", res["robot"], name)
+            status, res = self.client.call("POST", "/api/componenti/campi",
+                                           {"componenti": config.get("componenti", {}), "config": config})
+            self.assertEqual((status, res.get("error")), (200, None), name)
+
     def test_components(self):
         # Scheda Robot, "Componenti elettronici": import, slots, fields, wiring on the board.
         folder = os.path.join(self.root, "componenti")
@@ -893,7 +1004,8 @@ class ApiTest(unittest.TestCase):
         folder = os.path.join(self.root, "logs", "match_20261104_120000")
         os.makedirs(folder)
         with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
-            json.dump({"stamp": "20261104_120000", "score": {"yellow": 2, "blue": 1}}, f)
+            json.dump({"stamp": "20261104_120000", "score": {"yellow": 2, "blue": 1},
+                       "yellow": {"sketch": "a"}, "blue": {"sketch": "b"}}, f)
         write(os.path.join(folder, "events.jsonl"), json.dumps(
             {"t": 3.0, "half": 1, "event": "goal", "team": "yellow", "score": {"yellow": 1, "blue": 0}}) + "\n")
         status, info = self.client.call("GET", "/api/match?id=match_20261104_120000")
@@ -1212,6 +1324,45 @@ class PageTest(unittest.TestCase):
         for name in ("light", "dark"):
             self.assertIn('[data-theme="%s"]' % name, css)
         self.assertIn("@media (prefers-color-scheme: dark)", css)
+
+    def test_sections(self):
+        # Every button of the sidebar opens a section, and the page starts on the first one.
+        html, js = self.read("index.html"), self.read("app.js")
+        tabs = re.findall(r'<button data-tab="([a-z]+)"', html)
+        sections = re.findall(r'<section id="tab-([a-z]+)"( class="hidden")?>', html)
+        self.assertEqual(sorted(tabs), sorted(name for name, _ in sections))
+        self.assertEqual([name for name, hidden in sections if not hidden], [tabs[0]])
+        self.assertIn('store.get("tab", "%s")' % tabs[0], js)
+        self.assertLessEqual(len(tabs), 9)  # Alt+1..9
+        for name in set(re.findall(r"""showTab\(["']([a-z]+)["']\)""", js)):
+            self.assertIn(name, tabs)
+        for part in re.split(r"<section ", html)[1:]:
+            # One orange button per section: the thing to do. Dialogs and editors come after the sections.
+            main = re.findall(r'class="btn[^"]*\bprimary\b[^"]*"', part.split("</section>")[0])
+            self.assertLessEqual(len(main), 1, part[:40])
+
+    def test_text_can_be_read(self):
+        # Contrast (WCAG) of the text colours of the two themes on what is behind them.
+        css = self.read("style.css")
+
+        def tokens(selector):
+            body = css[css.index(selector) + len(selector):]
+            return dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b", body[:body.index("}")]))
+
+        def light(color):
+            rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            rgb = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+        day = tokens(":root {")
+        auto, night = tokens(':root:not([data-theme="light"]) {'), tokens(':root[data-theme="dark"] {')
+        self.assertEqual(auto, night, "the dark theme is written twice, the same way")
+        for name, theme in (("light", day), ("dark", dict(day, **night))):
+            for text, behind in (("text", "bg"), ("text", "panel"), ("text", "panel-2"), ("muted", "bg"), ("muted", "panel"),
+                                 ("muted", "panel-2"), ("accent", "bg"), ("accent", "panel"), ("accent-strong", "accent-soft"),
+                                 ("primary-text", "primary"), ("select-text", "select"), ("ok", "ok-soft"), ("bad", "bad-soft")):
+                a, b = sorted((light(theme[text]), light(theme[behind])), reverse=True)
+                self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, (name, text, behind))
 
     def test_controls_have_names(self):
         # Each control of the page has a name a screen reader can say: an aria-label or title,

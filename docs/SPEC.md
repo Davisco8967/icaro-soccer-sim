@@ -1,7 +1,7 @@
 # Specifica tecnica — I.C.A.RO Soccer Sim
 
-Fonte di verità per misure e comportamenti. Regolamento ufficiale 2026 copiato in
-`docs/regolamento/` (repo `robocup-junior/soccer-rules`, commit `db1f330`, 3 giugno 2026).
+Fonte di verità per misure e comportamenti. Regolamento ufficiale 2027 copiato in
+`docs/regolamento/` (repo `robocup-junior/soccer-rules`, commit `e98fe75`, 16 dicembre 2026).
 Quando implementi una regola, cita la sezione di questo file nel codice o nel PR.
 
 Valori marcati **[knob]** sono parametri di calibrazione: vanno esposti come campi PROTO
@@ -17,7 +17,7 @@ valori attuali: `docs/KNOBS.md` (generato da `scripts/knobs.py`); come misurarli
 - Frame robot: +X avanti (direzione del kicker), +Y sinistra, +Z alto.
 - Angoli esposti al firmware: gradi, antiorari positivi, 0 = avanti (stile Arduino/BNO055).
 
-## 2. Campo (Soccer Infrared 2026)
+## 2. Campo (Soccer Infrared 2027)
 
 | Elemento | Valore |
 |---|---|
@@ -25,16 +25,17 @@ valori attuali: `docs/KNOBS.md` (generato da `scripts/knobs.py`); come misurarli
 | Campo di gioco | 219 × 158 cm, la linea bianca fa parte del campo |
 | Linea bianca | 2,0 cm (±10%), bordo esterno a 12 cm dal muro |
 | Area esterna | 12 cm oltre la linea |
-| Cuneo lungo i muri | base 10 cm, salita 2 ± 1 cm **[knob]** verso il muro. Non dentro le porte: lungo i lati corti va dall'angolo al fianco esterno della porta, dietro la porta il pavimento è piatto. Agli angoli tagli a 45° (vedi disegno) |
-| Muri | alti 22 cm, nero opaco, spessore libero (2 cm, fuori dai 243 × 182) |
-| Porte | interno 60 cm (Y) × 10 cm (Z) × 7,4 cm (X), a scatola con tetto. Pali sulla linea bianca con la linea dentro la porta (guida di costruzione e disegno): bocca sul bordo interno della linea, a \|x\| = 107,5 cm, fondo interno a 114,9 cm. Pannelli spessi 1 cm (non nel regolamento). Interno giallo (−X) / blu (+X) opaco, blu più chiaro del nero; esterno nero come i muri |
+| Cuneo lungo i muri | base 10 cm, salita 2 cm ±10% **[knob]** verso il muro. Non dentro le porte: lungo i lati corti va dall'angolo al fianco esterno della porta, dietro la porta il pavimento è piatto. Agli angoli tagli a 45° (vedi disegno) |
+| Muri | alti 22 cm (il regolamento ammette da 22 a 25), nero opaco, spessore libero (2 cm, fuori dai 243 × 182) |
+| Porte | interno 60 cm (Y) × 10 cm (Z) × 7,4 cm (X), a scatola con tetto. Il 2027 disegna porte nuove profonde 4,2 cm e ammette quelle esistenti da 7,4: qui restano da 7,4, le più comuni. Pali sulla linea bianca con la linea dentro la porta (guida di costruzione e disegno): bocca sul bordo interno della linea, a \|x\| = 107,5 cm, fondo interno a 114,9 cm. Pannelli spessi 1 cm (non nel regolamento). Interno giallo (−X) / blu (+X) opaco, blu più chiaro del nero; esterno nero come i muri |
 | Gol | la palla tocca la parete di fondo della porta |
 | Aree di rigore | 80 cm (Y) × 25 cm (X) davanti a ogni porta, angoli anteriori raccordati R 15 cm, linea bianca 2 cm che fa parte dell'area. Misurato sul disegno: i 25 cm partono dal bordo interno della linea di confine, quindi il bordo esterno della linea dell'area è a \|x\| = 82,5 cm; raccordi concentrici R 15 (esterno) e R 13 (interno) |
+| Linee della spinta | una per area: linea nera sottile (3 mm, come il cerchio) che segue la forma dell'area 5 cm dentro il bordo esterno della sua linea, quindi davanti a \|x\| = 87,5 cm, ai lati a \|y\| = 35 cm, raccordi R 10, fino alla linea bianca di confine |
 | Cerchio centrale | Ø 60 cm (al centro della linea), linea nera sottile da 3 mm (spessore non nel regolamento; solo guida, non deve disturbare i sensori di linea più del reale) |
 | Punti neutri | 5, Ø 1 cm neri: centro + 4 a (±64,5, ±40) cm. Testo: "45 cm dal lato corto, allineati ai lati delle aree"; il disegno quota 40 cm dalla linea laterale. Differenza ≤ 1 cm, non critica. Misurati sul disegno: (±64,5, ±39,0) cm, cioè allineati al centro della linea laterale dell'area |
 | Moquette | verde (tonalità variabile per evento) **[knob]**: colore, attrito, attrito di rotolamento |
 
-Disegno quotato: `docs/regolamento/SoccerFieldDrawings.png`.
+Disegno quotato: `docs/regolamento/SoccerField_2027_drawing_colour.png`.
 
 Implementazione suggerita: PROTO `protos/RCJInfraredField.proto`. Linee e punti in una
 texture generata da script Python stdlib (`scripts/gen_field_texture.py`, PNG scritto con
@@ -96,7 +97,7 @@ Implementazione (fase 2):
   lasciata da una rampa alta h, distanza d percorsa in piano → c_rr ≈ h / d.
 - Una palla lanciata senza rotazione prima striscia e poi rotola a v / (1 + k) ≈ 0,75 v.
 
-## 4. Robot (Soccer Infrared 2026)
+## 4. Robot (Soccer Infrared 2027)
 
 Limiti di regolamento (devono essere verificati da un test):
 - entra in un cilindro Ø 22,0 cm, altezza ≤ 22,0 cm, massa ≤ 1500 g;
@@ -169,6 +170,13 @@ Implementazione (fase 3):
 - Velocità con duty 0,5 e 12 V: 1,35 m/s avanti e di lato con 4 ruote, 1,10 m/s avanti e
   0,95 m/s di lato con 3 ruote, 11,2 rad/s in rotazione. Costante di tempo circa 0,2 s.
 
+- **Massa, baricentro e inerzia dai pezzi** (fase 37): la distinta `pezzi` di `robots/<nome>.json`
+  (`scripts/parts.py`) dà `mass`, `centerOfMassX/Y/Height` e `bodyInertia` (6 numeri attorno al
+  baricentro, come `inertiaMatrix` di Webots). Ogni pezzo è un parallelepipedo omogeneo; senza
+  misure, un cubetto di 2 cm. Ruote, pistone del kicker, rullo del dribbler e camera omni sono
+  corpi a parte (`wheelMass`…) e si sommano da soli. Senza distinta il corpo resta il cilindro pieno
+  di sempre. Mondo `test_parts`: due corpi che differiscono di 0,001 kg·m² girano come devono.
+
 ### 4.2 Sensori
 
 | Sensore | Modello reale | Implementazione Webots | Uscita firmware |
@@ -216,12 +224,34 @@ Implementazione (fase 4), tutti i numeri sono campi di `IcaroRobot` (knob):
   stessa partita anche tra macOS e Linux; la sequenza di rumore è la stessa anche su Windows
   (`tests/unit/test_noise.cpp` ne fissa il primo valore e gira anche nella CI Windows).
 
+#### Elettrica (fase 35)
+
+Tutti i campi nuovi valgono 0 (o vuoto) nel robot standard: senza misure il robot resta quello di
+prima, con la stessa partita byte per byte a parità di seme.
+
+- **Batteria** (`libraries/sim_models/battery.h`): tensione a vuoto = `batteryVoltage`, meno
+  `batteryDropPerMinute`, meno la parte di carica usata tra `batteryVoltage` e
+  `batteryEmptyVoltage` (retta su `batteryCapacity`, Ah). Ai morsetti si toglie `batteryResistance`
+  (Ω: celle, cavi, connettori e interruttore insieme) per la corrente. Corrente e tensione
+  dipendono l'una dall'altra: si risolvono insieme a ogni passo, per bisezione. Carica finita =
+  0 V: il robot si ferma.
+- **Correnti** (`dc_motor.h`): il motore prende I = (d · V_batt / V_nom − ω / ω₀) · I_stallo
+  (`motorStallCurrent`, 4,9 A per il motore di default; `dribblerStallCurrent` per il dribbler) entro
+  il limite del driver; con il PWM la batteria vede |d| · I. Si aggiunge `electronicsCurrent`
+  (scheda, sensori, camera). I motori che frenano non ricaricano la batteria.
+- **Motori diversi** (`motor_gains.h`): `motorGains` moltiplica la forza di ogni ruota (misurata),
+  `motorTolerance` la estrae dal seme (deviazione standard relativa).
+- Nella telemetria `motorN_current`, `battery_current` (A) e `battery_used_mah`; gli stessi nei dati
+  dal vivo. Scelta di modello: all'intervallo l'arbitro riavvia i programmi e la carica usata
+  riparte da zero, come con una batteria cambiata.
+- Mondo `test_electrics`: con 0,2 Ω la partenza scende a 9,93 V come dice la legge di Ohm e il robot
+  fa meno strada; con una ruota all'85% gira da solo di circa 24° in 2 m.
+
 ### 4.3 Attuatori della palla
 
 - **Kicker**: solenoide con piastra, `SliderJoint` + `LinearMotor`. Impulso di forza,
-  tempo di ricarica del condensatore **[knob]**. Test regolamento 2026: dalla propria porta
-  la palla, dopo il rimbalzo sulla porta opposta, non deve tornare a colpire il muro di
-  partenza. Bozza 2027: tiro verticale ≤ 100 cm.
+  tempo di ricarica del condensatore **[knob]**. Test del regolamento: tiro verticale
+  che non supera 100 cm (sotto, "Test kicker 2027").
 - **Dribbler**: rullo in silicone Ø 12–15 mm che dà backspin, `HingeJoint` +
   `RotationalMotor`, attrito rullo–palla **[knob]**. Deve restare legale: la palla deve
   poter essere presa dagli avversari e continuare a girare.
@@ -239,10 +269,10 @@ Implementazione (fase 6), knob come campi di `IcaroRobot` e `RCJWorldInfo`:
   Per questo `kickerStroke` è una corsa *efficace* di 3,5 cm e `kickerMass` 120 g; si tara
   `kickerForce` (110 N) sulla velocità della palla misurata. Con i default: 3,1 m/s a
   potenza 0,3, 4,5 a 0,6, 6,1 a piena potenza.
-- **Test kicker 2026**: la porta è alta 10 cm e il robot 15, quindi "dentro la porta" in
-  simulazione significa appoggiato al fronte della porta; il robot viene tolto quando la
-  palla è partita. Con i default passa a potenza 0,3 e fallisce a piena potenza (la palla
-  torna a toccare la parete di fondo di partenza): lo sketch di esempio tira a 0,3.
+- **Test kicker 2027** (`test_kicker`): robot sulla schiena con il kicker in su, palla nella
+  zona di cattura, tiro in verticale; la palla non deve salire oltre 100 cm da terra. Con i
+  default sale a 90 cm a potenza 0,3 (passa, con poco margine) e a 315 cm a piena potenza (non
+  passa): gli sketch di esempio tirano a 0,3.
 - **Dribbler**: rullo Ø 14 mm sopra la palla, a 55° sopra il centro, che la preme di
   `dribblerSqueeze` (1,5 mm); motore DC come le ruote; positivo = backspin. Contatto
   palla-rullo morbido (softCFM 0,01, silicone) con attrito `ballDribblerFriction` (1,5). La
@@ -417,7 +447,7 @@ Implementazione (fase 5):
   `sketches/`, `icaro_hal.h`, `icaro_common` e `Arduino.h`.
 - `sketches/esempio_attaccante`: posizione stimata dagli ultrasuoni, rotazione verso la
   porta, avvicinamento girando intorno alla palla, dribbler acceso quando la palla è vicina
-  davanti, tiro a potenza 0,3 con la palla in bocca e la porta davanti. Regole 2026: si
+  davanti, tiro a potenza 0,3 con la palla in bocca e la porta davanti. Regole 2027: si
   tiene lontano dai muri e non entra mai del tutto in un'area (rallenta verso questi
   limiti); la linea bianca si può attraversare e i sensori di linea fanno da rete di
   sicurezza vicino ai muri (anche la fuga dalla linea rispetta i limiti: la linea può essere
@@ -527,7 +557,7 @@ scelte in §6.
     dell'HAL; dribbler: PWM (anche ESC con `Servo`);
   - LED, buzzer (`tone`);
   - pulsante: `switch` (predefinito) segue l'arbitro come il Communication Module del
-    regolamento 2026, LOW mentre si gioca; `start` è premuto 0,2 s **[knob]** a ogni via;
+    regolamento 2027, LOW mentre si gioca; `start` è premuto 0,2 s **[knob]** a ogni via;
   - IMU: una BNO055 (`libraries/sim_models/bno055.h`) che risponde sul bus I2C dei suoi pin
     con i registri del datasheet BST-BNO055-DS000: id, modi e tempi di cambio (19 ms verso
     CONFIG, 7 ms dagli altri), avvio in 400 ms e reset in 650 ms (prima non dà ACK), unità
@@ -540,6 +570,14 @@ scelte in §6.
     (COMPASS, NDOF) dal nord magnetico `bno055::northDeg` **[knob]**, con il campo della
     Terra `magHorizontalUt`, `magDownUt` **[knob]** (WMM2025 a Napoli). Fusione ideale e
     calibrazione completa appena il modo usa un sensore.
+  - sensori I2C descritti dai registri (`sensor = <componente> i2c=`, `sim_models/i2c_table.h`):
+    ogni registro è un valore fisso o una grandezza del robot (direzione dal nord, beccheggio,
+    rollio, rotazione, accelerazione, campo magnetico, batteria, corrente, palla, tempo,
+    ultrasuoni, IR, linea, encoder) con `misura × scala + zero`, tenuta nel formato come fa un chip
+    al fondo scala. Assi del robot (x avanti, y sinistra); rumore e deriva sono quelli della IMU;
+  - display SSD1306 (128×64 o 128×32), strisce WS2812/SK6812 (30 µs per LED, 40 con il bianco, 300 µs di
+    silenzio), interruttori e pulsanti (verso massa o verso l'alimentazione, senza rimbalzi), potenziometri
+    (0..1 del riferimento dell'ADC).
 - **Core.** Interrupt (`attachInterrupt` su ogni pin, `noInterrupts`), `IntervalTimer` (4),
   `elapsedMillis`/`elapsedMicros`, `EEPROM.h` (un file per robot, `logs/eeprom_<robot>.bin`,
   resta tra un avvio e l'altro), `Servo.h`, `String` completa, `Print`/`Stream`, `Serial` con
@@ -582,7 +620,8 @@ scelte in §6.
   `test_pins` con `sketches/prova_pin` (ogni dispositivo letto dai pin uguale alla funzione
   HAL, motori, stop e via dell'arbitro sul pulsante, EEPROM tra due avvii);
   `sketches/esempio_teensy` (attaccante solo con pin) in `test_striker`;
-  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_bno055` con
+  `tests/unit/test_wire.cpp` e `test_bno055.cpp`; mondo `test_devices` con
+  `sketches/prova_dispositivi` (chip descritti dai file, display, LED, comandi); mondo `test_bno055` con
   `sketches/prova_bno055` (la BNO055 letta dai registri: tempi, id, bus, modi, heading e
   giroscopio uguali a `headingDeg()` e `gyroZ()` del passo di ogni uscita, heading assoluto,
   reset) e, nella CI, `tests/adafruit/esempio_bno055` con le librerie Adafruit vere;
@@ -601,14 +640,18 @@ licenza e aggiungere `NOTICE`.
 - Calcio d'inizio: palla al centro, tutti fermi nella propria metà, la squadra che non
   batte fuori dal cerchio centrale (30 cm). Kick-off neutro: tutti fuori dal cerchio.
 - Gol: palla tocca la parete di fondo; riparte chi ha subito.
-- Out of bounds 2026: robot tocca un muro **o** entra completamente nell'area di rigore →
-  fuori 1 min, rientra sul punto neutro libero più lontano dalla palla, rivolto verso la
-  propria porta. Rientro anticipato a un kick-off.
-- Multiple defense: due robot della stessa squadra almeno in parte nell'area → uno va al
-  punto neutro libero più lontano. Pushing: robot nell'area e contatto con la palla → palla
-  al punto neutro libero più lontano. Se insieme: prima pushing, poi multiple defense.
-- Lack of progress: nessun progresso per un tempo **[knob]** → palla al punto neutro libero
-  più vicino.
+- Out of bounds: robot tocca un muro **o** entra completamente nell'area di rigore → fuori
+  almeno 1 min, rientra alla prima interruzione del gioco dopo il minuto, in un angolo della
+  propria metà, senza toccare le linee bianche e rivolto verso la propria porta. Rientro
+  anticipato a un kick-off. Tutti i robot fuori → kick-off neutro.
+- Multiple defense: due robot della stessa squadra almeno in parte nella **propria** area → il
+  più lontano dalla palla va al punto neutro libero più lontano. Pushing: contatto tra
+  avversari, diretto o attraverso la palla, con il difensore che arriva alla linea della
+  spinta → palla al punto neutro libero più lontano. Se insieme: prima pushing, poi multiple
+  defense.
+- Lack of progress: nessun progresso per un tempo **[knob]** → prima rientrano i robot che
+  hanno finito il minuto; se non basta, palla al punto neutro libero più vicino.
+- Gol segnato da un robot fuori campo: non vale; il suo autogol vale per gli avversari.
 - Palla fuori dal campo (oltre i muri o sopra) → robot danneggiato.
 - Segnale start/stop ai robot come il Communication Module ufficiale.
 - Log eventi (JSON lines) e punteggio a schermo (`Supervisor.setLabel`).
@@ -628,11 +671,11 @@ Implementazione (fase 7):
   primo calcio d'inizio è sorteggiato dal seme della partita (`--seed`), senza seme lo batte il
   giallo.
 - Fuori (muro toccato o tutti i 12 vertici del corpo dentro un'area): 1 minuto fuori dal
-  campo, poi sul punto neutro libero più lontano dalla palla, rivolto alla propria porta. Se
-  il robot tocca un avversario in quel momento è "pushed out": niente penalità, viene
-  spostato di 12 cm verso il centro.
+  campo, poi rientra come sotto ("Regolamento 2027"). Se il robot tocca un avversario in quel momento è "pushed out": niente penalità, viene
+  spostato di 12 cm verso il campo, o nel posto libero più vicino (`_clear_place`): mai sopra un
+  altro robot o la palla, perché due corpi compenetrati rallentano Webots di circa 100 volte.
 - Mancanza di progresso: la palla resta in un cerchio di 15 cm per `lop_time` (10 s) **[knob]**
-  → punto neutro libero più vicino (un altro se la palla era già lì). Un punto è occupato se
+  → rientrano i robot che aspettano, altrimenti punto neutro libero più vicino (un altro se la palla era già lì). Un punto è occupato se
   un robot è a meno di 25 cm (per mettere un robot conta anche la palla).
 - Gol: la palla tocca il fondo della porta (2 cm di tolleranza: a 6 m/s fa 2,4 cm a passo).
   Palla fuori dai muri o sopra: l'ultimo robot che l'ha toccata è danneggiato (1 minuto).
@@ -672,8 +715,28 @@ Implementazione (fase 7):
   al centro, sposta la vista dello stesso tratto: Webots la muove con la palla solo quando
   rotola. Lo controlla `test_match_short`.
 
-Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (elenco in
-`docs/KNOBS.md`), prove in `tests/unit/test_referee_rules.py` e nel mondo `test_referee_2026`:
+Regolamento 2027 (fase 51), prove in `tests/unit/test_referee_rules.py` e nel mondo
+`test_referee_2027`. Dove il testo lascia scelta, la scelta di modello è questa:
+- **Rientro dopo il fuori campo**: finito il minuto il robot aspetta un'interruzione
+  (`INTERRUPTIONS`: spinta, difesa multipla, mancanza di progresso, gol annullato, palla fuori)
+  o la ripresa dopo una pausa dell'arbitro. Va nell'angolo della sua metà più lontano dalla
+  palla (`corner_spot`: a `CORNER_GAP`, 3 cm, dalle linee bianche); se è occupato nell'altro, poi
+  più avanti lungo i lati. Un robot **danneggiato** rientra invece da solo dopo il minuto, sul
+  punto neutro libero più lontano dalla palla, come dice il regolamento per i robot riparati.
+- **Spinta**: "arriva alla linea" vuol dire che il corpo del difensore supera la linea nera
+  (`on_push_line`); la palla non deve per forza essere a contatto. Due robot che restano attaccati
+  lontano dalla palla contano una volta sola, finché non si staccano per `pushing_again` (1 s).
+- **Gol di un robot fuori campo**: "segnato dal robot penalizzato" vuol dire che il robot è uscito
+  mentre toccava la palla e nessuno l'ha più toccata. Un tiro partito prima di uscire vale, e
+  vale il gol di un compagno.
+- **Tutti fuori**: appena nessun robot è in campo, kick-off neutro (`all_out_kickoff`).
+- **Mancanza di progresso**: evento con `returned` (chi rientra) se la palla non si sposta, con
+  `spot` se si sposta.
+- **Non simulati**: ritardo a inizio partita, palla intrappolata (resta il pulsante "danneggiato"
+  dell'arbitro umano nell'app), perdita del bollino dell'ispezione.
+
+Robot danneggiati e altre regole (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (elenco in
+`docs/KNOBS.md`), stesse prove:
 - **Robot danneggiato** (evento `damaged` con `reason`): ribaltato, cioè inclinato oltre
   `flip_angle` (45°) per `flip_time` (1 s) (`flipped`); fermo, cioè spostato meno di
   `still_distance` (2 cm) e girato meno di `still_turn` (10°) per `still_time` (20 s) senza
@@ -710,7 +773,7 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
 - **Più preciso ed equo** (fase 32): gol anche se la palla rimbalza sul fondo tra due passi
   (nella porta al passo prima, diretta al fondo abbastanza veloce da toccarlo e ora di ritorno);
   gol **annullato** (`goal_disallowed`, `reason` `pushing` o `out_of_bounds`) se nello stesso
-  passo c'è una spinta in area o un robot di chi segna è fuori e non spinto: palla al punto
+  passo c'è una spinta in area, o se lo segna un robot uscito dal campo: palla al punto
   neutro libero più lontano (spinta) o più vicino (fuori), si continua senza calcio d'inizio
   (scelta di modello: il regolamento dice solo che il gol non vale). **Spinto fuori** solo se
   l'avversario tocca il robot dal lato del campo (direzione entro circa 72° da quella verso il
@@ -723,7 +786,7 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   (gruppo, testo, tipo, unità, limiti) e si cambia con un file JSON `{"preset": ..., chiave:
   valore}` (`--rules` dell'arbitro, `rcj_rules.resolve`: prima `DEFAULTS`, poi il preset, poi
   le chiavi; valori fuori dai limiti rifiutati). Interruttori: `out_of_bounds`, `pushed_out`,
-  `pushing`, `multiple_defense` (con `multiple_defense_area` `any`/`own`), `lack_of_progress`,
+  `pushing`, `multiple_defense` (con `multiple_defense_area` `own`/`any`), `all_out_kickoff`, `lack_of_progress`,
   `unstick`, `damage_flipped` (con `flipped_by_opponent` `right`/`damage`), `damage_still`,
   `damage_early_start`, `damage_ball_out`, `damage_repeated`, `team_damaged_goals`,
   `disallow_goals`; `max_goal_difference` 0 = nessun taglio. Preset (`PRESETS`): `ufficiale`
@@ -736,6 +799,47 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   robot standard misura 1,4 cm (`mouthDepth`). Lo stesso test avvisa (`WARN`, non fallisce)
   se un LED è rosso o arancione: il regolamento chiede di coprire le luci che una camera
   avversaria può scambiare per la palla. L'app mostra entrambi nella scheda Robot.
+
+## 6ter. Palestra di situazioni (fase 40)
+
+Lo stesso momento di gioco provato tante volte, in un solo avvio di Webots. `referee.py --drill`
+mette `drill.Drill` (`controllers/referee/drill.py`) al posto della partita.
+
+- **File** `situazioni/<nome>.json`, metri, gradi e m/s, assi del campo (§1): `descrizione`,
+  `obiettivo`, `tempo` (0,5-60 s), `palla` `{x, y, vx, vy}` (al massimo 5 m/s per asse), `robot`
+  `{"Y1": {x, y, direzione, fermo}}`, `variazione` `{posizione, direzione, velocita}` (di serie 3 cm,
+  10°, 10%). Direzione 0° = verso la porta blu, positiva a sinistra. I robot non elencati restano
+  fuori; `fermo` = ostacolo, il suo programma vede lo stop. Si allenano i **gialli** (attaccano a +X).
+- **Una prova**: i programmi si riaccendono con i robot rivolti alla porta blu, i blu alla gialla
+  (zero della bussola, come al calcio d'inizio); dopo 0,6 s i robot vanno al loro posto, dopo altri
+  0,3 s la palla parte e arriva il via.
+- **Obiettivi**: `gol`; `difendi` (nessun gol subito fino alla fine); `allontana` (palla oltre la
+  metà campo); `tocca`; `non_uscire`. La prova finisce al primo esito: gol, gol subito, obiettivo
+  raggiunto, un giallo fuori (tocca il muro o è tutto in un'area: fallita), palla fuori (riuscita solo
+  per `difendi`, `allontana` e `non_uscire`), tempo scaduto. Niente penalità né palla al punto neutro.
+- **Variazioni**: dipendono solo da seme e numero della prova, non dallo sketch: due versioni
+  affrontano gli stessi casi. Stesso seme, stessi esiti.
+- **Riuscita**: quota con intervallo di Wilson al 95%. **Confronto**: test esatto dei segni sulle
+  prove riuscite a una sola delle due versioni; sotto il 5% la differenza non è attribuita al caso.
+- **Risultati** in `logs/match_*/`: `drill.json` (richiesta), `events.jsonl` con `drill_start`,
+  `try_start`, `try_end` `{try, ok, why, time}`, `poses.csv` (replay), `info.json` → `drill`.
+
+
+## 6quater. Autotuning (fase 42)
+
+- Candidati: lo sketch com'è e N versioni (16) sparse a caso tra minimo e massimo in modo che ogni tratto
+  dell'intervallo venga provato (ipercubo latino), dal seme: stessa ricerca, stesso risultato.
+- Giri: tutti fanno le stesse prove (6 per situazione); passa un terzo, con il doppio di prove **nuove**,
+  finché ne restano 2. Lo sketch di partenza gioca sempre. Punteggio: media sulle situazioni della quota
+  di prove riuscite; a parità, il tempo medio di quelle riuscite.
+- Verifica finale: la migliore contro quella di partenza su prove **mai usate** nella ricerca (40 per
+  situazione), test dei segni esatto sulle coppie come in §6ter (soglia 5%):
+  - **migliore** o **peggiore**: la differenza di prove riuscite non è un caso;
+  - **più veloce**: ne riesce almeno altrettante e ci mette meno (test dei segni sui tempi);
+  - **nessun miglioramento sicuro**: tutto il resto.
+- Se al primo giro ogni versione fa le stesse identiche cose la ricerca si ferma: in quelle situazioni i
+  parametri non contano.
+- Al massimo 8 parametri insieme. Il codice della squadra non viene mai scritto.
 
 ## 6bis. Strumenti (fase 8)
 
@@ -791,7 +895,9 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
     `line`, `us`, `leds` e `pins`: con il Teensy virtuale i pin in uso (`pin`, `use` dal
     cablaggio, `mode`; un'uscita ha `out` 0..1 e se serve `servo_us` o `tone_hz`, un ingresso
     `in` e `analog` come frazione del riferimento, oppure `free` se niente lo pilota), `null`
-    per uno sketch scritto con l'HAL. Il Campo di prova dà a ogni robot
+    per uno sketch scritto con l'HAL. Con i collegamenti c'è anche `panel`: `controls` (`kind`, `n`,
+    `pin`, `value`), `displays` (`rows`: i pixel in esadecimale, riga per riga), `strips` (`colors`
+    RRGGBB) e `i2c` (indirizzi usati, `name` vuoto se nessuno risponde). Il Campo di prova dà a ogni robot
     `logs/campo/dal_vivo/live_<robot>.json` e lo mostra nel riquadro "Sensori e pin dal vivo".
 
 ## 7. Prestazioni e test
@@ -810,6 +916,12 @@ Regolamento 2026 (fase 18), soglie in `DEFAULTS` di `rcj_rules.py` **[knob]** (e
   Controllato da `make test`: `test_match_short` stampa un'impronta (`DIGEST`, hash di
   tutte le posizioni di palla e robot a ogni passo, `libraries/sim_test/digest.h`) e
   `scripts/run_worlds.py` lo lancia due volte: le impronte devono essere uguali.
+- Programmi rotti (fase 48): Webots aspetta tutti i controller a ogni passo, quindi uno sketch in un
+  ciclo senza fine fermerebbe la partita per tutti. Dopo 10 s veri passati nel solo sketch l'HAL
+  chiude quel programma (`kStuckSeconds`, stato 3) e gli altri giocano; con un debugger si spegne
+  con `ICARO_WATCHDOG=0`. `match.play` mette in `info.json` i programmi finiti da soli
+  (`problems`: `[controller, perché]`), la partita e la serie li mostrano; se a morire è l'arbitro la
+  partita si chiude. Mondo `test_stuck`.
 - Velocità: `scripts/match.py` stampa alla fine quante volte il tempo reale ha girato la
   partita. Misurato nel cloud (Xeon 2,1 GHz, senza grafica): 2 × 60 s in circa 67 s.
   Con il robot della fase 21 (meno figli con forma per i raggi dei sensori di linea, §4), sulla

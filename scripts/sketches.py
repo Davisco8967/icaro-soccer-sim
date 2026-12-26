@@ -53,6 +53,7 @@ def check_name(name):
 
 
 PLATFORMIO_INI = "platformio.ini"
+WORKING_COPY = ".icaro_tune"  # file in a sketch that only lives during a search of scripts/tune.py
 SRC, INCLUDE, LIB = "src", "include", "lib"  # the folders of a PlatformIO project
 MAIN = "main.cpp"
 SIM_ENV = "sim"                              # [env:sim] of tools/platformio/icaro_sim.py
@@ -99,13 +100,14 @@ def sketch_path(name, root=ROOT):
     return os.path.join(folder, name + ".ino")
 
 
-def list_sketches(root=ROOT):
+def list_sketches(root=ROOT, copies=False):
     """Names of the sketches (folders of sketches/ with a PlatformIO project that has sources,
-    or an .ino of the same name), sorted."""
+    or an .ino of the same name), sorted; with `copies` also the working copies of scripts/tune.py."""
     folder = os.path.join(root, "sketches")
     if not os.path.isdir(folder):
         return []
     return sorted(n for n in os.listdir(folder) if NAME.match(n) and (
+        copies or not os.path.exists(os.path.join(folder, n, WORKING_COPY))) and (
         project_sources(n, root) if is_platformio(n, root) else os.path.isfile(sketch_path(n, root))))
 
 
@@ -119,7 +121,7 @@ def read_platformio_ini(path):
     ini = configparser.ConfigParser(interpolation=None, strict=False, inline_comment_prefixes=(";",),
                                     comment_prefixes=(";", "#"))
     ini.optionxform = str
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:  # an accent saved by an old editor
         try:
             ini.read_string(f.read(), source=path)
         except configparser.Error as e:
@@ -210,7 +212,7 @@ def sketch_board(name, root=ROOT):
     path = os.path.join(root, "sketches", name, SKETCH_YAML)
     if not os.path.isfile(path):
         return None
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         m = FQBN_LINE.search(f.read())
     return boards.board_of_fqbn(m.group(1)) if m else None
 
@@ -232,7 +234,10 @@ def set_board(name, board_id, root=ROOT):
     text = ""
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as f:
-            text = f.read()
+            try:
+                text = f.read()
+            except UnicodeDecodeError:  # rewriting it would lose its accents
+                raise UserError("%s non è in UTF-8: salvalo di nuovo in UTF-8 dal tuo editor" % path)
     # What the file holds besides the board (e.g. Arduino CLI profiles) stays as it is.
     text = FQBN_LINE.sub("", text.replace(YAML_HEADER, "")).strip("\n")
     if board_id:
@@ -670,7 +675,7 @@ def _make_safe(lib, base):
 def library_build(name, root=ROOT, env=None, base=None, notes=None):
     """(include folders, sources) of the libraries of sketch `name`, relative to `base` (the
     current folder by default: controllers/<name>/ for sketch.mk)."""
-    if name not in list_sketches(root):
+    if name not in list_sketches(root, copies=True):
         raise UserError("sketch sconosciuto: %s" % name)
     base = os.getcwd() if base is None else base
     includes, sources = [], []
