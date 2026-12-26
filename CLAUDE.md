@@ -1,6 +1,6 @@
 # I.C.A.RO Soccer Sim
 
-Simulatore Webots per RoboCupJunior **Soccer Infrared** (ex Lightweight), regolamento 2026,
+Simulatore Webots per RoboCupJunior **Soccer Infrared** (ex Lightweight), regolamento 2027,
 del team IKARO (laboratorio I.C.A.RO, IIS Pacinotti-Archimede, Roma). Scopo principale: far girare **lo stesso codice Arduino C++ del
 robot vero** dentro la simulazione, con sensori e fisica realistici. Poi partite 2 v 2 con
 arbitro automatico. Il simulatore deve essere completo e fedele, non un giocattolo.
@@ -10,6 +10,8 @@ Le fasi 12-34 della ROADMAP sono finite; restano la 9 (misure sul robot vero) e 
 della 13 e della 15 con il codice del team. **Il lavoro nuovo sono le fasi 35-49** ("Il robot
 prima del robot"): quattro filoni per lavorare in più sessioni senza conflitti, ROADMAP "Fasi 35-49". **Per cominciare segui `docs/ROADMAP.md`, sezione
 "Per chi arriva adesso"**: come scegliere e prenotare una fase, branch, ambiente, chiusura.
+- **Fase 51 finita**: regolamento 2027, l'unico che il simulatore segue (rientro in un angolo alla prima
+  interruzione, linee della spinta sul campo, prova verticale del kicker): SPEC §6 "Regolamento 2027".
 - **Fase 42 finita**: autotuning (`scripts/tune.py`, `app/tune_app.py`, riquadro in fondo alla
   Palestra): SPEC §6quater, `docs/SVILUPPO.md` "Autotuning".
 - **Fase 50 finita**: interfaccia nuova (pagina Inizio, Partita su due colonne, un solo pulsante
@@ -96,10 +98,10 @@ prima del robot"): quattro filoni per lavorare in più sessioni senza conflitti,
 - **Fase 17 finita**: serie di partite tra due versioni (`scripts/series.py`, riquadro "Serie di
   partite" dell'app) con statistiche e verdetto (`scripts/stats.py`); `match.py --seed N`;
   l'arbitro scrive `poses.csv`. Come si legge il verdetto: SPEC §7.
-- **Fase 18 finita**: arbitro fedele al 2026 (`controllers/referee/rcj_rules.py`, soglie in
+- **Fase 18 finita**: arbitro fedele al regolamento (`controllers/referee/rcj_rules.py`, soglie in
   `DEFAULTS`): robot danneggiati, stop al solo robot tolto (HAL), gol solo sotto il tetto,
   sorteggio dal seme, arbitro manuale dall'app (`control.json`); zona di cattura e LED rossi in
-  `test_rules_robot`. Regole e scelte di modello: SPEC §6, mondo `test_referee_2026`.
+  `test_rules_robot`. Regole e scelte di modello: SPEC §6, mondo `test_referee_2027`.
 - **Fase 19 finita**: nella Partita il campo 2D dal vivo (`live.json` dall'arbitro, `--live`)
   e il replay 2D (`poses.csv`) con cursore condiviso con la Telemetria; "Guarda in 3D" con
   `--batch` e preferenze di Webots sistemate (`scripts/webots_prefs.py`), "solo campo"
@@ -117,7 +119,7 @@ quello che è finito e scrivi cosa manca sotto la fase. Rebase su `main` prima d
 - `docs/SPEC.md` — misure e comportamenti. È la fonte di verità: non inventare numeri.
 - `docs/ROADMAP.md` — fasi con criteri di accettazione. Lavora su una fase alla volta e
   spunta le caselle solo quando i test passano.
-- `docs/regolamento/` — regolamento ufficiale 2026 (asciidoc) e disegno del campo.
+- `docs/regolamento/` — regolamento ufficiale 2027 (asciidoc) e disegno del campo.
 
 ## Vincoli
 - Webots **R2027a** esatto: ogni `.wbt`/`.proto` inizia con `#VRML_SIM R2027a utf8`.

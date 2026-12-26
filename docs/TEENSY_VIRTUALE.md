@@ -336,7 +336,7 @@ discussione senza un motivo scritto qui.
 - **Collegamenti predefiniti.** Quelli del campo `wiring` sono d'esempio: restano finché non
   arriva il repository del robot vero, poi diventano i suoi.
 - **Pulsante.** Predefinito `switch`: il pin è LOW finché l'arbitro dice di giocare, come il
-  Communication Module del regolamento 2026 (un pin GPIO per partire e fermarsi). Così uno
+  Communication Module del regolamento 2027 (un pin GPIO per partire e fermarsi). Così uno
   sketch solo con pin si ferma quando l'arbitro rimette i robot a posto dopo un gol. Con
   `start` il pin è premuto 0,2 s a ogni via (`kButtonPressS`, **[knob]**), come un pulsante
   vero: lo stop non si vede.

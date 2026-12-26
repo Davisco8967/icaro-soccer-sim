@@ -118,7 +118,7 @@ Deviazione standard / distanza → `ultrasonicNoise`. Verifica: `test_sensors`.
 - **Velocità della palla** a potenza 0,3 / 0,6 / 1: video a 240 fps su un tratto di 30 cm.
   Regola `kickerForce` finché la simulazione dà le stesse velocità (`test_kicker` le stampa).
   `kickerStroke` e `kickerMass` sono valori "efficaci" (SPEC §4.3): non metterci quelli veri.
-- **Test di potenza 2026** sul campo vero: trova la potenza massima che lo passa; in
+- **Test di potenza 2027** (robot sulla schiena, la palla non deve superare 1 m) sul campo vero: trova la potenza massima che lo passa; in
   simulazione `test_kicker` deve dare lo stesso risultato (altrimenti rivedi
   `ballRollingFriction` e `ballWallBounce`). Usa quella potenza nello sketch.
 - `kickerRecharge`: tempo tra due tiri a piena potenza.

@@ -30,7 +30,7 @@ scelte e il lavoro rimasto, è in [`TEENSY_VIRTUALE.md`](TEENSY_VIRTUALE.md).
   (ribaltato, fermo, partito prima del via, fuori o in difesa multipla troppe volte), stop al
   solo robot tolto, niente gol dal tetto della porta, sorteggio del primo calcio d'inizio,
   squadra tutta danneggiata, robot incastrati staccati; zona di cattura e LED rossi nel
-  controllo del robot; arbitro manuale nell'app. Mondo `test_referee_2026`.
+  controllo del robot; arbitro manuale nell'app. Mondo `test_referee_2026` (ora `test_referee_2027`, fase 51).
 - **Fase 19**: finita (PR "Fase 19 — Webots dentro l'app"). Nella Partita il campo 2D dal
   vivo (`live.json` dall'arbitro) e il replay 2D delle partite (`poses.csv`) con eventi, scie,
   mappa di calore e cursore condiviso con la Telemetria; "Guarda in 3D" senza finestre di
@@ -156,6 +156,7 @@ Più persone (o più sessioni di Claude) possono lavorare insieme. Le regole:
 | 48 | Collaudo pesante | — | tutte | in corso (a giri) | Claude di Davisco8967 |
 | 49 | Un'applicazione sola: finestra sua, aggiornamenti, firma | 25, 27b | 35-48 | libera | |
 | 50 | Interfaccia nuova: aspetto, pagina Inizio, Partita su due colonne | 31, 34 | tutte | finita | Claude di Davisco8967 |
+| 51 | Regolamento 2027 | 18, 32 | tutte | finita | Claude di Davisco8967 |
 
 ```
 12 Pin ──► 13 Wire ──► 14 Flash+PlatformIO ──► 15 Arduino IDE ──┐
@@ -986,3 +987,20 @@ Oggi l'app installata usa la finestra di Edge o Chrome e sul Mac passa dal Termi
 - [x] Difetti trovati: porte invisibili sul campo 2D; "Come andrà" e distinta in errore con un driver a
   due ingressi (DRV8833); lista degli sketch accavallata su schermi stretti
 - **Accettazione**: nessuna sezione che esce di lato da 360 a 1920 px, nessun errore nella console
+
+## Fase 51 — Regolamento 2027
+**Dipende da**: 18, 32. **File principali**: `controllers/referee/rcj_rules.py`,
+`scripts/gen_field_texture.py`, `docs/regolamento/`. Il simulatore segue solo il 2027 (scelta del
+team: niente 2026 selezionabile). Regole e scelte di modello: SPEC §2, §4.3 e §6.
+- [x] Copia ufficiale aggiornata (regole finali del 16 dicembre 2026)
+- [x] Arbitro: rientro in un angolo alla prima interruzione, spinta sulla linea nera, difesa multipla
+  solo nella propria area, gol di un robot fuori campo, kick-off neutro se sono tutti fuori, rientro
+  prima di spostare la palla ferma
+- [x] Campo: linee della spinta nella texture
+- [x] Prova del kicker in verticale (`test_kicker`); a potenza 0,3 la palla sale a 90 cm su 100
+- [x] Corretto: con tutte e due le squadre danneggiate, i gol ogni 30 s contavano anche il tempo in
+  cui erano fuori tutte e due
+- **Non simulati**: ritardo a inizio partita, palla intrappolata, porte nuove profonde 4,2 cm (quelle
+  da 7,4 restano ammesse)
+- **Accettazione**: una prova per ogni regola in `tests/unit/test_referee_rules.py`, mondo
+  `test_referee_2027` (ex `test_referee_2026`)

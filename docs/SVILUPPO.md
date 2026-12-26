@@ -94,9 +94,10 @@ python3 scripts/match.py --yellow esempio_attaccante --blue esempio_attaccante -
   di progresso, l'arbitro chiama **danneggiato** un robot ribaltato, fermo da 20 s, partito
   prima del via, o fuori (o in difesa multipla) 3 volte in un minuto: resta fuori un minuto e
   non rientra al kick-off finché non è "riparato". Il robot tolto vede `startSignal()` falso.
+  Chi va fuori campo rientra in un angolo alla prima interruzione dopo il minuto (regole 2027).
   Le soglie sono in `controllers/referee/rcj_rules.py` (`DEFAULTS`, elenco in `docs/KNOBS.md`).
 - Regole personalizzate (fase 32, SPEC §6): nell'app il riquadro **Regole dell'arbitro** sotto
-  "Gioca" sceglie un punto di partenza (Regolamento 2026, Allenamento, Solo gol) e cambia
+  "Gioca" sceglie un punto di partenza (Regolamento 2027, Allenamento, Solo gol) e cambia
   regola per regola; i valori diversi dal regolamento sono evidenziati, quelli di una regola
   spenta in grigio. Le scelte restano nel browser, valgono per partite e serie, e si salvano
   o ricaricano come file (Esporta / Importa). Da terminale lo stesso file:
