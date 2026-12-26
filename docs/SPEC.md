@@ -672,7 +672,8 @@ Implementazione (fase 7):
   giallo.
 - Fuori (muro toccato o tutti i 12 vertici del corpo dentro un'area): 1 minuto fuori dal
   campo, poi rientra come sotto ("Regolamento 2027"). Se il robot tocca un avversario in quel momento è "pushed out": niente penalità, viene
-  spostato di 12 cm verso il centro.
+  spostato di 12 cm verso il campo, o nel posto libero più vicino (`_clear_place`): mai sopra un
+  altro robot o la palla, perché due corpi compenetrati rallentano Webots di circa 100 volte.
 - Mancanza di progresso: la palla resta in un cerchio di 15 cm per `lop_time` (10 s) **[knob]**
   → rientrano i robot che aspettano, altrimenti punto neutro libero più vicino (un altro se la palla era già lì). Un punto è occupato se
   un robot è a meno di 25 cm (per mettere un robot conta anche la palla).

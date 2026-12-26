@@ -494,6 +494,31 @@ class Match:
         x, y = next((s for s in spots if not self._occupied(s, ball, robot.name)), spots[0])
         return x, y, math.atan2(-y, side * GOAL_MOUTH - x)
 
+    def _clear_place(self, robot, x, y, ball, back=(0.0, 0.0)):
+        """The place nearest to (x, y) where `robot` fits: inside the walls, not fully in an area,
+        off the other robots and the ball, and at least half of `back` (m, a vector) away from where
+        the robot is, that way. Two bodies put one into the other are thrown apart, and
+        slow Webots down a hundred times until they are."""
+        gap = self.cfg["contact_margin"] + self.cfg["unstick_gap"]
+        x0, y0, (bx, by) = robot.x, robot.y, back
+        others = [(o.x, o.y, o.radius) for o in self.on_field() if o is not robot] + [(ball.x, ball.y, BALL_R)]
+
+        def fits(px, py):
+            return ((px - x0) * bx + (py - y0) * by >= (bx * bx + by * by) / 2 - EPS
+                    and all(math.hypot(px - ox, py - oy) >= robot.radius + r + gap - EPS for ox, oy, r in others)
+                    and all(area_sdf(px, py, side) > -robot.radius for side in (-1, 1)))
+
+        first = _inside(x, y, robot.radius)
+        if fits(*first):
+            return first
+        for ring in range(1, 41):  # up to 80 cm away
+            for k in range(24):
+                a = math.radians(15 * k)
+                px, py = x + 0.02 * ring * math.cos(a), y + 0.02 * ring * math.sin(a)
+                if (px, py) == _inside(px, py, robot.radius) and fits(px, py):
+                    return px, py
+        return first
+
     # ---- Kick-off -----------------------------------------------------------
     def kickoff_positions(self, team, kicking, neutral=False):
         """Two positions in the team's own half, facing the opponent goal. The team not
@@ -795,10 +820,10 @@ class Match:
             pusher = self._pusher(robot, reason)
             if pusher:
                 # Rules: pushed out by an opponent, no penalty; nudged back into the field,
-                # away from the wall or the area.
+                # away from the wall or the area, beside the opponent that is there.
                 nx, ny = self._out_normal(robot, reason)
-                robot.x, robot.y = _inside(robot.x - nx * cfg["pushed_out_nudge"],
-                                           robot.y - ny * cfg["pushed_out_nudge"], robot.radius)
+                back = -nx * cfg["pushed_out_nudge"], -ny * cfg["pushed_out_nudge"]
+                robot.x, robot.y = self._clear_place(robot, robot.x + back[0], robot.y + back[1], ball, back)
                 self.still.pop(robot.name, None)
                 events.append({"event": "pushed_out", "robot": robot.name, "by": pusher.name, "reason": reason})
                 actions.append({"do": "place_robot", "robot": robot.name, "x": robot.x, "y": robot.y,
@@ -957,6 +982,8 @@ class Match:
                 push = (a.radius + b.radius + self.cfg["contact_margin"] + self.cfg["unstick_gap"] - d) / 2
                 for robot, sign in ((a, -1), (b, 1)):
                     robot.x, robot.y = _inside(robot.x + sign * push * ux, robot.y + sign * push * uy, robot.radius)
+                for robot in (a, b):  # a wall or a third robot in the way
+                    robot.x, robot.y = self._clear_place(robot, robot.x, robot.y, ball)
                     self.still.pop(robot.name, None)
                     actions.append({"do": "place_robot", "robot": robot.name, "x": robot.x, "y": robot.y,
                                     "yaw": robot.yaw})

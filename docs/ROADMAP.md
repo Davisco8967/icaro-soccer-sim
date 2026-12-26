@@ -1000,6 +1000,8 @@ team: niente 2026 selezionabile). Regole e scelte di modello: SPEC §2, §4.3 e 
 - [x] Prova del kicker in verticale (`test_kicker`); a potenza 0,3 la palla sale a 90 cm su 100
 - [x] Corretto: con tutte e due le squadre danneggiate, i gol ogni 30 s contavano anche il tempo in
   cui erano fuori tutte e due
+- [x] Corretto: un robot spinto fuori veniva rimesso addosso a chi lo aveva spinto, e la partita andava
+  a un centesimo della velocità finché non si separavano
 - **Non simulati**: ritardo a inizio partita, palla intrappolata, porte nuove profonde 4,2 cm (quelle
   da 7,4 restano ammesse)
 - **Accettazione**: una prova per ogni regola in `tests/unit/test_referee_rules.py`, mondo

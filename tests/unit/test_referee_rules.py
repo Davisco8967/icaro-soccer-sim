@@ -985,9 +985,40 @@ class AccuracyTest(unittest.TestCase):
         m.robots["Y1"].x, m.robots["Y1"].y = 0.3, y - 2 * R - 0.005  # pushing it from the field
         res = m.step(5.0, Ball(0.0, 0.0))
         self.assertEqual(events(res, "pushed_out")[0]["by"], "Y1")
-        self.assertAlmostEqual(m.robots["B1"].x, 0.3)  # straight away from the wall
-        self.assertLess(m.robots["B1"].y, y - 0.1)
+        self.assertLess(m.robots["B1"].y, y - 0.03)
         self.assertFalse(m.robots["B1"].touches_wall())
+        # Not into the robot that pushed it (Webots crawls with two bodies one into the other).
+        self.assertGreater(m.robots["B1"].distance(m.robots["Y1"].x, m.robots["Y1"].y), 2 * R)
+        # The opponent gone from the way in: straight away from the wall.
+        m = started()
+        park(m, "Y1", "B1")
+        x, y = 0.6, rules.HY - FLAT + 0.002
+        m.robots["B1"].x, m.robots["B1"].y = x, y
+        m.robots["Y1"].x, m.robots["Y1"].y = x - 0.2 * R, y - 2 * R + 0.002
+        place = m._clear_place(m.robots["B1"], 0.0, 0.3, Ball(0.0, -0.3))
+        self.assertEqual(place, (0.0, 0.3))
+
+    def test_a_robot_moved_by_the_referee_never_lands_on_another(self):
+        rng = random.Random(27)
+        limit_x, limit_y = rules.HX - R - 0.01, rules.HY - R - 0.01
+        for _ in range(300):
+            m = started()
+            spots = []
+            while len(spots) < 4:  # four robots anywhere, not overlapping
+                p = rng.uniform(-limit_x, limit_x), rng.uniform(-limit_y, limit_y)
+                if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 2 * R for q in spots):
+                    spots.append(p)
+            for r, (x, y) in zip(m.robots.values(), spots):
+                r.x, r.y = x, y
+            ball = Ball(rng.uniform(-1.1, 1.1), rng.uniform(-0.8, 0.8))
+            robot = m.robots["B1"]
+            x, y = m._clear_place(robot, robot.x + rng.uniform(-0.12, 0.12), robot.y + rng.uniform(-0.12, 0.12), ball)
+            self.assertLessEqual(abs(x), limit_x + 1e-9)
+            self.assertLessEqual(abs(y), limit_y + 1e-9)
+            for o in m.robots.values():
+                if o is not robot:
+                    self.assertGreaterEqual(o.distance(x, y), 2 * R + 0.02)
+            self.assertGreater(math.hypot(x - ball.x, y - ball.y), R + rules.BALL_R)
 
     def test_turned_over_by_an_opponent_is_righted(self):
         m = started()
