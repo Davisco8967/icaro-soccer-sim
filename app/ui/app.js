@@ -2059,6 +2059,17 @@ function sameValue(a, b) {
   return a === b;
 }
 const toHex = (c) => "#" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
+// An error of robots.limit_problems ("wheelRadius: 0 è fuori dai limiti, da 0,005 a 0,06") with
+// the label and the unit of the form instead of the PROTO's.
+function robotProblem(text) {
+  const m = /^(\w+)( e \w+)?: (.*)$/.exec(text);
+  if (!m || !LABELS[m[1]]) return text;
+  const [label, unit, factor = 1] = LABELS[m[1]];
+  const out = /^(\S+) è fuori dai limiti, da (\S+) a (\S+)$/.exec(m[3]);
+  if (!out) return `${label}: ${m[3]}`;
+  const show = (s) => String(round(Number(s.replace(",", ".")) * factor, 4)).replace(".", ",");
+  return `${label}: ${show(out[1])} è fuori dai limiti, da ${show(out[2])} a ${show(out[3])}${unit ? " " + unit : ""}`;
+}
 const fromHex = (h) => [1, 3, 5].map((i) => round(parseInt(h.slice(i, i + 2), 16) / 255, 3));
 
 // Ball radius (SPEC §3), for the mouth of the top view as IcaroRobot.proto cuts it.
@@ -2101,6 +2112,8 @@ const robotTab = {
     $("robot-filter").addEventListener("input", () => this.renderForm());
     $("robot-only-changed").addEventListener("change", () => this.renderForm());
     $("robot-revert").addEventListener("click", () => this.revert());
+    $("rd-other").addEventListener("change", (e) => { store.set("robot-compare", e.target.value); this.loadDesign(); });
+    $("rd-mini").addEventListener("click", () => $("rd-card").scrollIntoView({ behavior: "smooth", block: "start" }));
     $("robot-name").addEventListener("input", () => this.markDirty());
     $("robot-name").addEventListener("keydown", (e) => enterOnce(e, () => this.save()));
     $("rb-save-side").addEventListener("click", () => this.save());
@@ -2190,7 +2203,7 @@ const robotTab = {
       const chosen = this.slots()[s.id] || "";
       const choices = ok.filter((c) => c.tipo === s.tipo);
       const sel = el("select", { "aria-label": s.label, onchange: (e) => this.setSlot(s.id, e.target.value) },
-        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "nessuno: i valori dei campi"),
+        el("option", { value: "", selected: !chosen }, s.id === "microcontrollore" ? "Teensy 4.1 (default)" : "nessuno"),
         choices.map((c) => el("option", { value: c.id, selected: c.id === chosen }, c.nome || c.id)));
       const info = ok.find((c) => c.id === chosen);
       const kind = types[s.tipo].toLowerCase();
@@ -2347,7 +2360,75 @@ const robotTab = {
     this.drawTop();
     this.renderSummary();
     clearTimeout(this.pinsTimer);
-    this.pinsTimer = setTimeout(() => this.loadPins(), 250);
+    this.pinsTimer = setTimeout(() => { this.loadPins(); this.loadDesign(); }, 250);
+  },
+
+  // ---- "Come andrà": POST /api/robot/progetto (scripts/design.py) with the edited robot ----
+  async loadDesign() {
+    if (!this.fields) return;
+    const names = (STATUS && STATUS.robots) || ["standard"];
+    let other = store.get("robot-compare", "standard");
+    if (other && !names.includes(other)) other = "standard";
+    $("rd-other").replaceChildren(el("option", { value: "", selected: !other }, "nessuno"),
+      ...names.map((r) => el("option", { value: r, selected: r === other }, r)));
+    const seq = (this.designSeq = (this.designSeq || 0) + 1);
+    let res;
+    try { res = await api("POST", "/api/robot/progetto", { config: this.edit, confronta: other }); }
+    catch (e) { res = { robot: { errori: [e.message] } }; }
+    if (seq === this.designSeq) this.renderDesign(res, other);
+  },
+
+  renderDesign(res, other) {
+    const r = res.robot;
+    const that = res.confronto && !res.confronto.errori ? res.confronto : null;
+    const notes = r.errori ? r.errori.map((t) => ({ livello: "errore", testo: robotProblem(t) })) : r.avvisi;
+    const kinds = { errore: "Errore", attenzione: "Attenzione", nota: "Nota" };
+    const order = Object.keys(kinds);
+    const sorted = [...notes].sort((a, b) => order.indexOf(a.livello) - order.indexOf(b.livello));
+    if (res.confronto && res.confronto.errori) sorted.push({ livello: "nota", testo: `${other} ha valori impossibili: niente confronto.` });
+    $("rd-notes").replaceChildren(...sorted.map((n) => el("li", { class: "rd-" + n.livello }, el("b", null, kinds[n.livello]), " ", n.testo)));
+    $("rd-body").classList.toggle("hidden", !!r.errori);
+    const bad = sorted.filter((n) => n.livello === "errore").length, warn = sorted.filter((n) => n.livello === "attenzione").length;
+    const count = (n, one, many) => (n === 1 ? "1 " + one : n + " " + many);
+    const state = bad ? count(bad, "errore", "errori") : warn ? count(warn, "avviso", "avvisi") : "nessun avviso";
+    $("rd-mini").className = "rd-mini" + (bad ? " bad" : warn ? " warn" : "");
+    $("rd-mini").replaceChildren(el("b", null, r.errori ? "Robot impossibile" : `${num(r.avanti, 2)} m/s · ${num(r.accelerazione, 1)} m/s²`),
+      el("span", null, state));
+    if (r.errori) return;
+    this.drawRose(r, that, other);
+    $("rd-head").replaceChildren(el("tr", null, el("th", null, ""), el("th", null, "Questo robot"), that ? el("th", null, other) : null));
+    $("rd-rows").replaceChildren(...res.righe.map((row) => {
+      const show = (v) => (v === null || v === undefined ? "—" : `${num(v * row.fattore, row.decimali)} ${row.unita}`);
+      const a = r[row.id], b = that ? that[row.id] : null;
+      const known = isFinite(a) && isFinite(b) && a !== null && b !== null && that;
+      const same = !known || Math.abs(a - b) <= 0.005 * Math.max(Math.abs(a), Math.abs(b));
+      const better = !same && (a > b) === (row.meglio > 0);
+      return el("tr", null, el("td", null, row.nome),
+        el("td", { class: same ? "" : better ? "rd-up" : "rd-down", title: same ? "" : better ? "meglio" : "peggio" },
+          show(a), same ? null : el("span", { "aria-label": better ? "meglio" : "peggio" }, a > b ? " ▲" : " ▼")),
+        that ? el("td", { class: "muted" }, show(b)) : null);
+    }));
+  },
+
+  // Top speed in every direction, forward up and left on the left as in the top view.
+  drawRose(r, that, other) {
+    const top = Math.max(0.1, ...r.rosa, ...(that ? that.rosa : []));
+    const step = top > 4 ? 2 : top > 2 ? 1 : top > 1 ? 0.5 : 0.25;
+    const E = 1.12 * top;
+    const at = (i, v) => { const a = i * 5 * Math.PI / 180; return [-v * Math.sin(a), -v * Math.cos(a)]; };
+    const line = (rose, cls) => svgEl("polygon", { class: cls, points: rose.map((v, i) => at(i, v).join(",")).join(" ") });
+    const svg = $("rd-rose");
+    svg.setAttribute("viewBox", `${-E} ${-E} ${2 * E} ${2 * E}`);
+    const parts = [...(that ? [line(that.rosa, "rd-line other")] : []), line(r.rosa, "rd-line")];
+    for (let v = step; v <= top + 1e-9; v += step) {
+      parts.push(svgEl("circle", { class: "rd-ring", cx: 0, cy: 0, r: v }));
+      const t = svgEl("text", { class: "rd-tick", x: E / 60, y: v - E / 60, "font-size": E / 11 });
+      t.textContent = num(v, 2);
+      parts.push(t);
+    }
+    svg.replaceChildren(...parts);
+    $("rd-legend").replaceChildren(...(that ? [el("span", null, el("i", { class: "sw rd-this" }), "questo robot"),
+      el("span", null, el("i", { class: "sw rd-that" }), other)] : []));
   },
 
   // The effective value of a field by name (by hand, from a component, or the default).

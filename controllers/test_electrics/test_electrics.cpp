@@ -4,6 +4,7 @@
 // - WEAK: batteryResistance: pushing off from rest its voltage falls by R * I (stall current of
 //   the motors at that duty), so it covers less ground, and the voltage comes back at speed;
 // - UNEVEN: motorGains with one weaker wheel: it turns away, the ideal one goes straight.
+// The numbers it prints are the reference of tests/unit/test_design.py (fase 36).
 #include <webots/Emitter.hpp>
 
 #include <cmath>
@@ -68,5 +69,16 @@ int main() {
         run[1], run[0]);
   check(std::fabs(yawDeg(ideal)) < 2, "the ideal robot turned %.1f deg", yawDeg(ideal));
   check(std::fabs(yawDeg(uneven)) > 5, "the uneven robot goes straight (%.1f deg)", yawDeg(uneven));
+
+  // Braking with full reverse duty, from the speed reached: scripts/design.py promises it.
+  const double before = ideal->getPosition()[0], speed = ideal->getVelocity()[0];
+  const char back[] = "mix -1 0 0 1";
+  tx->setChannel(1);
+  tx->send(back, sizeof back);
+  while (ideal->getVelocity()[0] > 0 && sup.getTime() < t0 + 3)
+    if (!probe.run(sup.getBasicTimeStep() / 1000)) break;
+  const double brake = ideal->getPosition()[0] - before;
+  info("ideal robot brakes from %.3f m/s in %.3f m", speed, brake);
+  check(speed > 1.9 && brake > 0.30 && brake < 0.45, "brakes from %.3f m/s in %.3f m", speed, brake);
   return simtest::finish(sup, "test_electrics");
 }

@@ -698,6 +698,25 @@ class ApiTest(unittest.TestCase):
         for body in ({"config": []}, {"config": {"wiring": "kicker = 3"}}, {"config": {"wiring": ['a"b']}}):
             self.assertEqual(self.client.call("POST", "/api/robot/pins", body)[0], 400, body)
 
+    def test_robot_design(self):
+        # Scheda Robot, "Come andrà": numbers of the edited robot, beside a saved one.
+        call = lambda body: self.client.call("POST", "/api/robot/progetto", body)  # noqa: E731
+        status, res = call({"config": {"mass": 1.2}, "confronta": "standard"})
+        self.assertEqual(status, 200)
+        self.assertEqual((res["robot"]["massa"], res["confronto"]["massa"]), (1.2, 1.45))
+        for row in res["righe"]:
+            self.assertIn(row["id"], res["robot"])
+        self.assertNotIn("confronto", call({"config": {}})[1])
+        # A robot that cannot exist: said in words, and never saved.
+        status, res = call({"config": {"mass": 50}})
+        self.assertEqual(status, 200)
+        self.assertIn("mass", res["robot"]["errori"][0])
+        status, res = self.client.call("POST", "/api/robot/save", {"name": "pesante", "config": {"mass": 50}})
+        self.assertEqual(status, 400)
+        self.assertIn("fuori dai limiti", res["error"])
+        for body in ({}, {"config": []}, {"config": {"mass": "tanta"}}, {"config": {}, "confronta": "nessuno"}):
+            self.assertEqual(call(body)[0], 400, body)
+
     def test_components(self):
         # Scheda Robot, "Componenti elettronici": import, slots, fields, wiring on the board.
         folder = os.path.join(self.root, "componenti")

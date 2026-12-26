@@ -575,6 +575,30 @@
           <div id="robot-form"></div>
         </div>
 
+        <div class="card" id="rd-card">
+          <div class="rb-head">
+            <span class="rb-step">5</span>
+            <h2>Come andrà</h2>
+            <span class="spacer"></span>
+            <label class="field rd-other"><span>Confronta con</span><select id="rd-other"></select></label>
+          </div>
+          <p class="muted small rb-lead">Calcolato mentre cambi il robot, anche prima di salvarlo e di costruirlo.</p>
+          <ul class="rd-notes" id="rd-notes"></ul>
+          <div class="rd-grid" id="rd-body">
+            <figure class="rd-rose"><svg id="rd-rose" role="img" aria-label="Velocità massima in ogni direzione, avanti in alto"></svg>
+              <figcaption class="muted small">Velocità massima in ogni direzione (m/s), avanti in alto</figcaption>
+              <div class="rb-legend" id="rd-legend"></div></figure>
+            <table class="compact rd-table"><thead id="rd-head"></thead><tbody id="rd-rows"></tbody></table>
+          </div>
+          <details class="help"><summary>Come funziona</summary>
+            <p>Sono conti con le stesse formule di motori e batteria della simulazione, su moquette piana e senza altri
+              robot: nelle prove in Webots tornano entro il 5%. Il risultato vale quanto i numeri che ci metti: usa quelli
+              del datasheet o, meglio, quelli misurati.</p>
+            <p>La «velocità sicura» è quella da cui il robot, vista la linea, riesce ancora a fermarsi prima di toccare il
+              muro frenando al massimo, con lo sketch che reagisce subito.</p>
+          </details>
+        </div>
+
         <div class="card hidden" id="pv-card">
           <div class="rb-head">
             <h2>Anteprima della camera omnidirezionale</h2><span class="spacer"></span>
@@ -607,6 +631,7 @@
           <div class="rb-head"><h2>Anteprima</h2><span class="spacer"></span>
             <span class="muted small">in scala, avanti in alto</span></div>
           <div class="rb-summary" id="rb-summary"></div>
+          <button class="rd-mini" id="rd-mini" title="Vai a «Come andrà»"></button>
           <svg id="rb-top" class="rb-top" role="img" aria-label="Il robot visto dall'alto"></svg>
           <div class="rb-legend" id="rb-top-legend"></div>
           <p class="muted small rb-hint">Passa sopra un pezzo per il suo numero. Mostra anche le modifiche non salvate.</p>

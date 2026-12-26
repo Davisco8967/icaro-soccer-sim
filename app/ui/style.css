@@ -1176,6 +1176,39 @@ body.fx-open { overflow: hidden; }
 #tab-robot .rb-top { max-width: 260px; margin: 10px auto 4px; }
 #tab-robot .rb-hint { margin: 8px 0 0; }
 #tab-robot .rb-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+/* 5. "Come andrà": the design bench, and its line in the preview */
+#tab-robot .rd-other { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+#tab-robot .rd-other select { min-width: 130px; }
+#tab-robot .rd-grid { display: grid; grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); gap: 22px; align-items: center; margin-top: 14px; }
+#tab-robot .rd-rose { margin: 0; text-align: center; }
+#tab-robot .rd-rose svg { width: 100%; display: block; }
+#tab-robot .rd-rose .rb-legend { justify-content: center; }
+#tab-robot .rd-ring { fill: none; stroke: var(--line); vector-effect: non-scaling-stroke; }
+#tab-robot .rd-tick { fill: var(--muted); }
+#tab-robot .rd-line { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+#tab-robot .rd-line.other { fill: none; stroke: var(--muted); stroke-dasharray: 5 4; stroke-width: 1.5; }
+#tab-robot .sw.rd-this { background: var(--accent); }
+#tab-robot .sw.rd-that { background: var(--muted); }
+#tab-robot .rd-table { width: 100%; font-variant-numeric: tabular-nums; }
+#tab-robot .rd-table td:nth-child(n + 2), #tab-robot .rd-table th:nth-child(n + 2) { text-align: right; white-space: nowrap; }
+#tab-robot .rd-table td:nth-child(2) { font-weight: 700; }
+#tab-robot .rd-up span { color: var(--ok); }
+#tab-robot .rd-down span { color: var(--bad); }
+#tab-robot .rd-notes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+#tab-robot .rd-notes li { padding: 8px 12px; border-radius: 8px; background: var(--panel-2); font-size: 13.5px; overflow-wrap: anywhere; }
+#tab-robot .rd-notes li.rd-errore { background: var(--bad-soft); }
+#tab-robot .rd-notes li.rd-attenzione { background: var(--warn-soft); }
+#tab-robot .rd-mini {
+  display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 6px; padding: 8px 10px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px;
+}
+#tab-robot .rd-mini:hover { border-color: var(--accent); }
+#tab-robot .rd-mini:empty { display: none; }
+#tab-robot .rd-mini b { font-variant-numeric: tabular-nums; }
+#tab-robot .rd-mini.warn { background: var(--warn-soft); }
+#tab-robot .rd-mini.bad { background: var(--bad-soft); }
+@media (max-width: 700px) { #tab-robot .rd-grid { grid-template-columns: 1fr; } #tab-robot .rd-rose { max-width: 260px; margin: 0 auto; } }
+
 #tab-robot .rb-stat { background: var(--panel-2); border-radius: 8px; padding: 6px 9px; min-width: 0; }
 #tab-robot .rb-stat span { display: block; font-size: 11.5px; color: var(--muted); }
 #tab-robot .rb-stat b { display: block; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1336,6 +1369,7 @@ body.fx-open { overflow: hidden; }
 .comp-group + .comp-group { margin-top: var(--sp-2); }
 #tab-robot .comp-group .rb-sub { margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .4px; }
 #tab-robot .comp-group .rb-slots { padding-top: var(--sp-2); }
+#tab-robot .comp-group .f, #tab-robot .comp-pick, #tab-robot .comp-pick select { min-width: 0; max-width: 100%; }
 #tab-robot .comp-group .rb-slots { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
 
 /* ---- Primi passi (welcome in app.js) --------------------------------------------------- */

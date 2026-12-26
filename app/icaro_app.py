@@ -48,6 +48,7 @@ import app_window  # noqa: E402  (app/: the window of the app, fase 27b)
 import boards  # noqa: E402
 import compare_runs  # noqa: E402
 import components  # noqa: E402
+import design  # noqa: E402
 import flash  # noqa: E402
 import flash_app  # noqa: E402  (app/: the test field and the flash of the virtual Teensy)
 import fusion_import  # noqa: E402
@@ -1137,6 +1138,20 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
                 "pins": {str(p): use for p, use in sorted(boards.pin_usage(lines, board_id).items())},
                 "errors": robots.wiring_problems(lines, config, self.fields)}
 
+    def robot_design(self, query, body):
+        """How the configuration being edited will behave (scheda Robot, "Come andrà"), and the
+        saved robot "confronta" beside it: scripts/design.py, no Webots."""
+        config, other = body.get("config"), body.get("confronta")
+        if not isinstance(config, dict):
+            raise UserError("serve config (un oggetto)")
+        robots.check_config({k: v for k, v in config.items() if k != "wiring"}, self.fields, limits=False)
+        res = {"righe": [dict(zip(("id", "nome", "unita", "decimali", "fattore", "meglio"), row)) for row in design.ROWS],
+               "robot": design.report(config, self.fields)}
+        if other:
+            res["confronto"] = design.report(robots.load_config(other, self.fields, self.robots_folder, limits=False),
+                                             self.fields)
+        return res
+
     # ---- Electronic components (scripts/components.py, scheda Robot "Componenti") ------
     def components_list(self, query, body):
         """The components of componenti/ (with the error of a wrong file), the slots of the
@@ -1452,6 +1467,7 @@ class App(omni_app.OmniMixin, flash_app.FieldMixin):
         ("POST", "/api/robot/check"): "robot_check",
         ("POST", "/api/robot/wiring"): "robot_wiring",
         ("POST", "/api/robot/pins"): "robot_pins",
+        ("POST", "/api/robot/progetto"): "robot_design",
         ("POST", "/api/robot/fusion/analizza"): "fusion_analyze",
         ("POST", "/api/robot/fusion/importa"): "fusion_import_robot",
         ("POST", "/api/robot/fusion/cartella"): "open_fusion_folder",
